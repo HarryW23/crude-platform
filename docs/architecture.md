@@ -176,7 +176,7 @@ config/*.yaml ──校驗──▶ Config ──同步──▶ 數據庫主數
 | 序列 | 大寫加下劃線；連續合約以 `_M1` `_M2` 結尾 | `BRENT_M1`、`ESPO_DIFF` |
 | 參數 | 大寫加下劃線；換算係數 `BBL_PER_T_*`，中國稅費 `CN_*` | `CN_VAT_RATE` |
 | 指標 | 前綴表示類別 | `SPR_` 價差、`TS_` 月差、`OUT_` 絕對價、`FRT_` 運費、`CIF_` 到岸、`ARB_` 套利、`CRK_` 裂解、`QS_` 品質價差、`STK_` 庫存、`DEM_` 需求、`GLB_` 全球、`CMP_` 機構對照 |
-| 煉廠模型生成的 | `RM_{模型}_…` | `RM_CN_FUEL_SD_MARGIN`、`RM_CN_FUEL_SD_Y_GASOLINE` |
+| 煉廠模型生成的 | `RM_{模型}_…` | `RM_CN_FUEL_SD_MARGIN`、`RM_CN_FUEL_SD_MARGIN_LAGGED`（按採購時點）、`RM_CN_FUEL_SD_Y_GASOLINE` |
 | 平衡表生成的 | `BAL_{表}_…` | `BAL_GLOBAL_BALANCE`、`BAL_GLOBAL_S_OPEC` |
 | 情境 | 大寫加下劃線 | `MY_VIEW` |
 

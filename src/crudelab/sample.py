@@ -90,14 +90,17 @@ def write_sample_workbook(path: Path, days: int = 60, seed: int = 7, end: date =
         ws3.append([day.isoformat(), "Urals Diff", round(-12 + rng.gauss(0, 0.5), 2)])
 
     ws5 = wb.create_sheet("中國")           # 中國市場：國慶假期沒有數據
-    ws5.append(["日期", "SC M1", "SC M3", "美元人民幣", "山東汽油92", "山東柴油0", "山東液化氣", "山東石油焦"])
+    ws5.append(["日期", "SC M1", "SC M3", "美元人民幣", "山東汽油92", "山東柴油0", "山東液化氣", "山東石油焦",
+                "上期所瀝青主力"])
+    bitumen = random.Random(seed + 3)       # 另起一個隨機序列：加這一列不改動其他列的數
     for i, day in enumerate(dates):
         if date(2026, 10, 1) <= day <= date(2026, 10, 7):
             continue
         sc = round((brent[i] - 1.0) * 7.1 + rng.gauss(0, 3), 1)
         ws5.append([day, sc, round(sc - 6 + rng.gauss(0, 1), 1), round(7.1 + rng.gauss(0, 0.01), 4),
                     round(brent[i] * 105 + 900 + rng.gauss(0, 40)), round(brent[i] * 95 + 500 + rng.gauss(0, 40)),
-                    round(4800 + rng.gauss(0, 60)), round(2400 + rng.gauss(0, 50))])
+                    round(4800 + rng.gauss(0, 60)), round(2400 + rng.gauss(0, 50)),
+                    round(brent[i] * 45 + 400 + bitumen.gauss(0, 30))])
 
     _balance_sheets(wb, rng, end)
     _back_months(wb, dates, curves)

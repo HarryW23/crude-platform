@@ -5,9 +5,11 @@ name_zh: 中國煉化一體化
 kind: integrated
 location: EAST_CHINA
 unit: CNY/t
+feed_lag: 22
 notes: >-
   每噸原油的稅後毛利，面向「少油多化」的民營大煉化。收率按質量計；
   聚乙烯、聚丙烯、乙二醇用期貨主力價近似現貨；沒有列出的產品和自用損失不計收入。
+  另有一條按採購時點的毛利：原油成本取 22 個交易日（約一個月）之前的。
   原料成本預設用 SC 估算，可換成 CN_CRUDE_ARAB_MEDIUM_CNY_T（需要先錄入運費基準費率）。
 feedstock:
   - {code: CRUDE, name_zh: 原油（按 SC 估算）, price: CN_CRUDE_SC_CNY_T, share: 1.0}

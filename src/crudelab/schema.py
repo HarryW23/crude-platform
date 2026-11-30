@@ -397,6 +397,9 @@ class RefineryModelDef(Strict):
     location: str
     unit: str                      # 模型口徑：每桶原油（USD/bbl）或每噸原油（CNY/t）
     ffill_limit: int = Field(default=5, ge=0)
+    # 另算一條「按採購時點」的毛利：原料成本取這麼多期（原料價格的交易日）之前的。0 = 不算。
+    # 煉廠今天加工的是一個多月前定價的油，油價大漲大跌時和當天口徑差很多
+    feed_lag: int = Field(default=0, ge=0, le=250)
     notes: str | None = None
     feedstock: list[FeedDef] = Field(min_length=1)
     products: list[ProductDef] = Field(min_length=1)

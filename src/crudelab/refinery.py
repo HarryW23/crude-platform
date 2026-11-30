@@ -10,6 +10,8 @@
           RM_{M}_CT 消費稅   RM_{M}_VAT 增值稅   RM_{M}_SURCHARGE 附加（僅有 tax 設定時）
           RM_{M}_GROSS      產品收入 − 原料成本（僅有稅或成本項時單獨列出）
           RM_{M}_MARGIN     最終毛利
+          RM_{M}_FEED_LAGGED / RM_{M}_MARGIN_LAGGED   按採購時點（僅 feed_lag > 0）：
+                            原料成本取 feed_lag 期之前的，稅跟著重算
 
 含稅模型的算法（產品價、原料成本都是含增值稅價）：
     增值稅 = (產品收入 − 原料成本) / (1 + 稅率) × 稅率
@@ -52,6 +54,7 @@ class Line:
 class RefinerySpec:
     definition: RefineryModelDef
     margin: str
+    margin_lagged: str | None      # 按採購時點的毛利（模型沒設 feed_lag 時沒有）
     revenue: str
     feed: str
     products: tuple[Line, ...]
@@ -97,36 +100,53 @@ def compile_model(m: RefineryModelDef) -> tuple[list[ParameterDef], list[Indicat
     components = [Component("產品總收入", revenue, "indicator", +1, "revenue"),
                   Component("原料總成本", feed, "indicator", -1, "feed")]
     deductions: list[str] = []
+    # 按採購時點：原料成本換成 feed_lag 期之前的，和原料有關的稅（增值稅、附加）跟著重算，其餘各項不變
+    feed_lagged = indicator("FEED_LAGGED", f"原料總成本（{m.feed_lag} 個交易日前）",
+                            f"lag({feed}, {m.feed_lag})") if m.feed_lag else None
+    lagged: list[str] = []
 
     if m.tax is not None:
         taxed = [line for line in products if line.consumption_tax]
-        base = []
+        base, base_lagged = [], []
         if taxed:
             ct = indicator("CT", "消費稅",
                            " + ".join(f"{line.weight_param} * {line.consumption_tax}" for line in taxed))
             components.append(Component("消費稅", ct, "indicator", -1, "tax"))
             deductions.append(ct)
+            lagged.append(ct)
             base.append(ct)
-        vat = indicator("VAT", "增值稅", f"({revenue} - {feed}) / (1 + {m.tax.vat_rate}) * {m.tax.vat_rate}")
+            base_lagged.append(ct)
+        rate = m.tax.vat_rate
+        vat = indicator("VAT", "增值稅", f"({revenue} - {feed}) / (1 + {rate}) * {rate}")
         components.append(Component("增值稅", vat, "indicator", -1, "tax"))
         deductions.append(vat)
         base.append(vat)
         surcharge = indicator("SURCHARGE", "城建及教育附加", f"({' + '.join(base)}) * {m.tax.surcharge_rate}")
         components.append(Component("城建及教育附加", surcharge, "indicator", -1, "tax"))
         deductions.append(surcharge)
+        if feed_lagged:
+            vat_lagged = indicator("VAT_LAGGED", "增值稅（按採購時點）",
+                                   f"({revenue} - {feed_lagged}) / (1 + {rate}) * {rate}")
+            base_lagged.append(vat_lagged)
+            lagged += [vat_lagged, indicator("SURCHARGE_LAGGED", "城建及教育附加（按採購時點）",
+                                             f"({' + '.join(base_lagged)}) * {m.tax.surcharge_rate}")]
 
     for c in m.costs:
         key = param(f"{prefix}_C_{c.code}", c.name_zh, m.unit, c.value, c.description)
         components.append(Component(c.name_zh, key, "parameter", -1, "cost"))
         deductions.append(key)
+        lagged.append(key)
 
     if deductions:
         gross = indicator("GROSS", "產品收入 − 原料成本", f"{revenue} - {feed}", hidden=False)
         components.insert(2, Component("產品收入 − 原料成本", gross, "indicator", +1, "subtotal"))
     margin = indicator("MARGIN", "毛利", " - ".join([revenue, feed, *deductions]), hidden=False)
     components.append(Component("毛利", margin, "indicator", +1, "total"))
+    margin_lagged = indicator("MARGIN_LAGGED", "毛利（按採購時點）", " - ".join([revenue, feed_lagged, *lagged]),
+                              hidden=False) if feed_lagged else None
 
-    return params, indicators, RefinerySpec(m, margin, revenue, feed, tuple(products), tuple(feeds), tuple(components))
+    return params, indicators, RefinerySpec(m, margin, margin_lagged, revenue, feed, tuple(products), tuple(feeds),
+                                            tuple(components))
 
 
 class _Engine(Protocol):
@@ -159,3 +179,33 @@ def breakdown(engine: _Engine, spec: RefinerySpec, on: date) -> dict:
             "components": [{"label": c.label, "ref": c.ref, "ref_kind": c.ref_kind, "sign": c.sign,
                             "category": c.category, "value": engine.value_at(c.ref, on)} for c in spec.components],
             "products": products, "feeds": feeds}
+
+
+def attribution(engine: _Engine, spec: RefinerySpec, start: date, end: date) -> dict:
+    """兩天之間毛利變了多少、各項各貢獻多少。各項貢獻相加正好等於毛利的變化。
+
+    產品：收入的變化，再拆成價格變了（原來的收率 × 價格變化）和收率變了（收率變化 × 現在的價格）。
+    原料、稅、成本：金額的變化取負號（成本漲 = 毛利跌）。任何一項缺值，這一項和合計都給 None。
+    """
+    a, b = breakdown(engine, spec, start), breakdown(engine, spec, end)
+
+    def delta(x: float | None, y: float | None, sign: int = 1) -> float | None:
+        return None if x is None or y is None else sign * (y - x)
+
+    rows = []
+    for category, sign, before, after in (("revenue", 1, a["products"], b["products"]),
+                                          ("feed", -1, a["feeds"], b["feeds"])):
+        for x, y in zip(before, after, strict=True):
+            ready = None not in (x["weight"], y["weight"], x["price"], y["price"])
+            rows.append({"label": x["name_zh"], "category": category, "from": x["value"], "to": y["value"],
+                         "price_from": x["price"], "price_to": y["price"],
+                         "effect": delta(x["value"], y["value"], sign),
+                         "price_effect": sign * x["weight"] * (y["price"] - x["price"]) if ready else None,
+                         "weight_effect": sign * (y["weight"] - x["weight"]) * y["price"] if ready else None})
+    for x, y in zip(a["components"], b["components"], strict=True):
+        if x["category"] in ("tax", "cost"):
+            rows.append({"label": x["label"], "category": x["category"], "from": x["value"], "to": y["value"],
+                         "effect": delta(x["value"], y["value"], -1)})
+    return {"start": a["date"], "end": b["date"], "from": a["components"][-1]["value"],
+            "to": b["components"][-1]["value"],
+            "change": delta(a["components"][-1]["value"], b["components"][-1]["value"]), "rows": rows}

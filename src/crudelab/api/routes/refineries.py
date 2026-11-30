@@ -1,14 +1,14 @@
 """煉廠模型：列表、毛利拆解、情境試算。"""
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from ...indicators import IndicatorEngine, Scenario
-from ...refinery import RefinerySpec, breakdown
+from ...refinery import RefinerySpec, attribution, breakdown
 from ..deps import DB, AppState, get_base_engine, get_engine, get_state
 
 router = APIRouter(tags=["refineries"])
@@ -29,7 +29,9 @@ def _spec(state: AppState, code: str) -> RefinerySpec:
 def _info(spec: RefinerySpec, engine: IndicatorEngine) -> dict:
     d = spec.definition
     return {"code": d.code, "name_zh": d.name_zh, "kind": d.kind, "location": d.location, "unit": d.unit,
-            "notes": d.notes, "has_tax": d.tax is not None, "margin": engine.summary(spec.margin)}
+            "notes": d.notes, "has_tax": d.tax is not None, "margin": engine.summary(spec.margin),
+            "feed_lag": d.feed_lag,
+            "margin_lagged": engine.summary(spec.margin_lagged) if spec.margin_lagged else None}
 
 
 def _on(engine: IndicatorEngine, spec: RefinerySpec, on: date | None) -> date | None:
@@ -52,8 +54,27 @@ def model_detail(code: str, on: date | None = None, state: AppState = Depends(ge
     series, params = engine.dependencies(spec.margin)
     return {**_info(spec, engine),
             "history": [{"date": ts.date(), "value": float(v)} for ts, v in engine.compute(spec.margin).items()],
+            "history_lagged": [{"date": ts.date(), "value": float(v)}
+                               for ts, v in engine.compute(spec.margin_lagged).items()] if spec.margin_lagged else [],
             "breakdown": breakdown(engine, spec, on) if on else None,
             "inputs": {"series": series, "parameters": params}}
+
+
+@router.get("/refineries/{code}/attribution")
+def model_attribution(code: str, days: int = 30, end: date | None = None, state: AppState = Depends(get_state),
+                      engine: IndicatorEngine = Depends(get_engine)):
+    """毛利變動歸因：end（預設最新一天）和它 days 天之前最近一個有毛利的日子相比，各項各貢獻多少。"""
+    spec = _spec(state, code)
+    if not 1 <= days <= 3700:
+        raise HTTPException(400, "days 要在 1 到 3700 之間")
+    dates = [ts.date() for ts in engine.compute(spec.margin).index]
+    last = [d for d in dates if end is None or d <= end]
+    if not last:
+        raise HTTPException(400, "這個模型目前算不出毛利，無法歸因")
+    earlier = [d for d in dates if d <= last[-1] - timedelta(days=days)]
+    if not earlier:
+        raise HTTPException(400, f"毛利的歷史不夠 {days} 天（最早是 {dates[0]}）")
+    return attribution(engine, spec, earlier[-1], last[-1])
 
 
 @router.post("/refineries/{code}/scenario")

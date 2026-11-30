@@ -10,8 +10,10 @@ name_zh: 山東燃料型煉廠
 kind: fuel
 location: SHANDONG
 unit: CNY/t
+feed_lag: 22
 notes: >-
-  每噸原油的稅後毛利。收率按質量計；沒有列出的產品（瀝青、油漿、乾氣等）和自用損失不計收入。
+  每噸原油的稅後毛利。收率按質量計；沒有列出的產品（丙烯、油漿、乾氣等）和自用損失不計收入。
+  瀝青用上期所瀝青期貨主力價近似山東現貨。另有一條按採購時點的毛利：原油成本取 22 個交易日（約一個月）之前的。
   原料成本預設用 SC 估算；要改成具體油種，把 price 換成 CN_CRUDE_ESPO_CNY_T 等指標，也可以按配比寫多行。
 feedstock:
   - {code: CRUDE, name_zh: 原油（按 SC 估算）, price: CN_CRUDE_SC_CNY_T, share: 1.0}
@@ -20,6 +22,7 @@ products:
   - {code: DIESEL,   name_zh: 柴油,   price: SD_DIESEL_0,    yield: 0.37, consumption_tax: CN_CT_DIESEL}
   - {code: LPG,      name_zh: 液化氣, price: SD_LPG,         yield: 0.06}
   - {code: PETCOKE,  name_zh: 石油焦, price: SD_PETCOKE,     yield: 0.07}
+  - {code: ASPHALT,  name_zh: 瀝青,   price: BU_M1,          yield: 0.08}
 costs:
   - {code: OPEX, name_zh: 加工費, value: 300, description: 能耗、輔料、人工、折舊等，暫定值}
 tax:

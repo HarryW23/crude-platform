@@ -49,12 +49,50 @@ async function renderModel(box, code) {
     body.insertAdjacentHTML("beforeend", `<div class="msg">目前算不出毛利。${esc(why)}。</div>`);
     return;
   }
-  body.insertAdjacentHTML("beforeend", `<div class="cols"><div><h3>毛利走勢</h3><div id="hist"></div></div>
-    <div><h3>毛利拆解 <span class="muted" style="font-weight:400">${b.date}</span></h3><div id="fall"></div></div></div>
-    <div id="tables"></div>`);
-  body.querySelector("#hist").append(lineChart(m.history, { unit: m.unit, height: 290 }));
+  const lag = m.margin_lagged;
+  body.insertAdjacentHTML("beforeend", `<div class="cols"><div><h3>毛利走勢</h3>
+      ${lag ? `<div class="row" style="margin-bottom:6px"><div class="tabs" id="basis">
+        <button class="on" data-basis="spot">當天口徑 ${num(s.last_value)}</button>
+        <button data-basis="lagged">按採購時點 ${lag.status === "ok" ? num(lag.last_value) : "—"}</button></div>
+        <span class="muted">按採購時點：原料成本取 ${m.feed_lag} 個交易日（約一個月）之前的，煉廠今天加工的是那時定價的油</span></div>` : ""}
+      <div id="hist"></div></div>
+    <div><h3>毛利拆解 <span class="muted" style="font-weight:400">${b.date}　當天口徑</span></h3><div id="fall"></div></div></div>
+    <div id="tables"></div><div id="attr"></div>`);
+  const hist = body.querySelector("#hist");
+  const draw = (points) => hist.replaceChildren(lineChart(points, { unit: m.unit, height: 290 }));
+  draw(m.history);
+  body.querySelectorAll("#basis button").forEach((btn) => btn.addEventListener("click", () => {
+    body.querySelectorAll("#basis button").forEach((x) => x.classList.toggle("on", x === btn));
+    draw(btn.dataset.basis === "lagged" ? m.history_lagged : m.history);
+  }));
   body.querySelector("#fall").append(waterfall(b.components, { unit: m.unit }));
   renderTables(body.querySelector("#tables"), m, b, null);
+  renderAttribution(body.querySelector("#attr"), m, 30);
+}
+
+// 毛利變動歸因：和幾天之前比，各項各貢獻多少（相加等於毛利的變化）
+const WINDOWS = [[7, "一周"], [30, "一個月"], [90, "三個月"], [365, "一年"]];
+const CATEGORY = { revenue: "產品", feed: "原料", tax: "稅", cost: "成本" };
+
+async function renderAttribution(root, m, days) {
+  const head = `<h3 style="margin-top:16px">毛利變動歸因</h3><div class="row" style="margin-bottom:6px">
+    <div class="tabs">${WINDOWS.map(([d, label]) => `<button class="${d === days ? "on" : ""}" data-days="${d}">${label}</button>`).join("")}</div>
+    <span class="muted">和這麼久之前比，毛利變了多少、各項各貢獻多少。正 = 把毛利推高（產品漲價、成本或稅下降）</span></div>`;
+  let content;
+  try {
+    const a = await api(`/refineries/${m.code}/attribution?days=${days}`);
+    const rows = a.rows.filter((r) => r.effect !== 0).sort((x, y) => Math.abs(y.effect ?? 0) - Math.abs(x.effect ?? 0));
+    content = `<div class="scroll"><table><tr><th>項目</th><th>類別</th><th class="n">${a.start}</th><th class="n">${a.end}</th><th class="n">對毛利的貢獻</th><th class="n">其中價格變動</th></tr>
+      ${rows.map((r) => `<tr><td>${esc(r.label)}</td><td class="muted">${CATEGORY[r.category]}</td>
+        <td class="n">${num(r.price_from ?? r.from)}</td><td class="n">${num(r.price_to ?? r.to)}</td>
+        <td class="n ${r.effect > 0 ? "up" : r.effect < 0 ? "down" : ""}">${r.effect == null ? "—" : signed(r.effect)}</td>
+        <td class="n">${r.price_effect == null ? "" : signed(r.price_effect)}</td></tr>`).join("")}
+      <tr class="total"><td>毛利</td><td></td><td class="n">${num(a.from)}</td><td class="n">${num(a.to)}</td>
+        <td class="n">${a.change == null ? "—" : signed(a.change)}</td><td></td></tr></table></div>
+      <p class="muted">產品和原料兩列是價格（${esc(m.unit)}），稅和成本是金額；沒有變化的項目不列。貢獻 = 收率 × 價格變化，原料、稅、成本取負號。</p>`;
+  } catch (e) { content = `<div class="msg">${esc(e.message ?? String(e))}</div>`; }
+  root.innerHTML = head + content;
+  root.querySelectorAll("[data-days]").forEach((btn) => btn.addEventListener("click", () => renderAttribution(root, m, Number(btn.dataset.days))));
 }
 
 // 明細表 + 試算。scenario 為 null 時只顯示基準。state 記住上一次試算填的價格變動。
