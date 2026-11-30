@@ -147,7 +147,15 @@ def breakdown(engine: _Engine, spec: RefinerySpec, on: date) -> dict:
                         "indicator": line.value_indicator, "consumption_tax": tax})
         return out
 
-    return {"date": on.isoformat(),
+    products, feeds = lines(spec.products), lines(spec.feeds)
+    problems = []
+    yield_total = sum(p["weight"] or 0.0 for p in products)
+    share_total = sum(f["weight"] or 0.0 for f in feeds)
+    if yield_total > 1 + 1e-9:
+        problems.append(f"產品收率之和是 {yield_total:.3f}，超過 1：產品比原料還多，毛利虛高")
+    if abs(share_total - 1) > 1e-9:
+        problems.append(f"原料配比之和是 {share_total:.3f}，不等於 1：原料成本不是一噸（桶）原料的成本")
+    return {"date": on.isoformat(), "problems": problems,
             "components": [{"label": c.label, "ref": c.ref, "ref_kind": c.ref_kind, "sign": c.sign,
                             "category": c.category, "value": engine.value_at(c.ref, on)} for c in spec.components],
-            "products": lines(spec.products), "feeds": lines(spec.feeds)}
+            "products": products, "feeds": feeds}

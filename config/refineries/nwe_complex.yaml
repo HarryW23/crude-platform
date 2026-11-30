@@ -8,7 +8,7 @@ notes: 催化裂化型煉廠加工 Brent 的毛利，不含加工費。收率按
 feedstock:
   - {code: BRENT, name_zh: 即期布倫特, price: DATED_BRENT, share: 1.0}
 products:
-  - {code: NAPHTHA,  name_zh: 石腦油,   price: NWE_NAPHTHA / BBL_PER_T_NAPHTHA,     yield: 0.05}
+  - {code: NAPHTHA,  name_zh: 石腦油,   price: NWE_NAPHTHA / BBL_PER_T_NAPHTHA_NWE, yield: 0.05}
   - {code: GASOLINE, name_zh: 汽油,     price: NWE_EUROBOB / BBL_PER_T_GASOLINE,    yield: 0.28}
   - {code: JET,      name_zh: 航煤,     price: NWE_JET / BBL_PER_T_JET,             yield: 0.08}
   - {code: DIESEL,   name_zh: 柴油,     price: NWE_DIESEL_10PPM / BBL_PER_T_GASOIL, yield: 0.37}

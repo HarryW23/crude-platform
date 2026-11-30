@@ -20,7 +20,7 @@
 - {code: CRK_NWE_JET, name_zh: 航煤裂解, module: refinery, group: 西北歐裂解, unit: USD/bbl,
    formula: "NWE_JET / BBL_PER_T_JET - BRENT_M1"}
 - {code: CRK_NWE_NAPHTHA, name_zh: 石腦油裂解, module: refinery, group: 西北歐裂解, unit: USD/bbl,
-   formula: "NWE_NAPHTHA / BBL_PER_T_NAPHTHA - BRENT_M1"}
+   formula: "NWE_NAPHTHA / BBL_PER_T_NAPHTHA_NWE - BRENT_M1"}
 - {code: CRK_NWE_HSFO, name_zh: 3.5% 燃料油裂解, module: refinery, group: 西北歐裂解, unit: USD/bbl,
    formula: "RDAM_HSFO_35 / BBL_PER_T_FUELOIL - BRENT_M1"}
 

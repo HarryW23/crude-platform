@@ -73,7 +73,8 @@ function renderTables(root, m, base, scenario, state = { shifts: {} }) {
   }).join("");
   const yieldSum = base.products.reduce((a, p) => a + (p.weight ?? 0), 0);
 
-  root.innerHTML = `<div class="cols" style="margin-top:8px">
+  const problems = (scenario ?? base).problems ?? [];
+  root.innerHTML = `${problems.map((p) => `<div class="msg bad">${esc(p)}${cmp ? "（試算）" : ""}</div>`).join("")}<div class="cols" style="margin-top:8px">
     <div><h3>加減項</h3><div class="scroll"><table><tr><th>項目</th><th class="n">基準</th>${cmp ? '<th class="n">試算</th><th class="n">差異</th>' : ""}</tr>
       ${base.components.map((c, i) => {
         const v = c.value, w = scenario?.components[i].value;

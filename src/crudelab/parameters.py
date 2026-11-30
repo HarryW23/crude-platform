@@ -39,11 +39,34 @@ def set_value(session: Session, key: str, value: float, valid_from: date | None 
         today = date.today()
         current = [v for v in effective_versions(session, key) if v.valid_from <= today]
         valid_from = current[-1].valid_from if current else EPOCH
+    _check_yield_total(session, param, float(value), valid_from)
     version = ParameterVersion(key=key, valid_from=valid_from, value=float(value), note=note, created_by=actor)
     session.add(version)
     param.verified = True
     session.flush()
     return version
+
+
+def _check_yield_total(session: Session, param: Parameter, value: float, valid_from: date) -> None:
+    """煉廠模型的產品收率（RM_{模型}_Y_…）：改完之後，生效那天各產品收率之和不能超過 1。
+
+    配置文件載入時查過一次，後台改參數時也要查：超過 1 等於憑空多出產品，毛利會虛高而且看不出來。
+    要把一個產品調高，先把另一個調低。
+    """
+    prefix = f"RM_{param.model}_Y_"
+    if not param.model or not param.key.startswith(prefix):
+        return
+    if not 0 <= value <= 1:
+        raise ParameterError("收率要在 0 和 1 之間")
+    on = max(valid_from, date.today())
+    total = value
+    others = session.scalars(select(Parameter.key).where(Parameter.model == param.model, Parameter.active,
+                                                         Parameter.key.startswith(prefix), Parameter.key != param.key))
+    for key in others:
+        current = [v for v in effective_versions(session, key) if v.valid_from <= on]
+        total += current[-1].value if current else 0.0
+    if total > 1 + 1e-9:
+        raise ParameterError(f"改完之後這個模型各產品的收率之和是 {total:.3f}，超過 1：先把別的產品收率調低")
 
 
 def set_verified(session: Session, key: str, verified: bool) -> None:

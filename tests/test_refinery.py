@@ -70,3 +70,29 @@ def test_yield_scenario_changes_margin(loaded, cfg):
     assert s["components"][0]["value"] - b["components"][0]["value"] == pytest.approx(
         0.02 * price["GASOLINE"] - 0.02 * price["DIESEL"])
     assert s["components"][-1]["value"] != b["components"][-1]["value"]
+
+
+def test_yields_cannot_add_up_to_more_than_one_after_an_edit(session, cfg):
+    """配置載入時查過收率之和；後台改參數、試算時也要查，否則產品比原料多、毛利虛高卻看不出來。"""
+    from crudelab import parameters
+    with pytest.raises(parameters.ParameterError, match="收率之和是 1.100，超過 1"):
+        parameters.set_value(session, "RM_CN_FUEL_SD_Y_DIESEL", 0.67)           # 0.30 + 0.67 + 0.06 + 0.07
+    with pytest.raises(parameters.ParameterError, match="0 和 1 之間"):
+        parameters.set_value(session, "RM_CN_FUEL_SD_Y_DIESEL", -0.1)
+    parameters.set_value(session, "RM_CN_FUEL_SD_Y_GASOLINE", 0.20)            # 先調低一個
+    parameters.set_value(session, "RM_CN_FUEL_SD_Y_DIESEL", 0.47)              # 再調高另一個：合計 0.80
+    parameters.set_value(session, "RM_CN_FUEL_SD_C_OPEX", 350)                 # 不是收率的參數不受影響
+
+    put(session, {"SC_M1": 500, "SD_GASOLINE_92": 8200, "SD_DIESEL_0": 7000, "SD_LPG": 4800, "SD_PETCOKE": 2400})
+    spec = cfg.refineries["CN_FUEL_SD"]
+    assert breakdown(IndicatorEngine(session, cfg), spec, DAY)["problems"] == []
+    over = IndicatorEngine(session, cfg, scenario=Scenario({"RM_CN_FUEL_SD_Y_LPG": 0.40,
+                                                            "RM_CN_FUEL_SD_S_CRUDE": 0.9}))
+    assert breakdown(over, spec, DAY)["problems"] == [
+        "產品收率之和是 1.140，超過 1：產品比原料還多，毛利虛高",
+        "原料配比之和是 0.900，不等於 1：原料成本不是一噸（桶）原料的成本"]
+
+
+def test_nwe_naphtha_uses_its_own_barrel_factor(session, cfg):
+    put(session, {"NWE_NAPHTHA": 623, "BRENT_M1": 65})
+    assert IndicatorEngine(session, cfg).compute("CRK_NWE_NAPHTHA").iloc[0] == pytest.approx(623 / 8.9 - 65)

@@ -14,7 +14,9 @@
 - {key: BBL_PER_T_JET, name_zh: 航煤 桶/噸, value: 7.88, unit: bbl/t, group: 單位換算,
    description: 西北歐航煤折桶常用係數}
 - {key: BBL_PER_T_NAPHTHA, name_zh: 石腦油 桶/噸, value: 9.0, unit: bbl/t, group: 單位換算,
-   description: 亞洲石腦油常用 9.0，西北歐常用 8.9}
+   description: 亞洲（新加坡、日本）石腦油折桶常用係數；西北歐的用 BBL_PER_T_NAPHTHA_NWE}
+- {key: BBL_PER_T_NAPHTHA_NWE, name_zh: 西北歐石腦油 桶/噸, value: 8.9, unit: bbl/t, group: 單位換算,
+   description: 西北歐石腦油折桶常用係數（比亞洲的 9.0 略重）}
 - {key: BBL_PER_T_FUELOIL, name_zh: 燃料油 桶/噸, value: 6.35, unit: bbl/t, group: 單位換算,
    description: 高硫燃料油折桶常用係數}
 - {key: BBL_PER_T_CRUDE, name_zh: 原油 桶/噸（通用）, value: 7.33, unit: bbl/t, group: 單位換算,
