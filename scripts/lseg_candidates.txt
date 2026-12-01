@@ -21,7 +21,8 @@
 # 主營開工率 LNZOPRDNOPRW：按周能取到（2026-11-27 第四輪），但最後一個點是 2026-08-02（72.86），之後停更，
 # 不接。先搜有沒有接替它的 RIC；搜到之後把新的 RIC 加在這一行後面
 CN_MAJOR_REFINERY_UTIL | LongZhong China Main Refinery Capacity Utilization Rate; LongZhong China Refinery Operating Rate |
-CN_SD_TEAPOT_UTIL      | JLC Shandong Independent Refinery Operating Rate; LongZhong Shandong Independent Refinery Capacity Utilization |
+# 山東地煉開工率：2026-12-01 搜到隆眾的山東獨立煉廠常減壓開工率（周度），先 find 看是否還在更新
+CN_SD_TEAPOT_UTIL      | Longzhong CDU/VDU Operation Rate of Shandong Independent Refineries | LZNCRDSDIROPRW
 SD_GASOLINE_92         | Longzhong Gasoline Shandong Province | LNZC-GSL-SDPC LNZO-GA92-SDP
 SD_DIESEL_0            | Longzhong Diesel Shandong Province | LNZC-DSL-SDPC LNZC-DSL-SHG LNZO-DS0-SDP
 

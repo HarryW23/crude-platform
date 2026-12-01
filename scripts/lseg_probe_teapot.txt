@@ -1,0 +1,18 @@
+# 試取清單：2026-12-01 搜到的隆眾山東地煉統計，平台裡還沒有對應的序列。
+# 只用來看這些 RIC 有沒有數據、多久更新一次、數量級是多少，再決定要不要加進平台。用法：
+#   python lseg_export.py find --candidates lseg_probe_teapot.txt --out lseg_find_teapot.txt
+# 格式同 lseg_candidates.txt（代碼 | 搜索詞 | RIC）；這裡的代碼只是標籤，不是平台裡的序列。
+
+# ---- 隆眾自己算的山東地煉利潤（周度）：可以拿來和平台的山東地煉模型對照 ----
+PROBE_SD_PROFIT_COMPREHENSIVE | | LZNGDSDIRCPPW
+PROBE_SD_PROFIT_CATALYTIC     | | LZNGDSDIRCTPW
+PROBE_SD_PROFIT_COKING        | | LZNGDSDIRCKPW
+PROBE_CN_INDEP_PROFIT         | | LZNCRDSDIRCPPW
+
+# ---- 地煉汽柴油庫存和產量：庫存高 = 銷售壓力大，之後多半降價或降負荷 ----
+PROBE_SD_GASOLINE_STOCK       | | LZNGSLSDIRSTKM
+PROBE_SD_DIESEL_STOCK         | | LZNDSLSDIRSTKM
+PROBE_CN_INDEP_GASOLINE_STOCK | | LZNGSLIDRNCNW
+PROBE_CN_INDEP_DIESEL_STOCK   | | LZNDSLIDRNCNW
+PROBE_SD_GASOLINE_OUTPUT      | | LZNGSLSDIROPM
+PROBE_SD_DIESEL_OUTPUT        | | LZNDSLSDIROPM
