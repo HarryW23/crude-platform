@@ -3,6 +3,8 @@
 #   python lseg_export.py find --candidates lseg_probe_teapot.txt --out lseg_find_teapot.txt
 # 格式同 lseg_candidates.txt（代碼 | 搜索詞 | RIC）；這裡的代碼只是標籤，不是平台裡的序列。
 
+# 2026-12-01 試取結果：三條山東地煉利潤（綜合 / 催化 / 焦化）周度正常更新，已加進平台（LZ_SD_TEAPOT_PROFIT…）；
+# 全國獨立煉廠利潤也正常，暫時不用；庫存近 120 天只有 1–2 個點，產量沒有數據，先不加。
 # ---- 隆眾自己算的山東地煉利潤（周度）：可以拿來和平台的山東地煉模型對照 ----
 PROBE_SD_PROFIT_COMPREHENSIVE | | LZNGDSDIRCPPW
 PROBE_SD_PROFIT_CATALYTIC     | | LZNGDSDIRCTPW

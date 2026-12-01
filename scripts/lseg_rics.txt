@@ -3,6 +3,9 @@
 # 要加 RIC：在 config/master/series/ 裡給那條序列的 aliases 加上 RIC，再運行 crudelab lseg-rics。
 
 CN_SD_TEAPOT_UTIL        LZNCRDSDIROPRW   TRDPRC_1
+LZ_SD_TEAPOT_PROFIT      LZNGDSDIRCPPW    TRDPRC_1
+LZ_SD_TEAPOT_PROFIT_FCC  LZNGDSDIRCTPW    TRDPRC_1
+LZ_SD_TEAPOT_PROFIT_COKING LZNGDSDIRCKPW    TRDPRC_1
 BRENT_M1                 LCOc1
 BRENT_M2                 LCOc2
 BRENT_M3                 LCOc3

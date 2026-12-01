@@ -159,3 +159,16 @@ def test_attribution_api(sites, session):
     detail = front.get("/api/refineries/CN_FUEL_SD").json()
     assert detail["feed_lag"] == 22 and len(detail["history_lagged"]) == 2
     assert detail["margin_lagged"]["status"] == "ok"
+
+
+def test_longzhong_profit_is_shown_next_to_the_model_but_feeds_no_signal(session, cfg):
+    """隆眾的周度地煉利潤只作對照：有「平台 − 隆眾」的差，但不進任何方向信號。"""
+    from datetime import timedelta
+    put(session, {"SC_M1": 500, "SD_GASOLINE_92": 8200, "SD_DIESEL_0": 7000, "SD_LPG": 4800, "SD_PETCOKE": 2400,
+                  "BU_M1": 3600})
+    write_observations(session, [Obs("LZ_SD_TEAPOT_PROFIT", DAY - timedelta(days=2), -364.46)], "manual")  # 兩天前
+    session.commit()
+    engine = IndicatorEngine(session, cfg)
+    margin = engine.value_at("RM_CN_FUEL_SD_MARGIN", DAY)
+    assert engine.value_at("REF_SD_MODEL_VS_LZ", DAY) == pytest.approx(margin + 364.46)
+    assert not [s.code for s in cfg.signals.values() if s.input.startswith("REF_SD_")]

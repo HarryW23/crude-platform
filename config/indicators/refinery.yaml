@@ -59,6 +59,19 @@
 - {code: SPR_SD_GASOLINE_DIESEL, name_zh: 山東汽油 − 柴油, module: refinery, group: 中國成品油價差, unit: CNY/t,
    formula: "SD_GASOLINE_92 - SD_DIESEL_0"}
 
+# ---------- 山東地煉利潤對照（隆眾的周度利潤，只看不進信號） ----------
+# 平台的山東地煉模型（RM_CN_FUEL_SD_MARGIN）和隆眾的綜合利潤口徑不同（原油成本、收率、加工費），水平會有差距；
+# 看的是差距穩不穩定：穩定說明模型的漲跌可信，忽大忽小就要查收率或原油成本的假設
+- {code: REF_SD_PROFIT_LZ, name_zh: 隆眾山東地煉綜合利潤, module: refinery, group: 山東地煉利潤對照, unit: CNY/t,
+   formula: "LZ_SD_TEAPOT_PROFIT"}
+- {code: REF_SD_PROFIT_LZ_FCC, name_zh: 隆眾山東地煉催化利潤, module: refinery, group: 山東地煉利潤對照, unit: CNY/t,
+   formula: "LZ_SD_TEAPOT_PROFIT_FCC"}
+- {code: REF_SD_PROFIT_LZ_COKING, name_zh: 隆眾山東地煉焦化利潤, module: refinery, group: 山東地煉利潤對照, unit: CNY/t,
+   formula: "LZ_SD_TEAPOT_PROFIT_COKING"}
+- {code: REF_SD_MODEL_VS_LZ, name_zh: 平台山東地煉毛利 − 隆眾綜合利潤, module: refinery, group: 山東地煉利潤對照, unit: CNY/t,
+   ffill_limit: 7, formula: "RM_CN_FUEL_SD_MARGIN - LZ_SD_TEAPOT_PROFIT",
+   notes: 正 = 平台算得比隆眾高。差距穩定就說明模型的漲跌可信}
+
 # ---------- 化工價差 ----------
 - {code: SPR_PXN, name_zh: PX − 石腦油（PXN）, module: refinery, group: 化工價差, unit: USD/t,
    formula: "PX_CFR_CHINA - JAPAN_NAPHTHA"}

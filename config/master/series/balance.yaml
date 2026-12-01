@@ -170,6 +170,17 @@ series:
      frequency: weekly, module: refinery, calendar: CN, provider: cn_vendor,
      aliases: ["山東地煉開工率", "山東地煉常減壓開工率", "Shandong Teapot Utilization"],
      lseg: {ric: "LZNCRDSDIROPRW", field: TRDPRC_1}, notes: 隆眾的山東獨立煉廠常減壓開工率，周度}
+  # 隆眾自己算的山東地煉利潤（周度）：只作為平台山東地煉模型的對照基準，不進任何信號。
+  # 隆眾的口徑：原油按各主流油種訂貨時的貼水 + 到貨時的布倫特，扣消費稅和地方稅，未扣財務費用和所得稅
+  - {code: LZ_SD_TEAPOT_PROFIT, name_zh: 隆眾山東地煉綜合利潤, commodity: CN_FUNDAMENTAL, location: SHANDONG, kind: diff, unit: CNY/t,
+     frequency: weekly, module: refinery, calendar: CN, provider: cn_vendor,
+     aliases: ["山東地煉綜合利潤", "隆眾地煉綜合利潤"], lseg: {ric: "LZNGDSDIRCPPW", field: TRDPRC_1}}
+  - {code: LZ_SD_TEAPOT_PROFIT_FCC, name_zh: 隆眾山東地煉催化利潤, commodity: CN_FUNDAMENTAL, location: SHANDONG, kind: diff, unit: CNY/t,
+     frequency: weekly, module: refinery, calendar: CN, provider: cn_vendor,
+     aliases: ["山東地煉催化利潤", "隆眾地煉催化利潤"], lseg: {ric: "LZNGDSDIRCTPW", field: TRDPRC_1}}
+  - {code: LZ_SD_TEAPOT_PROFIT_COKING, name_zh: 隆眾山東地煉焦化利潤, commodity: CN_FUNDAMENTAL, location: SHANDONG, kind: diff, unit: CNY/t,
+     frequency: weekly, module: refinery, calendar: CN, provider: cn_vendor,
+     aliases: ["山東地煉焦化利潤", "隆眾地煉焦化利潤"], lseg: {ric: "LZNGDSDIRCKPW", field: TRDPRC_1}}
   - {code: CN_MAJOR_REFINERY_UTIL, name_zh: 中國主營煉廠開工率, commodity: CN_FUNDAMENTAL, location: CHINA, kind: ratio, unit: pct,
      frequency: weekly, module: refinery, calendar: CN, provider: cn_vendor,
      aliases: ["主營煉廠開工率", "中國主營煉廠開工率", "China Major Refinery Utilization"]}
