@@ -169,6 +169,23 @@ def _check_freshness(session: Session, cfg: Config, settings: Settings, job: Job
     return "failed", f"{len(problems)} 條序列超過期限沒有更新：\n" + "\n".join(lines) + more, detail
 
 
+def _check_parameters(session: Session, cfg: Config, settings: Settings, job: JobDef) -> Result:
+    """手填的參數有該更新的就記為失敗：和斷更一樣走失敗通知的流程（首次提醒、持續提醒、恢復）。"""
+    from . import parameters
+    result = parameters.review_status(session, cfg.parameters)
+    if result["checked"] == 0:
+        return "skipped", "沒有設了更新期限的參數", {}
+    problems = [r for r in result["rows"] if r["status"] != "ok"]
+    detail = {"due": [{k: r[k] for k in ("key", "name_zh", "status", "last", "text")} for r in problems],
+              "checked": result["checked"]}
+    if not problems:
+        return "ok", f"檢查了 {result['checked']} 個手填的參數，都在期限內", detail
+    lines = [f"{r['name_zh']}（{r['key']}）：{r['text']}" + (f"。{r['why']}" if r["why"] else "")
+             for r in problems[:MAX_LISTED]]
+    more = f"\n……另有 {len(problems) - MAX_LISTED} 個" if len(problems) > MAX_LISTED else ""
+    return "failed", f"{len(problems)} 個手填的參數該更新了：\n" + "\n".join(lines) + more, detail
+
+
 def _backup(session: Session, cfg: Config, settings: Settings, job: JobDef) -> Result:
     """做一份定時備份並校驗，再按保留策略清理舊的定時備份。"""
     from . import backup
@@ -225,7 +242,7 @@ def _news(session: Session, cfg: Config, settings: Settings, job: JobDef) -> Res
 
 
 ACTIONS = {"pull": _pull, "import_folder": _import_folder, "report": _report, "check_freshness": _check_freshness,
-           "backup": _backup, "calendar": _calendar, "news": _news}
+           "check_parameters": _check_parameters, "backup": _backup, "calendar": _calendar, "news": _news}
 
 
 # ------------------------------ 認領與執行 ------------------------------

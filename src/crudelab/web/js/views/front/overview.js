@@ -4,12 +4,16 @@ import { adminLink } from "../../site.js";
 import { deltaCell, esc, num, statusTag } from "../../ui.js";
 
 export async function render(main) {
-  const [o, models, indicators, balances, sig, fresh] = await Promise.all(
-    [api("/overview"), api("/refineries"), api("/indicators"), api("/balances"), api("/signals"), api("/freshness")]);
+  const [o, models, indicators, balances, sig, fresh, review] = await Promise.all(
+    [api("/overview"), api("/refineries"), api("/indicators"), api("/balances"), api("/signals"), api("/freshness"), api("/parameters/review")]);
   const headline = ["SPR_BRENT_WTI", "SPR_BRENT_DUBAI", "SPR_SC_BRENT", "TS_BRENT_M1_M3", "TS_WTI_M1_M3",
                     "CRK_US_321", "CRK_ICE_GASOIL", "CRK_SG_GASOIL", "STK_US_CRUDE_VS_5Y", "DEM_US_TOTAL_YOY"]
     .map((code) => indicators.find((i) => i.code === code)).filter(Boolean);
   const todo = [];
+  if (review.due) {
+    const names = review.rows.filter((r) => r.status === "due").slice(0, 4).map((r) => esc(r.name_zh));
+    todo.push(`<b>有 ${review.due} 個手填的參數該更新了</b>（${names.join("、")}${review.due > 4 ? " 等" : ""}），用到它們的數字可能已經過時。到${adminLink("params", "參數")}更新或確認。`);
+  }
   if (fresh.problems) {
     const names = fresh.rows.filter((r) => r.status === "stale" || r.status === "never").slice(0, 4).map((r) => esc(r.name_zh));
     todo.push(`<b>有 ${fresh.problems} 條序列超過期限沒有更新</b>（${names.join("、")}${fresh.problems > 4 ? " 等" : ""}），用到它們的數字可能是舊的。詳見${adminLink("series", "序列")}。`);

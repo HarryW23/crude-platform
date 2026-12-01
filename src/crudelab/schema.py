@@ -316,6 +316,27 @@ class VersionDef(Strict):
     note: str | None = None
 
 
+class ReviewRule(Strict):
+    """手填的參數多久該看一次（parameters.review）。到期沒有更新、也沒有確認過「沒有變化」，就提醒。
+
+    二選一：
+      days    距上一次更新或確認超過這麼多天就提醒（配額、稅率這類不定期調整的）
+      yearly  每年這一天（MM-DD）會有新值：過了這天還沒有當年的新版本、也沒確認過，就提醒（Worldscale 基準費率）
+    why 寫給看到提醒的人：為什麼要更新、新值上哪裡找。
+    """
+    days: int | None = Field(default=None, ge=1, le=3650)
+    yearly: str | None = Field(default=None, pattern=r"^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$")
+    why: str | None = None
+
+    @model_validator(mode="after")
+    def _one(self):
+        if (self.days is None) == (self.yearly is None):
+            raise ValueError("review 的 days 和 yearly 必須寫一個，且只能寫一個")
+        if self.yearly is not None:
+            date(2024, int(self.yearly[:2]), int(self.yearly[3:]))       # 2024 是閏年：02-29 可以，02-30 不行
+        return self
+
+
 class ParameterDef(Strict):
     """參數 = 帶生效日期的常數。
 
@@ -331,6 +352,7 @@ class ParameterDef(Strict):
     versions: list[VersionDef] = []
     verified: bool = False
     model: str | None = None       # 由哪個煉廠模型生成（手寫的參數不填）
+    review: ReviewRule | None = None   # 多久該看一次；不寫 = 不會變的常數（換算係數等），不提醒
 
     @model_validator(mode="after")
     def _one_way(self):
@@ -597,6 +619,7 @@ class JobDef(Strict):
       import_folder    導入收件夾裡的 Excel / CSV（source = 記在哪個數據源名下；folder = data/ 下的文件夾）
       report           生成報告（kind = daily / weekly / monthly；narrative = 是否讓大模型加解讀）
       check_freshness  檢查數據有沒有斷更（規則在 freshness.yaml）。有斷更時記為失敗，從而觸發通知
+      check_parameters 檢查手填的參數有沒有該更新的（每個參數的 review 規則）。有就記為失敗，從而觸發通知
       backup           備份數據庫、配置和原始文件，並按 backup.yaml 清理舊的定時備份
       calendar         同步金十財經日曆（含市場預期），把超預期換算成序列（規則在 jin10.yaml）
       news             同步金十快訊，只收錄命中原油關鍵詞的（關鍵詞在 jin10.yaml）
@@ -604,7 +627,8 @@ class JobDef(Strict):
     code: str = Code
     name_zh: str
     enabled: bool = True
-    action: Literal["pull", "import_folder", "report", "check_freshness", "backup", "calendar", "news"]
+    action: Literal["pull", "import_folder", "report", "check_freshness", "check_parameters", "backup", "calendar",
+                    "news"]
     at: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     days: list[Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]] | Literal["daily", "weekdays"] = "daily"
     day_of_month: int | None = Field(default=None, ge=1, le=28)

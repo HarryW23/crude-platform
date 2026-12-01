@@ -3,16 +3,29 @@
 # 歷史的超產 / 欠產才會按當時的配額算。自願減產（沙特等額外減的部分）是否算進配額，按你們的口徑統一。
 # 產能指「可持續產能」（90 天內能達到並維持的產量），常用 IEA / EIA 的估計；伊朗不受配額約束，只算產能。
 
-- {key: OPEC_QUOTA_SAUDI, name_zh: 沙特配額, unit: kb/d, group: OPEC+ 配額}
-- {key: OPEC_QUOTA_IRAQ, name_zh: 伊拉克配額, unit: kb/d, group: OPEC+ 配額}
-- {key: OPEC_QUOTA_UAE, name_zh: 阿聯酋配額, unit: kb/d, group: OPEC+ 配額}
-- {key: OPEC_QUOTA_KUWAIT, name_zh: 科威特配額, unit: kb/d, group: OPEC+ 配額}
-- {key: OPEC_QUOTA_RUSSIA, name_zh: 俄羅斯配額, unit: kb/d, group: OPEC+ 配額}
+# 更新提醒：配額看每月的 OPEC+ 會議，產能半年看一次。看過沒有變化的，在後台參數頁點「沒有變化，確認」。
+- {key: OPEC_QUOTA_SAUDI, name_zh: 沙特配額, unit: kb/d, group: OPEC+ 配額,
+   review: {days: 35, why: "OPEC+ 大約每月開一次會：對照最新一次會議新聞稿的配額表（opec.org）"}}
+- {key: OPEC_QUOTA_IRAQ, name_zh: 伊拉克配額, unit: kb/d, group: OPEC+ 配額,
+   review: {days: 35, why: "OPEC+ 大約每月開一次會：對照最新一次會議新聞稿的配額表（opec.org）"}}
+- {key: OPEC_QUOTA_UAE, name_zh: 阿聯酋配額, unit: kb/d, group: OPEC+ 配額,
+   review: {days: 35, why: "OPEC+ 大約每月開一次會：對照最新一次會議新聞稿的配額表（opec.org）"}}
+- {key: OPEC_QUOTA_KUWAIT, name_zh: 科威特配額, unit: kb/d, group: OPEC+ 配額,
+   review: {days: 35, why: "OPEC+ 大約每月開一次會：對照最新一次會議新聞稿的配額表（opec.org）"}}
+- {key: OPEC_QUOTA_RUSSIA, name_zh: 俄羅斯配額, unit: kb/d, group: OPEC+ 配額,
+   review: {days: 35, why: "OPEC+ 大約每月開一次會：對照最新一次會議新聞稿的配額表（opec.org）"}}
 # 2025 年起逐月增產的「八國」（V8）另外三國：哈薩克斯坦長期超產、有補償減產計劃，阿爾及利亞、阿曼量小
-- {key: OPEC_QUOTA_KAZAKHSTAN, name_zh: 哈薩克斯坦配額, unit: kb/d, group: OPEC+ 配額}
-- {key: OPEC_QUOTA_ALGERIA, name_zh: 阿爾及利亞配額, unit: kb/d, group: OPEC+ 配額}
-- {key: OPEC_QUOTA_OMAN, name_zh: 阿曼配額, unit: kb/d, group: OPEC+ 配額}
-- {key: OPEC_CAPACITY_SAUDI, name_zh: 沙特可持續產能, unit: kb/d, group: OPEC+ 產能}
-- {key: OPEC_CAPACITY_IRAQ, name_zh: 伊拉克可持續產能, unit: kb/d, group: OPEC+ 產能}
-- {key: OPEC_CAPACITY_UAE, name_zh: 阿聯酋可持續產能, unit: kb/d, group: OPEC+ 產能}
-- {key: OPEC_CAPACITY_KUWAIT, name_zh: 科威特可持續產能, unit: kb/d, group: OPEC+ 產能}
+- {key: OPEC_QUOTA_KAZAKHSTAN, name_zh: 哈薩克斯坦配額, unit: kb/d, group: OPEC+ 配額,
+   review: {days: 35, why: "OPEC+ 大約每月開一次會：對照最新一次會議新聞稿的配額表（opec.org）"}}
+- {key: OPEC_QUOTA_ALGERIA, name_zh: 阿爾及利亞配額, unit: kb/d, group: OPEC+ 配額,
+   review: {days: 35, why: "OPEC+ 大約每月開一次會：對照最新一次會議新聞稿的配額表（opec.org）"}}
+- {key: OPEC_QUOTA_OMAN, name_zh: 阿曼配額, unit: kb/d, group: OPEC+ 配額,
+   review: {days: 35, why: "OPEC+ 大約每月開一次會：對照最新一次會議新聞稿的配額表（opec.org）"}}
+- {key: OPEC_CAPACITY_SAUDI, name_zh: 沙特可持續產能, unit: kb/d, group: OPEC+ 產能,
+   review: {days: 180, why: "可持續產能：對照 IEA 月報或 EIA 的最新估計"}}
+- {key: OPEC_CAPACITY_IRAQ, name_zh: 伊拉克可持續產能, unit: kb/d, group: OPEC+ 產能,
+   review: {days: 180, why: "可持續產能：對照 IEA 月報或 EIA 的最新估計"}}
+- {key: OPEC_CAPACITY_UAE, name_zh: 阿聯酋可持續產能, unit: kb/d, group: OPEC+ 產能,
+   review: {days: 180, why: "可持續產能：對照 IEA 月報或 EIA 的最新估計"}}
+- {key: OPEC_CAPACITY_KUWAIT, name_zh: 科威特可持續產能, unit: kb/d, group: OPEC+ 產能,
+   review: {days: 180, why: "可持續產能：對照 IEA 月報或 EIA 的最新估計"}}

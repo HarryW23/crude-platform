@@ -17,6 +17,7 @@
 #     pull           從接口取數。還沒配密鑰時只記「跳過」，不算失敗
 #     report         生成報告。kind: daily / weekly / monthly；narrative: true 會調用大模型寫解讀（要花錢）
 #     check_freshness  檢查數據有沒有斷更（規則在 freshness.yaml）。有斷更時記為失敗，從而觸發通知
+#     check_parameters 檢查手填的參數有沒有該更新的（parameters/*.yaml 的 review）。有就記為失敗，從而觸發通知
 #     backup         備份數據庫、配置和原始文件，並清理舊備份（位置和保留策略在 backup.yaml）
 #     calendar       同步金十財經日曆，把超預期換算成序列（規則在 jin10.yaml）
 #     news           同步金十快訊，只收錄命中原油關鍵詞的
@@ -51,6 +52,8 @@ jobs:
 
   # 每個工作日早上檢查一次有沒有數據斷更；持續斷更時按 notifications.yaml 的 repeat_hours 提醒
   - {code: CHECK_FRESHNESS, name_zh: 檢查數據斷更, action: check_freshness, at: "09:15", days: weekdays}
+  # 手填的參數（配額、基準費率、稅率、模型假設等）有沒有該更新的：每個參數的期限寫在 parameters/*.yaml 的 review
+  - {code: CHECK_PARAMETERS, name_zh: 檢查參數更新, action: check_parameters, at: "09:20", days: weekdays}
 
   # 報告等數據導入完再生成：收件夾在 18:30 那一輪導完、當天的 EIA 取完（包括重試）。最多等 2 小時
   - {code: REPORT_DAILY, name_zh: 生成日報, action: report, kind: daily, at: "18:30", days: weekdays,

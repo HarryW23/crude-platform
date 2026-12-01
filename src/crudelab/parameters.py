@@ -69,6 +69,67 @@ def _check_yield_total(session: Session, param: Parameter, value: float, valid_f
         raise ParameterError(f"改完之後這個模型各產品的收率之和是 {total:.3f}，超過 1：先把別的產品收率調低")
 
 
+CONFIRM_NOTE = "確認沒有變化"
+
+
+def confirm(session: Session, key: str, actor: str = "local") -> ParameterVersion:
+    """看過了，數值沒有變：把目前生效的值原樣再記一筆。留下誰、什麼時候確認的，更新提醒從這一天重新算。"""
+    today = date.today()
+    current = [v for v in effective_versions(session, key) if v.valid_from <= today]
+    if session.get(Parameter, key) is None:
+        raise ParameterError(f"沒有名為 {key} 的參數")
+    if not current:
+        raise ParameterError("這個參數還沒有數值，沒有可以確認的：先填一個值")
+    return set_value(session, key, current[-1].value, current[-1].valid_from, CONFIRM_NOTE, actor)
+
+
+def review_status(session: Session, definitions: dict, today: date | None = None) -> dict:
+    """手填的參數哪些該更新了。definitions = 配置裡的參數定義（key → ParameterDef），只看寫了 review 的。
+
+    每個參數的狀態：
+      ok       還在期限內
+      due      到期了：超過 days 沒有更新或確認；或過了 yearly 那天，還沒有當年生效的新版本、之後也沒確認過
+      missing  還沒有填過值
+    「上一次」取所有版本裡最晚的錄入時間：改數值、更正、確認沒有變化都算。
+    """
+    today = today or date.today()
+    touched: dict[str, date] = {}
+    newest: dict[str, date] = {}
+    for v in session.scalars(select(ParameterVersion)):
+        day = v.created_at.date()
+        touched[v.key] = max(touched.get(v.key, day), day)
+        if v.valid_from <= today:
+            newest[v.key] = max(newest.get(v.key, v.valid_from), v.valid_from)
+    active = set(session.scalars(select(Parameter.key).where(Parameter.active)))
+    rows = []
+    for key, d in definitions.items():
+        rule = d.review
+        if rule is None or key not in active:
+            continue
+        row = {"key": key, "name_zh": d.name_zh, "group": d.group, "why": rule.why, "days": rule.days,
+               "yearly": rule.yearly, "last": touched[key].isoformat() if key in touched else None,
+               "age": (today - touched[key]).days if key in touched else None, "status": "ok", "text": ""}
+        if key not in touched:
+            row["status"], row["text"] = "missing", "還沒有填過值"
+        elif rule.days is not None:
+            if row["age"] > rule.days:
+                row["status"] = "due"
+                row["text"] = f"上次更新或確認是 {row['age']} 天前（{row['last']}），期限 {rule.days} 天"
+        else:
+            mm, dd = int(rule.yearly[:2]), int(rule.yearly[3:])
+            due = date(today.year, mm, min(dd, 28) if mm == 2 else dd)              # 02-29 在平年按 28 日
+            if today >= due and newest.get(key, date.min) < due and touched[key] < due:
+                row["status"] = "due"
+                row["text"] = f"{today.year} 年的新值（每年 {rule.yearly} 更新）還沒有填"
+        rows.append(row)
+    order = {"due": 0, "missing": 1, "ok": 2}
+    rows.sort(key=lambda r: (order[r["status"]], r["group"], r["key"]))
+    problems = [r for r in rows if r["status"] != "ok"]
+    return {"today": today.isoformat(), "checked": len(rows), "problems": len(problems),
+            "due": sum(r["status"] == "due" for r in rows), "missing": sum(r["status"] == "missing" for r in rows),
+            "rows": rows}
+
+
 def set_verified(session: Session, key: str, verified: bool) -> None:
     param = session.get(Parameter, key)
     if param is None:

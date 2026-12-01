@@ -36,6 +36,7 @@ def list_parameters(session: Session = DB, state: AppState = Depends(get_state))
             if name in state.cfg.parameters:
                 used.setdefault(name, []).append(code)
     today = date.today()
+    review = {r["key"]: r for r in service.review_status(session, state.cfg.parameters, today)["rows"]}
     out = []
     for p in session.scalars(select(Parameter).where(Parameter.active).order_by(Parameter.group, Parameter.key)):
         versions = service.effective_versions(session, p.key)
@@ -44,8 +45,15 @@ def list_parameters(session: Session = DB, state: AppState = Depends(get_state))
                     "description": p.description, "verified": p.verified,
                     "value": current.value if current else None,
                     "valid_from": current.valid_from if current else None,
-                    "n_versions": len(versions), "used_by": used.get(p.key, [])})
+                    "n_versions": len(versions), "used_by": used.get(p.key, []),
+                    "review": review.get(p.key)})
     return out
+
+
+@router.get("/parameters/review")
+def parameters_review(session: Session = DB, state: AppState = Depends(get_state)):
+    """手填的參數哪些該更新了（每個參數的 review 規則）。兩個站點都能看。"""
+    return service.review_status(session, state.cfg.parameters)
 
 
 @router.get("/parameters/{key}/versions")
@@ -63,6 +71,16 @@ def list_versions(key: str, session: Session = DB):
 def add_version(key: str, body: NewVersion, session: Session = DB, actor: str = Depends(get_actor)):
     try:
         version = service.set_value(session, key, body.value, body.valid_from, body.note, actor)
+    except service.ParameterError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"key": key, "value": version.value, "valid_from": version.valid_from}
+
+
+@admin_router.post("/parameters/{key}/confirm")
+def confirm(key: str, session: Session = DB, actor: str = Depends(get_actor)):
+    """看過了，沒有變化：原樣再記一筆，更新提醒從今天重新算。"""
+    try:
+        version = service.confirm(session, key, actor)
     except service.ParameterError as exc:
         raise HTTPException(400, str(exc)) from exc
     return {"key": key, "value": version.value, "valid_from": version.valid_from}

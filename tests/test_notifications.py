@@ -135,14 +135,15 @@ def test_tick_sends_notifications_and_switches_silence_them(ready, cfg, session,
     monkeypatch.setattr(jobs.find_job(cfg, "PULL_EIA"), "retries", 0)       # 這裡測通知；重試另有測試
     results = {r["job"]: r for r in scheduler.tick(cfg, ready, T0)}
     assert results["PULL_EIA"]["status"] == "failed" and results["PULL_EIA"]["notified"] == "failure"
-    assert results["REPORT_DAILY"]["notified"] is None and len(outbox) == 1
-    assert scheduler.status(cfg, T0)["failing"] == ["PULL_EIA"]              # 站內提醒用的清單
+    assert results["CHECK_PARAMETERS"]["notified"] == "failure"              # 配額、基準費率等手填的參數還沒填
+    assert results["REPORT_DAILY"]["notified"] is None and len(outbox) == 2
+    assert set(scheduler.status(cfg, T0)["failing"]) == {"PULL_EIA", "CHECK_PARAMETERS"}   # 站內提醒用的清單
 
     flip("channel:WECOM", False, cfg)                                        # 關掉渠道：記錄還在，但沒有發出
     assert notifications.send(cfg, "x", "y", event="failure", job_code="PULL_EIA") == {}
     flip("channel:WECOM", True, cfg)
     flip("notify", False, cfg)                                               # 通知總開關
-    assert notifications.send(cfg, "x", "y", event="failure") == {} and len(outbox) == 1
+    assert notifications.send(cfg, "x", "y", event="failure") == {} and len(outbox) == 2
     assert notifications.send(cfg, "x", "y", event="test", only="WECOM", ignore_switches=True) == {"WECOM": "ok"}
 
 

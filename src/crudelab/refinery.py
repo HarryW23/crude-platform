@@ -26,7 +26,10 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Protocol
 
-from .schema import IndicatorDef, ParameterDef, RefineryModelDef
+from .schema import IndicatorDef, ParameterDef, RefineryModelDef, ReviewRule
+
+# 模型的收率、配比、成本都是人定的假設：一年至少看一次還合不合適
+REVIEW = ReviewRule(days=365, why="煉廠模型的假設（收率、配比、加工費）：對照最近的裝置情況和行業口徑看一次")
 
 
 @dataclass(frozen=True)
@@ -74,7 +77,8 @@ def compile_model(m: RefineryModelDef) -> tuple[list[ParameterDef], list[Indicat
 
     def param(key: str, name: str, unit: str, value: float | None, description: str | None = None) -> str:
         params.append(ParameterDef(key=key, name_zh=name, unit=unit, group=group, value=value,
-                                   description=description, verified=False, model=m.code))
+                                   description=description, verified=False, model=m.code,
+                                   review=REVIEW))
         return key
 
     def indicator(suffix: str, name: str, formula: str, hidden: bool = True) -> str:

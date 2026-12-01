@@ -207,6 +207,10 @@ def after_run(cfg: Config, job: JobDef, run_id: int) -> str | None:
         title = {"failure": "數據斷更", "reminder": "數據仍未更新", "recovery": "數據已恢復更新"}[event]
         tail = "" if event == "recovery" else "\n到後台的「序列」頁查看全部序列的更新狀態。"
         body = f"{message}{tail}"
+    elif job.action == "check_parameters":
+        title = {"failure": "參數該更新了", "reminder": "參數仍未更新", "recovery": "參數已更新"}[event]
+        tail = "" if event == "recovery" else "\n到後台的「參數」頁更新；數值沒有變的，點「沒有變化，確認」。"
+        body = f"{message}{tail}"
     else:
         title = {"failure": f"定時任務失敗：{job.name_zh}", "reminder": f"定時任務仍在失敗：{job.name_zh}",
                  "recovery": f"定時任務已恢復：{job.name_zh}"}[event]

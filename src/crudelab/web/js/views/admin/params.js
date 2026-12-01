@@ -8,20 +8,29 @@ export async function render(main) {
   main.innerHTML = `<h2>參數</h2>
     <p class="sub">公式和模型裡用到的所有常數。每個值都帶生效日期：填了生效日期，只影響那天之後的計算，歷史結果不變；不填則視為更正目前的值。所有改動都保留。</p>
     <div class="row" style="margin-bottom:14px"><input id="q" placeholder="搜尋" size="20" aria-label="搜尋">
-      <label><input type="checkbox" id="todo"> 只看待處理（缺值或待核對）</label></div><div id="calib"></div><div id="editor"></div><div id="list"></div>`;
+      <label><input type="checkbox" id="todo"> 只看待處理（缺值、待核對或該更新）</label></div><div id="due"></div><div id="calib"></div><div id="editor"></div><div id="list"></div>`;
   const $ = (id) => main.querySelector("#" + id);
   calibration($("calib"), () => render(main));
 
+  const late = (p) => p.review && p.review.status !== "ok";
+  const overdue = rows.filter(late);
+  if (overdue.length) {
+    $("due").innerHTML = `<div class="msg warn"><b>${overdue.length} 個手填的參數該更新了</b>（${overdue.slice(0, 5).map((p) => esc(p.name_zh)).join("、")}${overdue.length > 5 ? " 等" : ""}）。
+      點開參數填新值；看過確實沒有變的，點「沒有變化，確認」，提醒從今天重新算。</div>`;
+  }
+  const reviewTag = (p) => !late(p) ? "" : ` <span class="tag warn" title="${esc(p.review.text)}">${p.review.status === "missing" ? "待填" : "該更新"}</span>`;
+  const rule = (r) => r.yearly ? `每年 ${r.yearly} 有新值` : `每 ${r.days} 天看一次`;
+
   const draw = () => {
     const q = $("q").value.toLowerCase(), todo = $("todo").checked;
-    const list = rows.filter((p) => (!q || (p.key + p.name_zh + p.group).toLowerCase().includes(q)) && (!todo || p.value == null || !p.verified));
+    const list = rows.filter((p) => (!q || (p.key + p.name_zh + p.group).toLowerCase().includes(q)) && (!todo || p.value == null || !p.verified || late(p)));
     const groups = new Map();
     for (const p of list) { if (!groups.has(p.group)) groups.set(p.group, []); groups.get(p.group).push(p); }
     $("list").innerHTML = [...groups].map(([name, items]) => `<div class="panel"><h2>${esc(name)}</h2><div class="scroll"><table>
       <tr><th>參數</th><th class="n">當前值</th><th>單位</th><th>生效自</th><th>狀態</th><th>說明</th><th class="n">用到的指標</th></tr>
       ${items.map((p) => `<tr class="click" data-key="${p.key}"><td>${esc(p.name_zh)}<div class="mono muted">${p.key}</div></td>
         <td class="n">${p.value ?? "—"}</td><td class="nw">${p.unit === "1" ? "" : esc(p.unit)}</td><td class="nw">${since(p.valid_from)}${p.n_versions > 1 ? ` <span class="muted">（共 ${p.n_versions} 段）</span>` : ""}</td>
-        <td>${p.value == null ? '<span class="tag warn">缺值</span>' : p.verified ? '<span class="tag ok">已核對</span>' : '<span class="tag warn">待核對</span>'}</td>
+        <td>${p.value == null ? '<span class="tag warn">缺值</span>' : p.verified ? '<span class="tag ok">已核對</span>' : '<span class="tag warn">待核對</span>'}${reviewTag(p)}</td>
         <td>${esc(p.description ?? "")}</td><td class="n">${p.used_by.length}</td></tr>`).join("")}</table></div></div>`).join("")
       || '<p class="muted">沒有符合條件的參數。</p>';
     main.querySelectorAll("tr[data-key]").forEach((tr) => tr.addEventListener("click", () => edit(tr.dataset.key)));
@@ -38,7 +47,9 @@ export async function render(main) {
         <span class="ink2">${p.unit === "1" ? "" : esc(p.unit)}</span>
         <label>生效日期 <input type="date" id="pd"></label><span class="muted">不填 = 更正目前的值</span>
         <label>原因 <input id="pn" size="18"></label><button class="btn primary" id="psave">保存</button>
-        ${p.value != null && !p.verified ? '<button class="btn" id="pverify">數值無誤，標為已核對</button>' : ""}</div><div id="pmsg"></div>
+        ${p.value != null && !p.verified ? '<button class="btn" id="pverify">數值無誤，標為已核對</button>' : ""}
+        ${p.value != null && p.review ? '<button class="btn" id="pconfirm">沒有變化，確認</button>' : ""}</div><div id="pmsg"></div>
+      ${p.review ? `<div class="msg ${late(p) ? "warn" : ""}">更新提醒：${rule(p.review)}。${late(p) ? `<b>${esc(p.review.text)}</b>。` : p.review.last ? `上次更新或確認：${p.review.last}。` : ""}${esc(p.review.why ?? "")}</div>` : ""}
       ${isSensitivity ? `<div class="msg ${est.status === "ok" ? "" : "warn"}">歷史估計：${est.value == null ? "沒有結果" : `<b>${num(est.value, 3)}</b>（95% 區間 ${num(est.low, 3)} – ${num(est.high, 3)}，t = ${num(est.t, 1)}，${est.n} 個月）`}。${esc(est.message)}。
         ${est.status === "ok" ? '<button class="btn" id="padopt" style="margin-left:8px">採用這個估計（今天起生效）</button>' : ""}</div>` : ""}
       <h3>版本記錄</h3><div class="scroll"><table><tr><th>生效自</th><th class="n">數值</th><th>原因</th><th>錄入者</th><th>錄入時間（${zoneLabel()}）</th><th></th></tr>
@@ -56,6 +67,9 @@ export async function render(main) {
     });
     box.querySelector("#padopt")?.addEventListener("click", async () => {
       try { await api("/projection/sensitivity/adopt", { method: "POST" }); await render(main); } catch (e) { fail(e); }
+    });
+    box.querySelector("#pconfirm")?.addEventListener("click", async () => {
+      try { await api(`/parameters/${key}/confirm`, { method: "POST" }); await render(main); } catch (e) { fail(e); }
     });
     box.querySelector("#pverify")?.addEventListener("click", async () => {
       try { await api(`/parameters/${key}/verify`, { json: { verified: true } }); await render(main); } catch (e) { fail(e); }
