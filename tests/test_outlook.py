@@ -533,3 +533,20 @@ def test_balance_period_starting_on_the_horizon_end_is_not_counted():
     assert n == 1 and change == pytest.approx(-1.0) and stock == pytest.approx(-7.0)
     change, stock, n = _balance_change(base, scenario, today, end + pd.Timedelta(days=1), 31)
     assert n == 2 and stock == pytest.approx(-7.0 - 5.0)                    # 多一天就跨進 12 月
+
+
+def test_a_month_that_has_ended_is_not_averaged_in_on_the_first_of_the_next_month():
+    """12 月 1 日算一周的期限：11 月（30 天）已經結束，和期限沒有重疊，不能算進平衡變化的平均。
+    之前按「期初 + 31 天」估期末，11 月會被當成還有一天，平均被攤薄一半（每逢小月之後的 1 日出錯）。"""
+    import pandas as pd
+    months = pd.to_datetime(["2026-11-01", "2026-12-01", "2027-01-01"])
+    base = pd.Series([0.5, 0.5, 0.5], index=months)
+    scenario = pd.Series([0.5, -0.5, -0.5], index=months)                # 12 月起少供應 1
+    today = pd.Timestamp("2026-12-01")
+    assert projection._balance_change(base, scenario, today, today + pd.Timedelta(days=7), 31) == (-1.0, -7.0, 1)
+    end = today + pd.Timedelta(days=91)                  # 三個月：12 月、1 月（1 月之後沒有數據，最多算 31 天）
+    assert projection._balance_change(base, scenario, today, end, 31) == (-1.0, -62.0, 2)
+    late = pd.Timestamp("2026-11-30")                                    # 11 月最後一天：還有一天重疊，11 月要算
+    assert projection._balance_change(base, scenario, late, late + pd.Timedelta(days=7), 31) == (-0.5, -6.0, 2)
+    assert projection._balance_change(base, scenario, pd.Timestamp("2027-06-01"), pd.Timestamp("2027-06-08"), 31) \
+        == (None, None, 0)

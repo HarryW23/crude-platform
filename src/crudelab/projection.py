@@ -265,20 +265,22 @@ def _balance_change(base: pd.Series, scenario: pd.Series, today: pd.Timestamp, e
     平衡的單位是「每日」（例如 百萬桶/日），乘上天數就是庫存（百萬桶）。
     """
     frame = pd.DataFrame({"base": base, "scenario": scenario}).dropna()
-    window = frame[(frame.index < end) & (frame.index + pd.Timedelta(days=period_days) > today)]
-    if window.empty:
-        return None, None, 0
-    diff = window["scenario"] - window["base"]
     starts = list(frame.index)
-    stock = 0.0
-    for start, value in diff.items():
-        # 這一期到下一期開始為止（月度數據每期長短不一）；最後一期或中間缺期時最多 period_days 天
-        later = [d for d in starts if d > start]
-        period_end = min(later[0], start + pd.Timedelta(days=period_days)) if later \
-            else start + pd.Timedelta(days=period_days)
+    changes, stock = [], 0.0
+    for i, start in enumerate(starts):
+        # 這一期到下一期開始為止（月度數據每期長短不一）；最後一期或中間缺期時最多 period_days 天。
+        # 重疊天數按這個實際的期末算：只按 period_days 估的話，30 天的月份在下個月 1 日還會被算成有重疊
+        period_end = start + pd.Timedelta(days=period_days)
+        if i + 1 < len(starts):
+            period_end = min(starts[i + 1], period_end)
         overlap = (min(period_end, end) - max(start, today)).days
-        stock += float(value) * max(overlap, 0)
-    return float(diff.mean()), stock, len(window)
+        if overlap > 0:
+            value = float(frame["scenario"].iloc[i] - frame["base"].iloc[i])
+            changes.append(value)
+            stock += value * overlap
+    if not changes:
+        return None, None, 0
+    return sum(changes) / len(changes), stock, len(changes)
 
 
 @dataclass(frozen=True)
