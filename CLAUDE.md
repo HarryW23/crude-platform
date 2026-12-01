@@ -1,5 +1,8 @@
 # crudelab：給 Claude Code 的倉庫約定
 
+新開的對話先讀 [docs/handoff.md](docs/handoff.md)：項目現狀、和倉庫主人協作的習慣、硬性約束、正在等他決定的事。
+做完一輪大的改動後順手更新那份摘要。
+
 ## 提交署名
 
 提交由倉庫主人和 Claude 一起署名，貢獻算在倉庫主人的 GitHub 帳號上：
