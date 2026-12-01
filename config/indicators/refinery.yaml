@@ -46,6 +46,11 @@
 - {code: CN_CRUDE_SC_CNY_T, name_zh: 原油到廠成本（按 SC 估算）, module: refinery, group: 中國原油成本, unit: CNY/t,
    formula: "SC_M1 * BBL_PER_T_CRUDE * (1 + CN_CRUDE_TARIFF) * (1 + CN_VAT_RATE) + CN_PORT_MISC",
    notes: SC 是保稅交割價，加關稅、增值稅和雜費後近似中質含硫原油的到廠成本}
+- {code: CN_CRUDE_BRENT_CNY_T, name_zh: 原油到廠成本（按 Brent 估算）, module: refinery, group: 中國原油成本, unit: CNY/t, ffill_limit: 3,
+   formula: "BRENT_M1 * USDCNY * BBL_PER_T_CRUDE * (1 + CN_CRUDE_TARIFF) * (1 + CN_VAT_RATE) + CN_PORT_MISC",
+   notes: "山東地煉的原油成本用它。地煉的進口油大多按 Brent 計價，隆眾算地煉利潤也是「貼水 + 到貨時的 Brent」。
+     SC 和 Brent 的價差各年差別大（年均從 −186 到 +112 元/噸），用 SC 會把這個價差當成地煉利潤的波動。
+     沒有加油種貼水和運費：地煉實際買的油和 Brent 的差價沒有可靠的數據來源"}
 - {code: CN_CRUDE_ESPO_CNY_T, name_zh: 原油到廠成本（ESPO）, module: refinery, group: 中國原油成本, unit: CNY/t, ffill_limit: 3,
    formula: "CIF_CN_ESPO * BBL_PER_T_ESPO * USDCNY * (1 + CN_CRUDE_TARIFF) * (1 + CN_VAT_RATE) + CN_PORT_MISC"}
 - {code: CN_CRUDE_ARAB_MEDIUM_CNY_T, name_zh: 原油到廠成本（沙特中質）, module: refinery, group: 中國原油成本, unit: CNY/t, ffill_limit: 3,
@@ -53,9 +58,9 @@
 
 # ---------- 中國：成品油價差（含稅價相減，人民幣/噸） ----------
 - {code: CRK_SD_GASOLINE, name_zh: 山東汽油 − 原油成本, module: refinery, group: 中國成品油價差, unit: CNY/t, ffill_limit: 3,
-   formula: "SD_GASOLINE_92 - CN_CRUDE_SC_CNY_T", notes: 含稅價差，未扣消費稅}
+   formula: "SD_GASOLINE_92 - CN_CRUDE_BRENT_CNY_T", notes: 含稅價差，未扣消費稅；原油成本按 Brent 估算}
 - {code: CRK_SD_DIESEL, name_zh: 山東柴油 − 原油成本, module: refinery, group: 中國成品油價差, unit: CNY/t, ffill_limit: 3,
-   formula: "SD_DIESEL_0 - CN_CRUDE_SC_CNY_T", notes: 含稅價差，未扣消費稅}
+   formula: "SD_DIESEL_0 - CN_CRUDE_BRENT_CNY_T", notes: 含稅價差，未扣消費稅；原油成本按 Brent 估算}
 - {code: SPR_SD_GASOLINE_DIESEL, name_zh: 山東汽油 − 柴油, module: refinery, group: 中國成品油價差, unit: CNY/t,
    formula: "SD_GASOLINE_92 - SD_DIESEL_0"}
 

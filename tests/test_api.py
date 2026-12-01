@@ -94,7 +94,7 @@ def test_refinery_api(loaded_client):
     detail = client.get("/api/refineries/CN_FUEL_SD").json()
     assert detail["breakdown"]["date"] == detail["margin"]["last_date"] and len(detail["history"]) > 40
     assert detail["breakdown"]["components"][-1]["value"] == pytest.approx(detail["margin"]["last_value"])
-    assert "SC_M1" in detail["inputs"]["series"] and "CN_VAT_RATE" in detail["inputs"]["parameters"]
+    assert "BRENT_M1" in detail["inputs"]["series"] and "CN_VAT_RATE" in detail["inputs"]["parameters"]
 
     r = client.post("/api/refineries/CN_FUEL_SD/scenario",
                     json={"parameters": {"RM_CN_FUEL_SD_C_OPEX": 400}, "shifts": {"SD_DIESEL_0": 100}})

@@ -43,6 +43,11 @@ async function renderModel(box, code) {
   if (s.unverified_parameters.length) {
     body.insertAdjacentHTML("beforeend", `<div class="msg warn">這個模型有 ${s.unverified_parameters.length} 項假設是暫定值，尚待核對（收率、加工費、稅率等）。結果僅供參考，請到${adminLink("params", "參數")}核對。</div>`);
   }
+  const ref = m.reference;
+  if (ref) {
+    const r = ref.summary;
+    body.insertAdjacentHTML("beforeend", `<div class="msg"><b>行業口徑：${esc(ref.name_zh)} ${r.status === "ok" ? `${num(r.last_value)} ${esc(m.unit)}（${r.last_date}）` : "還沒有數據"}</b>。${esc(ref.note ?? "")}</div>`);
+  }
   if (!b) {
     const why = s.status === "missing_parameter" ? `缺參數：${s.missing_parameters.join("、")}`
       : s.status === "missing_data" ? `缺數據：${s.missing_series.join("、")}` : "各輸入序列的日期沒有重疊";
@@ -51,10 +56,11 @@ async function renderModel(box, code) {
   }
   const lag = m.margin_lagged;
   body.insertAdjacentHTML("beforeend", `<div class="cols"><div><h3>毛利走勢</h3>
-      ${lag ? `<div class="row" style="margin-bottom:6px"><div class="tabs" id="basis">
+      ${lag || ref ? `<div class="row" style="margin-bottom:6px"><div class="tabs" id="basis">
         <button class="on" data-basis="spot">當天口徑 ${num(s.last_value)}</button>
-        <button data-basis="lagged">按採購時點 ${lag.status === "ok" ? num(lag.last_value) : "—"}</button></div>
-        <span class="muted">按採購時點：原料成本取 ${m.feed_lag} 個交易日（約一個月）之前的，煉廠今天加工的是那時定價的油</span></div>` : ""}
+        ${lag ? `<button data-basis="lagged">按採購時點 ${lag.status === "ok" ? num(lag.last_value) : "—"}</button>` : ""}
+        ${ref ? `<button data-basis="reference">${esc(ref.name_zh)} ${ref.summary.status === "ok" ? num(ref.summary.last_value) : "—"}</button>` : ""}</div>
+        ${lag ? `<span class="muted">按採購時點：原料成本取 ${m.feed_lag} 個交易日（約一個月）之前的，煉廠今天加工的是那時定價的油</span>` : ""}</div>` : ""}
       <div id="hist"></div></div>
     <div><h3>毛利拆解 <span class="muted" style="font-weight:400">${b.date}　當天口徑</span></h3><div id="fall"></div></div></div>
     <div id="tables"></div><div id="attr"></div>`);
@@ -63,7 +69,7 @@ async function renderModel(box, code) {
   draw(m.history);
   body.querySelectorAll("#basis button").forEach((btn) => btn.addEventListener("click", () => {
     body.querySelectorAll("#basis button").forEach((x) => x.classList.toggle("on", x === btn));
-    draw(btn.dataset.basis === "lagged" ? m.history_lagged : m.history);
+    draw({ lagged: m.history_lagged, reference: m.history_reference }[btn.dataset.basis] ?? m.history);
   }));
   body.querySelector("#fall").append(waterfall(b.components, { unit: m.unit }));
   renderTables(body.querySelector("#tables"), m, b, null);

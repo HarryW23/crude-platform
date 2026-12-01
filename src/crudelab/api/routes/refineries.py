@@ -31,6 +31,8 @@ def _info(spec: RefinerySpec, engine: IndicatorEngine) -> dict:
     return {"code": d.code, "name_zh": d.name_zh, "kind": d.kind, "location": d.location, "unit": d.unit,
             "notes": d.notes, "has_tax": d.tax is not None, "margin": engine.summary(spec.margin),
             "feed_lag": d.feed_lag,
+            "reference": {"code": d.reference, "name_zh": engine.cfg.indicators[d.reference].name_zh,
+                          "note": d.reference_note, "summary": engine.summary(d.reference)} if d.reference else None,
             "margin_lagged": engine.summary(spec.margin_lagged) if spec.margin_lagged else None}
 
 
@@ -52,10 +54,13 @@ def model_detail(code: str, on: date | None = None, state: AppState = Depends(ge
     spec = _spec(state, code)
     on = _on(engine, spec, on)
     series, params = engine.dependencies(spec.margin)
+    reference = spec.definition.reference
     return {**_info(spec, engine),
             "history": [{"date": ts.date(), "value": float(v)} for ts, v in engine.compute(spec.margin).items()],
             "history_lagged": [{"date": ts.date(), "value": float(v)}
                                for ts, v in engine.compute(spec.margin_lagged).items()] if spec.margin_lagged else [],
+            "history_reference": [{"date": ts.date(), "value": float(v)}
+                                  for ts, v in engine.compute(reference).items()] if reference else [],
             "breakdown": breakdown(engine, spec, on) if on else None,
             "inputs": {"series": series, "parameters": params}}
 

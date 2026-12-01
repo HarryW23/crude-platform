@@ -422,6 +422,9 @@ class RefineryModelDef(Strict):
     # 另算一條「按採購時點」的毛利：原料成本取這麼多期（原料價格的交易日）之前的。0 = 不算。
     # 煉廠今天加工的是一個多月前定價的油，油價大漲大跌時和當天口徑差很多
     feed_lag: int = Field(default=0, ge=0, le=250)
+    # 行業口徑的對照指標（例如數據商調查的利潤）：和模型並排顯示。模型的假設還沒核實時，水平以它為準
+    reference: str | None = None
+    reference_note: str | None = None
     notes: str | None = None
     feedstock: list[FeedDef] = Field(min_length=1)
     products: list[ProductDef] = Field(min_length=1)

@@ -370,6 +370,12 @@ def _validate_dictionary(cfg: Config) -> list[str]:
     for spec in cfg.refineries.values():
         if spec.definition.location not in cfg.locations:
             errors.append(f"煉廠模型 {spec.code}：地區 {spec.definition.location} 不在地區字典裡")
+        ref = spec.definition.reference
+        if ref is not None and ref not in cfg.indicators:
+            errors.append(f"煉廠模型 {spec.code}：reference {ref} 不是指標")
+        elif ref is not None and cfg.indicators[ref].unit != spec.definition.unit:
+            errors.append(f"煉廠模型 {spec.code}：reference {ref} 的單位是 {cfg.indicators[ref].unit}，"
+                          f"和模型的 {spec.definition.unit} 不一樣")
 
     # 序列、參數、指標共用一個命名空間（都會出現在公式裡）
     spaces = (("序列", set(cfg.series)), ("參數", set(cfg.parameters)), ("指標", set(cfg.indicators)),

@@ -11,12 +11,16 @@ kind: fuel
 location: SHANDONG
 unit: CNY/t
 feed_lag: 22
+reference: REF_SD_PROFIT_LZ
+reference_note: 隆眾每周調查的山東地煉綜合利潤（行業通用口徑）。地煉賺不賺錢看這條；本模型用來看拆解和歸因
 notes: >-
   每噸原油的稅後毛利。收率按質量計；沒有列出的產品（丙烯、油漿、乾氣等）和自用損失不計收入。
   瀝青用上期所瀝青期貨主力價近似山東現貨。另有一條按採購時點的毛利：原油成本取 22 個交易日（約一個月）之前的。
-  原料成本預設用 SC 估算；要改成具體油種，把 price 換成 CN_CRUDE_ESPO_CNY_T 等指標，也可以按配比寫多行。
+  原料成本按 Brent 估算（不含油種貼水和運費）；要改成具體油種，把 price 換成 CN_CRUDE_ESPO_CNY_T 等指標，也可以按配比寫多行。
+  利潤的水平以隆眾的山東地煉綜合利潤為準（見 reference）：本模型的收率、加工費還是暫定值，2019–2026 年平均比隆眾低八百多元/噸，
+  用它看毛利拆解和變動歸因，不要直接當作地煉的盈虧。
 feedstock:
-  - {code: CRUDE, name_zh: 原油（按 SC 估算）, price: CN_CRUDE_SC_CNY_T, share: 1.0}
+  - {code: CRUDE, name_zh: 原油（按 Brent 估算）, price: CN_CRUDE_BRENT_CNY_T, share: 1.0}
 products:
   - {code: GASOLINE, name_zh: 汽油,   price: SD_GASOLINE_92, yield: 0.30, consumption_tax: CN_CT_GASOLINE}
   - {code: DIESEL,   name_zh: 柴油,   price: SD_DIESEL_0,    yield: 0.37, consumption_tax: CN_CT_DIESEL}
