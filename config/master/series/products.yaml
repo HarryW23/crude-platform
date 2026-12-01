@@ -49,9 +49,13 @@ series:
 
   # ---------- 中國：成品油（均為含稅價） ----------
   - {code: SD_GASOLINE_92, calendar: CN, name_zh: 山東地煉 92# 汽油, commodity: GASOLINE, location: SHANDONG, kind: spot, unit: CNY/t, module: refinery,
-     aliases: ["山東汽油92", "山東地煉汽油", "山東92#"]}
+     aliases: ["山東汽油92", "山東地煉汽油", "山東92#"],
+     lseg: {ric: "LNZC-GSL-SJG", field: TRDPRC_1,
+            proxy: "隆眾的京博石化汽油出廠價，用一家大型地煉代表山東地煉（隆眾在路透上沒有山東地煉的均價）。標題沒寫標號：京博有兩條，這條較低（2026-11-29 為 8485，另一條 LNZC-GSL-SPSJG 為 8603），按 92# 用"}}
   - {code: SD_DIESEL_0, calendar: CN, name_zh: 山東地煉 0# 柴油, commodity: GASOIL, location: SHANDONG, kind: spot, unit: CNY/t, module: refinery,
-     aliases: ["山東柴油0", "山東地煉柴油", "山東0#"]}
+     aliases: ["山東柴油0", "山東地煉柴油", "山東0#"],
+     lseg: {ric: "LNZC-DSL-SHG", field: TRDPRC_1,
+            proxy: "隆眾的京博石化柴油出廠價，和汽油用同一家地煉（東明的 LNZC-DSL-SDPC 更新不連續，近 120 天只有 46 個點）"}}
   - {code: SD_LPG, calendar: CN, name_zh: 山東民用液化氣, commodity: LPG, location: SHANDONG, kind: spot, unit: CNY/t, module: refinery,
      aliases: ["山東液化氣", "山東民用氣", "山東LPG"],
      lseg: {ric: "LNZD-LPGCVL-ECN", field: TRDPRC_1,

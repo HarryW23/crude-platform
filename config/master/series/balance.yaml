@@ -168,7 +168,8 @@ series:
   # 中國開工率：國內資訊商（隆眾、卓創、金聯創等）的周度數據，口徑同樣要固定一家。
   - {code: CN_SD_TEAPOT_UTIL, name_zh: 山東地煉常減壓開工率, commodity: CN_FUNDAMENTAL, location: SHANDONG, kind: ratio, unit: pct,
      frequency: weekly, module: refinery, calendar: CN, provider: cn_vendor,
-     aliases: ["山東地煉開工率", "山東地煉常減壓開工率", "Shandong Teapot Utilization"]}
+     aliases: ["山東地煉開工率", "山東地煉常減壓開工率", "Shandong Teapot Utilization"],
+     lseg: {ric: "LZNCRDSDIROPRW", field: TRDPRC_1}, notes: 隆眾的山東獨立煉廠常減壓開工率，周度}
   - {code: CN_MAJOR_REFINERY_UTIL, name_zh: 中國主營煉廠開工率, commodity: CN_FUNDAMENTAL, location: CHINA, kind: ratio, unit: pct,
      frequency: weekly, module: refinery, calendar: CN, provider: cn_vendor,
      aliases: ["主營煉廠開工率", "中國主營煉廠開工率", "China Major Refinery Utilization"]}

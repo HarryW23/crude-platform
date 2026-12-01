@@ -2,6 +2,7 @@
 # 每行：序列代碼  RIC  [字段]。字段不寫時依次試 SETTLE、TRDPRC_1、CLOSE、MID_PRICE、BID。
 # 要加 RIC：在 config/master/series/ 裡給那條序列的 aliases 加上 RIC，再運行 crudelab lseg-rics。
 
+CN_SD_TEAPOT_UTIL        LZNCRDSDIROPRW   TRDPRC_1
 BRENT_M1                 LCOc1
 BRENT_M2                 LCOc2
 BRENT_M3                 LCOc3
@@ -94,6 +95,8 @@ SG_HSFO_380              FO380-SIN        SETTLE
 JAPAN_NAPHTHA            NAF-1H-TYO       SETTLE
 NWE_EUROBOB              EUROBOB-ARA      TRDPRC_1
 RDAM_HSFO_35             UXc1             SETTLE   # 替代：NYMEX 歐洲 3.5% 燃料油駁船（Platts）期貨 M1，不是現貨評估價
+SD_GASOLINE_92           LNZC-GSL-SJG     TRDPRC_1   # 替代：隆眾的京博石化汽油出廠價，用一家大型地煉代表山東地煉（隆眾在路透上沒有山東地煉的均價）。標題沒寫標號：京博有兩條，這條較低（2026-11-29 為 8485，另一條 LNZC-GSL-SPSJG 為 8603），按 92# 用
+SD_DIESEL_0              LNZC-DSL-SHG     TRDPRC_1   # 替代：隆眾的京博石化柴油出廠價，和汽油用同一家地煉（東明的 LNZC-DSL-SDPC 更新不連續，近 120 天只有 46 個點）
 SD_LPG                   LNZD-LPGCVL-ECN  TRDPRC_1   # 替代：隆眾華東民用液化氣（山東屬華東）；山東省的 LNZD-LPGCVL-SDP 在路透上，但近 120 天沒有數據
 SD_PETCOKE               LNZD-PETC3B-SDP  TRDPRC_1
 EC_GASOLINE_92           LNZD-GSL-ECN     TRDPRC_1
@@ -111,8 +114,7 @@ LLDPE_CN                 DLLoi1           SETTLE
 PTA_CN                   CTAoi1           SETTLE
 MEG_CN                   DEGoi1           SETTLE
 
-# 下面 14 條可能在路透上，但還不知道 RIC（現貨評估價通常要另外訂閱 Platts / Argus）：
-# CN_SD_TEAPOT_UTIL      ?    山東地煉常減壓開工率
+# 下面 11 條可能在路透上，但還不知道 RIC（現貨評估價通常要另外訂閱 Platts / Argus）：
 # CN_MAJOR_REFINERY_UTIL ?    中國主營煉廠開工率
 # UPPER_ZAKUM_DIFF       ?    上扎庫姆升貼水
 # EKOFISK_DIFF           ?    埃科菲斯克升貼水
@@ -123,6 +125,4 @@ MEG_CN                   DEGoi1           SETTLE
 # NWE_DIESEL_10PPM       ?    西北歐 10ppm 柴油
 # NWE_JET                ?    西北歐航煤
 # NWE_NAPHTHA            ?    西北歐石腦油
-# SD_GASOLINE_92         ?    山東地煉 92# 汽油
-# SD_DIESEL_0            ?    山東地煉 0# 柴油
 # PROPYLENE_CFR_CHINA    ?    丙烯 CFR 中國

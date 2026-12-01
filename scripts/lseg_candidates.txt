@@ -13,18 +13,12 @@
 # 這台機器上鏈（0#…）一個都展不開，不影響：需要的合約都有連續合約 RIC 可以直接取。
 
 # ---- 中國國內 ----
-# 山東汽柴油：2026-12-01 搜到隆眾有山東的價格，代碼不是之前猜的 LNZD-…-SDP，而是：
-#   地煉出廠價（最貼近「山東地煉」）：東明石化汽油 LNZC-GSL-SDPC、柴油 LNZC-DSL-SDPC，京博柴油 LNZC-DSL-SHG
-#   山東省批發價：92# 汽油 LNZO-GA92-SDP、0# 柴油 LNZO-DS0-SDP（主營和地煉混合的市場批發價，比地煉出廠價高）
-# 先跑 find 看哪幾個有數據、數量級是多少，再定用哪個（東明的汽油標題裡沒寫標號，要看數值確認是 92#）。
-# 金聯創（JLC）按煉廠的出廠價帳號沒有權限（UserNotPermission），不用再試。
+# 2026-12-01 已確認、寫進配置：山東地煉汽柴油用京博石化出廠價（LNZC-GSL-SJG、LNZC-DSL-SHG，標為替代），
+# 山東地煉常減壓開工率 LZNCRDSDIROPRW。備選：東明汽油 LNZC-GSL-SDPC（8470）、利津汽油 LNZC-GSL-SPSLP（8350）、
+# 利津柴油 LNZC-DSL-SLPC（8390）、山東省批發價 LNZO-GA92-SDP（9300）/ LNZO-DS0-SDP（8570，主營和地煉混合）。
 # 主營開工率 LNZOPRDNOPRW：按周能取到（2026-11-27 第四輪），但最後一個點是 2026-08-02（72.86），之後停更，
 # 不接。先搜有沒有接替它的 RIC；搜到之後把新的 RIC 加在這一行後面
 CN_MAJOR_REFINERY_UTIL | LongZhong China Main Refinery Capacity Utilization Rate; LongZhong China Refinery Operating Rate |
-# 山東地煉開工率：2026-12-01 搜到隆眾的山東獨立煉廠常減壓開工率（周度），先 find 看是否還在更新
-CN_SD_TEAPOT_UTIL      | Longzhong CDU/VDU Operation Rate of Shandong Independent Refineries | LZNCRDSDIROPRW
-SD_GASOLINE_92         | Longzhong Gasoline Shandong Province | LNZC-GSL-SDPC LNZO-GA92-SDP
-SD_DIESEL_0            | Longzhong Diesel Shandong Province | LNZC-DSL-SDPC LNZC-DSL-SHG LNZO-DS0-SDP
 
 # ---- 量級可疑，先不用：在 Workspace 裡人工確認含義後再決定（升貼水一般在 ±3 美元，這條是 20 多）----
 EKOFISK_DIFF         | | BFO-EKO
