@@ -47,6 +47,7 @@ def _later_changes(session: Session, batch: ImportBatch) -> list[str]:
 def revert_batch(session: Session, batch_id: int, actor: str = "local", dry_run: bool = False) -> dict:
     """撤銷一次導入：這一批新加的數據點刪掉，它覆蓋掉的舊值恢復回來，按期保存的記錄也還原。
 
+    入庫時選了「改用文件裡的」而移除的手動錄入，也原樣放回去（之後又手填過的不動）。
     全程留記錄、可以追溯：被撤銷的值記進修訂記錄（replaced_by = revert:批次號），按時點（as_of）查詢
     撤銷之前的那段時間，仍然看得到當時用的數；操作日誌記一條 revert_import；批次標成 reverted，原文件保留。
     之後有別的批次改過同樣的數據點時拒絕（要先撤銷之後的那一批），不猜該恢復成哪個數。
@@ -74,7 +75,12 @@ def revert_batch(session: Session, batch_id: int, actor: str = "local", dry_run:
     undo = batch.undo or {}
     added_ids = undo.get("vintage_added", [])
     modified = undo.get("vintage_modified", [])
-    counts = {"restored": 0, "removed": 0, "vintage_removed": 0, "vintage_restored": len(modified)}
+    manual_gone = undo.get("manual_removed", [])           # 這一批入庫時選了「改用文件裡的」而移除的手動錄入
+    back = [m for m in manual_gone if session.scalars(select(Observation.id).where(
+        Observation.series_code == m["series_code"], Observation.obs_date == date.fromisoformat(m["obs_date"]),
+        Observation.source_code == m["source_code"])).first() is None]      # 之後又手填過的不動
+    counts = {"restored": 0, "removed": 0, "vintage_removed": 0, "vintage_restored": len(modified),
+              "manual_restored": len(back)}
     # 這一批寫入時覆蓋掉的舊值：修訂記錄裡在這一批寫入的那一刻被取代的那條（不是撤銷時記的）。
     # 寫入時刻用批次記下的；之前的版本沒記，用各點的更新時間（沒被撤銷恢復過時就是寫入時刻）。一次查完
     written = datetime.fromisoformat(undo["written_at"]) if undo.get("written_at") else None
@@ -116,6 +122,18 @@ def revert_batch(session: Session, batch_id: int, actor: str = "local", dry_run:
         session.execute(delete(ObservationVintage).where(ObservationVintage.id.in_(vintage_gone[i:i + 5000])),
                         execution_options={"synchronize_session": False})
     session.expire_all()
+    for m in back:                                           # 手動錄入的放回去（錄入時間照舊，更新時間是現在）
+        session.add(Observation(series_code=m["series_code"], obs_date=date.fromisoformat(m["obs_date"]),
+                                source_code=m["source_code"], value=m["value"], source_ref=m["source_ref"],
+                                created_at=datetime.fromisoformat(m["created_at"]), updated_at=now))
+    restored_keys = {(m["series_code"], m["obs_date"], m["source_code"]) for m in back}
+    for v in undo.get("manual_vintage_removed", []):
+        if (v["series_code"], v["obs_date"], v["source_code"]) in restored_keys:
+            session.add(ObservationVintage(
+                series_code=v["series_code"], obs_date=date.fromisoformat(v["obs_date"]), source_code=v["source_code"],
+                vintage=date.fromisoformat(v["vintage"]), value=v["value"], source_ref=v["source_ref"],
+                created_at=datetime.fromisoformat(v["created_at"]),
+                confirmed_at=date.fromisoformat(v["confirmed_at"]) if v["confirmed_at"] else None))
     for m in modified:
         kept = session.get(ObservationVintage, m["id"])
         if kept is not None:

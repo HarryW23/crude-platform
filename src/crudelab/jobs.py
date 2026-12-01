@@ -110,7 +110,8 @@ def _import_folder(session: Session, cfg: Config, settings: Settings, job: JobDe
                                           + "；".join(preview["hold"]))
                 result = commit_batch(session, preview["batch_id"], actor=ACTOR)
             entry.update(inserted=result["inserted"], updated=result["updated"],
-                         unmapped=result["unmapped_columns"], warnings=preview["warnings"])
+                         unmapped=result["unmapped_columns"], warnings=preview["warnings"],
+                         manual_kept=result["manual_kept"])
             target = folder / "done"
         except (ImportFlowError, IngestError, OSError) as exc:
             entry["error"] = credentials.redact(exc)
@@ -124,6 +125,10 @@ def _import_folder(session: Session, cfg: Config, settings: Settings, job: JobDe
     unmapped = sum(f["unmapped"] for f in done)
     if unmapped:
         message += f"；有 {unmapped} 列沒有認出來，沒有導入（到「數據導入」頁手動上傳一次並指定對應，之後就能自動識別）"
+    kept = sum(f["manual_kept"] for f in done)
+    if kept:                # 自動導入沒有人選：一律保留手動錄入的，但要說出來
+        message += (f"；有 {kept} 個數據點和後台手動錄入的不一樣，繼續用手填的"
+                    "（要改用文件裡的：到「數據導入」頁把文件再上傳一次，在預覽裡選）")
     if failed:
         message += f"；{failed} 個文件失敗，已移到 failed/"
     return ("failed" if failed else "ok"), message, {"files": files}

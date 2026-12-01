@@ -13,8 +13,17 @@ from sqlalchemy.orm import Session
 from .config import normalize_alias
 from .connectors.excel import SheetPreview, parse_workbook
 from .import_checks import consistency_warnings, quality_warnings, scale_warnings, screen
-from .ingest import write_observations
-from .models import AuditLog, DataSource, ImportBatch, Series, SeriesAlias
+from .ingest import Obs, write_observations
+from .models import (
+    AuditLog,
+    DataSource,
+    ImportBatch,
+    Observation,
+    ObservationRevision,
+    ObservationVintage,
+    Series,
+    SeriesAlias,
+)
 from .settings import Settings
 
 
@@ -41,6 +50,76 @@ def _duplicates(previews: list[SheetPreview], mapping: dict[str, str | None] | N
                 seen.setdefault(code, []).append(f"{sheet.name} {col.ref}")
     return [f"{code} 被多處對應：{'；'.join(refs)}（日期重疊時以後面的為準）"
             for code, refs in seen.items() if len(refs) > 1]
+
+
+CONFLICT_POINTS = 20          # 預覽裡每條序列最多列出這麼多個不一樣的點（最近的）
+
+
+def manual_conflicts(session: Session, observations: list[Obs]) -> tuple[list[dict], dict[str, list[Observation]]]:
+    """文件裡的數和後台手動錄入的不一樣的地方。
+
+    手動錄入的優先級最高：導入之後平台照樣用手填的，文件裡的新數不會被採用，也不會有任何提示。
+    手填的可能是有意的更正（文件裡那個數是錯的），也可能是當時臨時填的、現在數據商已經給了正式的數：
+    平台分不出來，所以列出來由人決定。回傳（給預覽看的清單, 序列 → 有衝突的手動錄入記錄）。"""
+    import math
+    wanted: dict[tuple[str, date], float] = {(o.series_code, o.obs_date): o.value for o in observations}
+    codes = {code for code, _ in wanted}
+    if not codes:
+        return [], {}
+    manual = set(session.scalars(select(DataSource.code).where(DataSource.kind == "manual")))
+    rows: dict[str, list[Observation]] = {}
+    for obs in session.scalars(select(Observation).where(Observation.source_code.in_(manual),
+                                                         Observation.series_code.in_(codes))):
+        new = wanted.get((obs.series_code, obs.obs_date))
+        if new is not None and not math.isclose(obs.value, new, rel_tol=1e-9, abs_tol=1e-12):
+            rows.setdefault(obs.series_code, []).append(obs)
+    names = {code: name for code, name in session.execute(
+        select(Series.code, Series.name_zh).where(Series.code.in_(list(rows))))} if rows else {}
+    out = []
+    for code in sorted(rows):
+        rows[code].sort(key=lambda o: o.obs_date)
+        out.append({"series_code": code, "name_zh": names.get(code, code), "count": len(rows[code]),
+                    "first_date": rows[code][0].obs_date.isoformat(), "last_date": rows[code][-1].obs_date.isoformat(),
+                    "points": [{"date": o.obs_date.isoformat(), "manual": o.value,
+                                "file": wanted[(o.series_code, o.obs_date)],
+                                "entered_at": o.updated_at.isoformat() if o.updated_at else None}
+                               for o in rows[code][-CONFLICT_POINTS:][::-1]]})
+    return out, rows
+
+
+def _conflict_warning(conflicts: list[dict]) -> str:
+    total = sum(c["count"] for c in conflicts)
+    names = "、".join(c["name_zh"] for c in conflicts[:4]) + (" 等" if len(conflicts) > 4 else "")
+    return (f"有 {total} 個數據點和後台手動錄入的不一樣（{len(conflicts)} 條序列：{names}）。手動錄入的優先，"
+            "不處理的話平台繼續用手填的數、文件裡的不會被採用；可以逐條序列選「改用文件裡的」")
+
+
+def _replace_manual(session: Session, rows: dict[str, list[Observation]], codes: list[str], actor: str,
+                    now, undo: dict) -> int:
+    """「改用文件裡的」：把這些序列裡有衝突的手動錄入記錄移除，文件裡的數就成了平台採用的值。
+    手填的舊值記進修訂記錄（按時點查詢仍看得到），也記進這一批的撤銷記錄：撤銷這次導入時原樣放回去。"""
+    removed = 0
+    for code in codes:
+        for obs in rows.get(code, []):
+            session.add(ObservationRevision(
+                series_code=obs.series_code, obs_date=obs.obs_date, source_code=obs.source_code, value=obs.value,
+                batch_id=obs.batch_id, source_ref=obs.source_ref, recorded_at=obs.updated_at,
+                replaced_at=now, replaced_by=actor))
+            undo.setdefault("manual_removed", []).append({
+                "series_code": obs.series_code, "obs_date": obs.obs_date.isoformat(), "source_code": obs.source_code,
+                "value": obs.value, "source_ref": obs.source_ref, "created_at": obs.created_at.isoformat()})
+            for row in session.scalars(select(ObservationVintage).where(      # 按期保存的序列：手填的各期也一起移除
+                    ObservationVintage.series_code == obs.series_code, ObservationVintage.obs_date == obs.obs_date,
+                    ObservationVintage.source_code == obs.source_code)):
+                undo.setdefault("manual_vintage_removed", []).append({
+                    "series_code": row.series_code, "obs_date": row.obs_date.isoformat(),
+                    "source_code": row.source_code, "vintage": row.vintage.isoformat(), "value": row.value,
+                    "source_ref": row.source_ref, "created_at": row.created_at.isoformat(),
+                    "confirmed_at": row.confirmed_at.isoformat() if row.confirmed_at else None})
+                session.delete(row)
+            session.delete(obs)
+            removed += 1
+    return removed
 
 
 ALL_SCREENED = "文件裡認出的 {n} 個數據點全部被排除（價格為 0、data_from 之前或 bad_days，見提醒），沒有能入庫的數據"
@@ -107,6 +186,9 @@ def preview_file(session: Session, settings: Settings, content: bytes, filename:
     observations, screened = screen(session, observations)
     hold = scale_warnings(session, observations) + consistency_warnings(session, observations)
     warnings += screened + hold + quality_warnings(settings, observations)
+    conflicts, _ = manual_conflicts(session, observations)
+    if conflicts:
+        warnings.append(_conflict_warning(conflicts))
     if cover_note:
         warnings.append(cover_note)
     if earlier:
@@ -119,11 +201,14 @@ def preview_file(session: Session, settings: Settings, content: bytes, filename:
     return {"batch_id": batch.id, "filename": filename, "source_code": source_code,
             "vintage": vintage.isoformat() if vintage else None, "importable": len(observations),
             "hold": hold,           # 疑似條件或單位錯了：收件夾自動導入時不收，人看過預覽才能確認
+            "manual_conflicts": conflicts,      # 和手動錄入不一樣的點：入庫時用 replace_manual 指定哪些序列改用文件裡的
             "sheets": [p.to_dict() for p in previews], "warnings": warnings}
 
 
 def commit_batch(session: Session, batch_id: int, mapping: dict[str, str | None] | None = None,
-                 learn: bool = True, actor: str = "local") -> dict:
+                 learn: bool = True, actor: str = "local", replace_manual: list[str] | None = None) -> dict:
+    """replace_manual：文件裡的數和後台手動錄入的不一樣時（預覽的 manual_conflicts），這些序列改用文件裡的；
+    沒列出的序列照舊用手填的。"""
     batch = session.get(ImportBatch, batch_id)
     if batch is None:
         raise ImportFlowError(f"找不到導入批次 {batch_id}")
@@ -131,7 +216,7 @@ def commit_batch(session: Session, batch_id: int, mapping: dict[str, str | None]
         raise ImportFlowError(f"批次 {batch_id} 已經入庫過")
     mapping = dict(mapping or {})
     known = set(session.scalars(select(Series.code).where(Series.active)))
-    bad = sorted({c for c in mapping.values() if c and c not in known})
+    bad = sorted({c for c in [*mapping.values(), *(replace_manual or [])] if c and c not in known})
     if bad:
         raise ImportFlowError(f"未知的序列代碼：{', '.join(bad)}")
 
@@ -145,6 +230,9 @@ def commit_batch(session: Session, batch_id: int, mapping: dict[str, str | None]
     from .ingest import utcnow
     written = utcnow()
     undo: dict = {"written_at": written.isoformat()}       # 撤銷時找「這一批覆蓋掉的舊值」：修訂記錄裡同一時刻被取代的
+    conflicts, conflict_rows = manual_conflicts(session, observations)
+    replaced = _replace_manual(session, conflict_rows, sorted(set(replace_manual or [])), actor, written, undo)
+    kept_manual = sum(c["count"] for c in conflicts) - replaced
     stats = write_observations(session, observations, batch.source_code, batch_id=batch.id, actor=actor,
                                now=written, undo=undo)
     batch.undo = undo
@@ -176,9 +264,17 @@ def commit_batch(session: Session, batch_id: int, mapping: dict[str, str | None]
                 unmapped.append(f"{sheet.name} {col.ref}：{col.label}")
     batch.status, batch.mapping = "committed", final
     batch.stats = {**stats, "skipped": parsed - len(observations), "learned_aliases": learned,
-                   "unmapped_columns": len(unmapped)}
+                   "unmapped_columns": len(unmapped), "manual_replaced": replaced, "manual_kept": kept_manual}
+    if replaced:
+        session.add(AuditLog(actor=actor, action="replace_manual", entity="import_batch", entity_id=str(batch.id),
+                             detail={"series": sorted({m["series_code"] for m in undo["manual_removed"]}),
+                                     "points": replaced}))
     session.add(AuditLog(actor=actor, action="import", entity="import_batch", entity_id=str(batch.id),
                          detail={"filename": batch.filename, **batch.stats}))
-    return {"batch_id": batch.id, **batch.stats, "unmapped": unmapped,
-            "warnings": _duplicates(previews, mapping)}
+    warnings = _duplicates(previews, mapping)
+    if kept_manual:
+        left = [c for c in conflicts if c["series_code"] not in set(replace_manual or [])]
+        warnings.append(f"{kept_manual} 個數據點繼續用手動錄入的數（{'、'.join(c['name_zh'] for c in left[:4])}"
+                        f"{' 等' if len(left) > 4 else ''}）：文件裡的數已經入庫，但不被採用")
+    return {"batch_id": batch.id, **batch.stats, "unmapped": unmapped, "warnings": warnings}
 

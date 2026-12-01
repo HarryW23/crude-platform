@@ -57,6 +57,7 @@ def sync_to_db(session: Session, cfg: Config) -> dict[str, int]:
     _mirror(session, DataSource, "code", [s.model_dump() for s in cfg.sources.values()])
     session.flush()
 
+    rules_before = {code: rules or [] for code, rules in session.execute(select(Series.code, Series.rescale))}
     _mirror(session, Series, "code", [dict(
         code=s.code, name_zh=s.name_zh, commodity_code=s.commodity, location_code=s.location, kind=s.kind,
         unit_code=s.unit, frequency=s.frequency, valid_days=s.resolved_valid_days, contract=s.contract,
@@ -66,7 +67,8 @@ def sync_to_db(session: Session, cfg: Config) -> dict[str, int]:
                       **({"lseg_period": s.lseg.period} if s.lseg and s.lseg.period else {})},
         notes=s.notes, active=True, within_period=s.within_period,
         vintaged=s.vintaged, data_from=s.data_from,
-        bad_days=[d.isoformat() for d in sorted(s.bad_days)] or None) for s in cfg.series.values()])
+        bad_days=[d.isoformat() for d in sorted(s.bad_days)] or None,
+        rescale=[r.stored() for r in s.rescale] or None) for s in cfg.series.values()])
     session.flush()
     for stale in session.scalars(select(Series).where(Series.code.not_in(list(cfg.series)))):
         stale.active = False
@@ -92,6 +94,7 @@ def sync_to_db(session: Session, cfg: Config) -> dict[str, int]:
             new_aliases += 1
 
     removed = _drop_unusable(session, cfg)
+    rescaled = _rescale_stored(session, cfg, rules_before)
 
     existing = {p.key: p for p in session.scalars(select(Parameter))}
     has_versions = set(session.scalars(select(ParameterVersion.key).distinct()))
@@ -115,7 +118,8 @@ def sync_to_db(session: Session, cfg: Config) -> dict[str, int]:
 
     return {"series": len(cfg.series), "parameters": len(cfg.parameters), "indicators": len(cfg.indicators),
             "refinery_models": len(cfg.refineries), "balances": len(cfg.balances),
-            "new_aliases": new_aliases, "seeded_parameter_versions": seeded, "removed_points": removed}
+            "new_aliases": new_aliases, "seeded_parameter_versions": seeded, "removed_points": removed,
+            "rescaled_points": rescaled}
 
 
 def _drop_unusable(session: Session, cfg: Config) -> int:
@@ -148,3 +152,32 @@ def _drop_unusable(session: Session, cfg: Config) -> int:
                                          "reason": "data_from 之前 / bad_days / 價格正好是 0"}))
             removed += len(rows)
     return removed
+
+
+def _rescale_stored(session: Session, cfg: Config, rules_before: dict[str, list]) -> int:
+    """換算規則（SeriesDef.rescale）加上之前已經入庫的數據點，這裡換算一次：舊值記進修訂記錄，可以追溯。
+
+    只處理這次同步新出現的規則：規則已經在庫裡時，導入的點入庫前就換算過了，不能再乘一次。
+    後台手動錄入的是人填的數，不動。"""
+    manual = set(session.scalars(select(DataSource.code).where(DataSource.kind == "manual")))
+    now = utcnow()
+    changed = 0
+    for s in cfg.series.values():
+        fresh = [r for r in s.rescale if r.stored() not in rules_before.get(s.code, [])]
+        for rule in fresh:
+            rows = [obs for obs in session.scalars(select(Observation).where(
+                Observation.series_code == s.code, Observation.source_code.not_in(manual),
+                Observation.obs_date >= rule.from_, Observation.obs_date <= rule.to))
+                if rule.applies(obs.obs_date, obs.value)]
+            for obs in rows:
+                session.add(ObservationRevision(
+                    series_code=obs.series_code, obs_date=obs.obs_date, source_code=obs.source_code, value=obs.value,
+                    batch_id=obs.batch_id, source_ref=obs.source_ref, recorded_at=obs.updated_at,
+                    replaced_at=now, replaced_by=SYSTEM_ACTOR))
+                obs.value, obs.updated_at = obs.value * rule.factor, now
+            if rows:
+                session.add(AuditLog(actor=SYSTEM_ACTOR, action="rescale_points", entity="series", entity_id=s.code,
+                                     detail={"dates": sorted(o.obs_date.isoformat() for o in rows),
+                                             "factor": rule.factor, "reason": rule.why}))
+                changed += len(rows)
+    return changed

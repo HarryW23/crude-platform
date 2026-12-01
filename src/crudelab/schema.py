@@ -84,6 +84,43 @@ class LsegRef(Strict):
     period: Literal["current"] | None = None
 
 
+class RescaleRule(Strict):
+    """數據商在一段時間裡把單位寫錯了（例如把百分數寫成小數：0.63 應為 63）：這段時間裡符合條件的值乘以 factor 再用。
+
+    導入時換算，預覽裡寫明換算了多少個；規則加上之前已經入庫的點，同步配置時換算一次，舊值留在修訂記錄裡。
+    必須寫條件（below 或 above，二選一）：只換算看得出是寫錯單位的值，同一段時間裡寫對了的不動。
+    why 寫清楚依據。後台手動錄入的值不換算。
+    """
+    from_: date = Field(alias="from")
+    to: date
+    factor: float = Field(gt=0)
+    below: float | None = None       # 只換算小於它的值（放大用：factor > 1）
+    above: float | None = None       # 只換算大於它的值（縮小用：factor < 1）
+    why: str = Field(min_length=4)
+
+    @model_validator(mode="after")
+    def _check(self):
+        if self.to < self.from_:
+            raise ValueError("rescale 的 to 不能早於 from")
+        if (self.below is None) == (self.above is None):
+            raise ValueError("rescale 的 below 和 above 必須寫一個，且只能寫一個")
+        if self.below is not None and self.factor <= 1:
+            raise ValueError("rescale 寫 below（只換算偏小的值）時 factor 要大於 1")
+        if self.above is not None and self.factor >= 1:
+            raise ValueError("rescale 寫 above（只換算偏大的值）時 factor 要小於 1")
+        return self
+
+    def applies(self, day: date, value: float) -> bool:
+        if not self.from_ <= day <= self.to:
+            return False
+        return value < self.below if self.below is not None else value > (self.above or 0.0)
+
+    def stored(self) -> dict:
+        """存進 series.rescale 的寫法（導入時按它換算；同步配置時靠它判斷規則是不是新加的）。"""
+        return {"from": self.from_.isoformat(), "to": self.to.isoformat(), "factor": self.factor,
+                "below": self.below, "above": self.above, "why": self.why}
+
+
 class SeriesDef(Strict):
     code: str = Code
     name_zh: str
@@ -115,6 +152,8 @@ class SeriesDef(Strict):
     # 核對過、確實是錯的日子（例如路透把盤中最高價當成了收盤價）：導入時跳過，
     # 已經入庫的在同步配置（crudelab init）時移除，舊值留在修訂記錄裡。後台手動錄入的值不受影響
     bad_days: list[date] = []
+    # 數據商在一段時間裡寫錯了單位（見 RescaleRule）：那段時間裡符合條件的值換算後再用
+    rescale: list[RescaleRule] = []
     provider: str | None = None          # 從哪裡取得（數據需求清單的分組，見 data_needs.PROVIDERS）；缺省按序列類型推斷
 
     @model_validator(mode="after")
@@ -123,9 +162,9 @@ class SeriesDef(Strict):
             raise ValueError(f"序列 {self.code}：within_period 只用於月度或季度序列")
         if self.lseg and self.lseg.period and not self.within_period:
             raise ValueError(f"序列 {self.code}：lseg.period 只用於只在期間內有效（within_period）的序列")
-        if (self.bad_days or self.data_from) and self.vintaged:
+        if (self.bad_days or self.data_from or self.rescale) and self.vintaged:
             # 清理只動主表；按期保存的每一期還留著，按報告期回測時會把清理掉的點又找回來
-            raise ValueError(f"序列 {self.code}：按報告期保存的序列不用 bad_days / data_from，"
+            raise ValueError(f"序列 {self.code}：按報告期保存的序列不用 bad_days / data_from / rescale，"
                              "錯了的那一期用撤銷導入或重新導入正確的數字")
         return self
 

@@ -55,6 +55,9 @@ def _init() -> dict:
     if stats.get("removed_points"):
         print(f"按配置（data_from、bad_days、價格為 0）移除了 {stats['removed_points']} 個已入庫的數據點，"
               "舊值在修訂記錄裡，按時點查詢仍然看得到；明細在操作日誌（remove_points）")
+    if stats.get("rescaled_points"):
+        print(f"按配置（rescale：數據商寫錯單位的時段）換算了 {stats['rescaled_points']} 個已入庫的數據點，"
+              "舊值在修訂記錄裡，按時點查詢仍然看得到；明細在操作日誌（rescale_points）")
     return stats
 
 
@@ -213,13 +216,23 @@ def cmd_import(args) -> int:
             session.rollback()
             return 1
         try:
-            result = commit_batch(session, preview["batch_id"])
+            conflicts = [c["series_code"] for c in preview["manual_conflicts"]]
+            wanted = [c.strip() for c in (args.replace_manual or "").split(",") if c.strip()]
+            replace = conflicts if wanted == ["all"] else wanted
+            result = commit_batch(session, preview["batch_id"], replace_manual=replace)
         except ImportFlowError as exc:
             print(f"沒有入庫：{exc}", file=sys.stderr)
             session.rollback()
             return 1
     print(f"入庫完成：新增 {result['inserted']}，更新 {result['updated']}，未變 {result['unchanged']}，"
           f"未識別的列 {result['unmapped_columns']} 個（可在後台手動指定）")
+    if result["manual_replaced"]:
+        print(f"手動錄入的 {result['manual_replaced']} 個點改用文件裡的（撤銷這次導入會放回去）")
+    for warning in result["warnings"]:
+        print("注意：" + warning)
+    if result["manual_kept"]:
+        print("　要改用文件裡的：把同一個文件再導入一次，加 --replace-manual 序列代碼（多個用逗號，all = 全部），"
+              "或在後台導入頁重新上傳後選")
     return 0
 
 
@@ -243,7 +256,9 @@ def cmd_revert_import(args) -> int:
             print(f"批次 #{args.batch}（{plan['filename']}）：刪掉這一批新加的 {plan['removed']} 個數據點，"
                   f"恢復被它覆蓋的 {plan['restored']} 個舊值；按期保存的記錄刪 {plan['vintage_removed']} 行、"
                   f"還原 {plan['vintage_restored']} 行。涉及 {len(plan['series'])} 條序列："
-                  + "、".join(plan["series"][:10]) + (" 等" if len(plan["series"]) > 10 else ""))
+                  + "、".join(plan["series"][:10]) + (" 等" if len(plan["series"]) > 10 else "")
+                  + (f"。入庫時改用文件而移除的 {plan['manual_restored']} 個手動錄入會放回去"
+                     if plan["manual_restored"] else ""))
             if not args.yes and input("確定撤銷？輸入 yes 繼續：").strip().lower() != "yes":
                 print("沒有撤銷")
                 return 1
@@ -253,7 +268,8 @@ def cmd_revert_import(args) -> int:
             session.rollback()
             return 1
     print(f"已撤銷批次 #{done['batch_id']}：刪掉 {done['removed']} 個點，恢復 {done['restored']} 個舊值"
-          "（撤銷前的數留在修訂記錄裡，按時點查詢仍然看得到）")
+          + (f"，放回 {done['manual_restored']} 個手動錄入" if done["manual_restored"] else "")
+          + "（撤銷前的數留在修訂記錄裡，按時點查詢仍然看得到）")
     return 0
 
 
@@ -1003,6 +1019,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--source", default="reuters_xls")
     p.add_argument("--dry-run", action="store_true", help="只預覽，不入庫")
     p.add_argument("--vintage", default=None, help="機構報告的發佈日期（補錄歷史報告時填，例如 2025-03-11）")
+    p.add_argument("--replace-manual", default=None, metavar="序列代碼",
+                   help="文件裡的數和後台手動錄入的不一樣時，這些序列改用文件裡的（多個用逗號，all = 全部）；不給 = 都用手填的")
     p.set_defaults(func=cmd_import)
     p = sub.add_parser("pull", help="從拉取型數據源取數")
     p.add_argument("source")

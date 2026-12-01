@@ -38,10 +38,11 @@ export async function render(main) {
         const ok = window.confirm(`撤銷批次 ${id}（${plan.filename}）：\n`
           + `刪掉這一批新加的 ${plan.removed} 個數據點，恢復被它覆蓋的 ${plan.restored} 個舊值`
           + (plan.vintage_removed || plan.vintage_restored ? `，按期保存的記錄刪 ${plan.vintage_removed} 行、還原 ${plan.vintage_restored} 行` : "")
+          + (plan.manual_restored ? `，入庫時改用文件而移除的 ${plan.manual_restored} 個手動錄入會放回去` : "")
           + `。\n涉及 ${plan.series.length} 條序列。撤銷後留有記錄，按時點查詢仍能看到撤銷前的數。確定撤銷？`);
         if (!ok) return;
         const done = await api(`/imports/${id}/revert`, { method: "POST" });
-        msg.innerHTML = `<div class="msg ok">已撤銷批次 ${done.batch_id}：刪掉 ${done.removed} 個點，恢復 ${done.restored} 個舊值。</div>`;
+        msg.innerHTML = `<div class="msg ok">已撤銷批次 ${done.batch_id}：刪掉 ${done.removed} 個點，恢復 ${done.restored} 個舊值${done.manual_restored ? `，放回 ${done.manual_restored} 個手動錄入` : ""}。</div>`;
         history();
       } catch (err) {
         msg.innerHTML = errorBox(err);
@@ -62,7 +63,22 @@ export async function render(main) {
     try { preview = await api("/imports/preview", { method: "POST", body: form }); }
     catch (e) { out.innerHTML = errorBox(e); return; }
 
-    out.innerHTML = preview.warnings.map((w) => `<div class="msg warn">${esc(w)}</div>`).join("") +
+    // 文件裡的數和後台手動錄入的不一樣：手填的優先，逐條序列選保留還是改用文件裡的
+    const conflicts = preview.manual_conflicts ?? [];
+    const conflictPanel = conflicts.length ? `<div class="panel inset" id="conflicts"><h3>和手動錄入不一樣的數據</h3>
+      <p class="sub">這些日子後台有人手動錄入過，數值和文件裡的不同。手動錄入的優先：選「保留手填的」，平台繼續用手填的數，文件裡的入庫但不被採用；
+        選「改用文件裡的」，手填的那幾個點會被移除（舊值留在修訂記錄裡，撤銷這次導入會放回去）。
+        手填的是有意更正文件裡的錯數就保留；是當時臨時填的、現在數據商給了正式的數就改用文件裡的。</p>
+      <div class="row" style="margin-bottom:8px"><button class="btn" data-all="keep">全部保留手填的</button><button class="btn" data-all="file">全部改用文件裡的</button></div>
+      <div class="scroll"><table><tr><th>序列</th><th class="n">不一樣的點</th><th>日期範圍</th><th>最近幾個（日期：手填 → 文件）</th><th>怎麼處理</th></tr>
+      ${conflicts.map((c) => `<tr><td>${esc(c.name_zh)}<div class="mono muted">${c.series_code}</div></td><td class="n">${c.count}</td>
+        <td class="nw">${c.first_date} → ${c.last_date}</td>
+        <td>${c.points.slice(0, 3).map((p) => `${p.date}：${num(p.manual, 4)} → ${num(p.file, 4)}`).join("<br>")}
+          ${c.count > 3 ? `<details><summary class="muted">看更多（最近 ${c.points.length} 個）</summary>${c.points.slice(3).map((p) => `${p.date}：${num(p.manual, 4)} → ${num(p.file, 4)}`).join("<br>")}</details>` : ""}</td>
+        <td><select data-conflict="${c.series_code}"><option value="keep">保留手填的</option><option value="file">改用文件裡的</option></select></td></tr>`).join("")}
+      </table></div></div>` : "";
+
+    out.innerHTML = preview.warnings.map((w) => `<div class="msg warn">${esc(w)}</div>`).join("") + conflictPanel +
       preview.sheets.map((s) => `<h3>${esc(s.name)} <span class="tag ${s.layout === "unrecognized" ? "warn" : ""}">${LAYOUT[s.layout]}</span></h3>
         ${s.note ? `<p class="sub">${esc(s.note)}</p>` : ""}
         ${s.columns.length ? `<div class="scroll"><table><tr><th>位置</th><th>表頭</th><th>對應序列</th><th class="n">有效值</th><th class="n">跳過</th><th>日期範圍</th><th class="n">最新值</th></tr>
@@ -73,14 +89,19 @@ export async function render(main) {
       `<div class="row" style="margin-top:14px"><button class="btn primary" id="commit">確認入庫</button>
         <label><input type="checkbox" id="learn" checked> 記住我指定的對應</label></div>`;
     out.querySelectorAll("select[data-key]").forEach((s) => { s.value = s.dataset.auto; });
+    out.querySelectorAll("[data-all]").forEach((btn) => btn.addEventListener("click", () => {
+      out.querySelectorAll("select[data-conflict]").forEach((s) => { s.value = btn.dataset.all; });
+    }));
 
     out.querySelector("#commit").addEventListener("click", async (ev) => {
       ev.target.disabled = true;
       const mapping = {};
       out.querySelectorAll("select[data-key]").forEach((s) => { if (s.value !== s.dataset.auto) mapping[s.dataset.key] = s.value || null; });
+      const replaceManual = [...out.querySelectorAll("select[data-conflict]")].filter((s) => s.value === "file").map((s) => s.dataset.conflict);
       try {
-        const r = await api(`/imports/${preview.batch_id}/commit`, { json: { mapping, learn: out.querySelector("#learn").checked } });
-        out.innerHTML = `<div class="msg ok">入庫完成：新增 ${r.inserted}，更新 ${r.updated}，未變 ${r.unchanged}。${r.learned_aliases ? `記住了 ${r.learned_aliases} 個新對應。` : ""}</div>` +
+        const r = await api(`/imports/${preview.batch_id}/commit`, { json: { mapping, learn: out.querySelector("#learn").checked, replace_manual: replaceManual } });
+        out.innerHTML = `<div class="msg ok">入庫完成：新增 ${r.inserted}，更新 ${r.updated}，未變 ${r.unchanged}。${r.learned_aliases ? `記住了 ${r.learned_aliases} 個新對應。` : ""}${r.manual_replaced ? `手動錄入的 ${r.manual_replaced} 個點改用了文件裡的。` : ""}</div>` +
+          r.warnings.map((w) => `<div class="msg warn">${esc(w)}</div>`).join("") +
           (r.unmapped.length ? `<div class="msg">沒有導入的列：${r.unmapped.map(esc).join("；")}</div>` : "");
         history();
       } catch (e) {

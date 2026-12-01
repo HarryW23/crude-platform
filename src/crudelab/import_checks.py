@@ -1,6 +1,7 @@
 """導入前對數據的檢查（imports.preview_file / commit_batch 用）。
 
-  screen               明顯不能用的點直接去掉：絕對價格正好是 0、data_from 之前、bad_days 裡的
+  screen               明顯不能用的點直接去掉：絕對價格正好是 0、data_from 之前、bad_days 裡的；
+                       數據商寫錯單位的時段按配置換算（rescale）
   scale_warnings       單位核對：和平台實際採用的值差 20 倍以上
   consistency_warnings 歷史一致性：重新導入同一段歷史時，舊的日子普遍差 10% 以上（篩選條件和上次不一樣）
   quality_warnings     重複報價（repeats.py）、單日錯價（spikes.py）
@@ -66,12 +67,18 @@ def screen(session: Session, observations: list[Obs]) -> tuple[list[Obs], list[s
     - 序列的 data_from 之前的（合約改過規格，見 SeriesDef.data_from）
     - 序列的 bad_days 裡的：核對過是錯的日子
     - 絕對價格正好是 0 的：路透在沒有報價的日子會填 0（例如阿曼期貨 2022 年 6 月連續十幾天是 0）。
-      升貼水、官價、比率是 0 是正常的，不去掉；WTI 2020-04-20 的負價也不受影響"""
+      升貼水、官價、比率是 0 是正常的，不去掉；WTI 2020-04-20 的負價也不受影響
+    序列配了 rescale 的（數據商在一段時間裡寫錯了單位，例如把百分數寫成小數）：那段時間裡符合條件的值換算後留下"""
+    from dataclasses import replace
+
+    from .schema import RescaleRule
     codes = {o.series_code for o in observations}
     rows = {r.code: r for r in session.scalars(select(Series).where(Series.code.in_(codes)))} if codes else {}
     early: dict[str, int] = {}
     zero: dict[str, list[date]] = {}
     bad: dict[str, list[date]] = {}
+    scaled: dict[tuple[str, int], list[date]] = {}
+    rules = {code: [RescaleRule(**r) for r in row.rescale] for code, row in rows.items() if row.rescale}
     kept = []
     observations, aligned = _align_current_period(rows, observations)
     for o in observations:
@@ -83,11 +90,20 @@ def screen(session: Session, observations: list[Obs]) -> tuple[list[Obs], list[s
         elif row is not None and row.kind in PRICE_KINDS and o.value == 0:
             zero.setdefault(o.series_code, []).append(o.obs_date)
         else:
+            for i, rule in enumerate(rules.get(o.series_code, [])):
+                if rule.applies(o.obs_date, o.value):
+                    o = replace(o, value=o.value * rule.factor)
+                    scaled.setdefault((o.series_code, i), []).append(o.obs_date)
+                    break
             kept.append(o)
     notes = aligned + [f"{code}：{rows[code].data_from} 之前的 {n} 個數據點不導入"
                        "（這條序列只用這天之後的數據，見配置裡的 data_from）" for code, n in sorted(early.items())]
     notes += [f"{code}：{'、'.join(str(d) for d in sorted(days))} 核對過是錯價，不導入（見配置裡的 bad_days）"
               for code, days in sorted(bad.items())]
+    for (code, i), days in sorted(scaled.items()):
+        rule = rules[code][i]
+        notes.append(f"{code}（{rows[code].name_zh}）：{min(days)} 至 {max(days)} 的 {len(days)} 個值"
+                     f"乘以 {rule.factor:g} 後導入（{rule.why}；見配置裡的 rescale）")
     for code, days in sorted(zero.items()):
         shown = "、".join(str(d) for d in sorted(days)[:5]) + (f" 等 {len(days)} 天" if len(days) > 5 else "")
         notes.append(f"{code}（{rows[code].name_zh}）有 {len(days)} 個值正好是 0，不導入：{shown}。"

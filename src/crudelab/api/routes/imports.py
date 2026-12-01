@@ -21,6 +21,7 @@ admin_router = APIRouter(tags=["imports"])         # 只在後台
 class CommitRequest(BaseModel):
     mapping: dict[str, str | None] = {}     # 只需要給和自動識別結果不同的列；值為 null = 不導入
     learn: bool = True
+    replace_manual: list[str] = []          # 和手動錄入不一樣的序列裡，哪些改用文件裡的（沒列的繼續用手填的）
 
 
 @admin_router.post("/imports/preview")
@@ -44,7 +45,7 @@ async def preview(file: UploadFile = File(...), source_code: str = Form("reuters
 def commit(batch_id: int, body: CommitRequest, session: Session = DB,
            actor: str = Depends(get_actor)):
     try:
-        return commit_batch(session, batch_id, body.mapping, body.learn, actor)
+        return commit_batch(session, batch_id, body.mapping, body.learn, actor, body.replace_manual)
     except (ImportFlowError, IngestError) as exc:
         raise HTTPException(400, str(exc)) from exc
 
