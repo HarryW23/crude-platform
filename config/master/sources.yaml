@@ -2,6 +2,8 @@
 # status: active = 已可用；reserved = 僅預留接口，尚未接通。
 - {code: manual,       name: 後台手動錄入,       kind: manual, status: active,   priority: 10}
 - {code: reuters_xls,  name: 路透（Excel 整理）, kind: excel,  status: active,   priority: 20}
+- {code: mysteel_xls,  name: 鋼聯數據（Excel 導出）, kind: excel, status: active,  priority: 18,
+   notes: 鋼聯數據終端（含隆眾資訊）導出的 Excel 原樣導入。隆眾的數據路透上只轉發一部分，兩邊都有時以這裡的為準}
 - {code: opec_momr,    name: OPEC 月報（二手來源）, kind: excel, status: active,   priority: 30,
    notes: OPEC+ 分國原油產量，用後台導入頁的模板每月導入一次}
 - {code: kpler_xls,    name: Kpler（終端下載）, kind: excel, status: active,   priority: 26,

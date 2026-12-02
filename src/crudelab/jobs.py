@@ -37,11 +37,14 @@ KPLER_FILE = re.compile(r"^world_(monthly|weekly)_(exports|imports|inventories)_
 
 
 def inbox_source(path: Path, default: str) -> str:
-    """收件夾裡的文件按什麼數據源記：OPEC 月報 PDF、Kpler 下載的表有自己的數據源，其他用任務設定的。"""
+    """收件夾裡的文件按什麼數據源記：OPEC 月報 PDF、Kpler 下載的表、鋼聯導出的表有自己的數據源，其他用任務設定的。"""
     if path.suffix.lower() == ".pdf":
         return PDF_SOURCE
     if KPLER_FILE.match(path.name):
         return KPLER_SOURCE
+    from .connectors import mysteel
+    if mysteel.is_export(path):          # 鋼聯導出的文件名是指標名加日期，沒有固定寫法：看表的左上角
+        return mysteel.SOURCE
     return default
 SETTLE_SECONDS = 30           # 文件最後一次修改後過這麼久才導入，避免讀到還沒複製完的文件
 log = logging.getLogger("crudelab.jobs")

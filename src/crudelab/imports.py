@@ -183,6 +183,9 @@ def preview_file(session: Session, settings: Settings, content: bytes, filename:
         raise ImportFlowError("這是 Kpler 終端下載的表，數據源要選「Kpler（終端下載）」" if kpler_file else
                               "數據源選了「Kpler（終端下載）」，但這個文件不是 Kpler 終端下載的表（工作表名應該像 "
                               "World monthly exports (Crude-Co…，文件名不要改）")
+    from .connectors import mysteel
+    if source_code != mysteel.SOURCE and mysteel.is_export(stored):
+        raise ImportFlowError("這是鋼聯數據終端導出的表，數據源要選「鋼聯數據（Excel 導出）」")
     observations, screened = screen(session, observations)
     hold = scale_warnings(session, observations) + consistency_warnings(session, observations)
     warnings += screened + hold + quality_warnings(settings, observations)

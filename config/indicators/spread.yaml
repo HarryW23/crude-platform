@@ -118,6 +118,12 @@
    formula: "MARS_DIFF - WTI_MEH_DIFF"}
 - {code: QS_ARAB_HEAVY_LIGHT, name_zh: 沙特重質 − 輕質（官價）, module: spread, group: 品質價差, unit: USD/bbl,
    formula: "ARAB_HEAVY_OSP_ASIA - ARAB_LIGHT_OSP_ASIA"}
+# ESPO 對基準的折價 / 溢價：地煉買俄油便宜多少的直接度量（負 = 折價）。用隆眾評估的離岸絕對價算，
+# 2022 年起長期折價（對 Brent 年均 −18、−8、−5、−6 美元），2026 年 9 月起轉為溢價
+- {code: SPR_ESPO_FOB_DUBAI, name_zh: ESPO 離岸價 − 迪拜, module: spread, group: 品質價差, unit: USD/bbl, ffill_limit: 3,
+   formula: "ESPO_FOB - DUBAI_SWAP_M1", notes: 負 = ESPO 比迪拜便宜}
+- {code: SPR_ESPO_FOB_BRENT, name_zh: ESPO 離岸價 − Brent, module: spread, group: 品質價差, unit: USD/bbl, ffill_limit: 3,
+   formula: "ESPO_FOB - BRENT_M1", notes: 負 = ESPO 比 Brent 便宜}
 - {code: QS_URALS_ESPO, name_zh: 烏拉爾 − ESPO, module: spread, group: 品質價差, unit: USD/bbl,
    formula: "OUT_URALS - OUT_ESPO"}
 

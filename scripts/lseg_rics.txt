@@ -60,6 +60,7 @@ OMAN_M1                  OMANCALMc1       TRDPRC_1   # 替代：阿曼掉期評�
 MURBAN_M1                MRBNc1           SETTLE
 BRENT_DUBAI_EFS          DUB-EFS-1M       MID_PRICE
 ESPO_DIFF                ESPO-DUB         TRDPRC_1
+ESPO_FOB                 LNZI-CORU-ESPO   TRDPRC_1
 URALS_DIFF               BFO-URL-NWE      TRDPRC_1   # 替代：西北歐 FOB 對 Dated Brent 的升貼水，不是波羅的海（普里莫爾斯克）
 FORTIES_DIFF             BFO-FOT          TRDPRC_1
 CPC_DIFF                 BFO-CPC          TRDPRC_1
