@@ -51,6 +51,13 @@
    notes: "山東地煉的原油成本用它。地煉的進口油大多按 Brent 計價，隆眾算地煉利潤也是「貼水 + 到貨時的 Brent」。
      SC 和 Brent 的價差各年差別大（年均從 −186 到 +112 元/噸），用 SC 會把這個價差當成地煉利潤的波動。
      沒有加油種貼水和運費：地煉實際買的油和 Brent 的差價沒有可靠的數據來源"}
+- {code: CN_CRUDE_DES_SD_CNY_T, name_zh: 山東到岸原油成本（五油種平均）, module: refinery, group: 中國原油成本, unit: CNY/t, ffill_limit: 3,
+   formula: "(ESPO_DES_SD_CNY + OMAN_DES_SD_CNY + TUPI_DES_SD_CNY + DJENO_DES_SD_CNY + JS_DES_SD_CNY) / 5",
+   notes: "隆眾評估的五個油種（ESPO、阿曼、Tupi、Djeno、Johan Sverdrup）遠期現貨到山東的人民幣含稅價的簡單平均，2022-04 起。
+     不是按地煉實際的進口結構加權，也不含伊朗油、馬瑞（隆眾沒有伊朗油的評估）：只代表「買常規進口油要付多少」"}
+- {code: CN_CRUDE_DES_SD_VS_BRENT, name_zh: 山東到岸原油成本 − 按 Brent 估算, module: refinery, group: 中國原油成本, unit: CNY/t, ffill_limit: 3,
+   formula: "CN_CRUDE_DES_SD_CNY_T - CN_CRUDE_BRENT_CNY_T",
+   notes: 正 = 常規進口油到山東比按 Brent 平價估算的貴（升貼水和運費）。山東地煉模型的原料成本現在按 Brent 平價，這條就是它少算或多算的部分}
 - {code: CN_CRUDE_ESPO_CNY_T, name_zh: 原油到廠成本（ESPO）, module: refinery, group: 中國原油成本, unit: CNY/t, ffill_limit: 3,
    formula: "CIF_CN_ESPO * BBL_PER_T_ESPO * USDCNY * (1 + CN_CRUDE_TARIFF) * (1 + CN_VAT_RATE) + CN_PORT_MISC"}
 - {code: CN_CRUDE_ARAB_MEDIUM_CNY_T, name_zh: 原油到廠成本（沙特中質）, module: refinery, group: 中國原油成本, unit: CNY/t, ffill_limit: 3,

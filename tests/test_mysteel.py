@@ -196,3 +196,87 @@ def test_espo_prices_come_straight_from_the_assessments(session, cfg):
     assert engine.value_at("QS_URALS_ESPO", day) == pytest.approx(94.15 - 10.0 - 94.52)
     assert engine.value_at("CN_CRUDE_ESPO_CNY_T", day) == pytest.approx(100.05 * 7.39 * 6.65 * 1.13 + 40)   # 到廠成本
     assert "ESPO_DIFF" not in cfg.series and "ESPO_FREIGHT_CN" not in cfg.parameters
+
+
+# 2026-12-02 終端導出的山東到岸原油價格表的表頭（簡體原樣）→ 平台的序列
+SHANDONG_HEADERS = {
+    "ESPO原油：中质：国际市场：FOB价：俄罗斯（日）": "ESPO_FOB",
+    "ESPO原油：中质：国际市场：远期现货DES价：山东（日）": "ESPO_DES_SD",
+    "ESPO原油：中质：国际市场：远期现货DES升贴水价：山东（日）": "ESPO_DES_SD_DIFF",
+    "ESPO原油：中质：国际市场：远期现货DES人民币价：山东（日）": "ESPO_DES_SD_CNY",
+    "ESPO原油：中质：国际市场：现货DES人民币价：山东（日）": "ESPO_DES_SD_SPOT_CNY",
+    "ESPO原油：中质：国际市场：现货DES价：山东（日）": "ESPO_DES_SD_SPOT",
+    "DJENO原油：中质：国际市场：远期现货DES人民币价：山东（日）": "DJENO_DES_SD_CNY",
+    "DJENO原油：中质：国际市场：现货DES人民币价：山东（日）": "DJENO_DES_SD_SPOT_CNY",
+    "DJENO原油：中质：国际市场：现货DES价：山东（日）": "DJENO_DES_SD_SPOT",
+    "DJENO原油：中质：国际市场：远期现货DES价：山东（日）": "DJENO_DES_SD",
+    "DJENO原油：中质：国际市场：远期现货DES升贴水价：山东（日）": "DJENO_DES_SD_DIFF",
+    "JS原油：中质：国际市场：现货DES人民币价：山东（日）": "JS_DES_SD_SPOT_CNY",
+    "JS原油：中质：国际市场：现货DES价：山东（日）": "JS_DES_SD_SPOT",
+    "JS原油：中质：国际市场：远期现货DES价：山东（日）": "JS_DES_SD",
+    "JS原油：中质：国际市场：远期现货DES人民币价：山东（日）": "JS_DES_SD_CNY",
+    "JS原油：中质：国际市场：远期现货DES升贴水价：山东（日）": "JS_DES_SD_DIFF",
+    "阿曼原油：中质：国际市场：现货DES人民币价：山东（日）": "OMAN_DES_SD_SPOT_CNY",
+    "阿曼原油：中质：国际市场：现货DES价：山东（日）": "OMAN_DES_SD_SPOT",
+    "阿曼原油：中质：国际市场：远期现货DES价：山东（日）": "OMAN_DES_SD",
+    "阿曼原油：中质：国际市场：远期现货DES人民币价：山东（日）": "OMAN_DES_SD_CNY",
+    "阿曼原油：中质：国际市场：远期现货DES升贴水价：山东（日）": "OMAN_DES_SD_DIFF",
+    "TUPI原油：中质：国际市场：现货DES人民币价：山东（日）": "TUPI_DES_SD_SPOT_CNY",
+    "TUPI原油：中质：国际市场：现货DES价：山东（日）": "TUPI_DES_SD_SPOT",
+    "TUPI原油：中质：国际市场：远期现货DES价：山东（日）": "TUPI_DES_SD",
+    "TUPI原油：中质：国际市场：远期现货DES人民币价：山东（日）": "TUPI_DES_SD_CNY",
+    "TUPI原油：中质：国际市场：远期现货DES升贴水价：山东（日）": "TUPI_DES_SD_DIFF",
+    "马瑞原油：重质：国际市场：现货DES价：山东（日）": "MEREY_DES_SD_SPOT",
+    "马瑞原油：重质：国际市场：DES人民币价：山东（日）": "MEREY_DES_SD_CNY",
+}
+
+
+def test_every_shandong_crude_header_from_the_terminal_is_recognised(session, cfg):
+    from crudelab.imports import make_resolver
+    resolve = make_resolver(session)
+    assert {header: resolve(header) for header in SHANDONG_HEADERS} == SHANDONG_HEADERS
+    for code in SHANDONG_HEADERS.values():                    # 人民幣價是元/噸，其餘美元/桶；升貼水可以是負的
+        s = cfg.series[code]
+        assert s.unit == ("CNY/t" if code.endswith("_CNY") else "USD/bbl") and s.frequency == "daily"
+        assert s.kind == ("diff" if code.endswith("_DIFF") else "spot") and s.calendar == "CN"
+
+
+def test_joint_export_with_unit_and_frequency_rows(session, settings, cfg, tmp_path):
+    """真實導出的樣子：指標名稱下面跟「单位」「频度」兩行（終端裡頻率這一行叫「频度」），再是數據。"""
+    headers = ["ESPO原油：中质：国际市场：远期现货DES人民币价：山东（日）",
+               "阿曼原油：中质：国际市场：远期现货DES升贴水价：山东（日）",
+               "马瑞原油：重质：国际市场：现货DES价：山东（日）"]
+    rows = [("单位", "元/吨", "美元/桶", "美元/桶"), ("频度", "日", "日", "日"),
+            ("2026-11-30", 5800.1, 9, 101.5), ("2026-12-01", 5790.4, 9, 102.79), ("2026-12-02", 5842.74, 9, NA)]
+
+    def build(path, table):
+        wb = Workbook()
+        ws = wb.active
+        ws.append(["钢联数据"])
+        ws.append(["指标名称", *headers])
+        for first, *cells in table:
+            ws.append([datetime.fromisoformat(first) if first[:2] == "20" else first, *cells])
+        wb.save(path)
+        return path.read_bytes()
+
+    preview = preview_file(session, settings, build(tmp_path / "ok.xlsx", rows), "ok.xlsx", "mysteel_xls")
+    codes = {c["series_code"]: c["n_values"] for c in preview["sheets"][0]["columns"]}
+    assert codes == {"ESPO_DES_SD_CNY": 3, "OMAN_DES_SD_DIFF": 3, "MEREY_DES_SD_SPOT": 2} and preview["hold"] == []
+    weekly = [rows[0], ("频度", "日", "周", "日"), *rows[2:]]
+    preview = preview_file(session, settings, build(tmp_path / "bad.xlsx", weekly), "bad.xlsx", "mysteel_xls")
+    assert any("OMAN_DES_SD_DIFF" in w and "「周」度數據" in w for w in preview["hold"])     # 頻率對不上：攔下
+
+
+def test_shandong_crude_cost_indicators(session, cfg):
+    day = date(2026, 12, 1)
+    prices = {"ESPO": 5800.0, "OMAN": 5500.0, "TUPI": 5550.0, "DJENO": 5400.0, "JS": 5560.0}
+    write_observations(session, [Obs(f"{g}_DES_SD_CNY", day, v) for g, v in prices.items()] +
+                       [Obs("ESPO_DES_SD_SPOT_CNY", day, 6830.0), Obs("BRENT_M1", day, 95.0), Obs("USDCNY", day, 6.65),
+                        Obs("OMAN_DES_SD_DIFF", day, 9.0)], "manual")
+    session.commit()
+    engine = IndicatorEngine(session, cfg)
+    assert engine.value_at("CN_CRUDE_DES_SD_CNY_T", day) == pytest.approx(sum(prices.values()) / 5)
+    brent = 95.0 * 6.65 * 7.33 * 1.13 + 40
+    assert engine.value_at("CN_CRUDE_DES_SD_VS_BRENT", day) == pytest.approx(sum(prices.values()) / 5 - brent)
+    assert engine.value_at("SPR_ESPO_DES_SD_PROMPT", day) == pytest.approx(1030.0)
+    assert engine.value_at("SPR_OMAN_DES_SD_BRENT", day) == 9.0

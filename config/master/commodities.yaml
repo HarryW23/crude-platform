@@ -24,6 +24,8 @@
 - {code: MARS,          name_zh: Mars,             category: crude}
 - {code: WCS,           name_zh: 加拿大西部精選,   category: crude}
 - {code: TUPI,          name_zh: 巴西 Tupi,        category: crude}
+- {code: DJENO,         name_zh: 剛果 Djeno,       category: crude}
+- {code: MEREY,         name_zh: 委內瑞拉馬瑞,     category: crude}
 # 成品油
 - {code: GASOLINE,      name_zh: 汽油,             category: product}
 - {code: GASOIL,        name_zh: 柴油 / 瓦斯油,    category: product}

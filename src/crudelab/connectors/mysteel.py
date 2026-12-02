@@ -19,7 +19,8 @@ MARK = "钢联数据"          # 導出文件第一張表左上角的字樣
 NAME_ROW = "指标名称"
 HEAD_ROWS = 12             # 指標名稱和說明行都在最前面這幾行裡
 # 說明行的行首 → 含義。沒列在這裡的說明行照樣去掉，只是不拿來核對
-META = {"单位": "unit", "频率": "frequency", "指标ID": "id", "指标编码": "id", "来源": "source", "数据来源": "source",
+META = {"单位": "unit", "频率": "frequency", "频度": "frequency", "指标ID": "id", "指标编码": "id",
+        "来源": "source", "数据来源": "source",
         "更新时间": "updated", "最新日期": "updated", "描述": "description", "指标描述": "description"}
 # 終端裡的單位寫法 → 平台的單位代碼（config/master/units.yaml）。沒列的單位不核對，預覽裡會說明
 UNITS = {"美元/桶": "USD/bbl", "元/吨": "CNY/t", "美元/吨": "USD/t", "元/桶": "CNY/bbl", "%": "pct", "千桶/日": "kb/d",

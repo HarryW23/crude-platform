@@ -116,6 +116,7 @@ PP_CN                    DCCPv1           SETTLE
 LLDPE_CN                 DLLoi1           SETTLE
 PTA_CN                   CTAoi1           SETTLE
 MEG_CN                   DEGoi1           SETTLE
+MEREY_DES_SD_CNY         LNZI-COSH-MARI   TRDPRC_1
 
 # 下面 11 條可能在路透上，但還不知道 RIC（現貨評估價通常要另外訂閱 Platts / Argus）：
 # CN_MAJOR_REFINERY_UTIL ?    中國主營煉廠開工率

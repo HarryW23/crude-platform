@@ -1,0 +1,74 @@
+# 進口原油到山東的到岸價（DES Shandong）：隆眾資訊的評估，從鋼聯數據終端導出（路透上沒有），見 README 的「鋼聯數據」一節。
+# 這是山東地煉實際付的原料價格。五個油種（ESPO、Djeno、Johan Sverdrup、阿曼、Tupi）各五條，馬瑞兩條：
+#   遠期現貨  一兩個月後到港的貨：地煉採購的主要方式。到岸價（美元/桶）、到岸升貼水（對 ICE Brent 遠月，美元/桶）、
+#             人民幣價（元/噸：隆眾按匯率、桶噸比和稅折好的到廠含稅價，和平台自己按到岸價折算的差 0.3% 以內）
+#   現貨      已經到港、馬上能提的貨：供應緊的時候比遠期現貨貴很多（2026 年秋天貴十幾到二十幾美元）
+# 遠期現貨 2022-04 起（升貼水 2022-03 起），現貨 2022-06 起；馬瑞的人民幣價 2018 年起。
+# 別名是終端導出表頭裡的指標全名（終端裡是簡體，這裡寫繁體也認）。伊朗油、馬來西亞混合油隆眾沒有評估。
+# 要加油種：照下面的寫法加，別名用終端裡的指標全名。
+
+series:
+  # ---------- ESPO ----------
+  - {code: ESPO_DES_SD, calendar: CN, name_zh: ESPO 山東到岸價, commodity: ESPO, location: SHANDONG, kind: spot, unit: USD/bbl,
+     module: refinery, provider: mysteel, aliases: ["ESPO原油：中質：國際市場：遠期現貨DES價：山東（日）"],
+     notes: 地煉買俄油實際付的價格}
+  - {code: ESPO_DES_SD_DIFF, calendar: CN, name_zh: ESPO 山東到岸升貼水, commodity: ESPO, location: SHANDONG, kind: diff, unit: USD/bbl,
+     module: refinery, provider: mysteel, benchmark: BRENT, aliases: ["ESPO原油：中質：國際市場：遠期現貨DES升貼水價：山東（日）"],
+     notes: 對 ICE Brent 的遠月合約（到岸價 − 升貼水 ≈ 前一天的 Brent M2，差 −0.3 ± 1.2）。正 = 比 Brent 貴}
+  - {code: ESPO_DES_SD_CNY, calendar: CN, name_zh: ESPO 山東到岸價（人民幣）, commodity: ESPO, location: SHANDONG, kind: spot, unit: CNY/t,
+     module: refinery, provider: mysteel, aliases: ["ESPO原油：中質：國際市場：遠期現貨DES人民幣價：山東（日）"]}
+  - {code: ESPO_DES_SD_SPOT, calendar: CN, name_zh: ESPO 山東現貨到岸價, commodity: ESPO, location: SHANDONG, kind: spot, unit: USD/bbl,
+     module: refinery, provider: mysteel, aliases: ["ESPO原油：中質：國際市場：現貨DES價：山東（日）"]}
+  - {code: ESPO_DES_SD_SPOT_CNY, calendar: CN, name_zh: ESPO 山東現貨到岸價（人民幣）, commodity: ESPO, location: SHANDONG, kind: spot, unit: CNY/t,
+     module: refinery, provider: mysteel, aliases: ["ESPO原油：中質：國際市場：現貨DES人民幣價：山東（日）"]}
+  # ---------- Djeno ----------
+  - {code: DJENO_DES_SD, calendar: CN, name_zh: Djeno 山東到岸價, commodity: DJENO, location: SHANDONG, kind: spot, unit: USD/bbl,
+     module: refinery, provider: mysteel, aliases: ["DJENO原油：中質：國際市場：遠期現貨DES價：山東（日）"]}
+  - {code: DJENO_DES_SD_DIFF, calendar: CN, name_zh: Djeno 山東到岸升貼水, commodity: DJENO, location: SHANDONG, kind: diff, unit: USD/bbl,
+     module: refinery, provider: mysteel, benchmark: BRENT, aliases: ["DJENO原油：中質：國際市場：遠期現貨DES升貼水價：山東（日）"]}
+  - {code: DJENO_DES_SD_CNY, calendar: CN, name_zh: Djeno 山東到岸價（人民幣）, commodity: DJENO, location: SHANDONG, kind: spot, unit: CNY/t,
+     module: refinery, provider: mysteel, aliases: ["DJENO原油：中質：國際市場：遠期現貨DES人民幣價：山東（日）"]}
+  - {code: DJENO_DES_SD_SPOT, calendar: CN, name_zh: Djeno 山東現貨到岸價, commodity: DJENO, location: SHANDONG, kind: spot, unit: USD/bbl,
+     module: refinery, provider: mysteel, aliases: ["DJENO原油：中質：國際市場：現貨DES價：山東（日）"]}
+  - {code: DJENO_DES_SD_SPOT_CNY, calendar: CN, name_zh: Djeno 山東現貨到岸價（人民幣）, commodity: DJENO, location: SHANDONG, kind: spot, unit: CNY/t,
+     module: refinery, provider: mysteel, aliases: ["DJENO原油：中質：國際市場：現貨DES人民幣價：山東（日）"]}
+  # ---------- Johan Sverdrup ----------
+  - {code: JS_DES_SD, calendar: CN, name_zh: Johan Sverdrup 山東到岸價, commodity: JOHAN_SVERDRUP, location: SHANDONG, kind: spot, unit: USD/bbl,
+     module: refinery, provider: mysteel, aliases: ["JS原油：中質：國際市場：遠期現貨DES價：山東（日）"]}
+  - {code: JS_DES_SD_DIFF, calendar: CN, name_zh: Johan Sverdrup 山東到岸升貼水, commodity: JOHAN_SVERDRUP, location: SHANDONG, kind: diff, unit: USD/bbl,
+     module: refinery, provider: mysteel, benchmark: BRENT, aliases: ["JS原油：中質：國際市場：遠期現貨DES升貼水價：山東（日）"]}
+  - {code: JS_DES_SD_CNY, calendar: CN, name_zh: Johan Sverdrup 山東到岸價（人民幣）, commodity: JOHAN_SVERDRUP, location: SHANDONG, kind: spot, unit: CNY/t,
+     module: refinery, provider: mysteel, aliases: ["JS原油：中質：國際市場：遠期現貨DES人民幣價：山東（日）"]}
+  - {code: JS_DES_SD_SPOT, calendar: CN, name_zh: Johan Sverdrup 山東現貨到岸價, commodity: JOHAN_SVERDRUP, location: SHANDONG, kind: spot, unit: USD/bbl,
+     module: refinery, provider: mysteel, aliases: ["JS原油：中質：國際市場：現貨DES價：山東（日）"]}
+  - {code: JS_DES_SD_SPOT_CNY, calendar: CN, name_zh: Johan Sverdrup 山東現貨到岸價（人民幣）, commodity: JOHAN_SVERDRUP, location: SHANDONG, kind: spot, unit: CNY/t,
+     module: refinery, provider: mysteel, aliases: ["JS原油：中質：國際市場：現貨DES人民幣價：山東（日）"]}
+  # ---------- 阿曼 ----------
+  - {code: OMAN_DES_SD, calendar: CN, name_zh: 阿曼 山東到岸價, commodity: OMAN, location: SHANDONG, kind: spot, unit: USD/bbl,
+     module: refinery, provider: mysteel, aliases: ["阿曼原油：中質：國際市場：遠期現貨DES價：山東（日）"]}
+  - {code: OMAN_DES_SD_DIFF, calendar: CN, name_zh: 阿曼 山東到岸升貼水, commodity: OMAN, location: SHANDONG, kind: diff, unit: USD/bbl,
+     module: refinery, provider: mysteel, benchmark: BRENT, aliases: ["阿曼原油：中質：國際市場：遠期現貨DES升貼水價：山東（日）"]}
+  - {code: OMAN_DES_SD_CNY, calendar: CN, name_zh: 阿曼 山東到岸價（人民幣）, commodity: OMAN, location: SHANDONG, kind: spot, unit: CNY/t,
+     module: refinery, provider: mysteel, aliases: ["阿曼原油：中質：國際市場：遠期現貨DES人民幣價：山東（日）"]}
+  - {code: OMAN_DES_SD_SPOT, calendar: CN, name_zh: 阿曼 山東現貨到岸價, commodity: OMAN, location: SHANDONG, kind: spot, unit: USD/bbl,
+     module: refinery, provider: mysteel, aliases: ["阿曼原油：中質：國際市場：現貨DES價：山東（日）"]}
+  - {code: OMAN_DES_SD_SPOT_CNY, calendar: CN, name_zh: 阿曼 山東現貨到岸價（人民幣）, commodity: OMAN, location: SHANDONG, kind: spot, unit: CNY/t,
+     module: refinery, provider: mysteel, aliases: ["阿曼原油：中質：國際市場：現貨DES人民幣價：山東（日）"]}
+  # ---------- Tupi ----------
+  - {code: TUPI_DES_SD, calendar: CN, name_zh: Tupi 山東到岸價, commodity: TUPI, location: SHANDONG, kind: spot, unit: USD/bbl,
+     module: refinery, provider: mysteel, aliases: ["TUPI原油：中質：國際市場：遠期現貨DES價：山東（日）"]}
+  - {code: TUPI_DES_SD_DIFF, calendar: CN, name_zh: Tupi 山東到岸升貼水, commodity: TUPI, location: SHANDONG, kind: diff, unit: USD/bbl,
+     module: refinery, provider: mysteel, benchmark: BRENT, aliases: ["TUPI原油：中質：國際市場：遠期現貨DES升貼水價：山東（日）"]}
+  - {code: TUPI_DES_SD_CNY, calendar: CN, name_zh: Tupi 山東到岸價（人民幣）, commodity: TUPI, location: SHANDONG, kind: spot, unit: CNY/t,
+     module: refinery, provider: mysteel, aliases: ["TUPI原油：中質：國際市場：遠期現貨DES人民幣價：山東（日）"]}
+  - {code: TUPI_DES_SD_SPOT, calendar: CN, name_zh: Tupi 山東現貨到岸價, commodity: TUPI, location: SHANDONG, kind: spot, unit: USD/bbl,
+     module: refinery, provider: mysteel, aliases: ["TUPI原油：中質：國際市場：現貨DES價：山東（日）"]}
+  - {code: TUPI_DES_SD_SPOT_CNY, calendar: CN, name_zh: Tupi 山東現貨到岸價（人民幣）, commodity: TUPI, location: SHANDONG, kind: spot, unit: CNY/t,
+     module: refinery, provider: mysteel, aliases: ["TUPI原油：中質：國際市場：現貨DES人民幣價：山東（日）"]}
+  # ---------- 馬瑞（委內瑞拉重油，地煉做瀝青的原料）：只有現貨 ----------
+  - {code: MEREY_DES_SD_SPOT, calendar: CN, name_zh: 馬瑞 山東現貨到岸價, commodity: MEREY, location: SHANDONG, kind: spot, unit: USD/bbl,
+     module: refinery, provider: mysteel, aliases: ["馬瑞原油：重質：國際市場：現貨DES價：山東（日）"]}
+  - {code: MEREY_DES_SD_CNY, calendar: CN, name_zh: 馬瑞 山東到岸價（人民幣）, commodity: MEREY, location: SHANDONG, kind: spot, unit: CNY/t,
+     module: refinery, provider: cn_vendor, aliases: ["馬瑞原油：重質：國際市場：DES人民幣價：山東（日）"],
+     lseg: {ric: "LNZI-COSH-MARI", field: TRDPRC_1},
+     notes: 終端裡的名字沒寫現貨還是遠期現貨。2018 年起。路透上的 LNZI-COSH-MARI 是同一條（核對過一致），每天隨路透導出更新}
