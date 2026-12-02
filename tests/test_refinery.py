@@ -198,3 +198,68 @@ def test_reference_must_be_an_indicator_in_the_models_unit(cfg):
     finally:
         object.__setattr__(spec, "definition", good)        # cfg 是共用的，改完放回去
     assert not _validate(cfg)
+
+
+def test_breakdown_shows_the_prices_the_margin_actually_used(session, cfg):
+    """真實數據裡各個價格不是同一天更新的：隆眾的現貨周末也報、期貨不報，石油焦有時隔幾天才報。
+    毛利會沿用最近幾天的價格算；拆解要顯示同一個數（並註明是哪一天的），不能毛利有結果、明細卻是空的。"""
+    from datetime import timedelta
+
+    from crudelab.refinery import attribution
+    friday, sunday, monday = DAY + timedelta(days=3), DAY + timedelta(days=5), DAY + timedelta(days=6)
+    assert (friday.weekday(), monday.weekday()) == (4, 0)
+    spot = {"SD_GASOLINE_92": 8200, "SD_DIESEL_0": 7000, "SD_LPG": 4800}
+    # 現貨周日也報；石油焦周五之後沒報；期貨周一才有
+    obs = [Obs(code, d, v + i * 10) for code, v in spot.items() for i, d in enumerate((DAY, friday, sunday))]
+    obs += [Obs("SD_PETCOKE", DAY, 2400), Obs("SD_PETCOKE", friday, 2450)]
+    obs += [Obs(code, d, v) for code, v in (("BRENT_M1", 100), ("USDCNY", 5), ("BU_M1", 3600))
+            for d in (DAY, friday, monday)]
+    write_observations(session, obs, "manual")
+    session.commit()
+    engine = IndicatorEngine(session, cfg)
+    spec = cfg.refineries["CN_FUEL_SD"]
+    margin = engine.value_at(spec.margin, monday)
+    assert margin is not None                                            # 周一：現貨沿用周日的，石油焦沿用周五的
+
+    result = breakdown(engine, spec, monday)
+    lines = {p["code"]: p for p in result["products"]}
+    assert (lines["GASOLINE"]["price"], lines["GASOLINE"]["date"]) == (pytest.approx(8220), str(sunday))
+    assert (lines["PETCOKE"]["price"], lines["PETCOKE"]["date"]) == (pytest.approx(2450), str(friday))
+    assert (lines["ASPHALT"]["price"], lines["ASPHALT"]["date"]) == (pytest.approx(3600), str(monday))
+    assert all(c["value"] is not None for c in result["components"])
+    revenue = next(c["value"] for c in result["components"] if c["category"] == "revenue")
+    assert sum(p["value"] for p in result["products"]) == pytest.approx(revenue)        # 明細加起來等於合計
+    signed = sum(c["sign"] * c["value"] for c in result["components"] if c["category"] not in ("subtotal", "total"))
+    assert signed == pytest.approx(margin)
+
+    moved = attribution(engine, spec, DAY, monday)
+    assert all(r["effect"] is not None for r in moved["rows"])
+    assert sum(r["effect"] for r in moved["rows"]) == pytest.approx(moved["change"])
+
+    tree = engine.trace(spec.margin, monday)                                           # 計算追溯同樣不留空節點
+    gasoline = next(c for c in next(c for c in tree["children"] if c["code"] == spec.revenue)["children"]
+                    if c["code"] == "RM_CN_FUEL_SD_REV_GASOLINE")
+    assert gasoline["value"] == pytest.approx(0.30 * 8220) and f"沿用 {sunday} 的值" in gasoline["note"]
+
+    def empty(node):
+        return node.get("value") is None or any(empty(c) for c in node.get("children", []))
+    assert not empty(tree)
+
+
+def test_yield_check_looks_at_the_period_the_new_value_covers(session):
+    """補錄歷史版本時查的是那段歷史：新值只管到這個參數的下一個版本為止，期間別的產品換版本也要算進去。"""
+    from crudelab import parameters
+    set_value = parameters.set_value
+    # 現在：汽油 0.30、柴油 0.37、液化氣 0.06、石油焦 0.07、瀝青 0.08（合計 0.88）
+    set_value(session, "RM_CN_FUEL_SD_Y_GASOLINE", 0.25, date(2027, 1, 1))       # 明年起汽油降到 0.25
+    set_value(session, "RM_CN_FUEL_SD_Y_DIESEL", 0.47, date(2027, 1, 1))         # 同一天柴油升到 0.47：合計 0.93，可以
+    with pytest.raises(parameters.ParameterError, match="收率之和是 1.030，超過 1"):
+        set_value(session, "RM_CN_FUEL_SD_Y_DIESEL", 0.52, date(2026, 6, 1))     # 2026-06 起就升：那時汽油還是 0.30
+    # 補一段早就過去的歷史（2020 年柴油 0.45）：只管到下一個版本（2027-01-01）之前，期間合計 0.96，可以
+    set_value(session, "RM_CN_FUEL_SD_Y_DIESEL", 0.45, date(2020, 1, 1))
+    # 汽油補一段歷史 0.40：2020 年柴油是 0.45，合計 1.06，那段歷史裡超了
+    with pytest.raises(parameters.ParameterError, match="收率之和（2020-01-01 起）是 1.060"):
+        set_value(session, "RM_CN_FUEL_SD_Y_GASOLINE", 0.40, date(2019, 1, 1))
+    set_value(session, "RM_CN_FUEL_SD_Y_GASOLINE", 0.34, date(2019, 1, 1))       # 0.34：2020 年起合計正好 1.00，可以
+    values = {v.valid_from: v.value for v in parameters.effective_versions(session, "RM_CN_FUEL_SD_Y_GASOLINE")}
+    assert values == {date(1900, 1, 1): 0.30, date(2019, 1, 1): 0.34, date(2027, 1, 1): 0.25}

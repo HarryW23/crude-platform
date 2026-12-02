@@ -83,19 +83,37 @@ def test_job_notifies_and_recovers(session, cfg, settings, monkeypatch):
         return result, notifications.after_run(cfg, job, run_id)
 
     result, event = run(now)
-    assert result["status"] == "failed" and event == "failure"                       # 配額、基準費率等還沒填
-    assert "個手填的參數該更新了" in result["message"] and "還沒有填過值" in result["message"]
-    assert result["message"].count("\n") == 1 + jobs.MAX_LISTED                      # 太多時只列前幾個
+    assert result["status"] == "ok" and event is None                # 從沒填過的（配額、基準費率……）不發通知，只提一句
+    assert "填過的都在期限內" in result["message"] and "個還沒有填過值" in result["message"]
+
+    for key in ("OPEC_QUOTA_SAUDI", "OPEC_QUOTA_IRAQ"):              # 填過、之後過期了：這才提醒
+        parameters.set_value(session, key, 1000.0)
+        backdate(session, key, date.today() - timedelta(days=60))
+    session.commit()
+    result, event = run(now + timedelta(days=1))
+    assert result["status"] == "failed" and event == "failure"
+    assert result["message"].startswith("2 個手填的參數該更新了：\n") and "期限 35 天" in result["message"]
+    assert result["message"].count("沙特配額") == 1 and "還沒有填過值" in result["message"].splitlines()[-1]
     assert sent[0]["text"]["content"].startswith("【crudelab】參數該更新了\n")
     assert "沒有變化，確認" in sent[0]["text"]["content"]
 
-    for key, d in cfg.parameters.items():                                            # 全部填上
-        if d.review and not parameters.effective_versions(session, key):
-            parameters.set_value(session, key, 1.0)
+    for key in ("OPEC_QUOTA_SAUDI", "OPEC_QUOTA_IRAQ"):              # 看過沒變，確認：恢復
+        parameters.confirm(session, key, "analyst")
     session.commit()
-    result, event = run(now + timedelta(days=1))
-    assert result["status"] == "ok" and event == "recovery" and "都在期限內" in result["message"]
+    result, event = run(now + timedelta(days=2))
+    assert result["status"] == "ok" and event == "recovery"
     assert sent[-1]["text"]["content"].startswith("【crudelab】參數已更新")
+
+
+def test_long_lists_are_truncated(session, cfg, settings):
+    keys = [k for k, d in cfg.parameters.items() if d.review and d.review.days]
+    for key in keys[:12]:
+        if not parameters.effective_versions(session, key):
+            parameters.set_value(session, key, 1.0 if "_Y_" not in key else 0.01)
+        backdate(session, key, date.today() - timedelta(days=4000))
+    session.commit()
+    result = jobs.run_now(cfg, settings, "CHECK_PARAMETERS")
+    assert result["status"] == "failed" and f"……另有 {12 - jobs.MAX_LISTED} 個" in result["message"]
 
 
 def test_api_and_schedule(sites, session, cfg):

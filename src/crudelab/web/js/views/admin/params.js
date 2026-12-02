@@ -13,10 +13,13 @@ export async function render(main) {
   calibration($("calib"), () => render(main));
 
   const late = (p) => p.review && p.review.status !== "ok";
-  const overdue = rows.filter(late);
-  if (overdue.length) {
-    $("due").innerHTML = `<div class="msg warn"><b>${overdue.length} 個手填的參數該更新了</b>（${overdue.slice(0, 5).map((p) => esc(p.name_zh)).join("、")}${overdue.length > 5 ? " 等" : ""}）。
-      點開參數填新值；看過確實沒有變的，點「沒有變化，確認」，提醒從今天重新算。</div>`;
+  const overdue = rows.filter((p) => p.review?.status === "due");
+  const unfilled = rows.filter((p) => p.review?.status === "missing");
+  if (overdue.length || unfilled.length) {
+    const names = (list) => `${list.slice(0, 5).map((p) => esc(p.name_zh)).join("、")}${list.length > 5 ? " 等" : ""}`;
+    $("due").innerHTML = `<div class="msg warn">${overdue.length ? `<b>${overdue.length} 個手填的參數該更新了</b>（${names(overdue)}）。
+      點開參數填新值；看過確實沒有變的，點「沒有變化，確認」，提醒從今天重新算。` : ""}
+      ${unfilled.length ? `${overdue.length ? "另有" : "有"} ${unfilled.length} 個手填的參數還沒有填過值（${names(unfilled)}），用到它們的指標算不出來。沒填過的不發通知，只在這裡提示。` : ""}</div>`;
   }
   const reviewTag = (p) => !late(p) ? "" : ` <span class="tag warn" title="${esc(p.review.text)}">${p.review.status === "missing" ? "待填" : "該更新"}</span>`;
   const rule = (r) => r.yearly ? `每年 ${r.yearly} 有新值` : `每 ${r.days} 天看一次`;

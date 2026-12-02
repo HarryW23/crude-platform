@@ -178,20 +178,27 @@ def _check_freshness(session: Session, cfg: Config, settings: Settings, job: Job
 
 
 def _check_parameters(session: Session, cfg: Config, settings: Settings, job: JobDef) -> Result:
-    """手填的參數有該更新的就記為失敗：和斷更一樣走失敗通知的流程（首次提醒、持續提醒、恢復）。"""
+    """手填的參數有到期沒更新的就記為失敗：和斷更一樣走失敗通知的流程（首次提醒、持續提醒、恢復）。
+
+    只為「填過、現在過期了」的發通知。從來沒填過的不算（和斷更檢查不為從沒導入過的序列報警是同一個道理：
+    有些數一時拿不到，天天為它發通知只會讓人把通知關掉），結果裡提一句有幾個，頁面上照樣標「待填」。"""
     from . import parameters
     result = parameters.review_status(session, cfg.parameters)
     if result["checked"] == 0:
         return "skipped", "沒有設了更新期限的參數", {}
-    problems = [r for r in result["rows"] if r["status"] != "ok"]
-    detail = {"due": [{k: r[k] for k in ("key", "name_zh", "status", "last", "text")} for r in problems],
-              "checked": result["checked"]}
-    if not problems:
-        return "ok", f"檢查了 {result['checked']} 個手填的參數，都在期限內", detail
+    due = [r for r in result["rows"] if r["status"] == "due"]
+    missing = [r for r in result["rows"] if r["status"] == "missing"]
+    detail = {"due": [{k: r[k] for k in ("key", "name_zh", "status", "last", "text")} for r in due],
+              "missing": [r["key"] for r in missing], "checked": result["checked"]}
+    unfilled = f"另有 {len(missing)} 個還沒有填過值（在後台「參數」頁標着「待填」），不在這裡提醒" if missing else ""
+    if not due:
+        tail = f"；{unfilled}" if unfilled else ""
+        return "ok", f"檢查了 {result['checked']} 個手填的參數，填過的都在期限內{tail}", detail
     lines = [f"{r['name_zh']}（{r['key']}）：{r['text']}" + (f"。{r['why']}" if r["why"] else "")
-             for r in problems[:MAX_LISTED]]
-    more = f"\n……另有 {len(problems) - MAX_LISTED} 個" if len(problems) > MAX_LISTED else ""
-    return "failed", f"{len(problems)} 個手填的參數該更新了：\n" + "\n".join(lines) + more, detail
+             for r in due[:MAX_LISTED]]
+    more = f"\n……另有 {len(due) - MAX_LISTED} 個" if len(due) > MAX_LISTED else ""
+    return ("failed", f"{len(due)} 個手填的參數該更新了：\n" + "\n".join(lines) + more
+            + (f"\n{unfilled}" if unfilled else ""), detail)
 
 
 def _backup(session: Session, cfg: Config, settings: Settings, job: JobDef) -> Result:

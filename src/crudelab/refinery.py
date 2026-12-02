@@ -155,23 +155,34 @@ def compile_model(m: RefineryModelDef) -> tuple[list[ParameterDef], list[Indicat
 
 class _Engine(Protocol):
     def value_at(self, name: str, on: date) -> float | None: ...
+    def value_asof(self, name: str, on: date, tolerance: int) -> tuple[float | None, date | None]: ...
 
 
 def breakdown(engine: _Engine, spec: RefinerySpec, on: date) -> dict:
-    """某一天的毛利拆解：逐項加減項，以及產品、原料明細（權重 × 價格 = 金額）。缺值的項目值為 None。"""
+    """某一天的毛利拆解：逐項加減項，以及產品、原料明細（權重 × 價格 = 金額）。缺值的項目值為 None。
 
-    def lines(items: tuple[Line, ...]) -> list[dict]:
+    顯示的是算毛利時實際用到的數：某個價格當天沒有報價時，毛利沿用它最近幾天（模型的 ffill_limit）的值，
+    拆解也取那個值，並在那一行寫上是哪一天的（date）。只查當天的話，毛利有結果、明細卻是空的，各項也加不起來。"""
+    tolerance = spec.definition.ffill_limit
+
+    def used(ref: str, day: date) -> tuple[float | None, date | None]:
+        return engine.value_asof(ref, day, tolerance)
+
+    def lines(items: tuple[Line, ...], total: str) -> list[dict]:
+        base = used(total, on)[1] or on              # 合計那一項實際用的是哪一天的：明細按那一天再往下取
         out = []
         for line in items:
-            weight, value = engine.value_at(line.weight_param, on), engine.value_at(line.value_indicator, on)
-            tax = engine.value_at(line.consumption_tax, on) if line.consumption_tax else None
+            weight = engine.value_at(line.weight_param, base)
+            value, day = used(line.value_indicator, base)
+            tax = engine.value_at(line.consumption_tax, base) if line.consumption_tax else None
             out.append({"code": line.code, "name_zh": line.name_zh, "weight_param": line.weight_param,
                         "weight": weight, "price_formula": line.price_formula, "value": value,
                         "price": value / weight if value is not None and weight else None,
-                        "indicator": line.value_indicator, "consumption_tax": tax})
+                        "indicator": line.value_indicator, "consumption_tax": tax,
+                        "date": day.isoformat() if day else None})
         return out
 
-    products, feeds = lines(spec.products), lines(spec.feeds)
+    products, feeds = lines(spec.products, spec.revenue), lines(spec.feeds, spec.feed)
     problems = []
     yield_total = sum(p["weight"] or 0.0 for p in products)
     share_total = sum(f["weight"] or 0.0 for f in feeds)
@@ -181,7 +192,7 @@ def breakdown(engine: _Engine, spec: RefinerySpec, on: date) -> dict:
         problems.append(f"原料配比之和是 {share_total:.3f}，不等於 1：原料成本不是一噸（桶）原料的成本")
     return {"date": on.isoformat(), "problems": problems,
             "components": [{"label": c.label, "ref": c.ref, "ref_kind": c.ref_kind, "sign": c.sign,
-                            "category": c.category, "value": engine.value_at(c.ref, on)} for c in spec.components],
+                            "category": c.category, "value": used(c.ref, on)[0]} for c in spec.components],
             "products": products, "feeds": feeds}
 
 

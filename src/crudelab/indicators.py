@@ -372,6 +372,24 @@ class IndicatorEngine:
             return float(past.iloc[-1]) if len(past) else None
         return float(values[ts]) if ts in values.index else None
 
+    def value_asof(self, name: str, on: date, tolerance: int) -> tuple[float | None, date | None]:
+        """某個指標、計價視角或參數在 on 那天「被上一層公式用到的值」，以及這個值是哪一天的。
+
+        上一層算的時候，下一層當天沒有值就沿用最近 tolerance 天內的（見 compute 的對齊）。所以當天沒有值不等於沒被用到：
+        拆解、追溯要顯示的是實際用到的那個數，否則會出現「上一層有結果、下一層卻是空的」。階梯函數取當天生效的值。"""
+        if name not in self.cfg.indicators and name not in self.cfg.views:
+            value = self.value_at(name, on)
+            return value, (on if value is not None else None)
+        values = self.compute(name) if name in self.cfg.indicators else self.view_values(name)
+        if name in self._step:                    # 只由參數算出來的指標（例如消費稅）：算過才知道它是階梯函數
+            value = self.value_at(name, on)
+            return value, (on if value is not None else None)
+        ts = pd.Timestamp(on)
+        part = values[(values.index <= ts) & (values.index >= ts - pd.Timedelta(days=tolerance))]
+        if part.empty:
+            return None, None
+        return float(part.iloc[-1]), part.index[-1].date()
+
     def summary(self, code: str) -> dict:
         """指標的摘要（最新值、變化、歷史分位）。共用結果時按（指標, 今天）記住：日期變了「最新」也會變。"""
         today_key = (code, date.today())
@@ -453,14 +471,22 @@ class IndicatorEngine:
         if name in self.cfg.series:
             return self._trace_series(name, on, _tolerance)
         if name in self.cfg.views:
-            return self._trace_view(name, on)
+            return self._trace_view(name, on, _tolerance)
         ind = self.cfg.indicators[name]
+        # 上一層沿用了這個指標前幾天的值時（當天它自己沒有值），按實際用到的那一天往下拆
+        value, used = self.value_asof(name, on, _tolerance)
+        day = used or on
         node: dict[str, Any] = {"kind": "indicator", "code": name, "name_zh": ind.name_zh, "unit": ind.unit,
-                "formula": ind.formula, "value": self.value_at(name, on),
-                "children": [self.trace(child, on, self._trace_tolerance(ind, child))
+                "formula": ind.formula, "value": value,
+                "children": [self.trace(child, day, self._trace_tolerance(ind, child))
                              for child in fx.names(ind.formula)]}
+        notes = []
+        if used is not None and used != on:
+            notes.append(f"當天無值，沿用 {used.isoformat()} 的值")
         if fx.uses_window(ind.formula):
-            node["note"] = "公式含 lag / ma / diff，結果還用到了更早日期的值，下面只列出當天的輸入"
+            notes.append("公式含 lag / ma / diff，結果還用到了更早日期的值，下面只列出當天的輸入")
+        if notes:
+            node["note"] = "；".join(notes)
         return node
 
     def _trace_parameter(self, key: str, on: date) -> dict:
@@ -481,9 +507,12 @@ class IndicatorEngine:
             return max(ind.ffill_limit, self.cfg.series[child].resolved_valid_days)
         return ind.ffill_limit
 
-    def _trace_view(self, code: str, on: date) -> dict:
+    def _trace_view(self, code: str, on: date, tolerance: int = 0) -> dict:
         view = self.cfg.views[code]
         values, targets = contracts.view_series(self.cfg, view, self._raw)
+        asked = on
+        _value, used = self.value_asof(code, on, tolerance)
+        on = used or on                          # 上一層沿用了前幾天的值：按那一天的計價月份和合約拆
         ts = pd.Timestamp(on)
         target = contracts.view_target(view, on)
         node: dict[str, Any] = {"kind": "view", "code": code, "name_zh": view.name_zh, "unit": self.cfg.unit_of(code),
@@ -496,6 +525,8 @@ class IndicatorEngine:
             node["note"] = f"計價月份 {contracts.contract_label(target)}，當天是曲線上的 M{n}"
         else:
             node["note"] = f"計價月份 {contracts.contract_label(target)} 的合約已到期，用它的最後結算價"
+        if on != asked:
+            node["note"] = f"當天無值，沿用 {on.isoformat()} 的值；" + node["note"]
         return node
 
     def _trace_series(self, code: str, on: date, tolerance: int) -> dict:

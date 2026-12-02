@@ -108,7 +108,7 @@ function renderTables(root, m, base, scenario, state = { shifts: {} }) {
     const q = scenLines?.[i];
     return `<tr><td>${esc(p.name_zh)}<div class="mono muted">${esc(p.price_formula)}</div></td>
       <td class="n"><input class="num" data-param="${p.weight_param}" data-base="${p.weight}" value="${q?.weight ?? p.weight}" inputmode="decimal" aria-label="${esc(p.name_zh)}${weightLabel}"></td>
-      <td class="n">${num(p.price)}</td>
+      <td class="n">${num(p.price)}${p.date && p.date !== base.date ? `<div class="muted" title="當天沒有報價，毛利沿用了這一天的價格">${p.date.slice(5)} 的</div>` : ""}</td>
       <td class="n">${SIMPLE.test(p.price_formula)
         ? `<input class="num" data-price="${p.price_formula}" value="${state.shifts[p.price_formula] ?? ""}" placeholder="0" inputmode="decimal" aria-label="${esc(p.name_zh)}價格變動">`
         : '<span class="muted" title="這個價格由公式折算而來，請改底層序列或參數">—</span>'}</td>

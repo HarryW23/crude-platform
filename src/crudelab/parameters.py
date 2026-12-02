@@ -48,25 +48,33 @@ def set_value(session: Session, key: str, value: float, valid_from: date | None 
 
 
 def _check_yield_total(session: Session, param: Parameter, value: float, valid_from: date) -> None:
-    """煉廠模型的產品收率（RM_{模型}_Y_…）：改完之後，生效那天各產品收率之和不能超過 1。
+    """煉廠模型的產品收率（RM_{模型}_Y_…）：這個新值生效的那段時間裡，各產品收率之和不能超過 1。
 
     配置文件載入時查過一次，後台改參數時也要查：超過 1 等於憑空多出產品，毛利會虛高而且看不出來。
     要把一個產品調高，先把另一個調低。
+    新值從 valid_from 起生效，到這個參數下一個版本的生效日為止；這段時間裡別的產品每換一次版本都查一次
+    （補錄歷史版本時，查的是那段歷史，不是今天）。
     """
     prefix = f"RM_{param.model}_Y_"
     if not param.model or not param.key.startswith(prefix):
         return
     if not 0 <= value <= 1:
         raise ParameterError("收率要在 0 和 1 之間")
-    on = max(valid_from, date.today())
-    total = value
-    others = session.scalars(select(Parameter.key).where(Parameter.model == param.model, Parameter.active,
-                                                         Parameter.key.startswith(prefix), Parameter.key != param.key))
-    for key in others:
-        current = [v for v in effective_versions(session, key) if v.valid_from <= on]
-        total += current[-1].value if current else 0.0
-    if total > 1 + 1e-9:
-        raise ParameterError(f"改完之後這個模型各產品的收率之和是 {total:.3f}，超過 1：先把別的產品收率調低")
+    later = [v.valid_from for v in effective_versions(session, param.key) if v.valid_from > valid_from]
+    until = min(later) if later else date.max
+    others = {key: effective_versions(session, key) for key in session.scalars(
+        select(Parameter.key).where(Parameter.model == param.model, Parameter.active,
+                                    Parameter.key.startswith(prefix), Parameter.key != param.key))}
+    moments = {valid_from} | {v.valid_from for versions in others.values() for v in versions
+                              if valid_from < v.valid_from < until}
+    for on in sorted(moments):
+        total = value
+        for versions in others.values():
+            current = [v for v in versions if v.valid_from <= on]
+            total += current[-1].value if current else 0.0
+        if total > 1 + 1e-9:
+            when = "" if on == valid_from else f"（{on} 起）"
+            raise ParameterError(f"改完之後這個模型各產品的收率之和{when}是 {total:.3f}，超過 1：先把別的產品收率調低")
 
 
 CONFIRM_NOTE = "確認沒有變化"
