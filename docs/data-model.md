@@ -513,7 +513,6 @@
 | `vintaged` | BOOLEAN | 否 |  | 按報告期保存 |
 | `data_from` | DATE | 是 |  | 這天之前的數據不入庫（見 SeriesDef） |
 | `bad_days` | JSON | 是 |  | 核對過是錯的日子（ISO 日期），不入庫 |
-| `published_with` | VARCHAR(64) | 是 |  | 和哪條序列一起發佈：分辨導出時補的 0 |
 | `rescale` | JSON | 是 |  | 數據商寫錯單位的時段和換算（見 RescaleRule） |
 
 ## series_alias

@@ -131,6 +131,9 @@ ADDIN_FORMULAS = {
 BROKEN_ADDIN = "#NAME?"          # 插件函數在沒裝插件的電腦上重算後的錯誤值
 
 
+NA_FORMULA = re.compile(r"^\s*=?\s*NA\s*\(\s*\)\s*$", re.IGNORECASE)      # =NA()：Excel 裡表示「沒有數」的寫法
+
+
 class LiveCells:
     """記錄還依賴數據商插件（路透、Kpler）的格子。這種文件一離開那台電腦，數字就會變成 #NAME? 或空白，
     導入時只會悄悄少掉一部分數據，所以整個文件拒收，並告訴用戶先貼上為數值。"""
@@ -138,13 +141,31 @@ class LiveCells:
     def __init__(self) -> None:
         self.formulas: list[tuple[str, str, str, str]] = []     # (插件, 工作表, 格子, 公式)
         self.broken: list[tuple[str, str]] = []                  # (工作表, 格子)
+        self.missing: dict[str, list[str]] = {}                  # 工作表 → 公式是 =NA() 的格子（空值）
 
     def cell(self, sheet: str, ref: str | None, formula: str | None, error: str | None) -> None:
+        if formula and NA_FORMULA.match(formula) and ref:
+            self.missing.setdefault(sheet, []).append(ref)
+            return
         addin = next((name for name, pattern in ADDIN_FORMULAS.items() if formula and pattern.search(formula)), None)
         if addin:
             self.formulas.append((addin, sheet, ref or "?", formula or ""))
         elif error == BROKEN_ADDIN:
             self.broken.append((sheet, ref or "?"))
+
+    def blank_missing(self, grids: dict[str, list[list]]) -> None:
+        """公式是 =NA() 的格子是「沒有數」，不是 0。鋼聯把幾個指標放進同一張表導出時，某個指標那天沒有數的格子
+        寫的是 =NA()，但文件裡存的計算結果是 0：只讀結果會把空值當成 0 讀進來，而升貼水這類數本身可以真的是 0，
+        事後分不出來。所以按公式認：這些格子清空，真的 0（沒有公式、值就是 0）不受影響。"""
+        from openpyxl.utils.cell import coordinate_to_tuple
+        for sheet, refs in self.missing.items():
+            grid = grids.get(sheet)
+            if grid is None:
+                continue
+            for ref in refs:
+                row, col = coordinate_to_tuple(ref)
+                if row <= len(grid) and col <= len(grid[row - 1]):
+                    grid[row - 1][col - 1] = None
 
     def check(self) -> None:
         if self.formulas:
@@ -187,6 +208,7 @@ def read_grids(path: Path) -> tuple[dict[str, list[list]], dict[str, str]]:
                 if (ws.max_row or len(rows)) > MAX_ROWS or width > MAX_COLS:
                     truncated[ws.title] = (f"這張表有 {ws.max_row or len(rows)} 行 × {width} 列，超過讀取上限"
                                            f"（{MAX_ROWS} 行 × {MAX_COLS} 列），超出的部分沒有讀入")
+            live.blank_missing(grids)       # 公式是 =NA() 的格子是空值，不是 0
             from . import mysteel  # 鋼聯數據終端導出的表：表頭只留指標名稱（connectors/mysteel.py）
             mysteel.adapt(grids)
             from .kpler import adapt  # Kpler 終端下載的表（connectors/kpler.py）

@@ -60,7 +60,7 @@ series:
      provider: mysteel, aliases: ["ESPO原油：中質：國際市場：遠期現貨DES價：山東（日）", "ESPO DES 山東", "ESPO 山東到岸價"],
      notes: 隆眾評估的 ESPO 遠期現貨到山東的到岸絕對價（美元/桶），2022-04 起。地煉買俄油實際付的價格。從鋼聯數據終端導出，路透上沒有}
   - {code: ESPO_DES_SD_DIFF, name_zh: ESPO 山東到岸升貼水, commodity: ESPO, location: SHANDONG, kind: diff, unit: USD/bbl, module: refinery,
-     benchmark: BRENT, provider: mysteel, published_with: ESPO_DES_SD,
+     benchmark: BRENT, provider: mysteel,
      aliases: ["ESPO原油：中質：國際市場：遠期現貨DES升貼水價：山東（日）", "ESPO DES 山東升貼水", "ESPO 山東到岸升貼水"],
      notes: 隆眾評估的 ESPO 到山東的到岸升貼水（美元/桶），2022-03 起，對 ICE Brent 的遠月合約（到岸價 − 升貼水 ≈ 前一天的 Brent M2，差 −0.3 ± 1.2）。
        正 = 比 Brent 貴。從鋼聯數據終端導出，路透上沒有}

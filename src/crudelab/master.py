@@ -68,8 +68,7 @@ def sync_to_db(session: Session, cfg: Config) -> dict[str, int]:
         notes=s.notes, active=True, within_period=s.within_period,
         vintaged=s.vintaged, data_from=s.data_from,
         bad_days=[d.isoformat() for d in sorted(s.bad_days)] or None,
-        rescale=[r.stored() for r in s.rescale] or None,
-        published_with=s.published_with) for s in cfg.series.values()])
+        rescale=[r.stored() for r in s.rescale] or None) for s in cfg.series.values()])
     session.flush()
     for stale in session.scalars(select(Series).where(Series.code.not_in(list(cfg.series)))):
         stale.active = False

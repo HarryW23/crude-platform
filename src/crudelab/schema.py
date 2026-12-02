@@ -154,11 +154,6 @@ class SeriesDef(Strict):
     bad_days: list[date] = []
     # 數據商在一段時間裡寫錯了單位（見 RescaleRule）：那段時間裡符合條件的值換算後再用
     rescale: list[RescaleRule] = []
-    # 和哪條序列同一天一起發佈（寫那條的代碼）。用來分辨「0」：有的導出（鋼聯數據把幾個指標放進同一張表時）會用 0 補空，
-    # 而升貼水、比率這類數本身也可能真的是 0。寫了之後，這條是 0 而同一天那條沒有數的，當作補的空值不導入；
-    # 那條有數的，0 是真的。價格類序列不用寫：價格不會是 0，0 一律不導入。
-    # 例：ESPO 山東到岸升貼水 published_with ESPO 山東到岸價
-    published_with: str | None = None
     provider: str | None = None          # 從哪裡取得（數據需求清單的分組，見 data_needs.PROVIDERS）；缺省按序列類型推斷
 
     @model_validator(mode="after")
@@ -167,9 +162,6 @@ class SeriesDef(Strict):
             raise ValueError(f"序列 {self.code}：within_period 只用於月度或季度序列")
         if self.lseg and self.lseg.period and not self.within_period:
             raise ValueError(f"序列 {self.code}：lseg.period 只用於只在期間內有效（within_period）的序列")
-        if self.published_with is not None and (self.kind in PRICE_KINDS or self.published_with == self.code):
-            raise ValueError(f"序列 {self.code}：published_with 只用於升貼水、比率這類可能真的是 0 的序列，"
-                             "寫另一條序列的代碼（價格類序列的 0 本來就不導入）")
         if (self.bad_days or self.data_from or self.rescale) and self.vintaged:
             # 清理只動主表；按期保存的每一期還留著，按報告期回測時會把清理掉的點又找回來
             raise ValueError(f"序列 {self.code}：按報告期保存的序列不用 bad_days / data_from / rescale，"

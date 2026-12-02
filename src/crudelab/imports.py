@@ -122,24 +122,6 @@ def _replace_manual(session: Session, rows: dict[str, list[Observation]], codes:
     return removed
 
 
-def _unclear_zeros(session: Session, observations: list[Obs]) -> list[str]:
-    """鋼聯把幾個指標導進同一張表時，某個指標那天沒有數就填 0。價格類的 0 一律不導入；
-    配了 published_with 的按那條序列判斷；剩下的（升貼水、比率這類，又沒說和誰一起發佈）
-    分不清是真的 0 還是補的：照常導入，但要說出來。"""
-    from .schema import PRICE_KINDS
-    if len({o.series_code for o in observations}) < 2:      # 只導了一個指標：表裡只有它有數的日子，沒有補的 0
-        return []
-    zeros: dict[str, int] = {}
-    for o in observations:
-        if o.value == 0:
-            zeros[o.series_code] = zeros.get(o.series_code, 0) + 1
-    rows = list(session.scalars(select(Series).where(Series.code.in_(list(zeros))))) if zeros else []
-    return [f"{row.code}（{row.name_zh}）有 {zeros[row.code]} 個 0，分不清是真的 0 還是導出時補的空值"
-            "（幾個指標一起導出時，沒有數的日子會填 0），這次照常導入。要確定：單獨導出這一個指標再導入，"
-            "或在序列配置裡寫 published_with"
-            for row in rows if row.kind not in PRICE_KINDS and not row.published_with]
-
-
 def _mysteel_units(session: Session, previews: list[SheetPreview],
                    meta: dict[str, dict[str, str]]) -> tuple[list[str], list[str]]:
     """鋼聯導出的表如果帶了「單位」「頻率」兩行說明，和平台裡對應序列的設定核對。
@@ -232,14 +214,13 @@ def preview_file(session: Session, settings: Settings, content: bytes, filename:
     mysteel_file = mysteel.is_export(stored)
     if mysteel_file and source_code != mysteel.SOURCE:
         raise ImportFlowError("這是鋼聯數據終端導出的表，數據源要選「鋼聯數據（Excel 導出）」")
-    unclear = _unclear_zeros(session, observations) if mysteel_file else []
     observations, screened = screen(session, observations)
     hold = scale_warnings(session, observations) + consistency_warnings(session, observations)
     if mysteel_file:
         mismatched, unchecked = _mysteel_units(session, previews, mysteel.metadata(stored))
         hold += mismatched
         warnings += unchecked
-    warnings += screened + unclear + hold + quality_warnings(settings, observations)
+    warnings += screened + hold + quality_warnings(settings, observations)
     conflicts, _ = manual_conflicts(session, observations)
     if conflicts:
         warnings.append(_conflict_warning(conflicts))
