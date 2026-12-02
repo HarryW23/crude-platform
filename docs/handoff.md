@@ -136,10 +136,16 @@ config/*.yaml → Config → 同步進數據庫（master.sync_to_db）
 ## 8. 等他決定或等數據的事
 
 等他決定：
-1. **山東地煉的原料要不要改成「各油種到山東的到岸價 × 配比」**（配比做成手填參數並加更新提醒，Brent 口徑保留並排顯示）。
-   他說「待會再做決定」。他正在公用機上搜隆眾有沒有地煉原油成本的序列。**如果隆眾的結果不好，要主動把另外兩條路再擺給他**：
-   Argus / Platts 的山東到岸價評估（DES Shandong，看帳號權限）、用 Kpler 的山東到港油種和數量定配比。
-   搜索命令：`python lseg_export.py search "Longzhong Shandong independent refineries crude cost" "Longzhong crude oil Shandong arrival price" "DES Shandong crude" "ESPO DES Shandong" "Longzhong independent refinery crude oil"`
+1. **山東地煉的原料成本怎麼改**（現在按 Brent 平價，沒有反映折價油）。2026-12-02 在公用機上查過，結論：
+   - 隆眾的地煉利潤序列只有利潤一個字段，沒有成本。
+   - 山東到岸價（DES Shandong）的評估路透上有 RIM、Platts、金聯創、General Index 四家，**這個帳號全都沒有權限**。
+   - 伊朗油、馬來西亞混合油沒有任何評估可查（受制裁的油正規數據商不評）。
+   - 能取到的只有兩條隆眾的：ESPO `LNZI-CORU-ESPO`（美元/桶，2026-11-30 為 94.52，約等於 Brent − 1、迪拜 + 7.6）、
+     山東馬瑞原油 `LNZI-COSH-MARI`（元/噸，5194.89；口徑含不含消費稅沒有確認）。隆眾的原油港口庫存近 120 天沒有數據。
+   - 順帶發現：平台現有的 `ESPO_DIFF` 是 +28 美元，算出來 ESPO 114 美元，明顯不對；隆眾的 ESPO 可以用來核對或替換。
+   已經把幾條路擺給他，等他選：(a) 向 LSEG 申請開通 RIM 或金聯創；(b) 配比用 Kpler 的山東到港數據、
+   各油種貼水做成手填參數（配更新提醒），伊朗油的折價從新聞裡定期抄；(c) 先只用拿得到的（隆眾 ESPO、馬瑞）；
+   (d) 不改成本，水平繼續以隆眾利潤為準，另加一條「隆眾利潤 − 模型」作為折價油紅利的粗略度量。試取清單：`scripts/lseg_probe_des.txt`。
 2. 京博汽油的標號：標題沒寫，按兩條裡較低的那條當 92# 用（`LNZC-GSL-SJG`），請他在終端裡確認。
 3. OPEC+ 配額：搜到 7 國現行配額（沙特 10478、俄羅斯 9949、伊拉克 4431、科威特 2676、哈薩克斯坦 1628、阿爾及利亞 1007、阿曼 841，
    千桶/日，2026-09 起），來自新聞轉述，等他對照 OPEC 新聞稿的表確認後再寫進參數；阿聯酋 5 月起停算配額和超產；

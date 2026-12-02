@@ -9,6 +9,10 @@
 #   金聯創 JLC（ESPO、阿曼、Tupi、Djeno、JS）、General Index（Tupi）。Platts / Argus / General Index / JLC 之前試過都沒有權限，
 #   各留一個代碼再確認一次；RIM 還沒試過，是這次的重點。伊朗油、馬來西亞混合油沒有搜到評估。
 
+# 2026-12-02 試取結果：RIM、Platts 都沒有權限（UserNotPermission）；金聯創不帶 -H 的代碼無效（之前試過帶 -H 的沒權限）；
+#   隆眾 ESPO（LNZI-CORU-ESPO，美元/桶）和山東馬瑞（LNZI-COSH-MARI，元/噸）有數據、每天更新；港口庫存九條近 120 天都沒有數據。
+#   再搜「Longzhong Crude Oil Shandong Province」只有馬瑞一條；伊朗油、馬來西亞混合油沒有搜到。
+
 # ---- 各油種到山東的到岸價：…SDV = 絕對價，…SDP = 升貼水 ----
 PROBE_DES_ESPO   | | CRCESPSDV=RIMI CRCESPSDP=RIMI AAROA00 AAROC00 JLC-ESCRDASS LNZI-CORU-ESPO
 PROBE_DES_TUPI   | | CRCLULSDV=RIMI CRCLULSDP=RIMI JLC-TUCRDASS
