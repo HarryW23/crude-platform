@@ -81,3 +81,41 @@ def test_rule_needs_a_condition_that_tells_wrong_from_right():
     with pytest.raises(ValidationError, match="按報告期保存的序列不用 bad_days / data_from / rescale"):
         SeriesDef(code="X_PROD", name_zh="x", commodity="CRUDE_SUPPLY", location="SAUDI", kind="flow", unit="kb/d",
                   frequency="monthly", vintaged=True, rescale=[{**base, "below": 5}])
+
+
+def test_rewording_a_rule_does_not_convert_again(session, cfg):
+    """只改 why 的措辭不算新規則。條件比的是絕對值，會是負數的序列換算過一次也落在條件之外。"""
+    row = session.get(Series, CODE)
+    row.rescale = [{**row.rescale[0], "why": "原來的說法"}]
+    session.flush()
+    write_observations(session, [Obs(CODE, date(2018, 3, 4), 0.6)], "reuters_xls")   # 規則已在庫裡時直接寫進來的原始值
+    session.commit()
+    assert sync_to_db(session, cfg)["rescaled_points"] == 0
+    assert session.get(Series, CODE).rescale[0]["why"] != "原來的說法"                  # 措辭照樣更新
+
+    span = {"from": "2018-01-07", "to": "2019-04-07"}
+    rule = RescaleRule(**span, factor=100, below=5, why="寫成了小數")
+    assert rule.applies(date(2018, 6, 3), -0.5) and not rule.applies(date(2018, 6, 3), -50.0)
+    shrink = RescaleRule(**span, factor=0.01, above=500, why="多乘了 100")
+    assert shrink.applies(date(2018, 6, 3), -6300.0) and not shrink.applies(date(2018, 6, 3), -63.0)
+    with pytest.raises(ValidationError):
+        RescaleRule(**span, factor=100, below=-1, why="條件要是正數")
+
+
+def test_reverting_a_batch_does_not_bring_back_an_unconverted_value(session, cfg, settings):
+    """規則加上之前導入過兩次、第二次改了值：撤銷第二次時放回去的是第一次的原始值，要再過一遍規則。"""
+    from crudelab.import_revert import revert_batch
+    row = session.get(Series, CODE)
+    row.rescale = None
+    session.commit()
+    tail = "2019-06-02,60\n2019-06-09,61"                               # 規則時段之外的兩周：湊夠行數，值不受影響
+    first = preview_file(session, settings, f"Date,{CODE}\n2018-06-03,0.63\n{tail}".encode(), "a.csv", "reuters_xls")
+    assert commit_batch(session, first["batch_id"])["inserted"] == 3
+    second = preview_file(session, settings, f"Date,{CODE}\n2018-06-03,0.64\n{tail}".encode(), "b.csv", "reuters_xls")
+    assert commit_batch(session, second["batch_id"])["updated"] == 1
+    assert sync_to_db(session, cfg)["rescaled_points"] == 1
+    session.commit()
+    assert values(session)["2018-06-03"] == 64.0
+    revert_batch(session, second["batch_id"])
+    session.commit()
+    assert values(session) == {"2018-06-03": 63.0, "2019-06-02": 60.0, "2019-06-09": 61.0}

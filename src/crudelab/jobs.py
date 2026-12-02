@@ -183,7 +183,7 @@ def _check_parameters(session: Session, cfg: Config, settings: Settings, job: Jo
     只為「填過、現在過期了」的發通知。從來沒填過的不算（和斷更檢查不為從沒導入過的序列報警是同一個道理：
     有些數一時拿不到，天天為它發通知只會讓人把通知關掉），結果裡提一句有幾個，頁面上照樣標「待填」。"""
     from . import parameters
-    result = parameters.review_status(session, cfg.parameters)
+    result = parameters.review_status(session, cfg.parameters, timezone=cfg.schedule.timezone)
     if result["checked"] == 0:
         return "skipped", "沒有設了更新期限的參數", {}
     due = [r for r in result["rows"] if r["status"] == "due"]

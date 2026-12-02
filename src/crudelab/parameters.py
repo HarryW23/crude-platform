@@ -1,8 +1,10 @@
 """參數服務：讀取當前值、新增版本、標記核對。後台接口和其他入口（命令行、之後的大模型工具）共用。"""
 from __future__ import annotations
 
+import calendar
 import math
-from datetime import date
+from datetime import UTC, date, datetime
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -81,17 +83,36 @@ CONFIRM_NOTE = "確認沒有變化"
 
 
 def confirm(session: Session, key: str, actor: str = "local") -> ParameterVersion:
-    """看過了，數值沒有變：把目前生效的值原樣再記一筆。留下誰、什麼時候確認的，更新提醒從這一天重新算。"""
+    """看過了，數值沒有變：把目前生效的值原樣再記一筆。留下誰、什麼時候確認的，更新提醒從這一天重新算。
+
+    「已核對」的標記不動：確認的是「沒有變化」，不是「這個數有出處」。暫定值確認之後還是暫定值，
+    要標成已核對用 set_verified（頁面上是另一個按鈕）。"""
     today = date.today()
     current = [v for v in effective_versions(session, key) if v.valid_from <= today]
-    if session.get(Parameter, key) is None:
+    param = session.get(Parameter, key)
+    if param is None:
         raise ParameterError(f"沒有名為 {key} 的參數")
     if not current:
         raise ParameterError("這個參數還沒有數值，沒有可以確認的：先填一個值")
-    return set_value(session, key, current[-1].value, current[-1].valid_from, CONFIRM_NOTE, actor)
+    verified = param.verified
+    version = set_value(session, key, current[-1].value, current[-1].valid_from, CONFIRM_NOTE, actor)
+    param.verified = verified
+    session.flush()
+    return version
 
 
-def review_status(session: Session, definitions: dict, today: date | None = None) -> dict:
+def _yearly_due(rule: str, today: date) -> date:
+    """每年 MM-DD 更新的參數：最近一次該更新的日子（今天或之前）。02-29 在平年按 28 日。
+    不能只看今年的那一天：7 月 1 日到期、拖到跨年還沒更新的，1 月 1 日不能自己變回「在期限內」。"""
+    mm, dd = int(rule[:2]), int(rule[3:])
+
+    def on(year: int) -> date:
+        return date(year, mm, min(dd, calendar.monthrange(year, mm)[1]))
+    return on(today.year) if today >= on(today.year) else on(today.year - 1)
+
+
+def review_status(session: Session, definitions: dict, today: date | None = None,
+                  timezone: str | None = None) -> dict:
     """手填的參數哪些該更新了。definitions = 配置裡的參數定義（key → ParameterDef），只看寫了 review 的。
 
     每個參數的狀態：
@@ -99,12 +120,15 @@ def review_status(session: Session, definitions: dict, today: date | None = None
       due      到期了：超過 days 沒有更新或確認；或過了 yearly 那天，還沒有當年生效的新版本、之後也沒確認過
       missing  還沒有填過值
     「上一次」取所有版本裡最晚的錄入時間：改數值、更正、確認沒有變化都算。
+    timezone（schedule.yaml 的時區）：錄入時間在庫裡是 UTC，按這個時區換成當地的日子再比，「今天」也按它取；
+    不然早上八點前（北京時間）確認的會被算成前一天，到期那天確認了還顯示到期。
     """
-    today = today or date.today()
+    zone = ZoneInfo(timezone) if timezone else None
+    today = today or (datetime.now(zone).date() if zone else date.today())
     touched: dict[str, date] = {}
     newest: dict[str, date] = {}
     for v in session.scalars(select(ParameterVersion)):
-        day = v.created_at.date()
+        day = v.created_at.replace(tzinfo=UTC).astimezone(zone).date() if zone else v.created_at.date()
         touched[v.key] = max(touched.get(v.key, day), day)
         if v.valid_from <= today:
             newest[v.key] = max(newest.get(v.key, v.valid_from), v.valid_from)
@@ -124,11 +148,10 @@ def review_status(session: Session, definitions: dict, today: date | None = None
                 row["status"] = "due"
                 row["text"] = f"上次更新或確認是 {row['age']} 天前（{row['last']}），期限 {rule.days} 天"
         else:
-            mm, dd = int(rule.yearly[:2]), int(rule.yearly[3:])
-            due = date(today.year, mm, min(dd, 28) if mm == 2 else dd)              # 02-29 在平年按 28 日
-            if today >= due and newest.get(key, date.min) < due and touched[key] < due:
+            due = _yearly_due(rule.yearly, today)
+            if newest.get(key, date.min) < due and touched[key] < due:
                 row["status"] = "due"
-                row["text"] = f"{today.year} 年的新值（每年 {rule.yearly} 更新）還沒有填"
+                row["text"] = f"{due.year} 年的新值（每年 {rule.yearly} 更新）還沒有填"
         rows.append(row)
     order = {"due": 0, "missing": 1, "ok": 2}
     rows.sort(key=lambda r: (order[r["status"]], r["group"], r["key"]))

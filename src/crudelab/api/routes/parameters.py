@@ -36,7 +36,8 @@ def list_parameters(session: Session = DB, state: AppState = Depends(get_state))
             if name in state.cfg.parameters:
                 used.setdefault(name, []).append(code)
     today = date.today()
-    review = {r["key"]: r for r in service.review_status(session, state.cfg.parameters, today)["rows"]}
+    review = {r["key"]: r for r in service.review_status(session, state.cfg.parameters,
+                                                           timezone=state.cfg.schedule.timezone)["rows"]}
     out = []
     for p in session.scalars(select(Parameter).where(Parameter.active).order_by(Parameter.group, Parameter.key)):
         versions = service.effective_versions(session, p.key)
@@ -53,7 +54,7 @@ def list_parameters(session: Session = DB, state: AppState = Depends(get_state))
 @router.get("/parameters/review")
 def parameters_review(session: Session = DB, state: AppState = Depends(get_state)):
     """手填的參數哪些該更新了（每個參數的 review 規則）。兩個站點都能看。"""
-    return service.review_status(session, state.cfg.parameters)
+    return service.review_status(session, state.cfg.parameters, timezone=state.cfg.schedule.timezone)
 
 
 @router.get("/parameters/{key}/versions")

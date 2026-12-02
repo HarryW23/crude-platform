@@ -195,4 +195,10 @@ config/*.yaml → Config → 同步進數據庫（master.sync_to_db）
 - 改了頁面，用 Playwright 起一個帶演示數據的站點實際點一遍、截圖看。
 - 報告結果時把「驗證過的」和「推斷的」分開說；搜索來的數字註明沒有核對原始出處。
 - 本地 PostgreSQL 測試：`CRUDELAB_TEST_PG=postgresql+psycopg://postgres@127.0.0.1:5433`（雲端環境要先用 `pg_ctl` 起庫）。
+- **大改動之後做一次整體檢查**（2026-12-02 做過一次，找到 10 處問題，都不在單元測試覆蓋的路徑上）。做法：
+  用 `git worktree` 把舊版本檢出來、用真實文件建庫，再升級到最新，和直接用最新版建的庫逐點比對（SQLite 和 PostgreSQL 各一次）；
+  兩個站點的 GET 接口全部爬一遍看有沒有 500 / NaN；追溯樹從子節點重算和父節點比；批次按後進先出全部撤銷看是否歸零；
+  最後讓一個沒看過結論的獨立複查只讀這段時間的 diff 找邊角情況（日期邊界、時區、撤銷順序、規則重複應用）。
+  那次的教訓：頁面上「拆解 / 追溯」取數的方式要和指標本身一致（前值沿用）；提醒類任務對「從沒填過」和「過期」要分開；
+  時間戳在庫裡是 UTC，和「今天」比之前先換到 `schedule.timezone`。
 - GitHub：`gh` 的 GraphQL 在雲端會話裡不能用（`gh issue list` 會 403），用 `gh api repos/HarryW23/crude-platform/...`。

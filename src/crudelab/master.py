@@ -33,7 +33,7 @@ from .models import (
     Unit,
     utcnow,
 )
-from .schema import PRICE_KINDS
+from .schema import PRICE_KINDS, RescaleRule
 
 SYSTEM_ACTOR = "config"
 ALIAS_MAX = 128               # series_alias 兩個字段的長度上限（PostgreSQL 會嚴格檢查）
@@ -163,7 +163,8 @@ def _rescale_stored(session: Session, cfg: Config, rules_before: dict[str, list]
     now = utcnow()
     changed = 0
     for s in cfg.series.values():
-        fresh = [r for r in s.rescale if r.stored() not in rules_before.get(s.code, [])]
+        known = {RescaleRule.identity(r) for r in rules_before.get(s.code, [])}
+        fresh = [r for r in s.rescale if RescaleRule.identity(r.stored()) not in known]
         for rule in fresh:
             rows = [obs for obs in session.scalars(select(Observation).where(
                 Observation.series_code == s.code, Observation.source_code.not_in(manual),

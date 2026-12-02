@@ -89,13 +89,14 @@ class RescaleRule(Strict):
 
     導入時換算，預覽裡寫明換算了多少個；規則加上之前已經入庫的點，同步配置時換算一次，舊值留在修訂記錄裡。
     必須寫條件（below 或 above，二選一）：只換算看得出是寫錯單位的值，同一段時間裡寫對了的不動。
+    條件比的是絕對值（升貼水、利潤這類會是負數的序列也適用）：換算過的值落在條件之外，同一條規則不會再乘第二次。
     why 寫清楚依據。後台手動錄入的值不換算。
     """
     from_: date = Field(alias="from")
     to: date
     factor: float = Field(gt=0)
-    below: float | None = None       # 只換算小於它的值（放大用：factor > 1）
-    above: float | None = None       # 只換算大於它的值（縮小用：factor < 1）
+    below: float | None = Field(default=None, gt=0)      # 只換算絕對值小於它的（放大用：factor > 1）
+    above: float | None = Field(default=None, gt=0)      # 只換算絕對值大於它的（縮小用：factor < 1）
     why: str = Field(min_length=4)
 
     @model_validator(mode="after")
@@ -113,12 +114,17 @@ class RescaleRule(Strict):
     def applies(self, day: date, value: float) -> bool:
         if not self.from_ <= day <= self.to:
             return False
-        return value < self.below if self.below is not None else value > (self.above or 0.0)
+        return abs(value) < self.below if self.below is not None else abs(value) > (self.above or 0.0)
 
     def stored(self) -> dict:
         """存進 series.rescale 的寫法（導入時按它換算；同步配置時靠它判斷規則是不是新加的）。"""
         return {"from": self.from_.isoformat(), "to": self.to.isoformat(), "factor": self.factor,
                 "below": self.below, "above": self.above, "why": self.why}
+
+    @staticmethod
+    def identity(stored: dict) -> tuple:
+        """規則是不是同一條：只看時段、倍數和條件。改 why 的措辭不算新規則，不會把已經換算過的點再換算一次。"""
+        return tuple(stored.get(k) for k in ("from", "to", "factor", "below", "above"))
 
 
 class SeriesDef(Strict):

@@ -134,3 +134,48 @@ def test_api_and_schedule(sites, session, cfg):
     versions = admin.get("/api/parameters/OPEC_QUOTA_SAUDI/versions").json()
     assert versions[0]["note"] == "確認沒有變化" and versions[0]["effective"]
     assert admin.post("/api/parameters/OPEC_QUOTA_IRAQ/confirm").status_code == 400            # 還沒有值
+
+
+def test_yearly_rule_stays_due_across_new_year(session, cfg):
+    """每年 7 月 1 日更新的參數拖到跨年還沒更新：1 月 1 日不會自己變回「在期限內」。"""
+    definitions = {"CN_PX_TARIFF": cfg.parameters["CN_PX_TARIFF"].model_copy(
+        update={"review": ReviewRule(yearly="07-01", why="測試用")})}
+    parameters.set_value(session, "CN_PX_TARIFF", 0.02)
+    backdate(session, "CN_PX_TARIFF", date(2025, 7, 2))
+
+    def on(day):
+        return parameters.review_status(session, definitions, day)["rows"][0]
+    assert on(date(2026, 6, 30))["status"] == "ok"                       # 2025 年那次之後更新過
+    assert on(date(2026, 7, 1))["status"] == "due"
+    late = on(date(2027, 1, 1))
+    assert late["status"] == "due" and late["text"] == "2026 年的新值（每年 07-01 更新）還沒有填"
+    backdate(session, "CN_PX_TARIFF", date(2027, 1, 2))                  # 1 月 2 日補上了
+    assert on(date(2027, 6, 30))["status"] == "ok" and on(date(2027, 7, 1))["status"] == "due"
+    assert parameters._yearly_due("02-29", date(2028, 3, 1)) == date(2028, 2, 29)       # 閏年就是 29 日
+    assert parameters._yearly_due("02-29", date(2027, 3, 1)) == date(2027, 2, 28)
+
+
+def test_entry_time_is_read_in_the_schedule_timezone(session, cfg):
+    """錄入時間在庫裡是 UTC：北京時間 1 月 1 日早上 7:30 確認的，按當地日子算是 1 月 1 日，不是前一天。"""
+    parameters.set_value(session, "CN_PX_TARIFF", 0.02)
+    for v in session.scalars(select(ParameterVersion).where(ParameterVersion.key == "CN_PX_TARIFF")):
+        v.created_at = datetime(2026, 12, 31, 23, 30)                    # UTC = 北京時間 2027-01-01 07:30
+    session.flush()
+    day = date(2027, 1, 1)
+    local = parameters.review_status(session, cfg.parameters, day, timezone="Asia/Shanghai")
+    row = next(r for r in local["rows"] if r["key"] == "CN_PX_TARIFF")
+    assert (row["status"], row["last"]) == ("ok", "2027-01-01")
+    assert status(session, cfg, day)["CN_PX_TARIFF"]["status"] == "due"  # 不給時區：按 UTC 的日子，差一天
+
+
+def test_confirming_does_not_mark_a_provisional_value_as_checked(session, cfg):
+    """「沒有變化，確認」只是讓提醒重新計時；暫定值還是暫定值，煉廠頁的「N 項假設是暫定值」不能因此消失。"""
+    from crudelab.models import Parameter
+    key = "RM_CN_FUEL_SD_C_OPEX"
+    param = session.get(Parameter, key)
+    assert param.verified is False
+    parameters.confirm(session, key, "analyst")
+    assert param.verified is False
+    parameters.set_verified(session, key, True)
+    parameters.confirm(session, key, "analyst")
+    assert param.verified is True

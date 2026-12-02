@@ -3,10 +3,11 @@ import re
 import zipfile
 from datetime import date, datetime
 
+import pytest
 from openpyxl import Workbook
 
 from crudelab.import_revert import revert_batch
-from crudelab.imports import commit_batch, nothing_importable, preview_file
+from crudelab.imports import ImportFlowError, commit_batch, nothing_importable, preview_file
 from crudelab.ingest import Obs, load_points, write_observations
 from crudelab.models import Series
 
@@ -30,6 +31,24 @@ def test_replacing_manual_on_reimport_can_be_reverted(session, settings):
     revert_batch(session, second["batch_id"])
     assert used(session, "BRENT_M1")["2026-09-02"] == (75.5, "manual")
     revert_batch(session, first["batch_id"])                       # 第一批還能撤
+    assert used(session, "BRENT_M1") == {"2026-09-02": (75.5, "manual")}
+
+
+def test_the_first_batch_cannot_go_while_a_later_one_swapped_manual_for_its_values(session, settings):
+    """同一個文件再傳一次、選「改用文件裡的」：數據點還算第一批的，手填的記在第二批的撤銷記錄裡。
+    這時先撤第一批，文件的數刪了、手填的又不在，那幾天就沒有數了：要先撤第二批。"""
+    body = b"Date,BRENT_M1\n2026-09-01,70\n2026-09-02,71"
+    write_observations(session, [Obs("BRENT_M1", date(2026, 9, 2), 75.5)], "manual")
+    session.commit()
+    first = commit_batch(session, preview_file(session, settings, body, "a.csv", "reuters_xls")["batch_id"])
+    again = preview_file(session, settings, body, "b.csv", "reuters_xls")
+    second = commit_batch(session, again["batch_id"], replace_manual=["BRENT_M1"])
+    why = r"#\d+（b.csv）（例如 BRENT_M1 2026-09-02：那一批用這裡的數換掉了手動錄入的）"
+    with pytest.raises(ImportFlowError, match=why):
+        revert_batch(session, first["batch_id"], dry_run=True)
+    assert used(session, "BRENT_M1")["2026-09-02"] == (71.0, "reuters_xls")
+    revert_batch(session, second["batch_id"])
+    revert_batch(session, first["batch_id"])
     assert used(session, "BRENT_M1") == {"2026-09-02": (75.5, "manual")}
 
 

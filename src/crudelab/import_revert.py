@@ -35,12 +35,24 @@ def _later_changes(session: Session, batch: ImportBatch) -> list[str]:
         blockers.setdefault(label, f"{code} {day}")
     mine = set((batch.undo or {}).get("vintage_added", [])) | {m["id"] for m in (batch.undo or {}).get(
         "vintage_modified", [])}
-    if mine:
-        for later in session.scalars(select(ImportBatch).where(ImportBatch.id > batch.id,
-                                                               ImportBatch.status == "committed")):
-            touched = {m["id"] for m in (later.undo or {}).get("vintage_modified", [])}
-            if touched & mine:
-                blockers.setdefault(f"#{later.id}（{later.filename}）", "按期保存的數據")
+    owned: set[tuple[str, date]] | None = None             # 現在還算這一批的數據點（用到時才查）
+    for later in session.scalars(select(ImportBatch).where(ImportBatch.id > batch.id,
+                                                           ImportBatch.status == "committed")):
+        label = f"#{later.id}（{later.filename}）"
+        touched = {m["id"] for m in (later.undo or {}).get("vintage_modified", [])}
+        if touched & mine:
+            blockers.setdefault(label, "按期保存的數據")
+        # 之後的批次選了「改用文件裡的」、把手填的數換成了這一批的數（文件一樣時，數據點仍算這一批的）：
+        # 先撤這一批的話，文件的數刪了、手填的又不在，那幾天就沒有數了。手填的要靠撤銷之後那一批放回來
+        replaced_manual = (later.undo or {}).get("manual_removed", [])
+        if replaced_manual:
+            if owned is None:
+                owned = {(code, day) for code, day in session.execute(select(
+                    Observation.series_code, Observation.obs_date).where(Observation.batch_id == batch.id))}
+            hit = next((m for m in replaced_manual
+                        if (m["series_code"], date.fromisoformat(m["obs_date"])) in owned), None)
+            if hit is not None:
+                blockers.setdefault(label, f"{hit['series_code']} {hit['obs_date']}：那一批用這裡的數換掉了手動錄入的")
     return [f"{who}（例如 {what}）" for who, what in blockers.items()]
 
 
@@ -53,7 +65,8 @@ def revert_batch(session: Session, batch_id: int, actor: str = "local", dry_run:
     之後有別的批次改過同樣的數據點時拒絕（要先撤銷之後的那一批），不猜該恢復成哪個數。
     dry_run：只回傳會改動多少，不改。"""
     from .ingest import utcnow
-    from .models import Observation, ObservationRevision, ObservationVintage
+    from .models import Observation, ObservationRevision, ObservationVintage, Series
+    from .schema import RescaleRule
     batch = session.get(ImportBatch, batch_id)
     if batch is None:
         raise ImportFlowError(f"找不到導入批次 {batch_id}")
@@ -109,10 +122,20 @@ def revert_batch(session: Session, batch_id: int, actor: str = "local", dry_run:
              "batch_id": o.batch_id, "source_ref": o.source_ref, "recorded_at": o.updated_at, "replaced_at": now,
              "replaced_by": who} for o in current])
     gone = [obs.id for obs in current if previous[obs.id] is None]           # 這一批新加的點
+    # 恢復的舊值可能是換算規則（rescale）加上之前入庫的原始值：規則只在新加時換算一次已入庫的點，
+    # 這裡放回去的要再過一遍規則，不然百分數序列裡會留下一個 0.63
+    rules = {code: [RescaleRule(**r) for r in stored] for code, stored in session.execute(select(
+        Series.code, Series.rescale).where(Series.code.in_({o.series_code for o in current}))) if stored} \
+        if current else {}
     for obs in current:
         old = previous[obs.id]
         if old is not None:                                  # 這一批覆蓋掉的舊值
-            obs.value, obs.batch_id, obs.source_ref, obs.updated_at = old.value, old.batch_id, old.source_ref, now
+            value = old.value
+            for rule in rules.get(obs.series_code, []):
+                if rule.applies(obs.obs_date, value):
+                    value *= rule.factor
+                    break
+            obs.value, obs.batch_id, obs.source_ref, obs.updated_at = value, old.batch_id, old.source_ref, now
     session.flush()
     for i in range(0, len(gone), 5000):
         session.execute(delete(Observation).where(Observation.id.in_(gone[i:i + 5000])),
