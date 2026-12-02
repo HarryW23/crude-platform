@@ -8,6 +8,7 @@ data/
 # 路透導出的行情文件（scripts/lseg_export.py 的輸出）：授權數據，倉庫是公開的，絕不能提交
 reuters_*.csv
 lseg_find_*.txt
+lseg_search_*.txt
 
 # 密鑰：任何形式都不進 git。密鑰的正確位置是 ~/.crudelab/secrets.env（用 crudelab secret set 寫入）
 .env
@@ -20,6 +21,10 @@ secrets*
 *.pfx
 id_rsa*
 credentials*.json
+
+# 給 Claude Code 的倉庫約定：只放在本地，不進倉庫
+CLAUDE.md
+CLAUDE.local.md
 
 # 測試產生的文件
 .coverage

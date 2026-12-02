@@ -31,13 +31,17 @@ crudelab：原油研究平台。把行情、供需、煉廠、持倉、地緣事
 
 安全：
 - 密鑰不進 git、配置、數據庫、輸出、日誌、報錯。只用 `crudelab secret set` 錄入；不要讓他在對話裡貼密鑰。
-- 倉庫是公開的，不要改可見性。提交用 GitHub noreply 地址（見 `CLAUDE.md`），不要用個人郵箱。
+- 倉庫是公開的（倉庫主人打算轉成私有，要他自己在 GitHub 設定裡改，雲端會話改不了倉庫設定）。
+- 提交的作者 / 提交者用倉庫主人的 GitHub noreply 地址，不要用個人郵箱：照已有提交的寫法，
+  `git log -1 --format='%an <%ae>'` 看得到，新環境先用 `git config user.name` / `user.email` 設在倉庫的 `.git/config` 裡。
+- `CLAUDE.md` 只放在本地、不進倉庫（2026-12-02 起，倉庫主人的要求，已加進 `.gitignore`）：新克隆的環境裡沒有它，
+  約定以這份摘要為準。
 - 路透的授權數據（`reuters_*.csv`、`lseg_find_*.txt`、`lseg_search_*.txt`）、OPEC 月報 PDF 本身**不提交**。
   真實數字可以寫進測試和夾具（他確認過數據本身沒有版權顧慮）。
 - OPEC 官網有 Cloudflare，不要繞（不要偽裝瀏覽器）。EIA / CFTC 的主機他拒絕加進雲端環境，不要再提。
 
-提交（詳見 `CLAUDE.md`）：
-- 作者 / 提交者設在倉庫的 `.git/config`（每個新環境設一次）；提交說明末尾帶當次會話提示的 `Co-Authored-By` 和會話鏈接。
+提交：
+- 提交說明末尾帶當次會話提示的 `Co-Authored-By` 和會話鏈接。
 - 不改寫已經推上去的歷史。不主動開 PR。
 - 提交前跑測試，失敗不提交：`python -m pytest -n auto -m "not serial" && python -m pytest -m serial`；
   再跑 `ruff check src tests scripts`、`python scripts/check_types.py`（mypy 基線是 0）。行寬 120。
