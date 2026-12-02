@@ -187,6 +187,8 @@ def read_grids(path: Path) -> tuple[dict[str, list[list]], dict[str, str]]:
                 if (ws.max_row or len(rows)) > MAX_ROWS or width > MAX_COLS:
                     truncated[ws.title] = (f"這張表有 {ws.max_row or len(rows)} 行 × {width} 列，超過讀取上限"
                                            f"（{MAX_ROWS} 行 × {MAX_COLS} 列），超出的部分沒有讀入")
+            from . import mysteel  # 鋼聯數據終端導出的表：表頭只留指標名稱（connectors/mysteel.py）
+            mysteel.adapt(grids)
             from .kpler import adapt  # Kpler 終端下載的表（connectors/kpler.py）
             for title, note in adapt(path, grids).items():
                 truncated[title] = "；".join(filter(None, [truncated.get(title), note]))

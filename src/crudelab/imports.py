@@ -122,6 +122,33 @@ def _replace_manual(session: Session, rows: dict[str, list[Observation]], codes:
     return removed
 
 
+def _mysteel_units(session: Session, previews: list[SheetPreview],
+                   meta: dict[str, dict[str, str]]) -> tuple[list[str], list[str]]:
+    """鋼聯導出的表如果帶了「單位」「頻率」兩行說明，和平台裡對應序列的設定核對。
+    回傳（對不上的：不能直接導入，核對平台 / 沒法核對的：只是說明）。導出時沒勾這兩行就沒有可核對的。"""
+    from .connectors.mysteel import FREQUENCIES, UNITS
+    from .zh import to_simplified
+    hit = {col.label.strip(): col.series_code for p in previews for col in p.columns if col.series_code}
+    rows = {r.code: r for r in session.scalars(select(Series).where(Series.code.in_(set(hit.values()))))} if hit else {}
+    wrong, unknown = [], []
+    for name, code in hit.items():
+        info, row = meta.get(name, {}), rows.get(code)
+        if row is None:
+            continue
+        unit = to_simplified(info.get("unit", "")).replace(" ", "")
+        if unit and unit not in UNITS:
+            unknown.append(f"{code}：文件裡寫的單位是「{info['unit']}」，平台不認得這個寫法，沒有核對單位"
+                           f"（平台裡這條序列是 {row.unit_code}）")
+        elif unit and UNITS[unit] != row.unit_code:
+            wrong.append(f"{code}（{row.name_zh}）：文件裡的單位是「{info['unit']}」，"
+                         f"平台裡這條序列是 {row.unit_code}，對不上：數值不能直接用，先核對是不是認錯了指標")
+        frequency = FREQUENCIES.get(to_simplified(info.get("frequency", "")).strip())
+        if frequency and frequency != row.frequency:
+            wrong.append(f"{code}（{row.name_zh}）：文件裡是「{info['frequency']}」度數據，"
+                         f"平台裡這條序列是 {row.frequency}，對不上：先核對是不是認錯了指標")
+    return wrong, unknown
+
+
 ALL_SCREENED = "文件裡認出的 {n} 個數據點全部被排除（價格為 0、data_from 之前或 bad_days，見提醒），沒有能入庫的數據"
 
 
@@ -184,10 +211,15 @@ def preview_file(session: Session, settings: Settings, content: bytes, filename:
                               "數據源選了「Kpler（終端下載）」，但這個文件不是 Kpler 終端下載的表（工作表名應該像 "
                               "World monthly exports (Crude-Co…，文件名不要改）")
     from .connectors import mysteel
-    if source_code != mysteel.SOURCE and mysteel.is_export(stored):
+    mysteel_file = mysteel.is_export(stored)
+    if mysteel_file and source_code != mysteel.SOURCE:
         raise ImportFlowError("這是鋼聯數據終端導出的表，數據源要選「鋼聯數據（Excel 導出）」")
     observations, screened = screen(session, observations)
     hold = scale_warnings(session, observations) + consistency_warnings(session, observations)
+    if mysteel_file:
+        mismatched, unchecked = _mysteel_units(session, previews, mysteel.metadata(stored))
+        hold += mismatched
+        warnings += unchecked
     warnings += screened + hold + quality_warnings(settings, observations)
     conflicts, _ = manual_conflicts(session, observations)
     if conflicts:

@@ -15,13 +15,16 @@ HEADER = "ESPO原油：中质：国际市场：FOB价：俄罗斯（日）"     
 ROWS = [("2026-11-26", "98.87"), ("2026-11-27", "95.55"), ("2026-11-30", "94.52"), ("2026-12-01", "92.15")]
 
 
-def export(path, header=HEADER, mark="钢联数据"):
-    """照終端導出的樣子寫一份：第 1 行「钢联数据」，第 2 行「指标名称」加指標全名，日期是時間、數值是文字。"""
+def export(path, header=HEADER, mark="钢联数据", info=()):
+    """照終端導出的樣子寫一份：第 1 行「钢联数据」，第 2 行「指标名称」加指標全名，日期是時間、數值是文字。
+    info：導出時勾了選項才有的說明行，例如 [("单位", "美元/桶"), ("频率", "日")]。"""
     wb = Workbook()
     ws = wb.active
     ws.title = "导出数据"
     ws.append([mark])
     ws.append(["指标名称", header])
+    for label, value in info:
+        ws.append([label, value])
     for day, value in ROWS:
         ws.append([datetime.fromisoformat(day), value])
     wb.save(path)
@@ -78,3 +81,38 @@ def test_inbox_files_exports_under_mysteel(session, settings, cfg, tmp_path):
     assert result["status"] == "ok" and "新增 4" in result["message"]
     session.expire_all()
     assert set(load_points(session, ["ESPO_FOB"])["source_code"]) == {"mysteel_xls"}
+
+
+FULL = [("单位", "美元/桶"), ("频率", "日"), ("指标ID", "ID00174847"), ("来源", "隆众资讯"), ("更新时间", "2026-12-01")]
+
+
+def test_description_rows_do_not_get_in_the_way(session, settings, tmp_path):
+    """導出時勾了單位、頻率、指標 ID 這些說明行：表頭照樣只認指標全名（否則幾行說明會被拼進表頭，認不出來），
+    單位和頻率拿來和平台裡的序列核對。"""
+    path = export(tmp_path / "full.xlsx", info=FULL)
+    assert mysteel.metadata(path)[HEADER] == {"unit": "美元/桶", "frequency": "日", "id": "ID00174847",
+                                              "source": "隆众资讯", "updated": "2026-12-01"}
+    assert mysteel.metadata(export(tmp_path / "bare.xlsx")) == {HEADER: {}}          # 沒勾說明行：沒有可核對的
+    preview = preview_file(session, settings, path.read_bytes(), "full.xlsx", "mysteel_xls")
+    column, = preview["sheets"][0]["columns"]
+    assert (column["label"], column["series_code"], column["n_values"]) == (HEADER, "ESPO_FOB", 4)
+    assert preview["hold"] == [] and commit_batch(session, preview["batch_id"])["inserted"] == 4
+
+
+@pytest.mark.parametrize("info, expected", [
+    ([("单位", "元/吨")], "文件裡的單位是「元/吨」，平台裡這條序列是 USD/bbl，對不上"),
+    ([("单位", "美元/桶"), ("频率", "周")], "文件裡是「周」度數據，平台裡這條序列是 daily，對不上"),
+])
+def test_unit_or_frequency_that_does_not_match_holds_the_file(session, settings, tmp_path, info, expected):
+    """文件裡寫的單位、頻率和平台裡的序列對不上：多半是認錯了指標，不能自動導入。"""
+    path = export(tmp_path / "wrong.xlsx", info=info)
+    preview = preview_file(session, settings, path.read_bytes(), "wrong.xlsx", "mysteel_xls")
+    assert len(preview["hold"]) == 1 and expected in preview["hold"][0]
+    assert preview["hold"][0] in preview["warnings"]
+
+
+def test_unit_the_platform_does_not_know_is_mentioned_but_not_held(session, settings, tmp_path):
+    path = export(tmp_path / "odd.xlsx", info=[("单位", "美元/百万英热")])
+    preview = preview_file(session, settings, path.read_bytes(), "odd.xlsx", "mysteel_xls")
+    assert preview["hold"] == []
+    assert any("平台不認得這個寫法，沒有核對單位" in w for w in preview["warnings"])
