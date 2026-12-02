@@ -1,0 +1,22 @@
+# 試取清單：山東地煉進口原油的到岸價（DES Shandong）和原料相關的統計（2026-12-02 搜到的），平台裡還沒有對應的序列。
+# 先看哪些有權限、還在更新、數量級是多少，再決定山東地煉模型的原料成本怎麼改。用法：
+#   python lseg_export.py find --candidates lseg_probe_des.txt --out lseg_find_des.txt
+# 格式同 lseg_candidates.txt（代碼 | 搜索詞 | RIC）；這裡的代碼只是標籤，不是平台裡的序列。
+#
+# 2026-12-02 已經確認的：
+#   隆眾的山東地煉利潤序列（LZNGDSDIRCPPW 等四條）只有 TRDPRC_1 一個字段，沒有配套的成本。
+#   山東到岸價的評估路透上有四家：RIM（ESPO、阿曼、Tupi、Djeno、Dalia，升貼水和絕對價）、Platts（只有 ESPO）、
+#   金聯創 JLC（ESPO、阿曼、Tupi、Djeno、JS）、General Index（Tupi）。Platts / Argus / General Index / JLC 之前試過都沒有權限，
+#   各留一個代碼再確認一次；RIM 還沒試過，是這次的重點。伊朗油、馬來西亞混合油沒有搜到評估。
+
+# ---- 各油種到山東的到岸價：…SDV = 絕對價，…SDP = 升貼水 ----
+PROBE_DES_ESPO   | | CRCESPSDV=RIMI CRCESPSDP=RIMI AAROA00 AAROC00 JLC-ESCRDASS LNZI-CORU-ESPO
+PROBE_DES_TUPI   | | CRCLULSDV=RIMI CRCLULSDP=RIMI JLC-TUCRDASS
+PROBE_DES_OMAN   | | CRCOMASDV=RIMI CRCOMASDP=RIMI
+PROBE_DES_DJENO  | | CRCDJESDV=RIMI CRCDJESDP=RIMI
+PROBE_DES_DALIA  | | CRCDALSDV=RIMI CRCDALSDP=RIMI
+# 隆眾的山東馬瑞原油（委內瑞拉重油，地煉做瀝青的原料）
+PROBE_SD_MEREY   | | LNZI-COSH-MARI
+
+# ---- 隆眾的原油港口庫存（周度）：全國，以及山東各港（地煉的原料庫存）----
+PROBE_PORT_STOCK | | LZNCRDCNPIW LZNCRDRZPIW LZNCRDHGDPPIW LZNCRDDJKPPIW LZNCRDYTPIW LZNCRDLGKPIW LZNCRDLZPIW LZNCRDWFPIW LZNCRDDYPIW

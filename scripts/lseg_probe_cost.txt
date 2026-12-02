@@ -1,8 +1,0 @@
-# 試取清單：隆眾的山東地煉利潤序列裡有沒有配套的「成本」字段（2026-12-02）。
-# 這幾條的標題是「…Cost and comprehensive Refining profit…」，平台現在只取了 TRDPRC_1（利潤）。
-# 寫 RIC@FIELDS 是故意要一個不存在的字段：結果文件的「錯誤」一列會寫出這個 RIC 實際有哪些字段。
-# 用法（和 lseg_export.py 放在同一個文件夾）：
-#   python lseg_export.py find --candidates lseg_probe_cost.txt --out lseg_find_cost.txt
-# 格式同 lseg_candidates.txt（代碼 | 搜索詞 | RIC）；這裡的代碼只是標籤，不是平台裡的序列。
-
-PROBE_PROFIT_FIELDS | | LZNGDSDIRCPPW@FIELDS LZNGDSDIRCTPW@FIELDS LZNGDSDIRCKPW@FIELDS LZNCRDSDIRCPPW@FIELDS
