@@ -2,7 +2,7 @@
 
 > 這份文檔由 `crudelab data-needs --output docs/data-requirements.md` 從 `config/` 生成。不要手改；改了配置後重新生成。
 
-系統目前定義了 **220 條序列**，供 170 個指標、5 個煉廠模型、2 張平衡表使用。下面按「從哪裡取得」分組。任何序列都可以用 Excel 導入或在後台手動錄入，接口只是省去人工。
+系統目前定義了 **222 條序列**，供 172 個指標、5 個煉廠模型、2 張平衡表使用。下面按「從哪裡取得」分組。任何序列都可以用 Excel 導入或在後台手動錄入，接口只是省去人工。
 
 ## 一覽
 
@@ -17,6 +17,7 @@
 | 匯率 | 1 | 路透導出 Excel 後導入 | 任一行情訂閱 | Excel 導入可用 |
 | 美元指數、美債收益率 | 4 | `scripts/lseg_export.py` 從路透導出後導入 | 路透 / LSEG 訂閱 | 導出腳本可用 |
 | 國內現貨價（隆眾、卓創、金聯創等） | 14 | 資訊商網站或終端導出 Excel 後導入 | 國內資訊商訂閱；之後可接其 API（`CN_VENDOR_API_KEY`） | Excel 導入可用；API 預留 |
+| 鋼聯數據終端（隆眾的全套，路透上沒有轉發的部分） | 2 | 終端導出 Excel 原樣導入，數據源選「鋼聯數據（Excel 導出）」，見 README 的「鋼聯數據」一節 | 鋼聯數據終端帳號 | Excel 導入可用 |
 | 機構月報（IEA、OPEC） | 30 | 從月報的表格整理成 Excel 後導入 | IEA 月報需訂閱；OPEC 月報公開 | Excel 導入可用 |
 | 煉廠檢修（諮詢機構） | 1 | 從諮詢機構的報告整理成 Excel 後導入 | IIR、Platts、Energy Aspects 等任一家的訂閱 | Excel 導入可用 |
 | Kpler 船舶跟蹤（原油出口、進口、浮倉） | 18 | Kpler 網頁終端把流量、庫存圖下載成 Excel，原樣導入（數據源選「Kpler（終端下載）」） | Kpler 終端訂閱；開通 API 後改為接口自動取（`KPLER_API_TOKEN`，接口已預留） | Excel 導入可用 |
@@ -232,7 +233,7 @@ WS 點折成 美元/桶 還需要 Worldscale 每年的基準費率，見下面�
 | `LZ_SD_TEAPOT_PROFIT_FCC` | 隆眾山東地煉催化利潤 | CNY/t | 周 | 煉廠 1 |
 | `LZ_SD_TEAPOT_PROFIT_COKING` | 隆眾山東地煉焦化利潤 | CNY/t | 周 | 煉廠 1 |
 | `CN_MAJOR_REFINERY_UTIL` | 中國主營煉廠開工率 | pct | 周 | 煉廠 1 |
-| `ESPO_FOB` | ESPO 離岸價 | USD/bbl | 日 | 地域價差 2 |
+| `ESPO_FOB` | ESPO 離岸價 | USD/bbl | 日 | 地域價差 3 |
 | `SD_GASOLINE_92` | 山東地煉 92# 汽油 | CNY/t | 日 | 煉廠 6 |
 | `SD_DIESEL_0` | 山東地煉 0# 柴油 | CNY/t | 日 | 煉廠 6 |
 | `SD_LPG` | 山東民用液化氣 | CNY/t | 日 | 煉廠 4 |
@@ -241,6 +242,15 @@ WS 點折成 美元/桶 還需要 Worldscale 每年的基準費率，見下面�
 | `EC_DIESEL_0` | 華東 0# 柴油 | CNY/t | 日 | 煉廠 3 |
 | `CN_JET_EXWORKS` | 中國航煤出廠價 | CNY/t | 日 | 煉廠 3 |
 | `BENZENE_EC` | 華東純苯 | CNY/t | 日 | 煉廠 3 |
+
+### 鋼聯數據終端（隆眾的全套，路透上沒有轉發的部分）
+
+各油種到山東的到岸價和升貼水（地煉實際付的原料價格）。路透上搜不到這些，只能從終端導出；建議每周導一次。
+
+| 代碼 | 名稱 | 單位 | 頻率 | 用到它的指標 |
+|---|---|---|---|---|
+| `ESPO_DES_SD` | ESPO 山東到岸價 | USD/bbl | 日 | 地域價差 1 |
+| `ESPO_DES_SD_DIFF` | ESPO 山東到岸升貼水 | USD/bbl | 日 | 地域價差 1 |
 
 ### 機構月報（IEA、OPEC）
 

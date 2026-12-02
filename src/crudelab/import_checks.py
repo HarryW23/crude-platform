@@ -68,7 +68,9 @@ def screen(session: Session, observations: list[Obs]) -> tuple[list[Obs], list[s
     - 序列的 bad_days 裡的：核對過是錯的日子
     - 絕對價格正好是 0 的：路透在沒有報價的日子會填 0（例如阿曼期貨 2022 年 6 月連續十幾天是 0）。
       升貼水、官價、比率是 0 是正常的，不去掉；WTI 2020-04-20 的負價也不受影響
-    序列配了 rescale 的（數據商在一段時間裡寫錯了單位，例如把百分數寫成小數）：那段時間裡符合條件的值換算後留下"""
+    序列配了 rescale 的（數據商在一段時間裡寫錯了單位，例如把百分數寫成小數）：那段時間裡符合條件的值換算後留下
+    序列配了 published_with 的（升貼水這類可能真的是 0 的數）：是 0、而同一天一起發佈的那條序列沒有數的，
+      是導出時補的空值，去掉；那條有數的，0 是真的，留下"""
     from dataclasses import replace
 
     from .schema import RescaleRule
@@ -78,6 +80,10 @@ def screen(session: Session, observations: list[Obs]) -> tuple[list[Obs], list[s
     zero: dict[str, list[date]] = {}
     bad: dict[str, list[date]] = {}
     scaled: dict[tuple[str, int], list[date]] = {}
+    filler: dict[str, int] = {}
+    real_zero: dict[str, int] = {}
+    partner = {code: row.published_with for code, row in rows.items() if row.published_with}
+    present = _partner_days(session, observations, partner)
     rules = {code: [RescaleRule(**r) for r in row.rescale] for code, row in rows.items() if row.rescale}
     kept = []
     observations, aligned = _align_current_period(rows, observations)
@@ -89,7 +95,11 @@ def screen(session: Session, observations: list[Obs]) -> tuple[list[Obs], list[s
             bad.setdefault(o.series_code, []).append(o.obs_date)
         elif row is not None and row.kind in PRICE_KINDS and o.value == 0:
             zero.setdefault(o.series_code, []).append(o.obs_date)
+        elif o.value == 0 and o.series_code in partner and (partner[o.series_code], o.obs_date) not in present:
+            filler[o.series_code] = filler.get(o.series_code, 0) + 1
         else:
+            if o.value == 0 and o.series_code in partner:
+                real_zero[o.series_code] = real_zero.get(o.series_code, 0) + 1
             for i, rule in enumerate(rules.get(o.series_code, [])):
                 if rule.applies(o.obs_date, o.value):
                     o = replace(o, value=o.value * rule.factor)
@@ -107,8 +117,29 @@ def screen(session: Session, observations: list[Obs]) -> tuple[list[Obs], list[s
     for code, days in sorted(zero.items()):
         shown = "、".join(str(d) for d in sorted(days)[:5]) + (f" 等 {len(days)} 天" if len(days) > 5 else "")
         notes.append(f"{code}（{rows[code].name_zh}）有 {len(days)} 個值正好是 0，不導入：{shown}。"
-                     "價格不會是 0，這是數據商沒有報價的日子；那幾天當作沒有數據")
+                     "價格不會是 0，這是數據商沒有報價的日子（或導出時用 0 補的空值）；那幾天當作沒有數據")
+    for code, n in sorted(filler.items()):
+        notes.append(f"{code}（{rows[code].name_zh}）有 {n} 個 0 不導入："
+                     f"同一天 {partner[code]} 沒有數，是導出時補的空值"
+                     + (f"；另有 {real_zero[code]} 個 0 那天 {partner[code]} 有數，是真的 0，照常導入"
+                        if real_zero.get(code) else ""))
     return kept, notes
+
+
+def _partner_days(session: Session, observations: list[Obs], partner: dict[str, str]) -> set[tuple[str, date]]:
+    """一起發佈的那條序列（published_with）哪些日子有數：這個文件裡有非零的值，或庫裡已經有。"""
+    wanted = set(partner.values())
+    if not wanted:
+        return set()
+    from .models import Observation
+    zero_days = {o.obs_date for o in observations if o.value == 0 and o.series_code in partner}
+    present = {(o.series_code, o.obs_date) for o in observations if o.series_code in wanted and o.value != 0}
+    if zero_days:
+        present |= {(code, day) for code, day in session.execute(
+            select(Observation.series_code, Observation.obs_date).where(
+                Observation.series_code.in_(wanted), Observation.value != 0,
+                Observation.obs_date >= min(zero_days), Observation.obs_date <= max(zero_days)))}
+    return present
 
 
 

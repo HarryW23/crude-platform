@@ -419,6 +419,8 @@ def _validate_references(cfg: Config) -> list[str]:
         elif curve.roll is None:
             errors.append(f"計價視角 {v.code}：曲線 {v.curve} 沒有換月規則（roll），不知道每天的 Mn 是哪個月份")
 
+    errors += [f"序列 {s.code}：published_with {s.published_with} 不是序列"
+               for s in cfg.series.values() if s.published_with and s.published_with not in cfg.series]
     for r in cfg.relations.values():
         for side in (r.y, r.x):
             if side not in cfg.series and side not in cfg.indicators:

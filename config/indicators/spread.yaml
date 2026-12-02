@@ -124,6 +124,11 @@
    formula: "ESPO_FOB - DUBAI_SWAP_M1", notes: 負 = ESPO 比迪拜便宜}
 - {code: SPR_ESPO_FOB_BRENT, name_zh: ESPO 離岸價 − Brent, module: spread, group: 品質價差, unit: USD/bbl, ffill_limit: 3,
    formula: "ESPO_FOB - BRENT_M1", notes: 負 = ESPO 比 Brent 便宜}
+# 俄油到山東：地煉買俄油實際付的價格。到岸升貼水是隆眾直接評估的（對 Brent 遠月），不是算出來的
+- {code: SPR_ESPO_DES_SD_BRENT, name_zh: ESPO 山東到岸升貼水（對 Brent）, module: spread, group: 品質價差, unit: USD/bbl,
+   formula: "ESPO_DES_SD_DIFF", notes: 負 = 地煉買俄油比 Brent 便宜。2023 年平均 −3.6；2026 年 9–11 月 +20 以上}
+- {code: SPR_ESPO_DES_FOB, name_zh: ESPO 山東到岸價 − 離岸價, module: spread, group: 品質價差, unit: USD/bbl, ffill_limit: 3,
+   formula: "ESPO_DES_SD - ESPO_FOB", notes: 運費、保險和制裁下的額外費用。2022 年平均 18，2023–2024 年約 4，2026 年約 10}
 - {code: QS_URALS_ESPO, name_zh: 烏拉爾 − ESPO, module: spread, group: 品質價差, unit: USD/bbl,
    formula: "OUT_URALS - OUT_ESPO"}
 

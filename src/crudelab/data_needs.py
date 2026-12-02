@@ -61,6 +61,10 @@ PROVIDERS: dict[str, Provider] = {p.code: p for p in (
              "資訊商網站或終端導出 Excel 後導入", "國內資訊商訂閱；之後可接其 API（`CN_VENDOR_API_KEY`）",
              "Excel 導入可用；API 預留",
              "山東地煉汽柴油、液化氣、石油焦，華東汽柴油和純苯，航煤出廠價。兩個中國煉廠模型依賴這一組。"),
+    Provider("mysteel", "鋼聯數據終端（隆眾的全套，路透上沒有轉發的部分）",
+             "終端導出 Excel 原樣導入，數據源選「鋼聯數據（Excel 導出）」，見 README 的「鋼聯數據」一節", "鋼聯數據終端帳號",
+             "Excel 導入可用",
+             "各油種到山東的到岸價和升貼水（地煉實際付的原料價格）。路透上搜不到這些，只能從終端導出；建議每周導一次。"),
     Provider("agency", "機構月報（IEA、OPEC）", "從月報的表格整理成 Excel 後導入",
              "IEA 月報需訂閱；OPEC 月報公開", "Excel 導入可用",
              "IEA / OPEC 的供需只用於和 EIA 口徑對照，不影響平衡表本身。OPEC+ 分國產量（CRUDE_PROD_*，千桶/日）取 OPEC 月報的"

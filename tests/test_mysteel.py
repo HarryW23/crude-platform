@@ -116,3 +116,84 @@ def test_unit_the_platform_does_not_know_is_mentioned_but_not_held(session, sett
     preview = preview_file(session, settings, path.read_bytes(), "odd.xlsx", "mysteel_xls")
     assert preview["hold"] == []
     assert any("平台不認得這個寫法，沒有核對單位" in w for w in preview["warnings"])
+
+
+DES = "ESPO原油：中质：国际市场：远期现货DES价：山东（日）"
+PREMIUM = "ESPO原油：中质：国际市场：远期现货DES升贴水价：山东（日）"
+
+
+def together(path, headers, rows):
+    """幾個指標放在同一張表裡導出：日期取並集，某個指標那天沒有數的格子填 0。"""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "导出数据"
+    ws.append(["钢联数据"])
+    ws.append(["指标名称", *headers])
+    for day, *cells in rows:
+        ws.append([datetime.fromisoformat(day), *cells])
+    wb.save(path)
+    return path.read_bytes()
+
+
+def test_zeros_padded_into_a_joint_export_are_told_from_real_zeros(session, settings, tmp_path):
+    """三個指標一起導出（真實文件的樣子）：到岸價 2022 年才有，之前全是補的 0；升貼水本身也有真的 0。
+    價格的 0 一律不導入；升貼水的 0 看同一天到岸價有沒有數：有就是真的，沒有就是補的。"""
+    rows = [("2022-03-15", 71.0, 0, 0),            # 到岸價、升貼水都還沒開始：補的 0
+            ("2022-03-16", 71.4, 0, -1),           # 升貼水先開始（不是 0，照常導入）
+            ("2022-04-12", 73.19, 97.27, -1),
+            ("2022-10-03", 0, 0, 0),               # 國慶：三個都沒有數
+            ("2024-01-02", 74.1, 77.9, 0),         # 升貼水真的是 0（到岸價有數）
+            ("2024-01-05", 73.5, 77.2, -0.5),
+            ("2026-12-02", 0, 104.18, 12)]         # 離岸價當天還沒出：補的 0
+    content = together(tmp_path / "three.xlsx", [HEADER, DES, PREMIUM], rows)
+    preview = preview_file(session, settings, content, "three.xlsx", "mysteel_xls")
+    codes = [c["series_code"] for c in preview["sheets"][0]["columns"]]
+    assert codes == ["ESPO_FOB", "ESPO_DES_SD", "ESPO_DES_SD_DIFF"] and preview["hold"] == []
+    notes = "\n".join(preview["warnings"])
+    assert "ESPO_DES_SD_DIFF（ESPO 山東到岸升貼水）有 2 個 0 不導入：同一天 ESPO_DES_SD 沒有數" in notes
+    assert "另有 1 個 0 那天 ESPO_DES_SD 有數，是真的 0，照常導入" in notes
+    assert "ESPO_DES_SD（ESPO 山東到岸價）有 3 個值正好是 0，不導入" in notes and "分不清" not in notes
+    commit_batch(session, preview["batch_id"])
+    got = {code: {str(r.obs_date): r.value for r in load_points(session, [code]).itertuples()}
+           for code in ("ESPO_FOB", "ESPO_DES_SD", "ESPO_DES_SD_DIFF")}
+    assert got["ESPO_DES_SD_DIFF"] == {"2022-03-16": -1, "2022-04-12": -1, "2024-01-02": 0, "2024-01-05": -0.5,
+                                       "2026-12-02": 12}
+    assert sorted(got["ESPO_DES_SD"]) == ["2022-04-12", "2024-01-02", "2024-01-05", "2026-12-02"]
+    assert "2026-12-02" not in got["ESPO_FOB"] and "2022-10-03" not in got["ESPO_FOB"]
+
+    # 之後只導升貼水一條（到岸價在庫裡）：庫裡那天有到岸價，0 也是真的
+    alone = together(tmp_path / "two.xlsx", [HEADER, PREMIUM], [("2024-01-02", 74.1, 0), ("2024-01-03", 74.3, 0)])
+    preview = preview_file(session, settings, alone, "two.xlsx", "mysteel_xls")
+    notes = "\n".join(preview["warnings"])
+    assert "有 1 個 0 不導入" in notes and "另有 1 個 0 那天 ESPO_DES_SD 有數" in notes
+
+
+def test_zeros_that_cannot_be_told_apart_are_pointed_out(session, settings, tmp_path):
+    """升貼水這類數、又沒說和誰一起發佈（published_with）：分不清 0 是真是假，照常導入但要說出來。
+    只導一個指標時沒有補的 0。"""
+    rows = [("2026-11-27", 95.55, 0), ("2026-11-30", 94.52, 1.5), ("2026-12-01", 92.15, 0)]
+    content = together(tmp_path / "mixed.xlsx", [HEADER, "烏拉爾升貼水"], rows)
+    preview = preview_file(session, settings, content, "mixed.xlsx", "mysteel_xls")
+    assert any(w.startswith("URALS_DIFF（烏拉爾升貼水）有 2 個 0，分不清是真的 0") for w in preview["warnings"])
+    single = together(tmp_path / "single.xlsx", ["烏拉爾升貼水"], [(d, v) for d, _, v in rows])
+    preview = preview_file(session, settings, single, "single.xlsx", "mysteel_xls")
+    assert not any("分不清" in w for w in preview["warnings"])
+
+
+def test_published_with_is_for_series_that_can_really_be_zero(cfg):
+    from pydantic import ValidationError
+
+    from crudelab.config import _validate
+    from crudelab.schema import SeriesDef
+    assert cfg.series["ESPO_DES_SD_DIFF"].published_with == "ESPO_DES_SD"
+    base = dict(name_zh="x", commodity="ESPO", location="SHANDONG", unit="USD/bbl")
+    with pytest.raises(ValidationError, match="published_with 只用於升貼水"):
+        SeriesDef(code="X_PRICE", kind="spot", published_with="ESPO_DES_SD", **base)       # 價格的 0 本來就不導入
+    with pytest.raises(ValidationError, match="published_with 只用於升貼水"):
+        SeriesDef(code="X_DIFF", kind="diff", published_with="X_DIFF", **base)             # 不能指向自己
+    good = cfg.series["ESPO_DES_SD_DIFF"]
+    try:
+        cfg.series["ESPO_DES_SD_DIFF"] = good.model_copy(update={"published_with": "NOPE"})
+        assert any("published_with NOPE 不是序列" in e for e in _validate(cfg))
+    finally:
+        cfg.series["ESPO_DES_SD_DIFF"] = good
