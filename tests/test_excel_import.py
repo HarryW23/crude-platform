@@ -43,7 +43,7 @@ def test_messy_workbook_layouts_are_detected(session, settings, sample_bytes):
     assert futures["我自己的備註列"]["series_code"] is None
     assert futures["WTI M1 | CLc1"]["n_values"] == 59 and futures["WTI M1 | CLc1"]["n_skipped"] == 1
     assert _cols(preview, "新加坡成品油")["新加坡柴油"]["series_code"] == "SG_GASOIL_10PPM"
-    assert _cols(preview, "升貼水")["ESPO Diff"]["n_values"] == 60
+    assert _cols(preview, "升貼水")["Forties Diff"]["n_values"] == 60
 
 
 def test_commit_writes_points_with_cell_refs_and_is_idempotent(session, settings, sample_bytes):

@@ -49,17 +49,15 @@ series:
      benchmark: BRENT, aliases: ["EFS", "Brent Dubai EFS"], lseg: {ric: "DUB-EFS-1M", field: MID_PRICE}}
 
   # ---------- 現貨升貼水 ----------
-  - {code: ESPO_DIFF, name_zh: ESPO 升貼水, commodity: ESPO, location: RFE, kind: diff, unit: USD/bbl, module: spread,
-     benchmark: DUBAI, aliases: ["ESPO Diff", "ESPO 升貼水"], lseg: {ric: "ESPO-DUB", field: TRDPRC_1}}
-  - {code: ESPO_FOB, name_zh: ESPO 離岸價, commodity: ESPO, location: RFE, kind: spot, unit: USD/bbl, module: spread,
+  - {code: ESPO_FOB, calendar: CN, name_zh: ESPO 離岸價, commodity: ESPO, location: RFE, kind: spot, unit: USD/bbl, module: spread,
      provider: cn_vendor, aliases: ["ESPO原油：中質：國際市場：FOB價：俄羅斯（日）", "ESPO FOB", "ESPO 離岸價"],
      lseg: {ric: "LNZI-CORU-ESPO", field: TRDPRC_1},
      notes: 隆眾評估的 ESPO 離岸絕對價（美元/桶），2015 年起。長歷史從鋼聯數據終端導出；路透上的 LNZI-CORU-ESPO 是同一條（逐日核對過一致）。
        隆眾的評估比期貨晚一天反映行情}
-  - {code: ESPO_DES_SD, name_zh: ESPO 山東到岸價, commodity: ESPO, location: SHANDONG, kind: spot, unit: USD/bbl, module: refinery,
+  - {code: ESPO_DES_SD, calendar: CN, name_zh: ESPO 山東到岸價, commodity: ESPO, location: SHANDONG, kind: spot, unit: USD/bbl, module: refinery,
      provider: mysteel, aliases: ["ESPO原油：中質：國際市場：遠期現貨DES價：山東（日）", "ESPO DES 山東", "ESPO 山東到岸價"],
      notes: 隆眾評估的 ESPO 遠期現貨到山東的到岸絕對價（美元/桶），2022-04 起。地煉買俄油實際付的價格。從鋼聯數據終端導出，路透上沒有}
-  - {code: ESPO_DES_SD_DIFF, name_zh: ESPO 山東到岸升貼水, commodity: ESPO, location: SHANDONG, kind: diff, unit: USD/bbl, module: refinery,
+  - {code: ESPO_DES_SD_DIFF, calendar: CN, name_zh: ESPO 山東到岸升貼水, commodity: ESPO, location: SHANDONG, kind: diff, unit: USD/bbl, module: refinery,
      benchmark: BRENT, provider: mysteel,
      aliases: ["ESPO原油：中質：國際市場：遠期現貨DES升貼水價：山東（日）", "ESPO DES 山東升貼水", "ESPO 山東到岸升貼水"],
      notes: 隆眾評估的 ESPO 到山東的到岸升貼水（美元/桶），2022-03 起，對 ICE Brent 的遠月合約（到岸價 − 升貼水 ≈ 前一天的 Brent M2，差 −0.3 ± 1.2）。

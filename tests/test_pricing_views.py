@@ -56,13 +56,13 @@ def test_dubai_loading_month_is_two_months_ahead(session, cfg):
     days = [date(2026, 11, 19), date(2026, 12, 1)]
     write_observations(session, [Obs(f"DUBAI_SWAP_M{n}", d, 60 + n + i) for n in (1, 2, 3)
                                  for i, d in enumerate(days)] +
-                       [Obs("ESPO_DIFF", d, 4.0) for d in days], "manual")
+                       [Obs("UPPER_ZAKUM_DIFF", d, 4.0) for d in days], "manual")
     session.commit()
     view = cfg.views["DUBAI_LOADING"]
     assert [contracts.contract_label(contracts.view_target(view, d)) for d in days] == ["2027-01", "2027-02"]
     engine = IndicatorEngine(session, cfg)
     assert list(engine.view_values("DUBAI_LOADING")) == [62, 63]       # 兩天都是曲線上的 M2
-    assert list(engine.compute("OUT_ESPO")) == [66, 67]
+    assert list(engine.compute("OUT_UPPER_ZAKUM")) == [66, 67]
 
 
 def test_view_needs_a_curve_with_roll_rule(cfg):

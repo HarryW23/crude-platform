@@ -207,10 +207,10 @@ def test_lseg_ref_in_config_feeds_rics_file_and_import_aliases(cfg, session):
     text = lseg_rics_text(cfg)
     assert "DUBAI_SWAP_M1            DCBc2            SETTLE" in text            # 迪拜掉期 M1 = DCBc2（offset 1）
     assert "DUBAI_SWAP_M12           DCBc13" in text
-    assert "ESPO_DIFF                ESPO-DUB         TRDPRC_1" in text
+    assert "ESPO_FOB                 LNZI-CORU-ESPO   TRDPRC_1" in text
     sync_to_db(session, cfg)
     resolve = make_resolver(session)
-    assert resolve("ESPO-DUB") == "ESPO_DIFF" and resolve("DCBc2") == "DUBAI_SWAP_M1"
+    assert resolve("LNZI-CORU-ESPO") == "ESPO_FOB" and resolve("DCBc2") == "DUBAI_SWAP_M1"
     from crudelab.schema import CurveDef
     with pytest.raises(ValueError):
         CurveDef(code="X", name_zh="x", commodity="X", location="X", kind="swap", unit="USD/bbl", months=[1],

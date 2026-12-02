@@ -14,7 +14,7 @@ CONFIG_DIR = PROJECT_ROOT / "config"
 
 
 def test_shipped_config_is_valid(cfg):
-    assert {"BRENT_M1", "BRENT_M3", "SC_M2", "ESPO_DIFF", "USDCNY"} <= set(cfg.series)
+    assert {"BRENT_M1", "BRENT_M3", "SC_M2", "ESPO_FOB", "USDCNY"} <= set(cfg.series)
     assert cfg.series["ARAB_LIGHT_OSP_ASIA"].resolved_valid_days == 35
     assert cfg.series["BRENT_M1"].resolved_valid_days == 0
     assert set(cfg.refineries) == {"SG_COMPLEX", "SG_SIMPLE", "NWE_COMPLEX", "CN_FUEL_SD", "CN_INTEGRATED"}

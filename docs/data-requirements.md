@@ -2,7 +2,7 @@
 
 > 這份文檔由 `crudelab data-needs --output docs/data-requirements.md` 從 `config/` 生成。不要手改；改了配置後重新生成。
 
-系統目前定義了 **222 條序列**，供 172 個指標、5 個煉廠模型、2 張平衡表使用。下面按「從哪裡取得」分組。任何序列都可以用 Excel 導入或在後台手動錄入，接口只是省去人工。
+系統目前定義了 **221 條序列**，供 172 個指標、5 個煉廠模型、2 張平衡表使用。下面按「從哪裡取得」分組。任何序列都可以用 Excel 導入或在後台手動錄入，接口只是省去人工。
 
 ## 一覽
 
@@ -11,7 +11,7 @@
 | EIA（美國能源信息署）公開數據 | 27 | 接口自動取數：後台「數據源」頁點「立即取數」，或 `crudelab pull eia` | `EIA_API_KEY`，在 eia.gov/opendata 免費申請 | 已接通（2026-11-25 用真實密鑰核對過全部序列號） |
 | 國際交易所期貨結算價（ICE、NYMEX、DME / IFAD） | 36 | 路透終端導出 Excel 後在後台導入 | 路透 / LSEG 訂閱；之後可接 LSEG API（`LSEG_*`） | Excel 導入可用；API 預留 |
 | 國內交易所期貨結算價（INE、上期所、大商所、鄭商所） | 19 | 路透或 Wind 導出 Excel 後導入 | 路透 / Wind 等任一行情訂閱 | Excel 導入可用 |
-| 報價機構的現貨評估價（Platts、Argus 等） | 44 | 路透終端導出 Excel 後導入 | 路透訂閱 **加** 對應報價機構的授權 | Excel 導入可用 |
+| 報價機構的現貨評估價（Platts、Argus 等） | 43 | 路透終端導出 Excel 後導入 | 路透訂閱 **加** 對應報價機構的授權 | Excel 導入可用 |
 | 產油國官方售價（沙特、伊拉克等） | 9 | 絕對價（*_OSP_ASIA_PRICE）從路透導出；升貼水每月公佈一次，手動錄入或隨 Excel 導入 | 公開信息；絕對價在路透（貢獻者的「當月」RIC） | 絕對價導出腳本可用；升貼水手動 / Excel |
 | 油輪運價（波羅的海交易所 TD 航線） | 4 | 路透終端導出 Excel 後導入 | 路透訂閱（含波羅的海交易所數據） | Excel 導入可用 |
 | 匯率 | 1 | 路透導出 Excel 後導入 | 任一行情訂閱 | Excel 導入可用 |
@@ -133,8 +133,8 @@
 
 | 代碼 | 名稱 | 單位 | 頻率 | 用到它的指標 |
 |---|---|---|---|---|
-| `DUBAI_SWAP_M1` | 迪拜掉期 M1 | USD/bbl | 日 | 煉廠 9、地域價差 12 |
-| `DUBAI_SWAP_M2` | 迪拜掉期 M2 | USD/bbl | 日 | 煉廠 1、地域價差 4 |
+| `DUBAI_SWAP_M1` | 迪拜掉期 M1 | USD/bbl | 日 | 煉廠 8、地域價差 9 |
+| `DUBAI_SWAP_M2` | 迪拜掉期 M2 | USD/bbl | 日 | 地域價差 1 |
 | `DUBAI_SWAP_M3` | 迪拜掉期 M3 | USD/bbl | 日 | 地域價差 1 |
 | `DUBAI_SWAP_M4` | 迪拜掉期 M4 | USD/bbl | 日 | （目前沒有指標用到） |
 | `DUBAI_SWAP_M5` | 迪拜掉期 M5 | USD/bbl | 日 | （目前沒有指標用到） |
@@ -148,7 +148,6 @@
 | `DATED_BRENT` | 即期布倫特 | USD/bbl | 日 | 地域價差 8、煉廠 1 |
 | `DUBAI_CASH` | 迪拜現貨 | USD/bbl | 日 | 煉廠 1、地域價差 7 |
 | `BRENT_DUBAI_EFS` | Brent-Dubai EFS | USD/bbl | 日 | （目前沒有指標用到） |
-| `ESPO_DIFF` | ESPO 升貼水 | USD/bbl | 日 | 煉廠 1、地域價差 3 |
 | `URALS_DIFF` | 烏拉爾升貼水 | USD/bbl | 日 | 地域價差 2 |
 | `UPPER_ZAKUM_DIFF` | 上扎庫姆升貼水 | USD/bbl | 日 | 地域價差 1 |
 | `FORTIES_DIFF` | 福蒂斯升貼水 | USD/bbl | 日 | 地域價差 2 |
@@ -233,7 +232,7 @@ WS 點折成 美元/桶 還需要 Worldscale 每年的基準費率，見下面�
 | `LZ_SD_TEAPOT_PROFIT_FCC` | 隆眾山東地煉催化利潤 | CNY/t | 周 | 煉廠 1 |
 | `LZ_SD_TEAPOT_PROFIT_COKING` | 隆眾山東地煉焦化利潤 | CNY/t | 周 | 煉廠 1 |
 | `CN_MAJOR_REFINERY_UTIL` | 中國主營煉廠開工率 | pct | 周 | 煉廠 1 |
-| `ESPO_FOB` | ESPO 離岸價 | USD/bbl | 日 | 地域價差 3 |
+| `ESPO_FOB` | ESPO 離岸價 | USD/bbl | 日 | 地域價差 5 |
 | `SD_GASOLINE_92` | 山東地煉 92# 汽油 | CNY/t | 日 | 煉廠 6 |
 | `SD_DIESEL_0` | 山東地煉 0# 柴油 | CNY/t | 日 | 煉廠 6 |
 | `SD_LPG` | 山東民用液化氣 | CNY/t | 日 | 煉廠 4 |
@@ -249,7 +248,7 @@ WS 點折成 美元/桶 還需要 Worldscale 每年的基準費率，見下面�
 
 | 代碼 | 名稱 | 單位 | 頻率 | 用到它的指標 |
 |---|---|---|---|---|
-| `ESPO_DES_SD` | ESPO 山東到岸價 | USD/bbl | 日 | 地域價差 1 |
+| `ESPO_DES_SD` | ESPO 山東到岸價 | USD/bbl | 日 | 煉廠 1、地域價差 2 |
 | `ESPO_DES_SD_DIFF` | ESPO 山東到岸升貼水 | USD/bbl | 日 | 地域價差 1 |
 
 ### 機構月報（IEA、OPEC）
@@ -357,7 +356,6 @@ IEA / OPEC 的供需只用於和 EIA 口徑對照，不影響平衡表本身。O
 | `FLAT_TD15` | TD15 基準費率（西非→寧波） | USD/t | Worldscale 年度 flat rate |
 | `FLAT_TD20` | TD20 基準費率（西非→鹿特丹） | USD/t | Worldscale 年度 flat rate |
 | `FLAT_TD25` | TD25 基準費率（美灣→歐洲） | USD/t | Worldscale 年度 flat rate |
-| `ESPO_FREIGHT_CN` | ESPO 科茲米諾→山東 運費 | USD/bbl | 短程阿芙拉型運費，波動大，請按實際成交水平錄入並隨時更新 |
 | `OPEC_QUOTA_SAUDI` | 沙特配額 | kb/d |  |
 | `OPEC_QUOTA_IRAQ` | 伊拉克配額 | kb/d |  |
 | `OPEC_QUOTA_UAE` | 阿聯酋配額 | kb/d |  |

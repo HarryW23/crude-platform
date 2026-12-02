@@ -183,3 +183,16 @@ def test_na_formula_is_recognised_however_it_is_written():
         assert NA_FORMULA.match(text)
     for text in ("NA()+1", "IFERROR(A1,NA())", "SUM(A1:A3)", "0"):
         assert not NA_FORMULA.match(text)
+
+
+def test_espo_prices_come_straight_from_the_assessments(session, cfg):
+    """平台的 ESPO 絕對價和到中國的成本直接用隆眾評估的離岸價、山東到岸價，不再用「基準 + 升貼水 + 手填運費」拼。"""
+    day = date(2026, 11, 30)
+    write_observations(session, [Obs("ESPO_FOB", day, 94.52), Obs("ESPO_DES_SD", day, 100.05), Obs("USDCNY", day, 6.65),
+                                 Obs("DATED_BRENT", day, 94.15), Obs("URALS_DIFF", day, -10.0)], "manual")
+    session.commit()
+    engine = IndicatorEngine(session, cfg)
+    assert engine.value_at("OUT_ESPO", day) == 94.52 and engine.value_at("CIF_CN_ESPO", day) == 100.05
+    assert engine.value_at("QS_URALS_ESPO", day) == pytest.approx(94.15 - 10.0 - 94.52)
+    assert engine.value_at("CN_CRUDE_ESPO_CNY_T", day) == pytest.approx(100.05 * 7.39 * 6.65 * 1.13 + 40)   # 到廠成本
+    assert "ESPO_DIFF" not in cfg.series and "ESPO_FREIGHT_CN" not in cfg.parameters

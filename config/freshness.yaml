@@ -43,6 +43,3 @@ overrides:
   - {series: ARAB_HEAVY_OSP_ASIA, max_days: 40, basis: received}
   - {series: BASRAH_MEDIUM_OSP_ASIA, max_days: 40, basis: received}
   - {series: BASRAH_HEAVY_OSP_ASIA, max_days: 40, basis: received}
-  # 只能從鋼聯數據終端手動導出的日度序列：不是每天都去導，放寬到一周
-  - {series: ESPO_DES_SD, max_days: 7}
-  - {series: ESPO_DES_SD_DIFF, max_days: 7}

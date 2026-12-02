@@ -86,7 +86,7 @@ def write_sample_workbook(path: Path, days: int = 60, seed: int = 7, end: date =
     ws3 = wb.create_sheet("升貼水")         # 長表
     ws3.append(["Date", "Name", "Value"])
     for day in dates:
-        ws3.append([day.isoformat(), "ESPO Diff", round(4 + rng.gauss(0, 0.3), 2)])
+        ws3.append([day.isoformat(), "Forties Diff", round(0.5 + rng.gauss(0, 0.3), 2)])
         ws3.append([day.isoformat(), "Urals Diff", round(-12 + rng.gauss(0, 0.5), 2)])
 
     ws5 = wb.create_sheet("中國")           # 中國市場：國慶假期沒有數據

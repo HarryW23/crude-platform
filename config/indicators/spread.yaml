@@ -10,7 +10,8 @@
 #
 # 現貨絕對價的計價規則（基準 + 升貼水，基準按各油種實際的計價期取）：
 #   中東官價（沙特、巴士拉，亞洲）  裝船月的 阿曼/迪拜 均價 + 該月官價。本月裝船：月中用月初至今的均價，月底即實際結算價
-#   中東、遠東現貨（上扎庫姆、ESPO）  裝船月（當月 + 2）的迪拜掉期 + 升貼水       → 計價視角 DUBAI_LOADING
+#   中東現貨（上扎庫姆）              裝船月（當月 + 2）的迪拜掉期 + 升貼水       → 計價視角 DUBAI_LOADING
+#   ESPO                              直接用隆眾評估的絕對價：離岸價 ESPO_FOB，到山東的到岸價 ESPO_DES_SD（鋼聯數據）
 #   北海、西非、地中海（對即期 Brent） 當天的即期 Brent + 升貼水（升貼水本身就是對即期 Brent 評估的）
 #   美國（WTI 休斯頓、Mars、WCS）     交易月對應交割月的 WTI + 升貼水              → 計價視角 WTI_TRADE_MONTH
 #   Tupi 到中國                       Brent M1 + 到岸升貼水（近似：未按到港月對齊）
@@ -97,7 +98,9 @@
 - {code: OUT_UPPER_ZAKUM, name_zh: 上扎庫姆, module: spread, group: 現貨絕對價, unit: USD/bbl,
    formula: "DUBAI_LOADING + UPPER_ZAKUM_DIFF", notes: 裝船月（當月 + 2）的迪拜掉期 + 現貨升貼水}
 - {code: OUT_ESPO, name_zh: ESPO, module: spread, group: 現貨絕對價, unit: USD/bbl,
-   formula: "DUBAI_LOADING + ESPO_DIFF", notes: 裝船月（當月 + 2）的迪拜掉期 + 現貨升貼水}
+   formula: "ESPO_FOB",
+   notes: 隆眾評估的離岸絕對價。2026-12 之前是「迪拜裝船月 + 路透的 ESPO 升貼水」；路透那條只有 2026-03 之後的零星數據、
+     範圍 −71 到 +29、和隆眾的日變化不相關，不可靠，已經不用}
 - {code: OUT_URALS, name_zh: 烏拉爾, module: spread, group: 現貨絕對價, unit: USD/bbl,
    formula: "DATED_BRENT + URALS_DIFF"}
 - {code: OUT_FORTIES, name_zh: 福蒂斯, module: spread, group: 現貨絕對價, unit: USD/bbl,
@@ -150,7 +153,8 @@
 - {code: CIF_CN_BASRAH_MEDIUM, name_zh: 巴士拉中質到中國, module: spread, group: 中國到岸成本, unit: USD/bbl, ffill_limit: 3,
    formula: "OUT_BASRAH_MEDIUM + FRT_TD3C_BBL"}
 - {code: CIF_CN_ESPO, name_zh: ESPO 到中國, module: spread, group: 中國到岸成本, unit: USD/bbl, ffill_limit: 3,
-   formula: "OUT_ESPO + ESPO_FREIGHT_CN"}
+   formula: "ESPO_DES_SD",
+   notes: 隆眾評估的 ESPO 到山東的到岸價（2022-04 起），地煉實際付的價格。2026-12 之前是「離岸價 + 手填的運費」}
 - {code: CIF_CN_BONNY_LIGHT, name_zh: 邦尼輕質到中國, module: spread, group: 中國到岸成本, unit: USD/bbl, ffill_limit: 3,
    formula: "OUT_BONNY_LIGHT + FRT_TD15_BBL"}
 - {code: CIF_CN_TUPI, name_zh: Tupi 到中國, module: spread, group: 中國到岸成本, unit: USD/bbl, ffill_limit: 3,
