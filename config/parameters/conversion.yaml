@@ -42,3 +42,16 @@
    description: "API 35.0（TotalEnergies 2020 化驗：34.9 API、15°C 密度 850.0）。西非航線（TD15、TD20）運費折桶用它。來源：trading.totalenergies.com 化驗表 BONNY-LIGHT.pdf"}
 - {key: BBL_PER_T_WTI_MIDLAND, name_zh: WTI Midland 桶/噸, value: 7.71, unit: bbl/t, group: 單位換算,
    description: "API 42.0（Platts 規格 40–44 的中值，對應 7.64–7.79）。美灣出口（TD25）運費折桶用它。來源：Platts WTI Midland 規格說明（2020）"}
+
+# ---------- 國內數據的質量單位折算（鋼聯 / 隆眾、海關、統計局都按質量報） ----------
+- {key: KB_PER_WT_CRUDE, name_zh: 原油 千桶/萬噸, value: 73.3, unit: kb/wt, group: 單位換算, verified: true,
+   description: "1 噸原油按 7.33 桶算（國內統計和海關數據折桶的通用係數），1 萬噸 = 73.3 千桶。中國原油平衡表把 萬噸/月 折成 千桶/日 用它"}
+- {key: WT_PER_KG, name_zh: 萬噸/千克, value: 0.0000001, unit: wt/kg, group: 單位換算, verified: true,
+   description: 海關的進出口數量是千克：1 千克 = 10⁻⁷ 萬噸}
+- {key: WT_PER_T, name_zh: 萬噸/噸, value: 0.0001, unit: wt/t, group: 單位換算, verified: true,
+   description: 海關分國別的進口數量是噸：1 噸 = 10⁻⁴ 萬噸}
+- {key: KB_PER_BBL, name_zh: 千桶/桶, value: 0.001, unit: kb/bbl, group: 單位換算, verified: true,
+   description: 上海原油期貨倉單庫存按桶報}
+- {key: KB_PER_MB, name_zh: 千桶/百萬桶, value: 1000, unit: kb/mb, group: 單位換算, verified: true}
+- {key: PCT_PER_ONE, name_zh: 比值折百分點, value: 100, unit: pct, group: 單位換算, verified: true,
+   description: 兩個量相除得到的比值（無量綱）乘它，寫成百分數}

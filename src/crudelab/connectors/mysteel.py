@@ -24,7 +24,8 @@ META = {"单位": "unit", "频率": "frequency", "频度": "frequency", "指标I
         "更新时间": "updated", "最新日期": "updated", "描述": "description", "指标描述": "description"}
 # 終端裡的單位寫法 → 平台的單位代碼（config/master/units.yaml）。沒列的單位不核對，預覽裡會說明
 UNITS = {"美元/桶": "USD/bbl", "元/吨": "CNY/t", "美元/吨": "USD/t", "元/桶": "CNY/bbl", "%": "pct", "千桶/日": "kb/d",
-         "千桶": "kb", "百万桶": "mb", "百万桶/日": "mb/d"}
+         "千桶": "kb", "百万桶": "mb", "百万桶/日": "mb/d", "百分比": "pct", "万吨": "wt", "吨": "t", "千克": "kg",
+         "桶": "bbl", "座": "rig"}
 FREQUENCIES = {"日": "daily", "日度": "daily", "周": "weekly", "周度": "weekly", "月": "monthly", "月度": "monthly",
                "季": "quarterly", "季度": "quarterly"}
 

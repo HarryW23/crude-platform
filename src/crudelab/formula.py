@@ -15,7 +15,7 @@ import pandas as pd
 from . import analytics, units
 from .units import DIMENSIONLESS, Dim
 
-# 函數表：新增函數時在這裡加一行，並在 _UNIT_RULES 裡說明它對單位的影響。
+# 函數表：新增函數時在這裡加一行；會改變單位的（目前只有 per_day）在 infer_unit 裡寫明。
 FUNCTIONS: dict[str, Callable] = {
     "lag": lambda x, n: x.shift(int(n)),             # 滯後 n 期
     "ma": lambda x, n: x.rolling(int(n)).mean(),     # n 期均值
@@ -24,11 +24,13 @@ FUNCTIONS: dict[str, Callable] = {
     "yoy": lambda x: x - analytics.year_ago(x),      # 同比變化：減去一年前同期的值
     "seasonal_avg": lambda x, n: analytics.seasonal_stats(x, int(n))["avg"],   # 前 n 年同期均值（n 年不齊則無值）
     "mtd": lambda x: _month_to_date_mean(x),         # 當月 1 日到當天的平均（月底那天 = 整月均價）
+    "per_day": lambda x: x / x.index.days_in_month,  # 月度總量 ÷ 當月天數 = 日均（萬噸/月 → 萬噸/日）；單位多一個 /d
 }
+SERIES_ONLY = {"per_day"}                                                  # 第一個參數必須是序列（要用到日期）
 WINDOW_FUNCTIONS = {"lag", "ma", "diff", "yoy", "seasonal_avg", "mtd"}    # 會用到更早日期的值
 # 每個函數的參數個數（最少, 最多），以及哪些位置必須是正整數常數（期數、年數）
 ARITY = {"lag": (2, 2), "ma": (2, 2), "diff": (1, 2), "abs": (1, 1), "yoy": (1, 1), "seasonal_avg": (2, 2),
-         "mtd": (1, 1)}
+         "mtd": (1, 1), "per_day": (1, 1)}
 COUNT_ARGS = {"lag": {1}, "ma": {1}, "diff": {1}, "seasonal_avg": {1}}
 _BINOPS = {ast.Add: lambda a, b: a + b, ast.Sub: lambda a, b: a - b, ast.Mult: lambda a, b: a * b,
            ast.Div: lambda a, b: a / b, ast.Pow: lambda a, b: a ** b}
@@ -130,7 +132,8 @@ def infer_unit(formula: str, unit_of: Callable[[str], Dim]) -> Dim:
         if isinstance(node, ast.UnaryOp):
             return visit(node.operand)
         if isinstance(node, ast.Call):
-            return visit(node.args[0])              # 目前所有函數都不改變單位
+            inner = visit(node.args[0])
+            return units.divide(inner, (("d", 1),)) if _func(node) == "per_day" else inner   # 其餘函數不改變單位
         assert isinstance(node, ast.BinOp)
         left = visit(node.left)
         if isinstance(node.op, ast.Pow):
@@ -173,7 +176,7 @@ def evaluate(formula: str, env: dict):
         assert isinstance(node, ast.Call)
         args = [visit(a) for a in node.args]
         name = _func(node)
-        if name in WINDOW_FUNCTIONS and not isinstance(args[0], pd.Series):
+        if name in WINDOW_FUNCTIONS | SERIES_ONLY and not isinstance(args[0], pd.Series):
             raise FormulaError(f"{name}() 的第一個參數必須是序列或指標")
         return FUNCTIONS[name](*args)
 

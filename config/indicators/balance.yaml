@@ -92,3 +92,38 @@
 - {code: OPEC_SPARE_DEAL, name_zh: 協議內海灣國家閒置產能, module: balance, group: OPEC+ 產量, unit: kb/d,
    formula: "OPEC_SPARE_SAUDI + OPEC_SPARE_IRAQ + OPEC_SPARE_KUWAIT + OPEC_SPARE_UAE * OPEC_IN_DEAL_UAE",
    notes: 還在 OPEC+ 協議裡的海灣國家（2026 年 4 月之前含阿聯酋）；全球能調度的閒置產能幾乎都在這裡，越少，供應中斷時越沒有緩衝}
+
+# ---------- 中國原油（隆眾、海關、統計局；從鋼聯數據終端導出。只作觀察：不進全球平衡和信號） ----------
+# 平衡表見 config/balances/cn_crude.yaml（編譯成 BAL_CN_CRUDE_…）。這裡是平衡表之外的幾條。
+- {code: CN_CRUDE_IMPORTS_KBD, name_zh: 中國原油進口（海關）, module: balance, group: 中國原油, unit: kb/d,
+   formula: "per_day(CN_CRUDE_IMPORTS) * WT_PER_KG * KB_PER_WT_CRUDE"}
+- {code: CN_CRUDE_EXPORTS_KBD, name_zh: 中國原油出口（海關）, module: balance, group: 中國原油, unit: kb/d,
+   formula: "per_day(CN_CRUDE_EXPORTS) * WT_PER_KG * KB_PER_WT_CRUDE", notes: 量很小，有些月份海關不公佈}
+- {code: CN_CRUDE_RUNS_LZ_KBD, name_zh: 中國原油加工量（隆眾）, module: balance, group: 中國原油, unit: kb/d,
+   formula: "per_day(CN_CRUDE_RUNS_LZ) * KB_PER_WT_CRUDE",
+   notes: 每個月都有（統計局不單獨公佈 1、2 月），比統計局的高約 2%。平衡表用統計局的，這條用來補看 1、2 月}
+- {code: CN_CRUDE_IMP_RUSSIA_SHARE, name_zh: 自俄羅斯進口佔比, module: balance, group: 中國原油, unit: pct,
+   formula: "CN_CRUDE_IMP_RUSSIA * WT_PER_T / (CN_CRUDE_IMPORTS * WT_PER_KG) * PCT_PER_ONE",
+   notes: 2025 年 17.5%，2026 年前十個月 24.7%：霍爾木茲中斷後俄油補了缺口}
+- {code: CN_CRUDE_IMP_SAUDI_SHARE, name_zh: 自沙特進口佔比, module: balance, group: 中國原油, unit: pct,
+   formula: "CN_CRUDE_IMP_SAUDI * WT_PER_T / (CN_CRUDE_IMPORTS * WT_PER_KG) * PCT_PER_ONE"}
+- {code: CN_CRUDE_IMP_KUWAIT_SHARE, name_zh: 自科威特進口佔比, module: balance, group: 中國原油, unit: pct,
+   formula: "CN_CRUDE_IMP_KUWAIT * WT_PER_T / (CN_CRUDE_IMPORTS * WT_PER_KG) * PCT_PER_ONE"}
+- {code: CN_CRUDE_IMP_KAZAKHSTAN_SHARE, name_zh: 自哈薩克斯坦進口佔比, module: balance, group: 中國原油, unit: pct,
+   formula: "CN_CRUDE_IMP_KAZAKHSTAN * WT_PER_T / (CN_CRUDE_IMPORTS * WT_PER_KG) * PCT_PER_ONE"}
+- {code: CN_CRUDE_IMP_CANADA_SHARE, name_zh: 自加拿大進口佔比, module: balance, group: 中國原油, unit: pct,
+   formula: "CN_CRUDE_IMP_CANADA * WT_PER_T / (CN_CRUDE_IMPORTS * WT_PER_KG) * PCT_PER_ONE"}
+- {code: CN_CRUDE_PORT_STOCK, name_zh: 全國港口原油庫存, module: balance, group: 中國原油, unit: mb,
+   formula: "CN_PORT_CRUDE * KB_PER_WT_CRUDE / KB_PER_MB",
+   notes: 周度。只是港口商業庫存：它的月度變動和平衡表的隱含庫存變動相關只有 0.3，代表不了全國}
+- {code: CN_CRUDE_PORT_STOCK_SD, name_zh: 山東港口原油庫存, module: balance, group: 中國原油, unit: mb,
+   formula: "CN_PORT_CRUDE_SD * KB_PER_WT_CRUDE / KB_PER_MB"}
+- {code: CN_CRUDE_PORT_STOCK_HUANGDAO, name_zh: 黃島港原油庫存, module: balance, group: 中國原油, unit: mb,
+   formula: "CN_PORT_CRUDE_HUANGDAO * KB_PER_WT_CRUDE / KB_PER_MB"}
+- {code: CN_CRUDE_PORT_STOCK_LONGKOU, name_zh: 龍口港原油庫存, module: balance, group: 中國原油, unit: mb,
+   formula: "CN_PORT_CRUDE_LONGKOU * KB_PER_WT_CRUDE / KB_PER_MB"}
+- {code: CN_SC_WAREHOUSE, name_zh: 上海原油期貨倉單庫存, module: balance, group: 中國原油, unit: kb,
+   formula: "SC_WAREHOUSE_STOCK * KB_PER_BBL"}
+- {code: US_RIGS_OIL, name_zh: 美國石油鑽機數, module: balance, group: 美國供應, unit: rig, formula: "US_OIL_RIGS",
+   notes: 貝克休斯周度。美國產量的領先指標}
+- {code: US_RIGS_OIL_YOY, name_zh: 美國石油鑽機數同比, module: balance, group: 美國供應, unit: rig, formula: "yoy(US_OIL_RIGS)"}

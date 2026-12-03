@@ -17,7 +17,7 @@ def test_pages_and_empty_state(client):
     assert client.get("/").status_code == 200
     assert client.get("/static/js/app.js").status_code == 200
     o = client.get("/api/overview").json()
-    assert o["observations"] == 0 and o["indicators_ok"] == 0 and o["series_total"] == 246
+    assert o["observations"] == 0 and o["indicators_ok"] == 0 and o["series_total"] == 294
     assert o["parameters_missing"] == 17 and o["refinery_models"] == 5
     assert all(i["status"] != "ok" and i["last_value"] is None for i in client.get("/api/indicators").json())
     assert client.get("/api/refineries/CN_FUEL_SD").json()["breakdown"] is None
@@ -28,7 +28,7 @@ def test_data_flow(loaded_client, admin):
     indicators = {i["code"]: i for i in client.get("/api/indicators").json()}
     assert indicators["SPR_BRENT_WTI"]["status"] == "ok"
     assert indicators["SPR_SC_BRENT"]["status"] == "ok"
-    assert indicators["FRT_TD3C_BBL"]["status"] == "missing_parameter"
+    assert indicators["FRT_TD3C_BBL_WS"]["status"] == "missing_parameter"
     assert indicators["SPR_PXN"]["status"] == "missing_data"
     assert "RM_SG_COMPLEX_REV_HSFO" not in indicators                       # 中間量預設不列出
     assert "RM_SG_COMPLEX_REV_HSFO" in {i["code"] for i in client.get("/api/indicators?include_hidden=true").json()}
@@ -63,7 +63,7 @@ def test_parameters_api(loaded_client, admin):
     params = {p["key"]: p for p in client.get("/api/parameters").json()}
     assert params["CN_VAT_RATE"]["value"] == 0.13 and params["CN_VAT_RATE"]["valid_from"] == "2019-04-01"
     assert params["FLAT_TD3C"]["value"] is None and params["GAL_PER_BBL"]["verified"] is True
-    assert "FRT_TD3C_BBL" in params["FLAT_TD3C"]["used_by"]
+    assert "FRT_TD3C_BBL_WS" in params["FLAT_TD3C"]["used_by"]
     assert params["RM_CN_FUEL_SD_Y_GASOLINE"]["model"] == "CN_FUEL_SD"
 
     def crack():
@@ -79,7 +79,7 @@ def test_parameters_api(loaded_client, admin):
     assert [(v["value"], v["effective"]) for v in versions] == [(7.6, True), (7.45, False)]   # 舊值保留，標為已被取代
 
     admin.post("/api/parameters/FLAT_TD3C/versions", json={"value": 22, "valid_from": "2026-01-01"})
-    assert {i["code"]: i for i in client.get("/api/indicators").json()}["FRT_TD3C_BBL"]["status"] == "missing_data"
+    assert {i["code"]: i for i in client.get("/api/indicators").json()}["FRT_TD3C_BBL_WS"]["status"] == "missing_data"
     assert admin.post("/api/parameters/BBL_PER_T_GASOIL/verify", json={"verified": False}).status_code == 200
     assert admin.post("/api/parameters/NOPE/versions", json={"value": 1}).status_code == 400
 
@@ -97,7 +97,7 @@ def test_refinery_api(loaded_client):
     assert "BRENT_M1" in detail["inputs"]["series"] and "CN_VAT_RATE" in detail["inputs"]["parameters"]
 
     r = client.post("/api/refineries/CN_FUEL_SD/scenario",
-                    json={"parameters": {"RM_CN_FUEL_SD_C_OPEX": 400}, "shifts": {"SD_DIESEL_0": 100}})
+                    json={"parameters": {"RM_CN_FUEL_SD_C_OPEX": 400}, "shifts": {"SD_DIESEL_0_BZ": 100}})
     body = r.json()
     base, scenario = body["base"]["components"][-1]["value"], body["scenario"]["components"][-1]["value"]
     # 柴油 +100：收入 +37；增值稅多 37/1.13×0.13，附加再多 12%；加工費 +100
@@ -112,7 +112,7 @@ def test_refinery_api(loaded_client):
 def test_balance_scenario_and_analysis_api(loaded_client):
     client = loaded_client
     tables = {b["code"]: b for b in client.get("/api/balances").json()}
-    assert set(tables) == {"GLOBAL", "US_CRUDE"} and tables["GLOBAL"]["balance"]["status"] == "ok"
+    assert set(tables) == {"GLOBAL", "US_CRUDE", "CN_CRUDE"} and tables["GLOBAL"]["balance"]["status"] == "ok"
 
     table = client.get("/api/balances/GLOBAL?past=6&future=6").json()
     assert len(table["periods"]) == 12 and [p["forecast"] for p in table["periods"]] == [False] * 6 + [True] * 6

@@ -37,11 +37,11 @@ def test_spread_and_crack_values(session, cfg):
 
 def test_missing_parameter_blocks_indicator_until_provided(session, cfg):
     load(session, {"TD3C_WS": [60, 62, 64, 66]})
-    summary = IndicatorEngine(session, cfg).summary("FRT_TD3C_BBL")
+    summary = IndicatorEngine(session, cfg).summary("FRT_TD3C_BBL_WS")
     assert summary["status"] == "missing_parameter" and summary["missing_parameters"] == ["FLAT_TD3C"]
     set_value(session, "FLAT_TD3C", 22.0, valid_from=date(2026, 1, 1))
     session.commit()
-    freight = IndicatorEngine(session, cfg).compute("FRT_TD3C_BBL").iloc[0]
+    freight = IndicatorEngine(session, cfg).compute("FRT_TD3C_BBL_WS").iloc[0]
     assert freight == pytest.approx(60 / 100 * 22 / 7.31)                # 中東→中國按沙特輕質折桶（#28）
 
 

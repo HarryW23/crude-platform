@@ -39,6 +39,7 @@
 # 化工品（一體化煉廠用）
 - {code: PX,            name_zh: 對二甲苯,         category: chem}
 - {code: BENZENE,       name_zh: 純苯,             category: chem}
+- {code: MTBE,          name_zh: MTBE,             category: chem}
 - {code: ETHYLENE,      name_zh: 乙烯,             category: chem}
 - {code: PROPYLENE,     name_zh: 丙烯,             category: chem}
 - {code: PP,            name_zh: 聚丙烯,           category: chem}

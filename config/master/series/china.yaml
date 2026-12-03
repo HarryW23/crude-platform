@@ -1,0 +1,145 @@
+# 中國的基本面和山東地煉的補充價格：隆眾資訊、海關、統計局的數據，從鋼聯數據終端導出（見 README 的「鋼聯數據」一節）。
+# 2026-12 從終端的指標目錄（1,256 條）裡挑的；別名是終端導出表頭裡的指標全名（終端裡是簡體，這裡寫繁體也認）。
+# 單位照終端裡的原樣存（萬噸、噸、千克、桶、座），折成千桶/日在指標裡用顯式的換算參數（config/parameters/china.yaml）。
+# 周度數據終端記在周五（周四發佈、記到那一周的周五）；月度數據記在月末，入庫時歸到當月 1 日。
+# 這些都只作觀察：不進信號、不進全球平衡。山東地煉模型只用了其中兩條（濱州柴油、海韻瀝青）。
+
+series:
+  # ---------- 山東地煉的產品現貨價（日） ----------
+  - {code: SD_DIESEL_0_BZ, calendar: CN, name_zh: 山東 0# 柴油現匯價（濱州）, commodity: GASOIL, location: SHANDONG, kind: spot,
+     unit: CNY/t, module: refinery, provider: mysteel, aliases: ["柴油：國六：0#：市場現匯價：濱州（日）", "山東柴油濱州"],
+     notes: 隆眾的濱州市場現匯價，2020-07 起。山東地煉模型的柴油用這條：比原來用的京博出廠價平均低約 120 元，日變化相關 0.81}
+  - {code: SD_DIESEL_0_DY, calendar: CN, name_zh: 山東 0# 柴油現匯價（東營）, commodity: GASOIL, location: SHANDONG, kind: spot,
+     unit: CNY/t, module: refinery, provider: mysteel, aliases: ["柴油：國六：0#：市場現匯價：東營（日）"],
+     notes: 隆眾的東營市場現匯價，2020-07 起；和濱州那條互相核對}
+  - {code: SD_BITUMEN_HAIYUN, calendar: CN, name_zh: 山東 70# 瀝青（海韻）, commodity: BITUMEN, location: SHANDONG, kind: spot,
+     unit: CNY/t, module: refinery, provider: mysteel, aliases: ["瀝青：70#：市場價：山東：海韻（日）", "山東瀝青海韻"],
+     notes: 山東地煉的瀝青現貨價，2020-09 起。山東地煉模型的瀝青用這條（原來用上期所瀝青期貨近似）}
+  - {code: SD_BITUMEN_HONGRUN, calendar: CN, name_zh: 山東 70# 瀝青（弘潤）, commodity: BITUMEN, location: SHANDONG, kind: spot,
+     unit: CNY/t, module: refinery, provider: mysteel, aliases: ["瀝青：70#：市場價：山東：弘潤（日）"],
+     notes: 和海韻那條互相核對；2022 年有 51 天沒有報價}
+  - {code: SD_NAPHTHA_SR, calendar: CN, name_zh: 山東直餾石腦油, commodity: NAPHTHA, location: SHANDONG, kind: spot,
+     unit: CNY/t, module: refinery, provider: mysteel, aliases: ["石腦油：直餾：市場價：山東（日）"],
+     notes: 地煉的副產品，山東地煉模型還沒有算它的收入（收率等物料平衡表）}
+  - {code: SD_NAPHTHA_HT, calendar: CN, name_zh: 山東加氫石腦油, commodity: NAPHTHA, location: SHANDONG, kind: spot,
+     unit: CNY/t, module: refinery, provider: mysteel, aliases: ["石腦油：加氫：市場價：山東（日）"]}
+  - {code: SD_RESID_HS, calendar: CN, name_zh: 山東高硫非標渣油, commodity: HSFO, location: SHANDONG, kind: spot,
+     unit: CNY/t, module: refinery, provider: mysteel, aliases: ["燃料油：非標渣油：高硫：市場價：山東（日）"],
+     notes: 2022-04 起。和瀝青、燃料油期貨都不太同步，是獨立的價格}
+  - {code: SD_MTBE, calendar: CN, name_zh: 山東 MTBE, commodity: MTBE, location: SHANDONG, kind: spot,
+     unit: CNY/t, module: refinery, provider: mysteel, aliases: ["MTBE：市場價：山東（日）"], notes: 汽油調和組分}
+  - {code: SD_BENZENE, calendar: CN, name_zh: 山東純苯, commodity: BENZENE, location: SHANDONG, kind: spot,
+     unit: CNY/t, module: refinery, provider: mysteel, aliases: ["純苯：市場價：山東（日）"],
+     notes: 比華東純苯（BENZENE_EC）平均低約 120 元，走勢一致；一體化模型用的是華東那條}
+
+  # ---------- 運費、倉單（日） ----------
+  - {code: FRT_ME_CN, name_zh: 中東→中國原油運費（隆眾）, commodity: FREIGHT_DIRTY, location: GLOBAL, kind: freight,
+     unit: USD/bbl, module: spread, provider: mysteel, valid_days: 10,
+     aliases: ["原油：海上運輸：運費價格：中東地區→中國（日）"],
+     notes: 隆眾按路透的 TD3C 報價折成的美元/桶，2020-04 起。和 TD3C（WS 點）水平相關 0.999，有了它就不需要 Worldscale 基準費率。
+       終端裡比別的日度數據晚一周左右更新，所以一個值最多沿用 10 天}
+  - {code: SC_WAREHOUSE_STOCK, calendar: CN, name_zh: 上海原油期貨倉單庫存, commodity: SC, location: CHINA, kind: stock,
+     unit: bbl, module: balance, provider: mysteel, aliases: ["SHFE：原油：期貨庫存（日）"]}
+
+  # ---------- 開工、加工量（周） ----------
+  - {code: CN_SD_MAJOR_UTIL, calendar: CN, name_zh: 山東主營煉廠開工率, commodity: CN_FUNDAMENTAL, location: SHANDONG, kind: ratio,
+     unit: pct, frequency: weekly, module: refinery, provider: mysteel,
+     aliases: ["成品油：常減壓：產能利用率：山東：主營煉廠（周）"]}
+  - {code: CN_SD_TEAPOT_RUNS, calendar: CN, name_zh: 山東地煉原油加工量（周）, commodity: CN_FUNDAMENTAL, location: SHANDONG, kind: flow,
+     unit: wt, frequency: weekly, module: refinery, provider: mysteel, aliases: ["原油：加工量：山東：獨立煉廠（周）"],
+     notes: 萬噸/周。2025 年樣本擴大過（按加工量 ÷ 開工率反推的產能從約 1.85 億噸/年跳到 2.08 億噸/年）：看同比用開工率，這條看絕對量}
+  - {code: CN_IND_RUNS, calendar: CN, name_zh: 全國獨立煉廠原油加工量（周）, commodity: CN_FUNDAMENTAL, location: CHINA, kind: flow,
+     unit: wt, frequency: weekly, module: refinery, provider: mysteel, aliases: ["原油：加工量：中國：獨立煉廠（周）"]}
+  - {code: CN_MAJOR_RUNS, calendar: CN, name_zh: 全國主營煉廠原油加工量（周）, commodity: CN_FUNDAMENTAL, location: CHINA, kind: flow,
+     unit: wt, frequency: weekly, module: refinery, provider: mysteel, aliases: ["原油：加工量：中國：主營煉廠（周）"]}
+
+  # ---------- 原油庫存（周） ----------
+  - {code: CN_SD_TEAPOT_TANK, calendar: CN, name_zh: 山東地煉原油庫容率, commodity: CN_FUNDAMENTAL, location: SHANDONG, kind: ratio,
+     unit: pct, frequency: weekly, module: refinery, provider: mysteel, aliases: ["原油：庫容率：山東：獨立煉廠（周）"],
+     notes: 2022-04 起。和開工率的水平相關 0.70，但變化上誰也不領先誰：只作觀察}
+  - {code: CN_PORT_CRUDE, calendar: CN, name_zh: 全國港口原油庫存（周）, commodity: CN_FUNDAMENTAL, location: CHINA, kind: stock,
+     unit: wt, frequency: weekly, module: balance, provider: mysteel, aliases: ["原油：港口庫存：中國（周）"],
+     notes: 只是港口商業庫存，代表不了全國庫存的變化（和平衡表的隱含庫存變動相關只有 0.3）}
+  - {code: CN_PORT_CRUDE_SD, calendar: CN, name_zh: 山東港口原油庫存, commodity: CN_FUNDAMENTAL, location: SHANDONG, kind: stock,
+     unit: wt, frequency: weekly, module: balance, provider: mysteel, aliases: ["原油：港口庫存：山東（周）"]}
+  - {code: CN_PORT_CRUDE_HUANGDAO, calendar: CN, name_zh: 黃島港原油庫存, commodity: CN_FUNDAMENTAL, location: SHANDONG, kind: stock,
+     unit: wt, frequency: weekly, module: balance, provider: mysteel, aliases: ["原油：港口庫存：黃島港（周）"]}
+  - {code: CN_PORT_CRUDE_LONGKOU, calendar: CN, name_zh: 龍口港原油庫存, commodity: CN_FUNDAMENTAL, location: SHANDONG, kind: stock,
+     unit: wt, frequency: weekly, module: balance, provider: mysteel, aliases: ["原油：港口庫存：龍口港（周）"]}
+
+  # ---------- 山東地煉分產品的煉油毛利（周） ----------
+  - {code: LZ_SD_GM_GASOLINE, calendar: CN, name_zh: 隆眾山東地煉汽油煉油毛利, commodity: CN_FUNDAMENTAL, location: SHANDONG, kind: diff,
+     unit: CNY/t, frequency: weekly, module: refinery, provider: mysteel,
+     aliases: ["汽油：煉油工序：毛利：山東：獨立煉廠（周）"],
+     notes: 2019 年起。隆眾綜合利潤 ≈ 0.34 × 汽油毛利 + 0.44 × 柴油毛利（R² 0.74）：用來看地煉賺虧在哪個產品上}
+  - {code: LZ_SD_GM_DIESEL, calendar: CN, name_zh: 隆眾山東地煉柴油煉油毛利, commodity: CN_FUNDAMENTAL, location: SHANDONG, kind: diff,
+     unit: CNY/t, frequency: weekly, module: refinery, provider: mysteel,
+     aliases: ["柴油：煉油工序：毛利：山東：獨立煉廠（周）"]}
+
+  # ---------- 成品油產量、庫存（周） ----------
+  - {code: CN_IND_GASOLINE_OUTPUT, calendar: CN, name_zh: 獨立煉廠汽油產量（周）, commodity: CN_FUNDAMENTAL, location: CHINA, kind: flow,
+     unit: wt, frequency: weekly, module: refinery, provider: mysteel, aliases: ["汽油：獨立煉廠：產量：中國（周）"]}
+  - {code: CN_IND_DIESEL_OUTPUT, calendar: CN, name_zh: 獨立煉廠柴油產量（周）, commodity: CN_FUNDAMENTAL, location: CHINA, kind: flow,
+     unit: wt, frequency: weekly, module: refinery, provider: mysteel, aliases: ["柴油：獨立煉廠：產量：中國（周）"]}
+  - {code: CN_MAJOR_DIESEL_OUTPUT, calendar: CN, name_zh: 主營煉廠柴油產量（周）, commodity: CN_FUNDAMENTAL, location: CHINA, kind: flow,
+     unit: wt, frequency: weekly, module: refinery, provider: mysteel, aliases: ["柴油：主營煉廠：產量：中國（周）"]}
+  - {code: CN_GASDIESEL_STOCK, calendar: CN, name_zh: 全國汽柴油庫存, commodity: CN_FUNDAMENTAL, location: CHINA, kind: stock,
+     unit: wt, frequency: weekly, module: balance, provider: mysteel, aliases: ["汽柴油：庫存：中國（周）"]}
+  - {code: CN_DIESEL_STOCK, calendar: CN, name_zh: 全國柴油商業庫存, commodity: CN_FUNDAMENTAL, location: CHINA, kind: stock,
+     unit: wt, frequency: weekly, module: balance, provider: mysteel, aliases: ["柴油：商業庫存：中國（周）"]}
+
+  # ---------- 美國鑽機數（周；貝克休斯，經鋼聯轉發） ----------
+  - {code: US_OIL_RIGS, name_zh: 美國石油鑽機數, commodity: US_FUNDAMENTAL, location: US, kind: stock, unit: rig,
+     frequency: weekly, module: balance, provider: mysteel, aliases: ["貝克休斯：石油鑽機：數量：美國（周）"],
+     notes: 1987 年起。美國產量的領先指標（鑽機數變化約領先產量半年）}
+
+  # ---------- 檢修、出口配額（月） ----------
+  - {code: CN_MAINT_LOSS, name_zh: 全國煉廠檢修損失量, commodity: CN_FUNDAMENTAL, location: CHINA, kind: flow, unit: wt,
+     frequency: monthly, module: refinery, provider: mysteel, aliases: ["原油：檢修損失量：中國（月）"],
+     notes: 萬噸/月，2020 年起；主營 + 獨立 = 全國。每年 1–2 月是 0（冬季不檢修），是真實的 0}
+  - {code: CN_MAINT_LOSS_MAJOR, name_zh: 主營煉廠檢修損失量, commodity: CN_FUNDAMENTAL, location: CHINA, kind: flow, unit: wt,
+     frequency: monthly, module: refinery, provider: mysteel, aliases: ["原油：主營煉廠：檢修損失量：中國（月）"]}
+  - {code: CN_MAINT_LOSS_IND, name_zh: 獨立煉廠檢修損失量, commodity: CN_FUNDAMENTAL, location: CHINA, kind: flow, unit: wt,
+     frequency: monthly, module: refinery, provider: mysteel, aliases: ["原油：獨立煉廠：檢修損失量：中國（月）"]}
+  - {code: CN_PRODUCT_EXPORT_QUOTA, name_zh: 成品油出口配額（年內累計下發）, commodity: CN_FUNDAMENTAL, location: CHINA, kind: stock,
+     unit: wt, frequency: monthly, module: refinery, provider: mysteel, aliases: ["成品油：出口配額：中國（月）"],
+     notes: 年內到這個月為止累計下發的配額，分批下發，所以是階梯狀的}
+  - {code: CN_PRODUCT_EXPORT_QUOTA_USED, name_zh: 成品油出口配額完成率, commodity: CN_FUNDAMENTAL, location: CHINA, kind: ratio,
+     unit: pct, frequency: monthly, module: refinery, provider: mysteel, aliases: ["成品油：出口配額完成率：中國（月）"]}
+
+  # ---------- 中國原油平衡表用的（月） ----------
+  - {code: CN_CRUDE_PRODUCTION, name_zh: 中國原油產量, commodity: CN_FUNDAMENTAL, location: CHINA, kind: flow, unit: wt,
+     frequency: monthly, module: balance, provider: mysteel, aliases: ["原油：產量：中國（月）"], notes: 萬噸/月，2005 年起}
+  - {code: CN_CRUDE_RUNS_NBS, name_zh: 中國原油加工量（統計局）, commodity: CN_FUNDAMENTAL, location: CHINA, kind: flow, unit: wt,
+     frequency: monthly, module: balance, provider: mysteel, aliases: ["中國：原油：加工量（月）"],
+     notes: 萬噸/月，1989 年起。統計局不單獨公佈 1、2 月（只有 1–2 月合計），這兩個月沒有數}
+  - {code: CN_CRUDE_RUNS_LZ, name_zh: 中國原油加工量（隆眾）, commodity: CN_FUNDAMENTAL, location: CHINA, kind: flow, unit: wt,
+     frequency: monthly, module: balance, provider: mysteel, aliases: ["原油：加工量：中國（月）"],
+     notes: 萬噸/月，2021 年起，每個月都有。比統計局的高約 2%（相關 0.94）}
+  - {code: CN_CRUDE_APPARENT, name_zh: 中國原油表觀消費量, commodity: CN_FUNDAMENTAL, location: CHINA, kind: flow, unit: wt,
+     frequency: monthly, module: balance, provider: mysteel, aliases: ["原油：表觀消費量：中國（月）"],
+     notes: 萬噸/月。= 產量 + 進口 − 出口（核對過：近五年每月誤差中位數不到 1 萬噸；出口沒公佈的月份按 0）}
+  - {code: CN_CRUDE_IMPORTS, name_zh: 中國原油進口（海關）, commodity: CN_FUNDAMENTAL, location: CHINA, kind: flow, unit: kg,
+     frequency: monthly, module: balance, provider: mysteel,
+     aliases: ["石油原油及從瀝青礦物提取的原油：進口數量合計：全球→中國（月）"], notes: 千克/月（海關的原始單位）}
+  - {code: CN_CRUDE_EXPORTS, name_zh: 中國原油出口（海關）, commodity: CN_FUNDAMENTAL, location: CHINA, kind: flow, unit: kg,
+     frequency: monthly, module: balance, provider: mysteel,
+     aliases: ["石油原油及從瀝青礦物提取的原油：出口數量合計：中國→全球（月）"], notes: 千克/月。量很小，有些月份不公佈}
+  - {code: CN_PORT_CRUDE_M, name_zh: 全國港口原油庫存（月）, commodity: CN_FUNDAMENTAL, location: CHINA, kind: stock, unit: wt,
+     frequency: monthly, module: balance, provider: mysteel, aliases: ["原油：港口庫存：中國（月）"]}
+  - {code: CN_CRUDE_IMP_RUSSIA, name_zh: 中國自俄羅斯進口原油, commodity: CN_FUNDAMENTAL, location: RUSSIA, kind: flow, unit: t,
+     frequency: monthly, module: balance, provider: mysteel, aliases: ["原油：進口數量：俄羅斯→中國（月）"]}
+  - {code: CN_CRUDE_IMP_SAUDI, name_zh: 中國自沙特進口原油, commodity: CN_FUNDAMENTAL, location: SAUDI, kind: flow, unit: t,
+     frequency: monthly, module: balance, provider: mysteel, aliases: ["原油：進口數量：沙特阿拉伯→中國（月）"]}
+  - {code: CN_CRUDE_IMP_KAZAKHSTAN, name_zh: 中國自哈薩克斯坦進口原油, commodity: CN_FUNDAMENTAL, location: KAZAKHSTAN, kind: flow, unit: t,
+     frequency: monthly, module: balance, provider: mysteel, aliases: ["原油：進口數量：哈薩克斯坦→中國（月）"]}
+  - {code: CN_CRUDE_IMP_KUWAIT, name_zh: 中國自科威特進口原油, commodity: CN_FUNDAMENTAL, location: KUWAIT, kind: flow, unit: t,
+     frequency: monthly, module: balance, provider: mysteel, aliases: ["原油：進口數量：科威特→中國（月）"]}
+  - {code: CN_CRUDE_IMP_CANADA, name_zh: 中國自加拿大進口原油, commodity: CN_FUNDAMENTAL, location: CANADA, kind: flow, unit: t,
+     frequency: monthly, module: balance, provider: mysteel, aliases: ["原油：進口數量：加拿大→中國（月）"]}
+  - {code: CN_PRODUCT_EXPORTS, name_zh: 中國成品油出口（海關）, commodity: CN_FUNDAMENTAL, location: CHINA, kind: flow, unit: wt,
+     frequency: monthly, module: refinery, provider: mysteel, aliases: ["成品油：出口數量終值：中國（月）"]}
+  - {code: CN_GASOLINE_EXPORTS, name_zh: 中國汽油出口（海關）, commodity: CN_FUNDAMENTAL, location: CHINA, kind: flow, unit: wt,
+     frequency: monthly, module: refinery, provider: mysteel, aliases: ["汽油：出口數量終值：中國（月）"]}
+  - {code: CN_DIESEL_EXPORTS, name_zh: 中國柴油出口（海關）, commodity: CN_FUNDAMENTAL, location: CHINA, kind: flow, unit: wt,
+     frequency: monthly, module: refinery, provider: mysteel, aliases: ["柴油：出口數量終值：中國（月）"]}

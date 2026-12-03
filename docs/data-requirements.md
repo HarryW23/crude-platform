@@ -2,7 +2,7 @@
 
 > 這份文檔由 `crudelab data-needs --output docs/data-requirements.md` 從 `config/` 生成。不要手改；改了配置後重新生成。
 
-系統目前定義了 **246 條序列**，供 180 個指標、5 個煉廠模型、2 張平衡表使用。下面按「從哪裡取得」分組。任何序列都可以用 Excel 導入或在後台手動錄入，接口只是省去人工。
+系統目前定義了 **294 條序列**，供 224 個指標、5 個煉廠模型、3 張平衡表使用。下面按「從哪裡取得」分組。任何序列都可以用 Excel 導入或在後台手動錄入，接口只是省去人工。
 
 ## 一覽
 
@@ -17,7 +17,7 @@
 | 匯率 | 1 | 路透導出 Excel 後導入 | 任一行情訂閱 | Excel 導入可用 |
 | 美元指數、美債收益率 | 4 | `scripts/lseg_export.py` 從路透導出後導入 | 路透 / LSEG 訂閱 | 導出腳本可用 |
 | 國內現貨價（隆眾、卓創、金聯創等） | 15 | 資訊商網站或終端導出 Excel 後導入 | 國內資訊商訂閱；之後可接其 API（`CN_VENDOR_API_KEY`） | Excel 導入可用；API 預留 |
-| 鋼聯數據終端（隆眾的全套，路透上沒有轉發的部分） | 26 | 終端導出 Excel 原樣導入，數據源選「鋼聯數據（Excel 導出）」，見 README 的「鋼聯數據」一節 | 鋼聯數據終端帳號 | Excel 導入可用 |
+| 鋼聯數據終端（隆眾的全套，路透上沒有轉發的部分） | 74 | 終端導出 Excel 原樣導入，數據源選「鋼聯數據（Excel 導出）」，見 README 的「鋼聯數據」一節 | 鋼聯數據終端帳號 | Excel 導入可用 |
 | 機構月報（IEA、OPEC） | 30 | 從月報的表格整理成 Excel 後導入 | IEA 月報需訂閱；OPEC 月報公開 | Excel 導入可用 |
 | 煉廠檢修（諮詢機構） | 1 | 從諮詢機構的報告整理成 Excel 後導入 | IIR、Platts、Energy Aspects 等任一家的訂閱 | Excel 導入可用 |
 | Kpler 船舶跟蹤（原油出口、進口、浮倉） | 18 | Kpler 網頁終端把流量、庫存圖下載成 Excel，原樣導入（數據源選「Kpler（終端下載）」） | Kpler 終端訂閱；開通 API 後改為接口自動取（`KPLER_API_TOKEN`，接口已預留） | Excel 導入可用 |
@@ -121,7 +121,7 @@
 | `SC_M12` | 上海原油期貨 M12 | CNY/bbl | 日 | 地域價差 3 |
 | `FU_M1` | 上期所燃料油主力 | CNY/t | 日 | （目前沒有指標用到） |
 | `LU_M1` | INE 低硫燃料油主力 | CNY/t | 日 | （目前沒有指標用到） |
-| `BU_M1` | 上期所瀝青主力 | CNY/t | 日 | 煉廠 4 |
+| `BU_M1` | 上期所瀝青主力 | CNY/t | 日 | 煉廠 1 |
 | `PP_CN` | 聚丙烯期貨主力 | CNY/t | 日 | 煉廠 3 |
 | `LLDPE_CN` | LLDPE 期貨主力 | CNY/t | 日 | 煉廠 3 |
 | `PTA_CN` | PTA 期貨主力 | CNY/t | 日 | 煉廠 1 |
@@ -199,7 +199,7 @@ WS 點折成 美元/桶 還需要 Worldscale 每年的基準費率，見下面�
 
 | 代碼 | 名稱 | 單位 | 頻率 | 用到它的指標 |
 |---|---|---|---|---|
-| `TD3C_WS` | TD3C 中東→中國 VLCC | WS | 日 | 煉廠 1、地域價差 5 |
+| `TD3C_WS` | TD3C 中東→中國 VLCC | WS | 日 | 地域價差 1 |
 | `TD15_WS` | TD15 西非→中國 VLCC | WS | 日 | 地域價差 3 |
 | `TD20_WS` | TD20 西非→歐洲 蘇伊士型 | WS | 日 | 地域價差 2 |
 | `TD25_WS` | TD25 美灣→歐洲 阿芙拉型 | WS | 日 | 地域價差 2 |
@@ -234,7 +234,7 @@ WS 點折成 美元/桶 還需要 Worldscale 每年的基準費率，見下面�
 | `CN_MAJOR_REFINERY_UTIL` | 中國主營煉廠開工率 | pct | 周 | 煉廠 1 |
 | `ESPO_FOB` | ESPO 離岸價 | USD/bbl | 日 | 地域價差 5 |
 | `SD_GASOLINE_92` | 山東地煉 92# 汽油 | CNY/t | 日 | 煉廠 6 |
-| `SD_DIESEL_0` | 山東地煉 0# 柴油 | CNY/t | 日 | 煉廠 6 |
+| `SD_DIESEL_0` | 山東地煉 0# 柴油 | CNY/t | 日 | 煉廠 2 |
 | `SD_LPG` | 山東民用液化氣 | CNY/t | 日 | 煉廠 4 |
 | `SD_PETCOKE` | 山東地煉石油焦 | CNY/t | 日 | 煉廠 4 |
 | `EC_GASOLINE_92` | 華東 92# 汽油 | CNY/t | 日 | 煉廠 3 |
@@ -249,6 +249,54 @@ WS 點折成 美元/桶 還需要 Worldscale 每年的基準費率，見下面�
 
 | 代碼 | 名稱 | 單位 | 頻率 | 用到它的指標 |
 |---|---|---|---|---|
+| `SD_DIESEL_0_BZ` | 山東 0# 柴油現匯價（濱州） | CNY/t | 日 | 煉廠 5 |
+| `SD_DIESEL_0_DY` | 山東 0# 柴油現匯價（東營） | CNY/t | 日 | 煉廠 1 |
+| `SD_BITUMEN_HAIYUN` | 山東 70# 瀝青（海韻） | CNY/t | 日 | 煉廠 5 |
+| `SD_BITUMEN_HONGRUN` | 山東 70# 瀝青（弘潤） | CNY/t | 日 | （目前沒有指標用到） |
+| `SD_NAPHTHA_SR` | 山東直餾石腦油 | CNY/t | 日 | 煉廠 1 |
+| `SD_NAPHTHA_HT` | 山東加氫石腦油 | CNY/t | 日 | 煉廠 1 |
+| `SD_RESID_HS` | 山東高硫非標渣油 | CNY/t | 日 | 煉廠 1 |
+| `SD_MTBE` | 山東 MTBE | CNY/t | 日 | 煉廠 1 |
+| `SD_BENZENE` | 山東純苯 | CNY/t | 日 | 煉廠 1 |
+| `FRT_ME_CN` | 中東→中國原油運費（隆眾） | USD/bbl | 日 | 煉廠 1、地域價差 5 |
+| `SC_WAREHOUSE_STOCK` | 上海原油期貨倉單庫存 | bbl | 日 | 供需 1 |
+| `CN_SD_MAJOR_UTIL` | 山東主營煉廠開工率 | pct | 周 | 煉廠 1 |
+| `CN_SD_TEAPOT_RUNS` | 山東地煉原油加工量（周） | wt | 周 | 煉廠 1 |
+| `CN_IND_RUNS` | 全國獨立煉廠原油加工量（周） | wt | 周 | 煉廠 1 |
+| `CN_MAJOR_RUNS` | 全國主營煉廠原油加工量（周） | wt | 周 | 煉廠 1 |
+| `CN_SD_TEAPOT_TANK` | 山東地煉原油庫容率 | pct | 周 | 煉廠 1 |
+| `CN_PORT_CRUDE` | 全國港口原油庫存（周） | wt | 周 | 供需 1 |
+| `CN_PORT_CRUDE_SD` | 山東港口原油庫存 | wt | 周 | 供需 1 |
+| `CN_PORT_CRUDE_HUANGDAO` | 黃島港原油庫存 | wt | 周 | 供需 1 |
+| `CN_PORT_CRUDE_LONGKOU` | 龍口港原油庫存 | wt | 周 | 供需 1 |
+| `LZ_SD_GM_GASOLINE` | 隆眾山東地煉汽油煉油毛利 | CNY/t | 周 | 煉廠 1 |
+| `LZ_SD_GM_DIESEL` | 隆眾山東地煉柴油煉油毛利 | CNY/t | 周 | 煉廠 1 |
+| `CN_IND_GASOLINE_OUTPUT` | 獨立煉廠汽油產量（周） | wt | 周 | 煉廠 1 |
+| `CN_IND_DIESEL_OUTPUT` | 獨立煉廠柴油產量（周） | wt | 周 | 煉廠 1 |
+| `CN_MAJOR_DIESEL_OUTPUT` | 主營煉廠柴油產量（周） | wt | 周 | 煉廠 1 |
+| `CN_GASDIESEL_STOCK` | 全國汽柴油庫存 | wt | 周 | 煉廠 1 |
+| `CN_DIESEL_STOCK` | 全國柴油商業庫存 | wt | 周 | 煉廠 1 |
+| `US_OIL_RIGS` | 美國石油鑽機數 | rig | 周 | 供需 2 |
+| `CN_MAINT_LOSS` | 全國煉廠檢修損失量 | wt | 月 | 煉廠 1 |
+| `CN_MAINT_LOSS_MAJOR` | 主營煉廠檢修損失量 | wt | 月 | 煉廠 1 |
+| `CN_MAINT_LOSS_IND` | 獨立煉廠檢修損失量 | wt | 月 | 煉廠 1 |
+| `CN_PRODUCT_EXPORT_QUOTA` | 成品油出口配額（年內累計下發） | wt | 月 | 煉廠 1 |
+| `CN_PRODUCT_EXPORT_QUOTA_USED` | 成品油出口配額完成率 | pct | 月 | 煉廠 1 |
+| `CN_CRUDE_PRODUCTION` | 中國原油產量 | wt | 月 | 供需 1 |
+| `CN_CRUDE_RUNS_NBS` | 中國原油加工量（統計局） | wt | 月 | 供需 1 |
+| `CN_CRUDE_RUNS_LZ` | 中國原油加工量（隆眾） | wt | 月 | 供需 1 |
+| `CN_CRUDE_APPARENT` | 中國原油表觀消費量 | wt | 月 | 供需 1 |
+| `CN_CRUDE_IMPORTS` | 中國原油進口（海關） | kg | 月 | 供需 6 |
+| `CN_CRUDE_EXPORTS` | 中國原油出口（海關） | kg | 月 | 供需 1 |
+| `CN_PORT_CRUDE_M` | 全國港口原油庫存（月） | wt | 月 | （目前沒有指標用到） |
+| `CN_CRUDE_IMP_RUSSIA` | 中國自俄羅斯進口原油 | t | 月 | 供需 1 |
+| `CN_CRUDE_IMP_SAUDI` | 中國自沙特進口原油 | t | 月 | 供需 1 |
+| `CN_CRUDE_IMP_KAZAKHSTAN` | 中國自哈薩克斯坦進口原油 | t | 月 | 供需 1 |
+| `CN_CRUDE_IMP_KUWAIT` | 中國自科威特進口原油 | t | 月 | 供需 1 |
+| `CN_CRUDE_IMP_CANADA` | 中國自加拿大進口原油 | t | 月 | 供需 1 |
+| `CN_PRODUCT_EXPORTS` | 中國成品油出口（海關） | wt | 月 | 煉廠 1 |
+| `CN_GASOLINE_EXPORTS` | 中國汽油出口（海關） | wt | 月 | 煉廠 1 |
+| `CN_DIESEL_EXPORTS` | 中國柴油出口（海關） | wt | 月 | 煉廠 1 |
 | `ESPO_DES_SD` | ESPO 山東到岸價 | USD/bbl | 日 | 煉廠 1、地域價差 2 |
 | `ESPO_DES_SD_DIFF` | ESPO 山東到岸升貼水 | USD/bbl | 日 | 地域價差 1 |
 | `ESPO_DES_SD_CNY` | ESPO 山東到岸價（人民幣） | CNY/t | 日 | 煉廠 2、地域價差 1 |

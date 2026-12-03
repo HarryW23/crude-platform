@@ -24,8 +24,8 @@ def test_benchmark_margin_matches_hand_calculation(session, cfg):
 
 
 def test_china_fuel_margin_matches_hand_calculation(session, cfg):
-    put(session, {"BRENT_M1": 100, "USDCNY": 5, "SD_GASOLINE_92": 8200, "SD_DIESEL_0": 7000, "SD_LPG": 4800,
-                  "SD_PETCOKE": 2400, "BU_M1": 3600})
+    put(session, {"BRENT_M1": 100, "USDCNY": 5, "SD_GASOLINE_92": 8200, "SD_DIESEL_0_BZ": 7000, "SD_LPG": 4800,
+                  "SD_PETCOKE": 2400, "SD_BITUMEN_HAIYUN": 3600})
     engine = IndicatorEngine(session, cfg)
     spec = cfg.refineries["CN_FUEL_SD"]
 
@@ -53,7 +53,7 @@ def test_model_reports_what_is_missing(session, cfg):
     engine = IndicatorEngine(session, cfg)
     summary = engine.summary(cfg.refineries["CN_FUEL_SD"].margin)
     assert summary["status"] == "missing_data"
-    assert summary["missing_series"] == ["SD_DIESEL_0", "SD_LPG", "SD_PETCOKE", "BU_M1"]
+    assert summary["missing_series"] == ["SD_DIESEL_0_BZ", "SD_LPG", "SD_PETCOKE", "SD_BITUMEN_HAIYUN"]
     assert "RM_CN_FUEL_SD_Y_GASOLINE" in summary["unverified_parameters"]
     partial = breakdown(engine, cfg.refineries["CN_FUEL_SD"], DAY)
     assert partial["products"][0]["value"] == pytest.approx(0.30 * 8200) and partial["products"][1]["value"] is None
@@ -84,8 +84,8 @@ def test_yields_cannot_add_up_to_more_than_one_after_an_edit(session, cfg):
     parameters.set_value(session, "RM_CN_FUEL_SD_Y_DIESEL", 0.47)              # 再調高另一個：合計 0.88
     parameters.set_value(session, "RM_CN_FUEL_SD_C_OPEX", 350)                 # 不是收率的參數不受影響
 
-    put(session, {"BRENT_M1": 100, "USDCNY": 5, "SD_GASOLINE_92": 8200, "SD_DIESEL_0": 7000, "SD_LPG": 4800,
-                  "SD_PETCOKE": 2400, "BU_M1": 3600})
+    put(session, {"BRENT_M1": 100, "USDCNY": 5, "SD_GASOLINE_92": 8200, "SD_DIESEL_0_BZ": 7000, "SD_LPG": 4800,
+                  "SD_PETCOKE": 2400, "SD_BITUMEN_HAIYUN": 3600})
     spec = cfg.refineries["CN_FUEL_SD"]
     assert breakdown(IndicatorEngine(session, cfg), spec, DAY)["problems"] == []
     over = IndicatorEngine(session, cfg, scenario=Scenario({"RM_CN_FUEL_SD_Y_LPG": 0.40,
@@ -103,8 +103,8 @@ def test_nwe_naphtha_uses_its_own_barrel_factor(session, cfg):
 def _two_days(session, later: dict[str, float]):
     """24 個交易日的數據：前 23 天都一樣，最後一天換成 later 裡的價格。回傳（第一天, 最後一天）。"""
     from datetime import timedelta
-    base = {"BRENT_M1": 100, "USDCNY": 5, "SD_GASOLINE_92": 8200, "SD_DIESEL_0": 7000, "SD_LPG": 4800,
-            "SD_PETCOKE": 2400, "BU_M1": 3600}
+    base = {"BRENT_M1": 100, "USDCNY": 5, "SD_GASOLINE_92": 8200, "SD_DIESEL_0_BZ": 7000, "SD_LPG": 4800,
+            "SD_PETCOKE": 2400, "SD_BITUMEN_HAIYUN": 3600}
     days = [DAY + timedelta(days=i) for i in range(24)]
     write_observations(session, [Obs(code, d, later.get(code, v) if d == days[-1] else v)
                                  for d in days for code, v in base.items()], "manual")
@@ -134,7 +134,7 @@ def test_margin_at_purchase_time_uses_the_crude_cost_of_a_month_ago(session, cfg
 def test_attribution_adds_up_to_the_margin_change(session, cfg):
     from crudelab.refinery import attribution
     spec = cfg.refineries["CN_FUEL_SD"]
-    first, last = _two_days(session, {"BRENT_M1": 104, "SD_GASOLINE_92": 8500, "SD_DIESEL_0": 6900})
+    first, last = _two_days(session, {"BRENT_M1": 104, "SD_GASOLINE_92": 8500, "SD_DIESEL_0_BZ": 6900})
     engine = IndicatorEngine(session, cfg)
     result = attribution(engine, spec, first, last)
     effects = {r["label"]: r["effect"] for r in result["rows"]}
@@ -164,8 +164,8 @@ def test_attribution_api(sites, session):
 def test_longzhong_profit_is_shown_next_to_the_model_but_feeds_no_signal(session, cfg):
     """隆眾的周度地煉利潤只作對照：有「平台 − 隆眾」的差，但不進任何方向信號。"""
     from datetime import timedelta
-    put(session, {"BRENT_M1": 100, "USDCNY": 5, "SD_GASOLINE_92": 8200, "SD_DIESEL_0": 7000, "SD_LPG": 4800,
-                  "SD_PETCOKE": 2400, "BU_M1": 3600})
+    put(session, {"BRENT_M1": 100, "USDCNY": 5, "SD_GASOLINE_92": 8200, "SD_DIESEL_0_BZ": 7000, "SD_LPG": 4800,
+                  "SD_PETCOKE": 2400, "SD_BITUMEN_HAIYUN": 3600})
     write_observations(session, [Obs("LZ_SD_TEAPOT_PROFIT", DAY - timedelta(days=2), -364.46)], "manual")  # 兩天前
     session.commit()
     engine = IndicatorEngine(session, cfg)
@@ -208,11 +208,11 @@ def test_breakdown_shows_the_prices_the_margin_actually_used(session, cfg):
     from crudelab.refinery import attribution
     friday, sunday, monday = DAY + timedelta(days=3), DAY + timedelta(days=5), DAY + timedelta(days=6)
     assert (friday.weekday(), monday.weekday()) == (4, 0)
-    spot = {"SD_GASOLINE_92": 8200, "SD_DIESEL_0": 7000, "SD_LPG": 4800}
+    spot = {"SD_GASOLINE_92": 8200, "SD_DIESEL_0_BZ": 7000, "SD_LPG": 4800}
     # 現貨周日也報；石油焦周五之後沒報；期貨周一才有
     obs = [Obs(code, d, v + i * 10) for code, v in spot.items() for i, d in enumerate((DAY, friday, sunday))]
     obs += [Obs("SD_PETCOKE", DAY, 2400), Obs("SD_PETCOKE", friday, 2450)]
-    obs += [Obs(code, d, v) for code, v in (("BRENT_M1", 100), ("USDCNY", 5), ("BU_M1", 3600))
+    obs += [Obs(code, d, v) for code, v in (("BRENT_M1", 100), ("USDCNY", 5), ("SD_BITUMEN_HAIYUN", 3600))
             for d in (DAY, friday, monday)]
     write_observations(session, obs, "manual")
     session.commit()

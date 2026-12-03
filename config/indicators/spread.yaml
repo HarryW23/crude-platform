@@ -145,9 +145,14 @@
 - {code: QS_URALS_ESPO, name_zh: 烏拉爾 − ESPO, module: spread, group: 品質價差, unit: USD/bbl,
    formula: "OUT_URALS - OUT_ESPO"}
 
-# ---------- 運費（折 美元/桶；需要先錄入當年的基準費率） ----------
-- {code: FRT_TD3C_BBL, name_zh: 中東→中國 VLCC, module: spread, group: 運費, unit: USD/bbl,
-   formula: "TD3C_WS / WS_BASE * FLAT_TD3C / BBL_PER_T_ARAB_LIGHT"}
+# ---------- 運費（折 美元/桶） ----------
+# 中東→中國直接用隆眾折好的美元/桶（FRT_ME_CN，2020-04 起，從鋼聯數據終端導出）；另外三條航線要先錄入當年的基準費率。
+- {code: FRT_TD3C_BBL, name_zh: 中東→中國 VLCC, module: spread, group: 運費, unit: USD/bbl, ffill_limit: 10,
+   formula: "FRT_ME_CN",
+   notes: 隆眾按 TD3C 報價折成的美元/桶（和 TD3C 的 WS 點水平相關 0.999）。終端裡晚一周左右更新，最新值最多沿用 10 天}
+- {code: FRT_TD3C_BBL_WS, name_zh: 中東→中國 VLCC（按 WS 點和基準費率折算）, module: spread, group: 運費, unit: USD/bbl,
+   formula: "TD3C_WS / WS_BASE * FLAT_TD3C / BBL_PER_T_ARAB_LIGHT",
+   notes: 核對用：錄入 Worldscale 基準費率後，和上面隆眾折好的那條應該一致。沒錄基準費率時沒有值，不影響到岸成本}
 - {code: FRT_TD15_BBL, name_zh: 西非→中國 VLCC, module: spread, group: 運費, unit: USD/bbl,
    formula: "TD15_WS / WS_BASE * FLAT_TD15 / BBL_PER_T_BONNY_LIGHT"}
 - {code: FRT_TD20_BBL, name_zh: 西非→歐洲 蘇伊士型, module: spread, group: 運費, unit: USD/bbl,
@@ -156,11 +161,11 @@
    formula: "TD25_WS / WS_BASE * FLAT_TD25 / BBL_PER_T_WTI_MIDLAND"}
 
 # ---------- 到岸成本：中國（美元/桶，不含稅） ----------
-- {code: CIF_CN_ARAB_LIGHT, name_zh: 沙特輕質到中國, module: spread, group: 中國到岸成本, unit: USD/bbl, ffill_limit: 3,
+- {code: CIF_CN_ARAB_LIGHT, name_zh: 沙特輕質到中國, module: spread, group: 中國到岸成本, unit: USD/bbl, ffill_limit: 10,
    formula: "OUT_ARAB_LIGHT + FRT_TD3C_BBL"}
-- {code: CIF_CN_ARAB_MEDIUM, name_zh: 沙特中質到中國, module: spread, group: 中國到岸成本, unit: USD/bbl, ffill_limit: 3,
+- {code: CIF_CN_ARAB_MEDIUM, name_zh: 沙特中質到中國, module: spread, group: 中國到岸成本, unit: USD/bbl, ffill_limit: 10,
    formula: "OUT_ARAB_MEDIUM + FRT_TD3C_BBL"}
-- {code: CIF_CN_BASRAH_MEDIUM, name_zh: 巴士拉中質到中國, module: spread, group: 中國到岸成本, unit: USD/bbl, ffill_limit: 3,
+- {code: CIF_CN_BASRAH_MEDIUM, name_zh: 巴士拉中質到中國, module: spread, group: 中國到岸成本, unit: USD/bbl, ffill_limit: 10,
    formula: "OUT_BASRAH_MEDIUM + FRT_TD3C_BBL"}
 - {code: CIF_CN_ESPO, name_zh: ESPO 到中國, module: spread, group: 中國到岸成本, unit: USD/bbl, ffill_limit: 3,
    formula: "ESPO_DES_SD",

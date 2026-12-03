@@ -187,4 +187,6 @@ series:
      bad_days: [2024-09-01, 2024-09-08]}     # 9500、9550，前後幾周都是一兩百到三百多：錯價
   - {code: CN_MAJOR_REFINERY_UTIL, name_zh: 中國主營煉廠開工率, commodity: CN_FUNDAMENTAL, location: CHINA, kind: ratio, unit: pct,
      frequency: weekly, module: refinery, calendar: CN, provider: cn_vendor,
-     aliases: ["主營煉廠開工率", "中國主營煉廠開工率", "China Major Refinery Utilization"]}
+     aliases: ["主營煉廠開工率", "中國主營煉廠開工率", "China Major Refinery Utilization",
+               "成品油：常減壓：產能利用率：中國：主營煉廠（周）"],
+     notes: 隆眾的全國主營煉廠常減壓產能利用率，從鋼聯數據終端導出。2012 年起，2018 年以前兩周一次}

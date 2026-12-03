@@ -62,12 +62,41 @@ def _align_current_period(rows: dict, observations: list[Obs]) -> tuple[list[Obs
     return out, notes
 
 
+def _align_period_start(rows: dict, observations: list[Obs]) -> tuple[list[Obs], list[str]]:
+    """月度、季度序列的日期歸到期間第一天（平台的約定：月度數據記在當月 1 日）。
+    鋼聯數據終端、統計局這類把月度數據記在月末的，原樣存會和別的月度數據錯開一個月，同比、季節性也會算錯。
+    同一個期間裡有幾個日期的（少見），留最後一個。已經在第一天的原樣返回。
+    只對一個期間生效的序列（within_period，例如官價）不動：那種序列日期寫在月中多半是公佈日，
+    而公佈日所在的月份不是它適用的月份（11 月初公佈的是 12 月裝船的官價），自動歸位會歸錯，入庫時照舊拒絕。"""
+    from dataclasses import replace
+    moved: dict[str, date] = {}
+    out: dict[tuple[str, date, date | None], Obs] = {}
+    plain: list[Obs] = []
+    for o in sorted(observations, key=lambda o: o.obs_date):
+        row = rows.get(o.series_code)
+        if row is None or row.frequency not in ("monthly", "quarterly") or row.within_period:
+            plain.append(o)
+            continue
+        month = o.obs_date.month if row.frequency == "monthly" else 3 * ((o.obs_date.month - 1) // 3) + 1
+        start = date(o.obs_date.year, month, 1)
+        if start != o.obs_date:
+            moved.setdefault(o.series_code, o.obs_date)
+        out[(o.series_code, start, o.vintage)] = replace(o, obs_date=start)
+    if not moved:
+        return observations, []
+    code, day = sorted(moved.items())[0]
+    return plain + list(out.values()), [
+        f"{len(moved)} 條月度 / 季度序列在文件裡的日期不是期間第一天（例如 {code} 記在 {day}）："
+        "已歸到所屬月份（季度）的第一天，和平台裡其他月度數據對齊"]
+
+
 def screen(session: Session, observations: list[Obs]) -> tuple[list[Obs], list[str]]:
     """去掉文件裡明顯不能用的數據點，回傳（留下的，說明）。預覽和入庫用同一個規則，預覽裡會寫明去掉了什麼：
     - 序列的 data_from 之前的（合約改過規格，見 SeriesDef.data_from）
     - 序列的 bad_days 裡的：核對過是錯的日子
     - 絕對價格正好是 0 的：路透在沒有報價的日子會填 0（例如阿曼期貨 2022 年 6 月連續十幾天是 0）。
       升貼水、官價、比率是 0 是正常的，不去掉；WTI 2020-04-20 的負價也不受影響
+    月度、季度序列的日期不在期間第一天的（鋼聯把月度數據記在月末）：歸到期間第一天
     序列配了 rescale 的（數據商在一段時間裡寫錯了單位，例如把百分數寫成小數）：那段時間裡符合條件的值換算後留下"""
     from dataclasses import replace
 
@@ -81,6 +110,8 @@ def screen(session: Session, observations: list[Obs]) -> tuple[list[Obs], list[s
     rules = {code: [RescaleRule(**r) for r in row.rescale] for code, row in rows.items() if row.rescale}
     kept = []
     observations, aligned = _align_current_period(rows, observations)
+    observations, started = _align_period_start(rows, observations)
+    aligned += started
     for o in observations:
         row = rows.get(o.series_code)
         if row is not None and row.data_from is not None and o.obs_date < row.data_from:

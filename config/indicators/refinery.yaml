@@ -80,6 +80,10 @@
    formula: "LZ_SD_TEAPOT_PROFIT_FCC"}
 - {code: REF_SD_PROFIT_LZ_COKING, name_zh: 隆眾山東地煉焦化利潤, module: refinery, group: 山東地煉利潤對照, unit: CNY/t,
    formula: "LZ_SD_TEAPOT_PROFIT_COKING"}
+- {code: REF_SD_GM_GASOLINE_LZ, name_zh: 隆眾山東地煉汽油煉油毛利, module: refinery, group: 山東地煉利潤對照, unit: CNY/t,
+   formula: "LZ_SD_GM_GASOLINE", notes: 分產品看地煉賺虧在哪：綜合利潤 ≈ 0.34 × 汽油毛利 + 0.44 × 柴油毛利（2019–2026，R² 0.74）}
+- {code: REF_SD_GM_DIESEL_LZ, name_zh: 隆眾山東地煉柴油煉油毛利, module: refinery, group: 山東地煉利潤對照, unit: CNY/t,
+   formula: "LZ_SD_GM_DIESEL"}
 - {code: REF_SD_MODEL_VS_LZ, name_zh: 平台山東地煉毛利 − 隆眾綜合利潤, module: refinery, group: 山東地煉利潤對照, unit: CNY/t,
    ffill_limit: 7, formula: "RM_CN_FUEL_SD_MARGIN - LZ_SD_TEAPOT_PROFIT",
    notes: 正 = 平台算得比隆眾高。差距穩定就說明模型的漲跌可信}
@@ -116,3 +120,42 @@
    formula: "yoy(CN_SD_TEAPOT_UTIL)", notes: 減去一年前同期；地煉受原油配額和稅費政策影響大，年份之間可比性差，只看同比}
 - {code: RU_CN_MAJOR_UTIL, name_zh: 中國主營煉廠開工率, module: refinery, group: 煉廠開工, unit: pct,
    formula: "CN_MAJOR_REFINERY_UTIL"}
+
+# ---------- 中國煉廠：加工量、原料庫存、成品油（隆眾，從鋼聯數據終端導出；只作觀察，不進信號） ----------
+- {code: RU_CN_SD_MAJOR_UTIL, name_zh: 山東主營煉廠開工率, module: refinery, group: 煉廠開工, unit: pct, formula: "CN_SD_MAJOR_UTIL"}
+- {code: RU_CN_SD_TEAPOT_RUNS, name_zh: 山東地煉原油加工量, module: refinery, group: 中國煉廠, unit: kb/d,
+   formula: "CN_SD_TEAPOT_RUNS * KB_PER_WT_CRUDE / DAYS_PER_WEEK",
+   notes: 2025 年樣本擴大過，看同比用開工率（RU_CN_TEAPOT_YOY），這條看絕對量}
+- {code: RU_CN_IND_RUNS, name_zh: 全國獨立煉廠原油加工量, module: refinery, group: 中國煉廠, unit: kb/d,
+   formula: "CN_IND_RUNS * KB_PER_WT_CRUDE / DAYS_PER_WEEK"}
+- {code: RU_CN_MAJOR_RUNS, name_zh: 全國主營煉廠原油加工量, module: refinery, group: 中國煉廠, unit: kb/d,
+   formula: "CN_MAJOR_RUNS * KB_PER_WT_CRUDE / DAYS_PER_WEEK"}
+- {code: RU_CN_MAINT_LOSS, name_zh: 全國煉廠檢修損失量, module: refinery, group: 中國煉廠, unit: kb/d,
+   formula: "per_day(CN_MAINT_LOSS) * KB_PER_WT_CRUDE", notes: 月度；每年 1–2 月是 0}
+- {code: RU_CN_MAINT_LOSS_MAJOR, name_zh: 主營煉廠檢修損失量, module: refinery, group: 中國煉廠, unit: kb/d,
+   formula: "per_day(CN_MAINT_LOSS_MAJOR) * KB_PER_WT_CRUDE"}
+- {code: RU_CN_MAINT_LOSS_IND, name_zh: 獨立煉廠檢修損失量, module: refinery, group: 中國煉廠, unit: kb/d,
+   formula: "per_day(CN_MAINT_LOSS_IND) * KB_PER_WT_CRUDE"}
+- {code: CN_TEAPOT_TANK_RATE, name_zh: 山東地煉原油庫容率, module: refinery, group: 中國煉廠, unit: pct, formula: "CN_SD_TEAPOT_TANK",
+   notes: 和開工率的水平相關 0.70，但變化上誰也不領先誰（4 周變化的相關在 ±0.2 以內）：只作觀察}
+- {code: CN_TEAPOT_GASOLINE_OUTPUT, name_zh: 獨立煉廠汽油產量, module: refinery, group: 中國煉廠, unit: wt, formula: "CN_IND_GASOLINE_OUTPUT"}
+- {code: CN_TEAPOT_DIESEL_OUTPUT, name_zh: 獨立煉廠柴油產量, module: refinery, group: 中國煉廠, unit: wt, formula: "CN_IND_DIESEL_OUTPUT"}
+- {code: CN_MAJOR_DIESEL_OUT, name_zh: 主營煉廠柴油產量, module: refinery, group: 中國煉廠, unit: wt, formula: "CN_MAJOR_DIESEL_OUTPUT"}
+- {code: CN_STOCK_GASDIESEL, name_zh: 全國汽柴油庫存, module: refinery, group: 中國煉廠, unit: wt, formula: "CN_GASDIESEL_STOCK"}
+- {code: CN_STOCK_DIESEL, name_zh: 全國柴油商業庫存, module: refinery, group: 中國煉廠, unit: wt, formula: "CN_DIESEL_STOCK"}
+- {code: CN_EXPORT_QUOTA, name_zh: 成品油出口配額（年內累計下發）, module: refinery, group: 中國煉廠, unit: wt, formula: "CN_PRODUCT_EXPORT_QUOTA"}
+- {code: CN_EXPORT_QUOTA_USED, name_zh: 成品油出口配額完成率, module: refinery, group: 中國煉廠, unit: pct,
+   formula: "CN_PRODUCT_EXPORT_QUOTA_USED"}
+- {code: CN_EXPORTS_PRODUCT, name_zh: 成品油出口, module: refinery, group: 中國煉廠, unit: wt, formula: "CN_PRODUCT_EXPORTS"}
+- {code: CN_EXPORTS_GASOLINE, name_zh: 汽油出口, module: refinery, group: 中國煉廠, unit: wt, formula: "CN_GASOLINE_EXPORTS"}
+- {code: CN_EXPORTS_DIESEL, name_zh: 柴油出口, module: refinery, group: 中國煉廠, unit: wt, formula: "CN_DIESEL_EXPORTS"}
+# 山東地煉的副產品和調和組分價格（模型還沒有用：收率等物料平衡表）
+- {code: SD_PX_NAPHTHA_SR, name_zh: 山東直餾石腦油, module: refinery, group: 山東地煉產品價格, unit: CNY/t, formula: "SD_NAPHTHA_SR"}
+- {code: SD_PX_NAPHTHA_HT, name_zh: 山東加氫石腦油, module: refinery, group: 山東地煉產品價格, unit: CNY/t, formula: "SD_NAPHTHA_HT"}
+- {code: SD_PX_RESID, name_zh: 山東高硫非標渣油, module: refinery, group: 山東地煉產品價格, unit: CNY/t, formula: "SD_RESID_HS"}
+- {code: SD_PX_MTBE, name_zh: 山東 MTBE, module: refinery, group: 山東地煉產品價格, unit: CNY/t, formula: "SD_MTBE"}
+- {code: SD_PX_BENZENE, name_zh: 山東純苯, module: refinery, group: 山東地煉產品價格, unit: CNY/t, formula: "SD_BENZENE"}
+- {code: SD_PX_DIESEL_BZ_VS_DY, name_zh: 山東柴油：濱州 − 東營, module: refinery, group: 山東地煉產品價格, unit: CNY/t, ffill_limit: 3,
+   formula: "SD_DIESEL_0_BZ - SD_DIESEL_0_DY", notes: 兩條互相核對：長期在 ±100 元以內，突然拉大說明其中一條報錯了}
+- {code: SD_PX_BITUMEN_VS_BU, name_zh: 山東瀝青現貨 − 瀝青期貨, module: refinery, group: 山東地煉產品價格, unit: CNY/t, ffill_limit: 3,
+   formula: "SD_BITUMEN_HAIYUN - BU_M1", notes: 海韻 70# 現貨減上期所主力；2021–2025 年各年均值在 −130 到 +80 之間，2026 年現貨高出 300 多}

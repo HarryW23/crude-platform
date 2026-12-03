@@ -11,6 +11,9 @@ atoms:
   - {code: gal, name_zh: 加侖}
   - {code: kb,  name_zh: 千桶}
   - {code: mb,  name_zh: 百萬桶}
+  - {code: wt,  name_zh: 萬噸}
+  - {code: kg,  name_zh: 千克}
+  - {code: rig, name_zh: 座（鑽機）}
   - {code: d,   name_zh: 日}
   - {code: WS,  name_zh: WS 點}
   - {code: pct, name_zh: 百分點}
@@ -35,3 +38,9 @@ units:
   - {code: pct,     name_zh: 百分點,    dimension: ratio}
   - {code: lots,    name_zh: 手,        dimension: contracts}
   - {code: idx,     name_zh: 指數點,    dimension: index}
+  # 國內數據的原始單位（鋼聯 / 隆眾、海關、統計局）：原樣存，折成千桶/日用顯式的換算參數（KB_PER_WT_CRUDE 等）
+  - {code: wt,      name_zh: 萬噸,      dimension: mass}
+  - {code: t,       name_zh: 噸,        dimension: mass}
+  - {code: kg,      name_zh: 千克,      dimension: mass}
+  - {code: bbl,     name_zh: 桶,        dimension: volume}
+  - {code: rig,     name_zh: 座,        dimension: count}

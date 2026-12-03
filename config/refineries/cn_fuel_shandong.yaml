@@ -15,7 +15,8 @@ reference: REF_SD_PROFIT_LZ
 reference_note: 隆眾每周調查的山東地煉綜合利潤（行業通用口徑）。地煉賺不賺錢看這條；本模型用來看拆解和歸因
 notes: >-
   每噸原油的稅後毛利。收率按質量計；沒有列出的產品（丙烯、油漿、乾氣等）和自用損失不計收入。
-  瀝青用上期所瀝青期貨主力價近似山東現貨。另有一條按採購時點的毛利：原油成本取 22 個交易日（約一個月）之前的。
+  柴油用濱州市場現匯價、瀝青用山東 70# 現貨（海韻），都是隆眾的山東現貨價（2026-12 換的：原來柴油用京博出廠價、瀝青用
+  上期所期貨主力近似；換後毛利約低 40 元/噸，歷史從 2020-09 開始）。另有一條按採購時點的毛利：原油成本取 22 個交易日（約一個月）之前的。
   原料成本按 Brent 估算（不含油種貼水和運費）。2026-12 用隆眾的山東到岸價核對過：換成常規進口油（ESPO、阿曼、Tupi 等）的到岸價，
   和隆眾利潤的差距、吻合度都沒有改善（常規油到山東一直比 Brent 貴）；差距來自這些數據裡沒有的折價油（伊朗油等）和收率、加工費，
   所以保持按 Brent 估算。常規油種的到岸成本另見 CN_CRUDE_DES_SD_CNY_T。要試別的口徑，把 price 換成那些指標，也可以按配比寫多行。
@@ -25,10 +26,10 @@ feedstock:
   - {code: CRUDE, name_zh: 原油（按 Brent 估算）, price: CN_CRUDE_BRENT_CNY_T, share: 1.0}
 products:
   - {code: GASOLINE, name_zh: 汽油,   price: SD_GASOLINE_92, yield: 0.30, consumption_tax: CN_CT_GASOLINE}
-  - {code: DIESEL,   name_zh: 柴油,   price: SD_DIESEL_0,    yield: 0.37, consumption_tax: CN_CT_DIESEL}
+  - {code: DIESEL,   name_zh: 柴油,   price: SD_DIESEL_0_BZ, yield: 0.37, consumption_tax: CN_CT_DIESEL}
   - {code: LPG,      name_zh: 液化氣, price: SD_LPG,         yield: 0.06}
   - {code: PETCOKE,  name_zh: 石油焦, price: SD_PETCOKE,     yield: 0.07}
-  - {code: ASPHALT,  name_zh: 瀝青,   price: BU_M1,          yield: 0.08}
+  - {code: ASPHALT,  name_zh: 瀝青,   price: SD_BITUMEN_HAIYUN, yield: 0.08}
 costs:
   - {code: OPEX, name_zh: 加工費, value: 300, description: 能耗、輔料、人工、折舊等，暫定值}
 tax:
