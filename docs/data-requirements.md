@@ -2,7 +2,7 @@
 
 > 這份文檔由 `crudelab data-needs --output docs/data-requirements.md` 從 `config/` 生成。不要手改；改了配置後重新生成。
 
-系統目前定義了 **246 條序列**，供 179 個指標、5 個煉廠模型、2 張平衡表使用。下面按「從哪裡取得」分組。任何序列都可以用 Excel 導入或在後台手動錄入，接口只是省去人工。
+系統目前定義了 **246 條序列**，供 180 個指標、5 個煉廠模型、2 張平衡表使用。下面按「從哪裡取得」分組。任何序列都可以用 Excel 導入或在後台手動錄入，接口只是省去人工。
 
 ## 一覽
 
@@ -287,10 +287,10 @@ IEA / OPEC 的供需只用於和 EIA 口徑對照，不影響平衡表本身。O
 | `OPEC_WORLD_DEMAND` | 全球需求（OPEC） | mb/d | 季（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
 | `OPEC_NON_DOC_SUPPLY` | 非 DoC 液體供應 + DoC 天然氣液（OPEC） | mb/d | 季（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `OPEC_CALL_ON_DOC` | 對 OPEC+（DoC）原油的需求（OPEC） | mb/d | 季（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `CRUDE_PROD_SAUDI` | 沙特原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 4 |
-| `CRUDE_PROD_IRAQ` | 伊拉克原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 4 |
-| `CRUDE_PROD_UAE` | 阿聯酋原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 4 |
-| `CRUDE_PROD_KUWAIT` | 科威特原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 4 |
+| `CRUDE_PROD_SAUDI` | 沙特原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 5 |
+| `CRUDE_PROD_IRAQ` | 伊拉克原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 5 |
+| `CRUDE_PROD_UAE` | 阿聯酋原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 5 |
+| `CRUDE_PROD_KUWAIT` | 科威特原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 5 |
 | `CRUDE_PROD_IRAN` | 伊朗原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `CRUDE_PROD_RUSSIA` | 俄羅斯原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 2 |
 | `CRUDE_PROD_OPEC` | OPEC 原油產量合計（二手來源） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
@@ -383,7 +383,7 @@ IEA / OPEC 的供需只用於和 EIA 口徑對照，不影響平衡表本身。O
 | `FLAT_TD25` | TD25 基準費率（美灣→歐洲） | USD/t | Worldscale 年度 flat rate |
 | `OPEC_QUOTA_SAUDI` | 沙特配額 | kb/d |  |
 | `OPEC_QUOTA_IRAQ` | 伊拉克配額 | kb/d |  |
-| `OPEC_QUOTA_UAE` | 阿聯酋配額 | kb/d |  |
+| `OPEC_QUOTA_UAE` | 阿聯酋配額（退出前最後一期） | kb/d | 2026-05-01 退出 OPEC 和 OPEC+。填退出前各期的配額，最後一期是 2026 年 4 月；5 月那一期在退出前定了但沒有生效，不填 |
 | `OPEC_QUOTA_KUWAIT` | 科威特配額 | kb/d |  |
 | `OPEC_QUOTA_RUSSIA` | 俄羅斯配額 | kb/d |  |
 | `OPEC_QUOTA_KAZAKHSTAN` | 哈薩克斯坦配額 | kb/d |  |

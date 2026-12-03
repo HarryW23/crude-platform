@@ -119,6 +119,7 @@ def review_status(session: Session, definitions: dict, today: date | None = None
       ok       還在期限內
       due      到期了：超過 days 沒有更新或確認；或過了 yearly 那天，還沒有當年生效的新版本、之後也沒確認過
       missing  還沒有填過值
+    規則寫了 until、今天已經到了那一天：不會再有新值，填過的一律算 ok（row["ended"] = True），沒填過的仍是 missing。
     「上一次」取所有版本裡最晚的錄入時間：改數值、更正、確認沒有變化都算。
     timezone（schedule.yaml 的時區）：錄入時間在庫裡是 UTC，按這個時區換成當地的日子再比，「今天」也按它取；
     不然早上八點前（北京時間）確認的會被算成前一天，到期那天確認了還顯示到期。
@@ -139,10 +140,14 @@ def review_status(session: Session, definitions: dict, today: date | None = None
         if rule is None or key not in active:
             continue
         row = {"key": key, "name_zh": d.name_zh, "group": d.group, "why": rule.why, "days": rule.days,
-               "yearly": rule.yearly, "last": touched[key].isoformat() if key in touched else None,
+               "yearly": rule.yearly, "until": rule.until.isoformat() if rule.until else None,
+               "ended": rule.until is not None and today >= rule.until,
+               "last": touched[key].isoformat() if key in touched else None,
                "age": (today - touched[key]).days if key in touched else None, "status": "ok", "text": ""}
         if key not in touched:
             row["status"], row["text"] = "missing", "還沒有填過值"
+        elif row["ended"]:
+            row["text"] = f"{rule.until} 起不會再有新值，不用更新"
         elif rule.days is not None:
             if row["age"] > rule.days:
                 row["status"] = "due"

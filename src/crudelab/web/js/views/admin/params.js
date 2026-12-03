@@ -22,7 +22,7 @@ export async function render(main) {
       ${unfilled.length ? `${overdue.length ? "另有" : "有"} ${unfilled.length} 個手填的參數還沒有填過值（${names(unfilled)}），用到它們的指標算不出來。沒填過的不發通知，只在這裡提示。` : ""}</div>`;
   }
   const reviewTag = (p) => !late(p) ? "" : ` <span class="tag warn" title="${esc(p.review.text)}">${p.review.status === "missing" ? "待填" : "該更新"}</span>`;
-  const rule = (r) => r.yearly ? `每年 ${r.yearly} 有新值` : `每 ${r.days} 天看一次`;
+  const rule = (r) => r.ended ? `${r.until} 起不會再有新值，不用更新` : r.yearly ? `每年 ${r.yearly} 有新值` : `每 ${r.days} 天看一次`;
 
   const draw = () => {
     const q = $("q").value.toLowerCase(), todo = $("todo").checked;
@@ -51,7 +51,7 @@ export async function render(main) {
         <label>生效日期 <input type="date" id="pd"></label><span class="muted">不填 = 更正目前的值</span>
         <label>原因 <input id="pn" size="18"></label><button class="btn primary" id="psave">保存</button>
         ${p.value != null && !p.verified ? '<button class="btn" id="pverify">數值無誤，標為已核對</button>' : ""}
-        ${p.value != null && p.review ? '<button class="btn" id="pconfirm">沒有變化，確認</button>' : ""}</div><div id="pmsg"></div>
+        ${p.value != null && p.review && !p.review.ended ? '<button class="btn" id="pconfirm">沒有變化，確認</button>' : ""}</div><div id="pmsg"></div>
       ${p.review ? `<div class="msg ${late(p) ? "warn" : ""}">更新提醒：${rule(p.review)}。${late(p) ? `<b>${esc(p.review.text)}</b>。` : p.review.last ? `上次更新或確認：${p.review.last}。` : ""}${esc(p.review.why ?? "")}</div>` : ""}
       ${isSensitivity ? `<div class="msg ${est.status === "ok" ? "" : "warn"}">歷史估計：${est.value == null ? "沒有結果" : `<b>${num(est.value, 3)}</b>（95% 區間 ${num(est.low, 3)} – ${num(est.high, 3)}，t = ${num(est.t, 1)}，${est.n} 個月）`}。${esc(est.message)}。
         ${est.status === "ok" ? '<button class="btn" id="padopt" style="margin-left:8px">採用這個估計（今天起生效）</button>' : ""}</div>` : ""}

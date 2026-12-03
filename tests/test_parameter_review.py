@@ -106,7 +106,7 @@ def test_job_notifies_and_recovers(session, cfg, settings, monkeypatch):
 
 
 def test_long_lists_are_truncated(session, cfg, settings):
-    keys = [k for k, d in cfg.parameters.items() if d.review and d.review.days]
+    keys = [k for k, d in cfg.parameters.items() if d.review and d.review.days and not d.review.until]
     for key in keys[:12]:
         if not parameters.effective_versions(session, key):
             parameters.set_value(session, key, 1.0 if "_Y_" not in key else 0.01)

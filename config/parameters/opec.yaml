@@ -8,8 +8,11 @@
    review: {days: 35, why: "OPEC+ 大約每月開一次會：對照最新一次會議新聞稿的配額表（opec.org）"}}
 - {key: OPEC_QUOTA_IRAQ, name_zh: 伊拉克配額, unit: kb/d, group: OPEC+ 配額,
    review: {days: 35, why: "OPEC+ 大約每月開一次會：對照最新一次會議新聞稿的配額表（opec.org）"}}
-- {key: OPEC_QUOTA_UAE, name_zh: 阿聯酋配額, unit: kb/d, group: OPEC+ 配額,
-   review: {days: 35, why: "OPEC+ 大約每月開一次會：對照最新一次會議新聞稿的配額表（opec.org）"}}
+# 阿聯酋 2026-05-01 退出 OPEC 和 OPEC+（4 月 28 日宣佈）：配額停在退出前最後一期（2026 年 4 月），之後不再提醒更新。
+# 這個值留着有用：退出後「產量 − 最後一期配額」就是它比受約束時多產了多少（見 OPEC_OVER_UAE）。
+- {key: OPEC_QUOTA_UAE, name_zh: 阿聯酋配額（退出前最後一期）, unit: kb/d, group: OPEC+ 配額,
+   description: "2026-05-01 退出 OPEC 和 OPEC+。填退出前各期的配額，最後一期是 2026 年 4 月；5 月那一期在退出前定了但沒有生效，不填",
+   review: {days: 35, until: 2026-05-01, why: "OPEC+ 大約每月開一次會：對照最新一次會議新聞稿的配額表（opec.org）"}}
 - {key: OPEC_QUOTA_KUWAIT, name_zh: 科威特配額, unit: kb/d, group: OPEC+ 配額,
    review: {days: 35, why: "OPEC+ 大約每月開一次會：對照最新一次會議新聞稿的配額表（opec.org）"}}
 - {key: OPEC_QUOTA_RUSSIA, name_zh: 俄羅斯配額, unit: kb/d, group: OPEC+ 配額,
@@ -21,6 +24,11 @@
    review: {days: 35, why: "OPEC+ 大約每月開一次會：對照最新一次會議新聞稿的配額表（opec.org）"}}
 - {key: OPEC_QUOTA_OMAN, name_zh: 阿曼配額, unit: kb/d, group: OPEC+ 配額,
    review: {days: 35, why: "OPEC+ 大約每月開一次會：對照最新一次會議新聞稿的配額表（opec.org）"}}
+# 還在不在 OPEC+ 的產量協議裡：1 = 在，0 = 已退出。退出的國家不刪：產量和產能照樣跟蹤，只是不再計入
+# 「有配額國家超產合計」和「協議內閒置產能」。再有國家退出：照這個寫法加一個參數，在合計的公式裡乘上它。
+- {key: OPEC_IN_DEAL_UAE, name_zh: 阿聯酋在 OPEC+ 協議內（1 = 在，0 = 已退出）, group: OPEC+ 成員, verified: true,
+   description: "2026-04-28 宣佈、2026-05-01 生效，同時退出 OPEC 和 OPEC+（合作宣言）",
+   versions: [{valid_from: 1900-01-01, value: 1}, {valid_from: 2026-05-01, value: 0, note: 退出 OPEC 和 OPEC+}]}
 - {key: OPEC_CAPACITY_SAUDI, name_zh: 沙特可持續產能, unit: kb/d, group: OPEC+ 產能,
    review: {days: 180, why: "可持續產能：對照 IEA 月報或 EIA 的最新估計"}}
 - {key: OPEC_CAPACITY_IRAQ, name_zh: 伊拉克可持續產能, unit: kb/d, group: OPEC+ 產能,

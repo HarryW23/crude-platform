@@ -368,9 +368,12 @@ class ReviewRule(Strict):
       days    距上一次更新或確認超過這麼多天就提醒（配額、稅率這類不定期調整的）
       yearly  每年這一天（MM-DD）會有新值：過了這天還沒有當年的新版本、也沒確認過，就提醒（Worldscale 基準費率）
     why 寫給看到提醒的人：為什麼要更新、新值上哪裡找。
+    until：這一天起不再提醒（這個數不會再有新值了，例如已經退出 OPEC+ 的國家的配額）。最後一期的值照樣用，
+    從沒填過的仍然標「待填」。
     """
     days: int | None = Field(default=None, ge=1, le=3650)
     yearly: str | None = Field(default=None, pattern=r"^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$")
+    until: date | None = None
     why: str | None = None
 
     @model_validator(mode="after")
