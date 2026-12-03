@@ -140,6 +140,7 @@
    notes: 和開工率的水平相關 0.70，但變化上誰也不領先誰（4 周變化的相關在 ±0.2 以內）：只作觀察}
 - {code: CN_TEAPOT_GASOLINE_OUTPUT, name_zh: 獨立煉廠汽油產量, module: refinery, group: 中國煉廠, unit: wt, formula: "CN_IND_GASOLINE_OUTPUT"}
 - {code: CN_TEAPOT_DIESEL_OUTPUT, name_zh: 獨立煉廠柴油產量, module: refinery, group: 中國煉廠, unit: wt, formula: "CN_IND_DIESEL_OUTPUT"}
+- {code: CN_MAJOR_GASOLINE_OUT, name_zh: 主營煉廠汽油產量, module: refinery, group: 中國煉廠, unit: wt, formula: "CN_MAJOR_GASOLINE_OUTPUT"}
 - {code: CN_MAJOR_DIESEL_OUT, name_zh: 主營煉廠柴油產量, module: refinery, group: 中國煉廠, unit: wt, formula: "CN_MAJOR_DIESEL_OUTPUT"}
 - {code: CN_STOCK_GASDIESEL, name_zh: 全國汽柴油庫存, module: refinery, group: 中國煉廠, unit: wt, formula: "CN_GASDIESEL_STOCK"}
 - {code: CN_STOCK_DIESEL, name_zh: 全國柴油商業庫存, module: refinery, group: 中國煉廠, unit: wt, formula: "CN_DIESEL_STOCK"}

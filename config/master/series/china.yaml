@@ -81,6 +81,8 @@ series:
      unit: wt, frequency: weekly, module: refinery, provider: mysteel, aliases: ["汽油：獨立煉廠：產量：中國（周）"]}
   - {code: CN_IND_DIESEL_OUTPUT, calendar: CN, name_zh: 獨立煉廠柴油產量（周）, commodity: CN_FUNDAMENTAL, location: CHINA, kind: flow,
      unit: wt, frequency: weekly, module: refinery, provider: mysteel, aliases: ["柴油：獨立煉廠：產量：中國（周）"]}
+  - {code: CN_MAJOR_GASOLINE_OUTPUT, calendar: CN, name_zh: 主營煉廠汽油產量（周）, commodity: CN_FUNDAMENTAL, location: CHINA, kind: flow,
+     unit: wt, frequency: weekly, module: refinery, provider: mysteel, aliases: ["汽油：主營煉廠：產量：中國（周）"]}
   - {code: CN_MAJOR_DIESEL_OUTPUT, calendar: CN, name_zh: 主營煉廠柴油產量（周）, commodity: CN_FUNDAMENTAL, location: CHINA, kind: flow,
      unit: wt, frequency: weekly, module: refinery, provider: mysteel, aliases: ["柴油：主營煉廠：產量：中國（周）"]}
   - {code: CN_GASDIESEL_STOCK, calendar: CN, name_zh: 全國汽柴油庫存, commodity: CN_FUNDAMENTAL, location: CHINA, kind: stock,
