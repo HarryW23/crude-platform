@@ -261,9 +261,10 @@ def quality_warnings(settings: Settings, observations: list[Obs]) -> list[str]:
     from . import repeats, spikes
     from .config import load_config
     cfg = load_config(settings.config_dir)
-    by_series: dict[str, list[tuple[date, float]]] = {}
-    for o in observations:
-        by_series.setdefault(o.series_code, []).append((o.obs_date, o.value))
+    latest: dict[str, dict[date, float]] = {}
+    for o in observations:                      # 同一天出現幾次（兩列對到同一條序列）：和入庫一樣以後面的為準，
+        latest.setdefault(o.series_code, {})[o.obs_date] = o.value      # 不然重複的那幾行會被當成「連續不動」
+    by_series: dict[str, list[tuple[date, float]]] = {code: list(points.items()) for code, points in latest.items()}
     daily = {c: p for c, p in by_series.items() if c in cfg.series and cfg.series[c].frequency == "daily"}
     kinds = {c: cfg.series[c].kind for c in daily}
     names = {c: cfg.series[c].name_zh for c in daily}

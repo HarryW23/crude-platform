@@ -79,13 +79,20 @@ export async function render(main) {
         <td><select data-conflict="${c.series_code}"><option value="keep">保留手填的</option><option value="file">改用文件裡的</option></select></td></tr>`).join("")}
       </table></div></div>` : "";
 
-    // hold：疑似數據源、單位或篩選條件錯了。要勾選確認才能入庫，不混在一般提醒裡
-    const hold = preview.hold ?? [];
-    const holdPanel = hold.length ? `<div class="panel inset" id="hold"><h3>入庫前要先核對的問題</h3>
+    // hold：疑似數據源、單位或篩選條件錯了。要勾選確認才能入庫，不混在一般提醒裡。
+    // 手動指定了對應的列，預覽時還沒有數據可查：入庫時服務端查出新的問題會拒絕、把問題帶回來，加進這個清單再確認一次
+    const hold = [...(preview.hold ?? [])];
+    const holdPanel = () => (hold.length ? `<div class="panel inset" id="hold"><h3>入庫前要先核對的問題</h3>
       ${hold.map((w) => `<div class="msg bad">${esc(w)}</div>`).join("")}
-      <label><input type="checkbox" id="holdok"> 我核對過了，確認要導入</label></div>` : "";
+      <label><input type="checkbox" id="holdok"> 我核對過了，確認要導入</label></div>` : "");
+    const newHold = (e) => {      // 入庫被拒絕、錯誤裡帶着新查出的問題（detail 是 {message, hold}）時回傳那些問題
+      try {
+        const detail = e.detail ?? JSON.parse(e.message);
+        return Array.isArray(detail?.hold) && detail.hold.length ? detail.hold : null;
+      } catch { return null; }
+    };
     out.innerHTML = `<div class="msg">數據源：<b>${esc(preview.source_name)}</b>${preview.source_detected ? "（按文件內容認出來的）" : ""}，能入庫的數據點 ${preview.importable} 個</div>` +
-      holdPanel + preview.warnings.filter((w) => !hold.includes(w)).map((w) => `<div class="msg warn">${esc(w)}</div>`).join("") + conflictPanel +
+      `<div id="holdbox">${holdPanel()}</div>` + preview.warnings.filter((w) => !hold.includes(w)).map((w) => `<div class="msg warn">${esc(w)}</div>`).join("") + conflictPanel +
       preview.sheets.map((s) => `<h3>${esc(s.name)} <span class="tag ${s.layout === "unrecognized" ? "warn" : ""}">${LAYOUT[s.layout]}</span></h3>
         ${s.note ? `<p class="sub">${esc(s.note)}</p>` : ""}
         ${s.columns.length ? `<div class="scroll"><table><tr><th>位置</th><th>表頭</th><th>對應序列</th><th class="n">有效值</th><th class="n">跳過</th><th>日期範圍</th><th class="n">最新值</th></tr>
@@ -112,13 +119,21 @@ export async function render(main) {
       out.querySelectorAll("select[data-key]").forEach((s) => { if (s.value !== s.dataset.auto) mapping[s.dataset.key] = s.value || null; });
       const replaceManual = [...out.querySelectorAll("select[data-conflict]")].filter((s) => s.value === "file").map((s) => s.dataset.conflict);
       try {
-        const r = await api(`/imports/${preview.batch_id}/commit`, { json: { mapping, learn: out.querySelector("#learn").checked, replace_manual: replaceManual, accept_hold: hold.length > 0 && out.querySelector("#holdok").checked } });
+        const r = await api(`/imports/${preview.batch_id}/commit`, { json: { mapping, learn: out.querySelector("#learn").checked, replace_manual: replaceManual, accept_hold: hold.length > 0 && out.querySelector("#holdok").checked, hold_shown: hold } });
         out.innerHTML = `<div class="msg ok">入庫完成：新增 ${r.inserted}，更新 ${r.updated}，未變 ${r.unchanged}。${r.learned_aliases ? `記住了 ${r.learned_aliases} 個新對應。` : ""}${r.manual_replaced ? `手動錄入的 ${r.manual_replaced} 個點改用了文件裡的。` : ""}</div>` +
           r.warnings.map((w) => `<div class="msg warn">${esc(w)}</div>`).join("") +
           (r.unmapped.length ? `<div class="msg">沒有導入的列：${r.unmapped.map(esc).join("；")}</div>` : "");
         history();
       } catch (e) {
         ev.target.disabled = false;
+        const found = newHold(e);
+        if (found) {                // 新查出的問題：列進清單，勾選要重新打（之前的勾是對着之前的清單打的）
+          hold.push(...found.filter((w) => !hold.includes(w)));
+          out.querySelector("#holdbox").innerHTML = holdPanel();
+          out.querySelector("#hold").insertAdjacentHTML("beforeend", '<div class="msg bad" id="holdmsg">按你指定的對應又查出了上面的問題，沒有入庫。核對過確實要導入，勾選「我核對過了」再點「確認入庫」。</div>');
+          out.querySelector("#hold").scrollIntoView({ block: "center" });
+          return;
+        }
         out.insertAdjacentHTML("afterbegin", errorBox(e));
       }
     });

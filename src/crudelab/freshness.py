@@ -16,13 +16,13 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from . import releases, repeats
 from .calendars import WEEKDAYS, Calendar
 from .config import Config
-from .models import Observation
+from .models import Observation, ObservationRevision
 from .schema import FreshnessRule
 
 REPEAT_LOOKBACK_DAYS = 400          # 重複報價最多往回看多久（再長也只會報「至少這麼久」）
@@ -57,12 +57,37 @@ def describe_rule(rule: FreshnessRule) -> str:
     return f"超過 {rule.max_days}{unit}{what}"
 
 
+def _genuine_receipts(session: Session, received: dict[str, datetime]) -> dict[str, datetime]:
+    """最近一次「收到新數據」的時間不能算撤銷導入、按配置換算那一刻：那只是平台自己改寫了已有的點，
+    數據商並沒有送來新數。否則撤銷一次錯的導入，斷更很久的序列就變成「剛更新」了。
+    只回傳最新更新時間正好是這種改寫時刻的序列：它們改用再之前真正收到數據的時間。"""
+    own_writes = or_(ObservationRevision.replaced_by == "config", ObservationRevision.replaced_by.like("revert:%"))
+    moments: dict[str, set[datetime]] = {}
+    for code, at in session.execute(select(ObservationRevision.series_code, ObservationRevision.replaced_at)
+                                    .where(own_writes).distinct()):
+        moments.setdefault(code, set()).add(at)
+    out = {}
+    for code in [c for c, at in received.items() if at in moments.get(c, ())]:
+        stamps = set(session.scalars(select(Observation.updated_at).where(Observation.series_code == code).distinct()))
+        left = stamps - moments[code]
+        if not left:
+            # 每個點都被改寫過（整條序列換算了一遍、或都是撤銷恢復的）：看被取代的那些值當初是什麼時候記下的。
+            # 被撤銷的那些值不算（它們已經不作數了）
+            left = set(session.scalars(select(ObservationRevision.recorded_at).where(
+                ObservationRevision.series_code == code,
+                ObservationRevision.replaced_by.not_like("revert:%")).distinct())) - moments[code]
+        if left:
+            out[code] = max(left)
+    return out
+
+
 def check(session: Session, cfg: Config, now: datetime | None = None) -> dict:
     today = today_in(cfg, now)
     observed = dict(session.execute(select(Observation.series_code, func.max(Observation.obs_date))
                                     .where(Observation.obs_date <= today).group_by(Observation.series_code)).all())
     received = dict(session.execute(select(Observation.series_code, func.max(Observation.updated_at))
                                     .group_by(Observation.series_code)).all())
+    genuine = _genuine_receipts(session, received)
     fr = cfg.freshness
     trailing = _trailing_repeats(session, cfg, [c for c in cfg.series if c in received and c not in fr.ignore], today)
     rows = []
@@ -95,7 +120,8 @@ def check(session: Session, cfg: Config, now: datetime | None = None) -> dict:
             if rule.basis == "observed":
                 last = observed.get(code)            # 只有未來日期的數據（純預測）時為 None
             else:
-                last = received[code].replace(tzinfo=UTC).astimezone(ZoneInfo(cfg.schedule.timezone)).date()
+                receipt = genuine.get(code, received[code])
+                last = receipt.replace(tzinfo=UTC).astimezone(ZoneInfo(cfg.schedule.timezone)).date()
             row["last"] = last.isoformat() if last else None
             if last is None:
                 row["status"] = "stale"

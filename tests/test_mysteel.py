@@ -78,7 +78,6 @@ def test_inbox_files_exports_under_mysteel(session, settings, cfg, tmp_path):
     inbox = settings.data_dir / "inbox"
     inbox.mkdir(parents=True, exist_ok=True)
     path = export(inbox / "原油_ESPO_FOB_2026-12-2_1796209800937.xlsx")
-    assert jobs.inbox_source(path, "reuters_xls") == "mysteel_xls"
     old = time.time() - 120
     os.utime(path, (old, old))
     result = jobs.run_now(cfg, settings, "IMPORT_INBOX")

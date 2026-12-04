@@ -132,8 +132,10 @@ def _write_vintages(session: Session, observations: list[Obs], source_code: str,
     if not observations:
         return out
     today = now.date()
+    # 平台按 UTC 記日期，預覽按本機日期放行：東八區凌晨填「今天」的報告期，比 UTC 的今天晚一天，不能算未來
+    latest_issue = today + timedelta(days=1)
     for o in observations:
-        if o.vintage is not None and o.vintage > today:
+        if o.vintage is not None and o.vintage > latest_issue:
             raise IngestError(f"{o.series_code} 的報告期 {o.vintage} 晚於今天：期號是報告的發佈日期，不能是未來")
     codes = {o.series_code for o in observations}
     history: dict[tuple[str, date], list[ObservationVintage]] = {}
@@ -269,18 +271,28 @@ def load_points(session: Session, codes: list[str], start: date | None = None, e
 
     if as_of is not None and (df["updated_at"] > as_of).any():
         # 當前值是 as_of 之後才寫入的：換回 as_of 當時的值，即 as_of 之後第一次被取代的那個舊值
-        revisions = pd.DataFrame(session.execute(
-            select(ObservationRevision.series_code, ObservationRevision.obs_date, ObservationRevision.source_code,
-                   ObservationRevision.value, ObservationRevision.batch_id, ObservationRevision.source_ref,
-                   ObservationRevision.replaced_at)
-            .where(ObservationRevision.series_code.in_(codes), ObservationRevision.replaced_at > as_of)).all(),
-            columns=["series_code", "obs_date", "source_code", "old_value", "old_batch_id", "old_ref", "replaced_at"])
-        first = revisions.sort_values("replaced_at").drop_duplicates(["series_code", "obs_date", "source_code"])
+        old = (select(ObservationRevision.series_code, ObservationRevision.obs_date, ObservationRevision.source_code,
+                      ObservationRevision.value, ObservationRevision.batch_id, ObservationRevision.source_ref,
+                      ObservationRevision.recorded_at, ObservationRevision.replaced_at, ObservationRevision.id)
+               .where(ObservationRevision.series_code.in_(codes), ObservationRevision.replaced_at > as_of))
+        if start:
+            old = old.where(ObservationRevision.obs_date >= start)
+        if end:
+            old = old.where(ObservationRevision.obs_date <= end)
+        revisions = pd.DataFrame(session.execute(old).all(), columns=[
+            "series_code", "obs_date", "source_code", "old_value", "old_batch_id", "old_ref", "old_recorded_at",
+            "replaced_at", "revision_id"])
+        # 同一時刻有幾條修訂記錄時按編號排，結果才是確定的
+        first = revisions.sort_values(["replaced_at", "revision_id"]).drop_duplicates(
+            ["series_code", "obs_date", "source_code"])
         df = df.merge(first, how="left", on=["series_code", "obs_date", "source_code"])
         stale = df["updated_at"] > as_of
         df.loc[stale, "value"] = df.loc[stale, "old_value"]
         df.loc[stale, "batch_id"] = df.loc[stale, "old_batch_id"]
         df.loc[stale, "source_ref"] = df.loc[stale, "old_ref"]
+        # 那個舊值本身是 as_of 之後才記下的：as_of 當時這個點不存在（例如手填的點被導入換掉、撤銷導入時按原來的
+        # 錄入時間放回去，之後又改過）。和 _with_removed_points 同一條規則
+        df = df[~(stale & (df["old_recorded_at"] > as_of))]
         df = df[df["value"].notna()]      # 找不到當時的舊值（不應發生）：寧可缺，也不讓空值佔掉優先級
     df = df.sort_values(["series_code", "obs_date", "priority", "source_code"])
     return df.drop_duplicates(["series_code", "obs_date"], keep="first")[POINT_COLUMNS].reset_index(drop=True)
@@ -292,7 +304,8 @@ def _with_removed_points(session: Session, df: pd.DataFrame, codes: list[str], s
     修訂記錄裡 as_of 之後第一次被取代的那一條，如果是 as_of 之前就記錄的，就是當時看得到的值。"""
     stmt = (select(ObservationRevision.series_code, ObservationRevision.obs_date, ObservationRevision.source_code,
                    ObservationRevision.value, ObservationRevision.batch_id, ObservationRevision.source_ref,
-                   ObservationRevision.recorded_at, ObservationRevision.replaced_at, DataSource.priority)
+                   ObservationRevision.recorded_at, ObservationRevision.replaced_at, DataSource.priority,
+                   ObservationRevision.id)
             .join(DataSource, DataSource.code == ObservationRevision.source_code)
             .where(ObservationRevision.series_code.in_(codes), ObservationRevision.replaced_at > as_of))
     if start:
@@ -301,10 +314,11 @@ def _with_removed_points(session: Session, df: pd.DataFrame, codes: list[str], s
         stmt = stmt.where(ObservationRevision.obs_date <= end)
     revisions = pd.DataFrame(session.execute(stmt).all(), columns=[
         "series_code", "obs_date", "source_code", "value", "batch_id", "source_ref", "recorded_at", "replaced_at",
-        "priority"])
+        "priority", "revision_id"])
     if revisions.empty:
         return df
-    first = revisions.sort_values("replaced_at").drop_duplicates(["series_code", "obs_date", "source_code"])
+    first = revisions.sort_values(["replaced_at", "revision_id"]).drop_duplicates(
+        ["series_code", "obs_date", "source_code"])
     present = set(zip(df["series_code"], df["obs_date"], df["source_code"], strict=True))
     gone = pd.Series([k not in present for k in zip(first["series_code"], first["obs_date"], first["source_code"],
                                                     strict=True)], index=first.index)

@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ...import_revert import revert_batch
-from ...imports import ImportFlowError, commit_batch, preview_file
+from ...imports import ImportFlowError, ImportHoldError, commit_batch, preview_file
 from ...ingest import IngestError
 from ...models import ImportBatch
 from ..deps import DB, AppState, get_actor, get_state
@@ -23,6 +23,7 @@ class CommitRequest(BaseModel):
     learn: bool = True
     replace_manual: list[str] = []          # 和手動錄入不一樣的序列裡，哪些改用文件裡的（沒列的繼續用手填的）
     accept_hold: bool = False               # 預覽裡有要先核對的問題（hold）時，確認核對過了
+    hold_shown: list[str] | None = None     # 頁面上已經列給人看過的問題；指定了對應、又查出沒列過的問題時不入庫
 
 
 @admin_router.post("/imports/preview")
@@ -47,7 +48,9 @@ def commit(batch_id: int, body: CommitRequest, session: Session = DB,
            actor: str = Depends(get_actor)):
     try:
         return commit_batch(session, batch_id, body.mapping, body.learn, actor, body.replace_manual,
-                            body.accept_hold)
+                            body.accept_hold, body.hold_shown)
+    except ImportHoldError as exc:           # 帶上查出來的問題：頁面要列出來、勾選確認後再入庫
+        raise HTTPException(400, {"message": str(exc), "hold": exc.hold}) from exc
     except (ImportFlowError, IngestError) as exc:
         raise HTTPException(400, str(exc)) from exc
 

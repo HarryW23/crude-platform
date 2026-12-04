@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import re
+import tempfile
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
@@ -29,6 +31,15 @@ from .settings import Settings
 
 class ImportFlowError(ValueError):
     pass
+
+
+class ImportHoldError(ImportFlowError):
+    """入庫時才查出來的要先核對的問題（人工指定了列的對應，預覽時這些列還沒有數據可查）。
+    hold：這些問題，頁面據此列出來、要求勾選確認。"""
+
+    def __init__(self, message: str, hold: list[str]):
+        super().__init__(message)
+        self.hold = hold
 
 
 CONTRACTS_HEADER = "日期,序列代碼,RIC,到期日,合約月"      # scripts/lseg_export.py 寫的合約對照文件的表頭
@@ -214,13 +225,15 @@ def _replace_manual(session: Session, rows: dict[str, list[Observation]], codes:
     return removed
 
 
-def _mysteel_units(session: Session, previews: list[SheetPreview],
-                   meta: dict[str, dict[str, str]]) -> tuple[list[str], list[str]]:
+def _mysteel_units(session: Session, previews: list[SheetPreview], meta: dict[str, dict[str, str]],
+                   mapping: dict[str, str | None] | None = None) -> tuple[list[str], list[str]]:
     """鋼聯導出的表如果帶了「單位」「頻率」兩行說明，和平台裡對應序列的設定核對。
-    回傳（對不上的：不能直接導入，核對平台 / 沒法核對的：只是說明）。導出時沒勾這兩行就沒有可核對的。"""
+    回傳（對不上的：不能直接導入，核對平台 / 沒法核對的：只是說明）。導出時沒勾這兩行就沒有可核對的。
+    mapping：入庫時人工指定的對應（列 → 序列），沒指定的列用自動識別的。"""
     from .connectors.mysteel import FREQUENCIES, UNITS
     from .zh import to_simplified
-    hit = {col.label.strip(): col.series_code for p in previews for col in p.columns if col.series_code}
+    chosen = {col.label.strip(): (mapping or {}).get(col.key, col.series_code) for p in previews for col in p.columns}
+    hit = {label: code for label, code in chosen.items() if code}
     rows = {r.code: r for r in session.scalars(select(Series).where(Series.code.in_(set(hit.values()))))} if hit else {}
     wrong, unknown = [], []
     for name, code in hit.items():
@@ -241,6 +254,22 @@ def _mysteel_units(session: Session, previews: list[SheetPreview],
     return wrong, unknown
 
 
+def _hold_items(session: Session, source_code: str, observations: list[Obs], previews: list[SheetPreview],
+                stored: Path, mysteel_file: bool,
+                mapping: dict[str, str | None] | None = None) -> tuple[list[str], list[str]]:
+    """要先核對才能入庫的問題（hold）：疑似數據源選錯、單位（量級）不對、和庫裡已有的數對不上、鋼聯的單位或頻率
+    對不上。預覽和入庫用同一套：入庫時人工指定了對應的列，預覽時還沒有數據可查，要在入庫前按實際要寫的數據再查一遍。
+    回傳（要先核對的問題, 只是說明的提醒）。"""
+    hold = _other_source_hold(session, source_code, observations)
+    hold += scale_warnings(session, observations) + consistency_warnings(session, observations)
+    notes: list[str] = []
+    if mysteel_file:
+        from .connectors import mysteel
+        mismatched, notes = _mysteel_units(session, previews, mysteel.metadata(stored), mapping)
+        hold += mismatched
+    return hold, notes
+
+
 ALL_SCREENED = "文件裡認出的 {n} 個數據點全部被排除（價格為 0、data_from 之前或 bad_days，見提醒），沒有能入庫的數據"
 
 
@@ -257,14 +286,20 @@ def nothing_importable(preview: dict) -> str | None:
     return "文件裡沒有能自動入庫的數據" + (f"（{'；'.join(reasons)}）" if reasons else "")
 
 
+def _require_file_source(session: Session, source_code: str) -> None:
+    source = session.get(DataSource, source_code)
+    if source is None or source.kind != "excel":
+        raise ImportFlowError(f"數據源 {source_code} 不能用於文件導入")
+
+
 def preview_file(session: Session, settings: Settings, content: bytes, filename: str,
-                 source_code: str, actor: str = "local", vintage: date | None = None) -> dict:
+                 source_code: str, actor: str = "local", vintage: date | None = None,
+                 fallback_source: str | None = None) -> dict:
     """vintage：機構報告的發佈日期。補錄歷史報告（例如 2025 年 3 月那一期 STEO）時填，
-    按期保存的序列會記成那一期；不填就是今天。"""
+    按期保存的序列會記成那一期；不填就是今天。
+    fallback_source：數據源寫 auto、文件內容又認不出來時用這個數據源（收件夾自動導入用：沒有人可以問）。"""
     if source_code != AUTO:
-        source = session.get(DataSource, source_code)
-        if source is None or source.kind != "excel":
-            raise ImportFlowError(f"數據源 {source_code} 不能用於文件導入")
+        _require_file_source(session, source_code)
     if content.lstrip(b"\xef\xbb\xbf").startswith(CONTRACTS_HEADER.encode()):
         raise ImportFlowError("這是路透導出時順便寫的合約對照文件（_contracts.csv），不是行情數據，不用導入；"
                               "用 crudelab verify-rolls 文件名 核對換月規則")
@@ -272,8 +307,17 @@ def preview_file(session: Session, settings: Settings, content: bytes, filename:
     safe_name = re.sub(r"[^\w.\-]+", "_", Path(filename).name)[-120:] or "upload"
     stored = settings.raw_dir / digest[:2] / f"{digest[:16]}_{safe_name}"
     stored.parent.mkdir(parents=True, exist_ok=True)
-    if not stored.exists():
-        stored.write_bytes(content)
+    if not stored.exists() or stored.stat().st_size != len(content):
+        # 先寫到同一個目錄的臨時文件再改名：直接寫的話，同時上傳同一個文件的另一個進程會讀到寫了一半的；
+        # 已經有同名文件但大小不對（上次寫到一半斷了）也重寫，不然以後每次上傳這個文件讀到的都是殘缺的
+        fd, tmp = tempfile.mkstemp(dir=stored.parent, prefix=".upload-", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(content)
+            os.replace(tmp, stored)
+        except BaseException:
+            Path(tmp).unlink(missing_ok=True)
+            raise
     try:
         previews, observations = parse_workbook(stored, make_resolver(session), {})   # {}：按自動識別取出數據點
     except ValueError as exc:
@@ -287,7 +331,10 @@ def preview_file(session: Session, settings: Settings, content: bytes, filename:
     if vintage is not None and vintage > date.today():
         raise ImportFlowError(f"報告期 {vintage} 晚於今天：期號是報告的發佈日期")
     detected = detect_source(stored, content, filename, previews)
-    if source_code == AUTO:
+    if source_code == AUTO and detected is None and fallback_source is not None:
+        _require_file_source(session, fallback_source)
+        source_code = fallback_source
+    elif source_code == AUTO:
         if detected is None:
             raise ImportFlowError(
                 "認不出這個文件來自哪個數據源，請在「數據源」裡選一個：路透上整理出來的表選「路透（Excel 整理）」，"
@@ -310,12 +357,8 @@ def preview_file(session: Session, settings: Settings, content: bytes, filename:
     from .connectors import mysteel
     mysteel_file = detected == mysteel.SOURCE
     observations, screened = screen(session, observations)
-    hold = _other_source_hold(session, source_code, observations)
-    hold += scale_warnings(session, observations) + consistency_warnings(session, observations)
-    if mysteel_file:
-        mismatched, unchecked = _mysteel_units(session, previews, mysteel.metadata(stored))
-        hold += mismatched
-        warnings += unchecked
+    hold, unchecked = _hold_items(session, source_code, observations, previews, stored, mysteel_file)
+    warnings += unchecked
     warnings += screened + hold + quality_warnings(settings, observations)
     conflicts, _ = manual_conflicts(session, observations)
     if conflicts:
@@ -343,16 +386,25 @@ def preview_file(session: Session, settings: Settings, content: bytes, filename:
 
 def commit_batch(session: Session, batch_id: int, mapping: dict[str, str | None] | None = None,
                  learn: bool = True, actor: str = "local", replace_manual: list[str] | None = None,
-                 accept_hold: bool = False) -> dict:
+                 accept_hold: bool = False, shown_hold: list[str] | None = None) -> dict:
     """replace_manual：文件裡的數和後台手動錄入的不一樣時（預覽的 manual_conflicts），這些序列改用文件裡的；
     沒列出的序列照舊用手填的。
     accept_hold：預覽裡有要先核對的問題（hold：疑似數據源、單位或篩選條件錯了）時，要明確確認才入庫。
-    頁面上是勾選「我核對過了」，命令行是 --accept-hold；不管從哪裡入庫都要過這一關。"""
+    頁面上是勾選「我核對過了」，命令行是 --accept-hold；不管從哪裡入庫都要過這一關。
+    mapping 指定了對應時，按實際要寫的數據再查一遍 hold：有預覽裡沒列出過的問題就不入庫（ImportHoldError 帶着
+    這些問題），看過、確認了再入庫。
+    shown_hold：頁面上已經列給人看過的問題（頁面每次都傳）。給了就以它為準：還有沒列出過的問題時，
+    即使 accept_hold 也不入庫——那個勾是對着之前列出的問題打的。"""
     batch = session.get(ImportBatch, batch_id)
     if batch is None:
         raise ImportFlowError(f"找不到導入批次 {batch_id}")
     if batch.status == "committed":
         raise ImportFlowError(f"批次 {batch_id} 已經入庫過")
+    if batch.status == "reverted":
+        # 撤銷過的批次不能原地再入庫：預覽時查出的問題（hold）入庫時已經清掉，撤銷的記錄也會被新的蓋掉
+        raise ImportFlowError(f"批次 {batch_id} 已經撤銷，不能再入庫；要重新導入，請把文件重新上傳、預覽")
+    if batch.status != "previewed":
+        raise ImportFlowError(f"批次 {batch_id} 的狀態是 {batch.status}，不能入庫")
     held = (batch.stats or {}).get("hold") or []
     if held and not accept_hold:
         raise ImportFlowError("這一批有要先核對的問題，沒有入庫：" + "；".join(held)
@@ -368,6 +420,19 @@ def commit_batch(session: Session, batch_id: int, mapping: dict[str, str | None]
     observations, _ = screen(session, observations)
     if parsed and not observations:
         raise ImportFlowError(ALL_SCREENED.format(n=parsed))
+    if mapping:             # 人工指定了對應：這些列預覽時沒查過。要在寫任何東西（包括記住對應）之前查
+        from .connectors import mysteel
+        stored = Path(batch.stored_path)
+        hold, _ = _hold_items(session, batch.source_code, observations, previews, stored,
+                              mysteel.is_export(stored), mapping)
+        seen = held if shown_hold is None else shown_hold
+        unseen = [h for h in hold if h not in seen]
+        if unseen and (shown_hold is not None or not accept_hold):
+            raise ImportHoldError("按指定的對應取出的數據有要先核對的問題，沒有入庫：" + "；".join(unseen)
+                                  + "。核對過確實要導入：頁面上勾選「我核對過了」再入庫", unseen)
+        if hold and not accept_hold:
+            raise ImportFlowError("這一批有要先核對的問題，沒有入庫：" + "；".join(hold)
+                                  + "。核對過確實要導入：頁面上勾選「我核對過了」，命令行加 --accept-hold")
     if batch.vintage is not None:
         observations = [replace(o, vintage=batch.vintage) for o in observations]
     from .ingest import utcnow

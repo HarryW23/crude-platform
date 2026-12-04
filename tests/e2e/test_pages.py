@@ -131,3 +131,45 @@ def test_key_interactions(servers, browser):
     page.wait_for_selector("tr[data-ind]")
     assert not errors, errors
     assert len(pages()["front"]) >= 10 and len(pages()["admin"]) >= 9
+
+
+def test_import_page_asks_again_when_a_hand_mapped_column_looks_wrong(servers, browser, tmp_path):
+    """導入頁：表頭認不出來的列手動指到布倫特，數值差了 100 倍。點「確認入庫」被服務端攔下，頁面要把問題列出來、
+    要求勾選；不勾不能入庫，勾了才入庫。做完把這一批撤銷，不影響別的巡檢。"""
+    import json
+    from datetime import date, timedelta
+    from urllib.request import Request, urlopen
+    start = date(2001, 1, 1)                                   # 很早的日期：不影響頁面上的近期數據
+    lines = ["Date,My Brent col", *[f"{start + timedelta(days=i)},{7000 + 10 * i}" for i in range(5)]]
+    path = tmp_path / "mine.csv"
+    path.write_text("\n".join(lines), encoding="utf-8")
+    page = browser.new_page(viewport={"width": WIDTH, "height": 900})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(f"{servers['admin']}/#import")
+    page.wait_for_selector("#file")
+    page.set_input_files("#file", str(path))
+    page.select_option("#src", "excel_other")
+    page.click("#go")
+    page.wait_for_selector("#commit")
+    assert page.locator("#hold").count() == 0                  # 預覽時這一列沒有對應，查不出問題
+    page.select_option("select[data-key]", "BRENT_M1")
+    try:
+        page.click("#commit")
+        page.wait_for_selector("#hold #holdok")
+        assert "單位多半不對" in page.locator("#hold").inner_text()
+        assert not page.locator("#holdok").is_checked() and page.locator(".msg.ok").count() == 0
+        page.click("#commit")                                   # 沒勾：不發請求，仍然沒入庫
+        page.wait_for_timeout(300)
+        assert page.locator(".msg.ok").count() == 0
+        page.check("#holdok")
+        page.click("#commit")
+        page.wait_for_selector(".msg.ok")
+        assert "入庫完成：新增 5" in page.locator(".msg.ok").inner_text()
+    finally:
+        with urlopen(f"{servers['admin']}/api/imports") as response:
+            mine = [b["id"] for b in json.load(response) if b["filename"] == "mine.csv" and b["status"] != "reverted"]
+        for batch in mine:
+            urlopen(Request(f"{servers['admin']}/api/imports/{batch}/revert", method="POST")).close()
+        page.close()
+    assert not errors, errors

@@ -83,6 +83,11 @@ def sync_to_db(session: Session, cfg: Config) -> dict[str, int]:
     new_aliases = 0
     for norm, entry in current.items():
         if entry.origin != "config":
+            # 導入時記住的對應（learned）優先於配置裡的別名；但它指向的序列已經不在配置裡時是失效的，
+            # 不能再擋住配置裡同名的別名：改指配置裡的序列
+            if norm in wanted and entry.series_code not in cfg.series:
+                entry.alias, entry.series_code = wanted[norm]
+                entry.origin = "config"
             continue
         if norm not in wanted:
             session.delete(entry)                           # 配置裡已經沒有這個別名
