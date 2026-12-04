@@ -161,12 +161,24 @@
    formula: "TD25_WS / WS_BASE * FLAT_TD25 / BBL_PER_T_WTI_MIDLAND"}
 
 # ---------- 到岸成本：中國（美元/桶，不含稅） ----------
+# 沙特、巴士拉有兩個口徑：
+#   結算口徑（CIF_CN_ARAB_LIGHT 等）  裝船月的阿曼/迪拜均價 + 官價升貼水 + 運費：煉廠實際付的價。官價升貼水要每月手動錄入
+#   當日口徑（…_DAILY）             路透每天按當天基準折算的官價價格 + 運費：不用手動錄入，每天有數；
+#                                   波動比結算口徑大，適合和當天的期貨價比（上海原油的套利窗口），不適合當作採購成本
 - {code: CIF_CN_ARAB_LIGHT, name_zh: 沙特輕質到中國, module: spread, group: 中國到岸成本, unit: USD/bbl, ffill_limit: 10,
    formula: "OUT_ARAB_LIGHT + FRT_TD3C_BBL"}
 - {code: CIF_CN_ARAB_MEDIUM, name_zh: 沙特中質到中國, module: spread, group: 中國到岸成本, unit: USD/bbl, ffill_limit: 10,
    formula: "OUT_ARAB_MEDIUM + FRT_TD3C_BBL"}
 - {code: CIF_CN_BASRAH_MEDIUM, name_zh: 巴士拉中質到中國, module: spread, group: 中國到岸成本, unit: USD/bbl, ffill_limit: 10,
    formula: "OUT_BASRAH_MEDIUM + FRT_TD3C_BBL"}
+- {code: CIF_CN_ARAB_LIGHT_DAILY, name_zh: 沙特輕質到中國（當日口徑）, module: spread, group: 中國到岸成本, unit: USD/bbl, ffill_limit: 10,
+   formula: "ARAB_LIGHT_OSP_ASIA_DAILY + FRT_TD3C_BBL", notes: 路透按當天基準折算的官價價格 + 中東→中國運費}
+- {code: CIF_CN_ARAB_MEDIUM_DAILY, name_zh: 沙特中質到中國（當日口徑）, module: spread, group: 中國到岸成本, unit: USD/bbl, ffill_limit: 10,
+   formula: "ARAB_MEDIUM_OSP_ASIA_DAILY + FRT_TD3C_BBL"}
+- {code: CIF_CN_ARAB_HEAVY_DAILY, name_zh: 沙特重質到中國（當日口徑）, module: spread, group: 中國到岸成本, unit: USD/bbl, ffill_limit: 10,
+   formula: "ARAB_HEAVY_OSP_ASIA_DAILY + FRT_TD3C_BBL"}
+- {code: CIF_CN_BASRAH_MEDIUM_DAILY, name_zh: 巴士拉中質到中國（當日口徑）, module: spread, group: 中國到岸成本, unit: USD/bbl, ffill_limit: 10,
+   formula: "BASRAH_MEDIUM_OSP_ASIA_DAILY + FRT_TD3C_BBL"}
 - {code: CIF_CN_ESPO, name_zh: ESPO 到中國, module: spread, group: 中國到岸成本, unit: USD/bbl, ffill_limit: 3,
    formula: "ESPO_DES_SD",
    notes: 隆眾評估的 ESPO 到山東的到岸價（2022-04 起），地煉實際付的價格。2026-12 之前是「離岸價 + 手填的運費」}
@@ -182,6 +194,9 @@
 - {code: ARB_WAF_EAST_VS_WEST, name_zh: 西非東運相對西運的運費差, module: spread, group: 套利窗口, unit: USD/bbl, ffill_limit: 3,
    formula: "FRT_TD15_BBL - FRT_TD20_BBL",
    notes: 西非原油去亞洲比去歐洲多付的運費；Brent-Dubai 價差高於此值時西非油傾向西運}
+- {code: ARB_SC_VS_ARAB_MEDIUM_DAILY, name_zh: SC − 沙特中質到岸成本（當日口徑）, module: spread, group: 套利窗口, unit: USD/bbl, ffill_limit: 3,
+   formula: "SC_M1_USD - CIF_CN_ARAB_MEDIUM_DAILY",
+   notes: 兩邊都是當天的市場價：上海原油主力 − （沙特中質按當日基準折算的官價價格 + 中東→中國運費）。大於 0 表示交割到 SC 比現貨進口有溢價（未計倉儲和資金成本）}
 - {code: ARB_SC_VS_ARAB_MEDIUM, name_zh: SC − 沙特中質到岸成本, module: spread, group: 套利窗口, unit: USD/bbl, ffill_limit: 3,
    formula: "SC_M1_USD - CIF_CN_ARAB_MEDIUM",
    notes: 大於 0 表示交割到 SC 比現貨進口有溢價（未計倉儲和資金成本）}

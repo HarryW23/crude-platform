@@ -94,16 +94,22 @@ series:
   # ---------- 美國鑽機數（周；貝克休斯，經鋼聯轉發） ----------
   - {code: US_OIL_RIGS, name_zh: 美國石油鑽機數, commodity: US_FUNDAMENTAL, location: US, kind: stock, unit: rig,
      frequency: weekly, module: balance, provider: mysteel, aliases: ["貝克休斯：石油鑽機：數量：美國（周）"],
-     notes: 1987 年起。美國產量的領先指標（鑽機數變化約領先產量半年）}
+     notes: 1987 年起。一般認為鑽機數的變化領先美國產量幾個月；平台沒有用數據驗證過這個關係，只作觀察}
 
   # ---------- 檢修、出口配額（月） ----------
   - {code: CN_MAINT_LOSS, name_zh: 全國煉廠檢修損失量, commodity: CN_FUNDAMENTAL, location: CHINA, kind: flow, unit: wt,
      frequency: monthly, module: refinery, provider: mysteel, aliases: ["原油：檢修損失量：中國（月）"],
-     notes: 萬噸/月，2020 年起；主營 + 獨立 = 全國。每年 1–2 月是 0（冬季不檢修），是真實的 0}
+     data_from: 2020-06-01,
+     notes: 萬噸/月；主營 + 獨立 = 全國。2020-06 之前獨立煉廠那部分是 0（隆眾還沒開始統計），全國合計只含主營，所以不用。
+       水平逐年抬高（2022 年月均約 310，2026 年約 1000）：獨立煉廠那部分漲得最多，可能含樣本擴大或長期停工的產能，
+       不全是檢修增加，跨年比較要小心}
   - {code: CN_MAINT_LOSS_MAJOR, name_zh: 主營煉廠檢修損失量, commodity: CN_FUNDAMENTAL, location: CHINA, kind: flow, unit: wt,
-     frequency: monthly, module: refinery, provider: mysteel, aliases: ["原油：主營煉廠：檢修損失量：中國（月）"]}
+     frequency: monthly, module: refinery, provider: mysteel, aliases: ["原油：主營煉廠：檢修損失量：中國（月）"],
+     notes: 2020–2024 年的 1、2 月是 0（主營冬季不安排檢修），2025 年起 1、2 月也有數。0 是終端裡填的值，不是空值}
   - {code: CN_MAINT_LOSS_IND, name_zh: 獨立煉廠檢修損失量, commodity: CN_FUNDAMENTAL, location: CHINA, kind: flow, unit: wt,
-     frequency: monthly, module: refinery, provider: mysteel, aliases: ["原油：獨立煉廠：檢修損失量：中國（月）"]}
+     frequency: monthly, module: refinery, provider: mysteel, aliases: ["原油：獨立煉廠：檢修損失量：中國（月）"],
+     data_from: 2020-06-01,
+     notes: 2020-01 到 05 連續五個月是 0，6 月才有數（37）：是還沒開始統計，不是沒有檢修，所以從 2020-06 起用}
   - {code: CN_PRODUCT_EXPORT_QUOTA, name_zh: 成品油出口配額（年內累計下發）, commodity: CN_FUNDAMENTAL, location: CHINA, kind: stock,
      unit: wt, frequency: monthly, module: refinery, provider: mysteel, aliases: ["成品油：出口配額：中國（月）"],
      notes: 年內到這個月為止累計下發的配額，分批下發，所以是階梯狀的}

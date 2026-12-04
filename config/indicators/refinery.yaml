@@ -131,7 +131,8 @@
 - {code: RU_CN_MAJOR_RUNS, name_zh: 全國主營煉廠原油加工量, module: refinery, group: 中國煉廠, unit: kb/d,
    formula: "CN_MAJOR_RUNS * KB_PER_WT_CRUDE / DAYS_PER_WEEK"}
 - {code: RU_CN_MAINT_LOSS, name_zh: 全國煉廠檢修損失量, module: refinery, group: 中國煉廠, unit: kb/d,
-   formula: "per_day(CN_MAINT_LOSS) * KB_PER_WT_CRUDE", notes: 月度；每年 1–2 月是 0}
+   formula: "per_day(CN_MAINT_LOSS) * KB_PER_WT_CRUDE",
+   notes: 月度，2020-06 起。水平逐年抬高，可能含樣本擴大或長期停工的產能，跨年比較要小心}
 - {code: RU_CN_MAINT_LOSS_MAJOR, name_zh: 主營煉廠檢修損失量, module: refinery, group: 中國煉廠, unit: kb/d,
    formula: "per_day(CN_MAINT_LOSS_MAJOR) * KB_PER_WT_CRUDE"}
 - {code: RU_CN_MAINT_LOSS_IND, name_zh: 獨立煉廠檢修損失量, module: refinery, group: 中國煉廠, unit: kb/d,
@@ -157,6 +158,6 @@
 - {code: SD_PX_MTBE, name_zh: 山東 MTBE, module: refinery, group: 山東地煉產品價格, unit: CNY/t, formula: "SD_MTBE"}
 - {code: SD_PX_BENZENE, name_zh: 山東純苯, module: refinery, group: 山東地煉產品價格, unit: CNY/t, formula: "SD_BENZENE"}
 - {code: SD_PX_DIESEL_BZ_VS_DY, name_zh: 山東柴油：濱州 − 東營, module: refinery, group: 山東地煉產品價格, unit: CNY/t, ffill_limit: 3,
-   formula: "SD_DIESEL_0_BZ - SD_DIESEL_0_DY", notes: 兩條互相核對：長期在 ±100 元以內，突然拉大說明其中一條報錯了}
+   formula: "SD_DIESEL_0_BZ - SD_DIESEL_0_DY", notes: 兩條互相核對：九成的日子在 ±100 元以內（平均濱州高 33），持續拉大說明其中一條有問題}
 - {code: SD_PX_BITUMEN_VS_BU, name_zh: 山東瀝青現貨 − 瀝青期貨, module: refinery, group: 山東地煉產品價格, unit: CNY/t, ffill_limit: 3,
    formula: "SD_BITUMEN_HAIYUN - BU_M1", notes: 海韻 70# 現貨減上期所主力；2021–2025 年各年均值在 −130 到 +80 之間，2026 年現貨高出 300 多}

@@ -72,6 +72,7 @@ def _align_period_start(rows: dict, observations: list[Obs]) -> tuple[list[Obs],
     moved: dict[str, date] = {}
     out: dict[tuple[str, date, date | None], Obs] = {}
     plain: list[Obs] = []
+    varied: dict[str, set[date]] = {}                    # 同一個期間裡出現過不同的值：這條多半其實是日度數據
     for o in sorted(observations, key=lambda o: o.obs_date):
         row = rows.get(o.series_code)
         if row is None or row.frequency not in ("monthly", "quarterly") or row.within_period:
@@ -81,13 +82,21 @@ def _align_period_start(rows: dict, observations: list[Obs]) -> tuple[list[Obs],
         start = date(o.obs_date.year, month, 1)
         if start != o.obs_date:
             moved.setdefault(o.series_code, o.obs_date)
-        out[(o.series_code, start, o.vintage)] = replace(o, obs_date=start)
+        key = (o.series_code, start, o.vintage)
+        if key in out and out[key].value != o.value:
+            varied.setdefault(o.series_code, set()).add(start)
+        out[key] = replace(o, obs_date=start)
     if not moved:
         return observations, []
     code, day = sorted(moved.items())[0]
-    return plain + list(out.values()), [
-        f"{len(moved)} 條月度 / 季度序列在文件裡的日期不是期間第一天（例如 {code} 記在 {day}）："
-        "已歸到所屬月份（季度）的第一天，和平台裡其他月度數據對齊"]
+    notes = [f"{len(moved)} 條月度 / 季度序列在文件裡的日期不是期間第一天（例如 {code} 記在 {day}）："
+             "已歸到所屬月份（季度）的第一天，和平台裡其他月度數據對齊"]
+    for code, periods in sorted(varied.items()):
+        unit = "月" if rows[code].frequency == "monthly" else "季"
+        notes.append(f"{code}（{rows[code].name_zh}）在平台裡是{unit}度序列，但文件裡有 {len(periods)} 個期間"
+                     f"每個都有幾個不同的值（例如 {min(periods):%Y-%m}）：只留了每個期間最後一天的。"
+                     "這條很可能其實是日度數據，先核對它到底是什麼，再決定平台裡該怎麼設")
+    return plain + list(out.values()), notes
 
 
 def screen(session: Session, observations: list[Obs]) -> tuple[list[Obs], list[str]]:
@@ -139,7 +148,26 @@ def screen(session: Session, observations: list[Obs]) -> tuple[list[Obs], list[s
         shown = "、".join(str(d) for d in sorted(days)[:5]) + (f" 等 {len(days)} 天" if len(days) > 5 else "")
         notes.append(f"{code}（{rows[code].name_zh}）有 {len(days)} 個值正好是 0，不導入：{shown}。"
                      "價格不會是 0，這是數據商沒有報價的日子；那幾天當作沒有數據")
+    notes += _negative_prices(rows, kept)
     return kept, notes
+
+
+NEGATIVE_RUN = 5              # 價格序列裡負值達到這麼多個才提醒：單獨一兩天可能是真的（WTI 2020-04-20 是 −37.63）
+
+
+def _negative_prices(rows: dict, observations: list[Obs]) -> list[str]:
+    """絕對價格（期貨、掉期、現貨、運費、匯率）成片是負數：照樣導入，但要提醒。
+    常見原因是數據商給的是複權過的連續合約（為了把換月的跳空抹平，把歷史價整體平移，越早偏得越多，
+    例如路透的 ILUcv1：低硫燃料油 2020 年上市時約 2,400 元/噸，複權後是負幾百）。這種序列的歷史水平不能用。"""
+    negative: dict[str, list[date]] = {}
+    for o in observations:
+        row = rows.get(o.series_code)
+        if row is not None and row.kind in PRICE_KINDS and o.value < 0:
+            negative.setdefault(o.series_code, []).append(o.obs_date)
+    return [f"{code}（{rows[code].name_zh}）有 {len(days)} 個值是負數（{min(days)} 至 {max(days)}）。"
+            "價格一般不會是負的："
+            "多半是數據商給的複權連續合約（歷史價被整體平移過，水平不能用），先核對這條到底是什麼"
+            for code, days in sorted(negative.items()) if len(days) >= NEGATIVE_RUN]
 
 
 

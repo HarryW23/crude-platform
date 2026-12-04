@@ -1,0 +1,9 @@
+# 試取清單：INE 低硫燃料油主力的不複權連續代碼。
+# 平台現在用的 ILUcv1 給的是複權過的連續價（2020–2021 年是負數，見 config/master/series/products.yaml 裡 LU_M1 的說明），
+# 歷史水平不能用。試下面幾個，看哪個 2020-06-22 上市那幾天在 2,300–2,500 元/噸、而且一直是正數。用法：
+#   python lseg_export.py find --candidates lseg_probe_lu.txt --out lseg_find_lu.txt
+# 格式同 lseg_candidates.txt（代碼 | 搜索詞 | RIC）；這裡的代碼只是標籤，不是平台裡的序列。
+PROBE_LU_C1   | | ILUc1
+PROBE_LU_OI1  | | ILUoi1
+PROBE_LU_CM1  | | ILUcm1
+PROBE_LU_NOW  | | ILUcv1

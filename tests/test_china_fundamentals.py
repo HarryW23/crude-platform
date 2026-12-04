@@ -101,3 +101,32 @@ def test_shandong_model_prices_diesel_and_bitumen_off_shandong_spot(cfg):
     assert cfg.indicators["REF_SD_GM_GASOLINE_LZ"].group == cfg.indicators["REF_SD_PROFIT_LZ"].group   # 並排顯示
     used = {s.input for s in cfg.signals.values()}
     assert not used & {"REF_SD_GM_GASOLINE_LZ", "CN_TEAPOT_TANK_RATE", "RU_CN_SD_TEAPOT_RUNS", "US_RIGS_OIL"}
+
+
+def test_monthly_series_fed_daily_values_is_called_out(session, settings):
+    """平台裡設成月度、文件裡卻每天一個不同的數：只留月底那天等於把一天的價當成整個月的，預覽裡要說出來。
+    （2026-12 之前路透的官價折算價就是這樣被存錯的。）"""
+    lines = ["Date,CN_CRUDE_PRODUCTION", "2026-10-28,1840", "2026-10-29,1851", "2026-10-30,1845.4", "2026-11-27,1830"]
+    preview = preview_file(session, settings, "\n".join(lines).encode(), "d.csv", "excel_other")
+    note = next(w for w in preview["warnings"] if w.startswith("CN_CRUDE_PRODUCTION"))
+    assert "有 1 個期間每個都有幾個不同的值（例如 2026-10）" in note and "很可能其實是日度數據" in note
+
+
+def test_a_price_series_that_is_mostly_negative_is_called_out(session, settings):
+    """複權過的連續合約：歷史價被整體平移，早年成片是負數。照樣導入，但預覽裡提醒水平不能用。"""
+    lines = ["Date,LU_M1,WTI_M1"] + [f"2020-07-{d:02d},{-600 + d},{40 + d / 10}" for d in range(1, 11)]
+    lines[3] = "2020-07-03,-597,-37.63"                                  # 單獨一天是負的（WTI 2020-04 那種）不提醒
+    preview = preview_file(session, settings, "\n".join(lines).encode(), "lu.csv", "reuters_xls")
+    notes = [w for w in preview["warnings"] if "是負數" in w]
+    assert len(notes) == 1 and notes[0].startswith("LU_M1") and "10 個值是負數" in notes[0] and "複權" in notes[0]
+
+
+def test_official_price_series_from_reuters_are_daily(cfg):
+    """路透的「官價」是當天基準 + 當月升貼水，每天都變：設成日度序列，舊代碼留作別名。沒有序列再用「當月」那套歸併。"""
+    for grade in ("ARAB_LIGHT", "ARAB_MEDIUM", "ARAB_HEAVY", "BASRAH_MEDIUM"):
+        s = cfg.series[f"{grade}_OSP_ASIA_DAILY"]
+        assert (s.frequency, s.within_period, s.lseg.period) == ("daily", False, None)
+        assert f"{grade}_OSP_ASIA_PRICE" in s.aliases and f"{grade}_OSP_ASIA_PRICE" not in cfg.series
+    assert not [s.code for s in cfg.series.values() if s.lseg and s.lseg.period]
+    assert cfg.indicators["CIF_CN_ARAB_LIGHT_DAILY"].formula == "ARAB_LIGHT_OSP_ASIA_DAILY + FRT_TD3C_BBL"
+    assert cfg.indicators["CIF_CN_ARAB_LIGHT"].formula == "OUT_ARAB_LIGHT + FRT_TD3C_BBL"        # 結算口徑不動

@@ -9,7 +9,7 @@ notes: >-
   淨進口 = 表觀消費 − 產量（表觀消費 = 產量 + 進口 − 出口；出口量很小、有些月份海關不公佈，隆眾按 0 處理，所以用它反推淨進口）。
   統計局不單獨公佈 1、2 月的加工量，這兩個月沒有平衡；隆眾自己的加工量每月都有，見指標 CN_CRUDE_RUNS_LZ_KBD。
   沒有全國庫存的實際數可以核對（港口庫存只是一小部分），所以沒有「未解釋項」。
-  只作觀察：不進全球平衡、信號和推演。2024–2025 年平均每天多出 100 多萬桶，2026 年 5–9 月霍爾木茲中斷期間轉為去庫。
+  只作觀察：不進全球平衡、信號和推演。2024–2025 年平均每天多出 100 多萬桶；2026 年 5–9 月霍爾木茲中斷期間多數月份去庫（7 月小幅累庫）。
 supply:
   - {code: PRODUCTION,  name_zh: 產量,   value: per_day(CN_CRUDE_PRODUCTION) * KB_PER_WT_CRUDE}
   - {code: NET_IMPORTS, name_zh: 淨進口, value: per_day(CN_CRUDE_APPARENT - CN_CRUDE_PRODUCTION) * KB_PER_WT_CRUDE}

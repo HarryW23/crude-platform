@@ -77,7 +77,10 @@ series:
      aliases: ["FU主力", "SHFE FU"], lseg: {ric: "SFUoi1", field: SETTLE}, data_from: 2018-07-16,
      notes: "上期所燃料油 2018-07-16 按新規格（高硫 380）重新上市；之前的老合約幾乎沒有成交，報價九成以上的日子不動，不用"}
   - {code: LU_M1, name_zh: INE 低硫燃料油主力, commodity: VLSFO, location: CHINA, kind: futures, unit: CNY/t, module: refinery,
-     aliases: ["LU主力", "INE LU"], lseg: {ric: "ILUcv1", field: SETTLE}}
+     aliases: ["LU主力", "INE LU"], lseg: {ric: "ILUcv1", field: SETTLE},
+     notes: "⚠ 歷史水平不能用。路透這個代碼（ILUcv1）給的是複權過的連續價：低硫燃料油 2020-06-22 上市時約 2,400 元/噸，這裡 2020 年是
+       −529 到 −1,129，2021 年底以前都是負的；和高硫燃料油（FU_M1）的價差 2020 年是 −2,600，實際上低硫一直比高硫貴。
+       只有最近的值是真實價格，越往前偏得越多。目前沒有任何指標用它；要用之前先換成不複權的代碼（scripts/lseg_probe_lu.txt 裡有待試的）"}
   - {code: BU_M1, name_zh: 上期所瀝青主力, commodity: BITUMEN, location: CHINA, kind: futures, unit: CNY/t, module: refinery,
      aliases: ["BU主力", "瀝青主力"], lseg: {ric: "SBUoi1", field: SETTLE}}
 

@@ -125,5 +125,5 @@
 - {code: CN_SC_WAREHOUSE, name_zh: 上海原油期貨倉單庫存, module: balance, group: 中國原油, unit: kb,
    formula: "SC_WAREHOUSE_STOCK * KB_PER_BBL"}
 - {code: US_RIGS_OIL, name_zh: 美國石油鑽機數, module: balance, group: 美國供應, unit: rig, formula: "US_OIL_RIGS",
-   notes: 貝克休斯周度。美國產量的領先指標}
+   notes: 貝克休斯周度。一般認為領先美國產量幾個月，平台沒有驗證過}
 - {code: US_RIGS_OIL_YOY, name_zh: 美國石油鑽機數同比, module: balance, group: 美國供應, unit: rig, formula: "yoy(US_OIL_RIGS)"}

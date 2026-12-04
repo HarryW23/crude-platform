@@ -66,9 +66,12 @@ series:
   - {code: JOHAN_SVERDRUP_DIFF, name_zh: 約翰斯維德魯普升貼水, commodity: JOHAN_SVERDRUP, location: NWE, kind: diff, unit: USD/bbl, module: spread,
      benchmark: DATED_BRENT, aliases: ["Johan Sverdrup Diff", "JS Diff"]}
   - {code: CPC_DIFF, name_zh: CPC 升貼水, commodity: CPC, location: MED, kind: diff, unit: USD/bbl, module: spread,
-     benchmark: DATED_BRENT, aliases: ["CPC Blend Diff", "CPC Diff"], lseg: {ric: "BFO-CPC", field: TRDPRC_1}}
+     benchmark: DATED_BRENT, aliases: ["CPC Blend Diff", "CPC Diff"], lseg: {ric: "BFO-CPC", field: TRDPRC_1},
+     notes: 路透的這條不是每天評估：聽到新的報盤才改，九成的日子不變（近三年平均一周左右變一次，最長 39 個交易日沒動），
+       變的時候一步跳幾美元（2026-11-24 從 −8.1 到 −2.0）。看水平可以，日變化沒有意義}
   - {code: BONNY_LIGHT_DIFF, name_zh: 邦尼輕質升貼水, commodity: BONNY_LIGHT, location: WAF, kind: diff, unit: USD/bbl, module: spread,
-     benchmark: DATED_BRENT, aliases: ["Bonny Light Diff"], lseg: {ric: "BFO-BON", field: TRDPRC_1}}
+     benchmark: DATED_BRENT, aliases: ["Bonny Light Diff"], lseg: {ric: "BFO-BON", field: TRDPRC_1},
+     notes: 同 CPC：路透聽到新的報盤才改，九成的日子不變（最長 71 個交易日沒動）。看水平可以，日變化沒有意義}
   - {code: WTI_MIDLAND_DIFF, name_zh: WTI 米德蘭升貼水, commodity: WTI_MIDLAND, location: USGC, kind: diff, unit: USD/bbl, module: spread,
      benchmark: WTI, aliases: ["WTI Midland Diff", "Midland Diff"],
      lseg: {ric: "WTIMIDUSDFMc1", field: MID_PRICE, proxy: "米德蘭對 WTI 的掉期升貼水（月度連續 1），不是現貨升貼水"},
@@ -100,22 +103,27 @@ series:
   - {code: BASRAH_HEAVY_OSP_ASIA, name_zh: 巴士拉重質官價（亞洲）, commodity: BASRAH_HEAVY, location: MEG, kind: osp, unit: USD/bbl,
      frequency: monthly, within_period: true, module: spread, benchmark: "OMAN/DUBAI 均價", aliases: ["Basrah Heavy OSP Asia"]}
 
-  # ---------- 官價的絕對價（路透貢獻者，「當月」RIC，每天給一個數） ----------
+  # ---------- 官價按當日基準折算的價格（路透貢獻者，日度） ----------
   # 上面的升貼水是產油國公布的政策信號（相對阿曼 / 迪拜均價），路透上沒有，每月手動錄入。
-  # 這裡是路透貢獻者算好的當月絕對價（美元/桶，2026-11 在 81–84）：每天的數歸到當月 1 日（lseg.period = current），
-  # 月底那天的就是整個月的。巴士拉重質只找到次月的（BASH-OSP1-A），當月的還沒確認
-  - {code: ARAB_LIGHT_OSP_ASIA_PRICE, name_zh: 沙特輕質官價（亞洲，絕對價）, commodity: ARAB_LIGHT, location: MEG, kind: spot,
-     unit: USD/bbl, frequency: monthly, within_period: true, module: spread, provider: osp,
-     lseg: {ric: "ARL-OSP-A", field: TRDPRC_1, period: current}}
-  - {code: ARAB_MEDIUM_OSP_ASIA_PRICE, name_zh: 沙特中質官價（亞洲，絕對價）, commodity: ARAB_MEDIUM, location: MEG, kind: spot,
-     unit: USD/bbl, frequency: monthly, within_period: true, module: spread, provider: osp,
-     lseg: {ric: "ARM-OSP-A", field: TRDPRC_1, period: current}}
-  - {code: ARAB_HEAVY_OSP_ASIA_PRICE, name_zh: 沙特重質官價（亞洲，絕對價）, commodity: ARAB_HEAVY, location: MEG, kind: spot,
-     unit: USD/bbl, frequency: monthly, within_period: true, module: spread, provider: osp,
-     lseg: {ric: "ARH-OSP-A", field: TRDPRC_1, period: current}}
-  - {code: BASRAH_MEDIUM_OSP_ASIA_PRICE, name_zh: 巴士拉中質官價（亞洲，絕對價）, commodity: BASRAH_MEDIUM, location: MEG, kind: spot,
-     unit: USD/bbl, frequency: monthly, within_period: true, module: spread, provider: osp,
-     lseg: {ric: "BSM-OSP-A", field: TRDPRC_1, period: current}}
+  # 這裡是路透貢獻者每天算的「當天的基準油價 + 當月的官價升貼水」（美元/桶）：每天都變，不是一個月一個價。
+  # 核對過（2016–2026 的導出）：輕質減中質在同一個月裡幾乎每天一分不差（2026-10 是 −1.00，11 月是 +1.00），換月才變 = 兩個油種
+  # 官價升貼水之差；它本身 10 月從 105.31 走到 114.14。它不是煉廠實際結算的價（結算按裝船月的基準均價），
+  # 也反推不出精確的升貼水（路透用的基準認不出來，和阿曼 / 迪拜現貨的組合比，每月還有 0.6–3 美元的噪聲）。
+  # 2026-12 之前平台把它當成「當月的絕對價」、每月只留最後一天的數（代碼 *_OSP_ASIA_PRICE）：那是錯的，舊序列已經停用。
+  # 舊代碼留作別名：路透那邊的導出列名還是舊的也能認。巴士拉重質只找到次月的（BASH-OSP1-A），沒有接
+  - {code: ARAB_LIGHT_OSP_ASIA_DAILY, name_zh: 沙特輕質官價折算價（按當日基準）, commodity: ARAB_LIGHT, location: MEG, kind: spot,
+     unit: USD/bbl, module: spread, provider: osp, aliases: ["ARAB_LIGHT_OSP_ASIA_PRICE"],
+     lseg: {ric: "ARL-OSP-A", field: TRDPRC_1}}
+  - {code: ARAB_MEDIUM_OSP_ASIA_DAILY, name_zh: 沙特中質官價折算價（按當日基準）, commodity: ARAB_MEDIUM, location: MEG, kind: spot,
+     unit: USD/bbl, module: spread, provider: osp, aliases: ["ARAB_MEDIUM_OSP_ASIA_PRICE"],
+     lseg: {ric: "ARM-OSP-A", field: TRDPRC_1}}
+  - {code: ARAB_HEAVY_OSP_ASIA_DAILY, name_zh: 沙特重質官價折算價（按當日基準）, commodity: ARAB_HEAVY, location: MEG, kind: spot,
+     unit: USD/bbl, module: spread, provider: osp, aliases: ["ARAB_HEAVY_OSP_ASIA_PRICE"],
+     lseg: {ric: "ARH-OSP-A", field: TRDPRC_1}}
+  - {code: BASRAH_MEDIUM_OSP_ASIA_DAILY, name_zh: 巴士拉中質官價折算價（按當日基準）, commodity: BASRAH_MEDIUM, location: MEG, kind: spot,
+     unit: USD/bbl, module: spread, provider: osp, aliases: ["BASRAH_MEDIUM_OSP_ASIA_PRICE"],
+     lseg: {ric: "BSM-OSP-A", field: TRDPRC_1},
+     bad_days: [2026-08-12]}                 # 121.77，前後兩天 81.22、81.99；同一天沙特中質 83.18：錯價
 
 # 計價視角：現貨升貼水對應的不是「當天的 M1」，而是計價月份那個合約（見 schema.PricingView）。
 # 在公式裡和序列一樣使用；每天用哪個合約、合約到期後用結算價，追溯時都看得到。
