@@ -25,7 +25,7 @@ class CommitRequest(BaseModel):
 
 
 @admin_router.post("/imports/preview")
-async def preview(file: UploadFile = File(...), source_code: str = Form("reuters_xls"),
+async def preview(file: UploadFile = File(...), source_code: str = Form("auto"),
                   vintage: str | None = Form(None), session: Session = DB,
                   state: AppState = Depends(get_state), actor: str = Depends(get_actor)):
     content = await file.read(MAX_UPLOAD + 1)

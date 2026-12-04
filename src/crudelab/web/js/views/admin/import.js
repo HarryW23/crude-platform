@@ -10,10 +10,11 @@ export async function render(main) {
   main.innerHTML = `
     <div class="panel"><h2>上傳 Excel / CSV</h2>
       <p class="sub">不要求固定模板。系統會自己找日期和表頭，認得出的列自動對應；認不出的由你指定一次，之後同樣的表頭會自動識別。原文件會原樣保存。</p>
+      <p class="sub">數據源一般不用選：鋼聯終端導出的表、Kpler 下載的表、OPEC 月報 PDF、路透導出腳本寫的文件，平台按內容認得出來；選錯了會直接拒絕。只有自己整理的表要手動選。</p>
       <p class="sub">OPEC 月報產量：直接上傳月報 PDF（數據源選「OPEC 月報（二手來源）」）；PDF 讀不出時用 <a href="/api/imports/templates/opec_production.xlsx" download>導入模板</a> 貼上</p>
       <p class="sub">Kpler（出口、進口、庫存）：在 Kpler 網頁終端把圖下載成 Excel，原樣上傳（數據源選「Kpler（終端下載）」），下載時怎麼選見 README 的 Kpler 一節</p>
       <div class="row"><input type="file" id="file" accept=".xlsx,.xlsm,.xls,.csv,.txt,.pdf">
-        <label>數據源 <select id="src">${sources.filter((s) => s.kind === "excel").map((s) => `<option value="${s.code}">${esc(s.name)}</option>`).join("")}</select></label>
+        <label title="鋼聯、Kpler、OPEC 月報、路透導出腳本的文件能按內容認出來；自己整理的表要手動選">數據源 <select id="src"><option value="auto">自動識別（按文件內容）</option>${sources.filter((s) => s.kind === "excel").map((s) => `<option value="${s.code}">${esc(s.name)}</option>`).join("")}</select></label>
         <label title="補錄 EIA 短期能源展望、IEA、OPEC 的歷史報告時，填那一期的發佈日期；回測會按當時發佈的數字算。導入當期報告不用填">報告發佈日期 <input type="date" id="vintage"></label>
         <button class="btn primary" id="go">預覽</button></div>
       <div id="out"></div></div>
@@ -78,7 +79,13 @@ export async function render(main) {
         <td><select data-conflict="${c.series_code}"><option value="keep">保留手填的</option><option value="file">改用文件裡的</option></select></td></tr>`).join("")}
       </table></div></div>` : "";
 
-    out.innerHTML = preview.warnings.map((w) => `<div class="msg warn">${esc(w)}</div>`).join("") + conflictPanel +
+    // hold：疑似數據源、單位或篩選條件錯了。要勾選確認才能入庫，不混在一般提醒裡
+    const hold = preview.hold ?? [];
+    const holdPanel = hold.length ? `<div class="panel inset" id="hold"><h3>入庫前要先核對的問題</h3>
+      ${hold.map((w) => `<div class="msg bad">${esc(w)}</div>`).join("")}
+      <label><input type="checkbox" id="holdok"> 我核對過了，確認要導入</label></div>` : "";
+    out.innerHTML = `<div class="msg">數據源：<b>${esc(preview.source_name)}</b>${preview.source_detected ? "（按文件內容認出來的）" : ""}，能入庫的數據點 ${preview.importable} 個</div>` +
+      holdPanel + preview.warnings.filter((w) => !hold.includes(w)).map((w) => `<div class="msg warn">${esc(w)}</div>`).join("") + conflictPanel +
       preview.sheets.map((s) => `<h3>${esc(s.name)} <span class="tag ${s.layout === "unrecognized" ? "warn" : ""}">${LAYOUT[s.layout]}</span></h3>
         ${s.note ? `<p class="sub">${esc(s.note)}</p>` : ""}
         ${s.columns.length ? `<div class="scroll"><table><tr><th>位置</th><th>表頭</th><th>對應序列</th><th class="n">有效值</th><th class="n">跳過</th><th>日期範圍</th><th class="n">最新值</th></tr>
@@ -94,6 +101,12 @@ export async function render(main) {
     }));
 
     out.querySelector("#commit").addEventListener("click", async (ev) => {
+      if (hold.length && !out.querySelector("#holdok").checked) {
+        out.querySelector("#hold").scrollIntoView({ block: "center" });
+        out.querySelector("#hold").insertAdjacentHTML("beforeend", '<div class="msg bad" id="holdmsg">先核對上面的問題，勾選「我核對過了」再入庫。</div>');
+        out.querySelectorAll("#holdmsg").forEach((el, i, all) => { if (i < all.length - 1) el.remove(); });
+        return;
+      }
       ev.target.disabled = true;
       const mapping = {};
       out.querySelectorAll("select[data-key]").forEach((s) => { if (s.value !== s.dataset.auto) mapping[s.dataset.key] = s.value || null; });

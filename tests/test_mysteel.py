@@ -62,10 +62,14 @@ def test_import_reads_the_indicator_by_its_full_name(session, settings, cfg, tmp
     assert cfg.series["ESPO_FOB"].lseg.ric == "LNZI-CORU-ESPO"            # 路透上同一條，每天導出時順帶更新
 
 
-def test_own_spreadsheet_can_still_be_filed_under_mysteel(session, settings):
-    """自己整理的表（不是終端原樣導出的）也可以記到鋼聯名下：數據源由上傳的人定。"""
+def test_only_terminal_exports_go_under_mysteel(session, settings):
+    """鋼聯數據源只收終端原樣導出的表：自己整理的表、路透導出的文件選了鋼聯都拒絕（記錯數據源會憑空多出一套數據）。
+    自己整理的表記到「其他 Excel 導入」名下。"""
     lines = ["日期,ESPO FOB", "2026-11-27,95.55", "2026-11-30,94.52", "2026-12-01,92.15"]
-    preview = preview_file(session, settings, "\n".join(lines).encode(), "mine.csv", "mysteel_xls")
+    body = "\n".join(lines).encode()
+    with pytest.raises(ImportFlowError, match="不是鋼聯數據終端導出的表"):
+        preview_file(session, settings, body, "mine.csv", "mysteel_xls")
+    preview = preview_file(session, settings, body, "mine.csv", "excel_other")
     assert preview["sheets"][0]["columns"][0]["series_code"] == "ESPO_FOB"
 
 

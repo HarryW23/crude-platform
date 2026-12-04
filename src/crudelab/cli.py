@@ -1016,7 +1016,8 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(func=cmd_serve)
     p = sub.add_parser("import", help="導入 Excel / CSV")
     p.add_argument("file")
-    p.add_argument("--source", default="reuters_xls")
+    p.add_argument("--source", default="auto",
+                   help="數據源代碼；不寫 = 按文件內容認（鋼聯、Kpler、OPEC 月報 PDF、路透導出腳本的 CSV 認得出來）")
     p.add_argument("--dry-run", action="store_true", help="只預覽，不入庫")
     p.add_argument("--vintage", default=None, help="機構報告的發佈日期（補錄歷史報告時填，例如 2025-03-11）")
     p.add_argument("--replace-manual", default=None, metavar="序列代碼",

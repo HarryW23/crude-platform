@@ -134,10 +134,50 @@ def test_cli_imports_a_mysteel_export(tmp_path, capsys):
     path = tmp_path / "e.xlsx"
     _xlsx(path, [["钢联数据"], ["指标名称", "ESPO原油：中质：国际市场：FOB价：俄罗斯（日）"],
                  [datetime(2026, 11, 27), 95.55], [datetime(2026, 11, 30), 94.52], [datetime(2026, 12, 1), 92.15]])
-    assert main(["import", str(path)]) == 1                         # 預設數據源是路透：要說清楚該選什麼
+    assert main(["import", str(path), "--source", "reuters_xls"]) == 1   # 選錯了數據源：拒絕，並說清楚該選什麼
     assert "鋼聯數據（Excel 導出）" in capsys.readouterr().err
-    assert main(["import", str(path), "--source", "mysteel_xls"]) == 0
+    assert main(["import", str(path)]) == 0                         # 不寫數據源：按文件內容認出是鋼聯的
     capsys.readouterr()
     assert main(["coverage", "mysteel_xls"]) == 0
     out = capsys.readouterr().out
     assert "ESPO_FOB" in out and "92.15" in out, out
+
+
+LSEG_CSV = ("\ufeff日期,BRENT_M1,WTI_M1\n2026-12-01,95.1,90.2\n2026-12-02,96.3,91.0\n2026-12-03,94.8,89.7\n"
+            ).encode()                                                   # 路透導出腳本寫的樣子（帶 BOM）
+
+
+def test_reuters_export_cannot_be_filed_under_another_source(session, settings):
+    """路透導出腳本寫的文件（表頭「日期」+ 序列代碼）選了鋼聯或其他數據源：拒絕。不選數據源時按內容認出是路透的。"""
+    for wrong in ("mysteel_xls", "excel_other", "kpler_xls", "opec_momr"):
+        with pytest.raises(ImportFlowError, match="這是路透導出腳本寫的文件"):
+            preview_file(session, settings, LSEG_CSV, "reuters_20261203.csv", wrong)
+    preview = preview_file(session, settings, LSEG_CSV, "reuters_20261203.csv", "auto")
+    assert (preview["source_code"], preview["source_detected"], preview["hold"]) == ("reuters_xls", True, [])
+    assert commit_batch(session, preview["batch_id"])["inserted"] == 6
+    assert {s for _, s in used(session, "BRENT_M1").values()} == {"reuters_xls"}
+
+
+def test_a_file_the_platform_cannot_place_needs_a_source(session, settings):
+    own = b"Date,BRENT_M1\n2026-12-01,95.1\n2026-12-02,96.3\n"           # 自己整理的表：看不出來自哪裡
+    with pytest.raises(ImportFlowError, match="認不出這個文件來自哪個數據源"):
+        preview_file(session, settings, own, "mine.csv", "auto")
+    preview = preview_file(session, settings, own, "mine.csv", "excel_other")
+    assert (preview["source_code"], preview["source_detected"]) == ("excel_other", False)
+
+
+def test_series_that_always_came_from_another_source_need_a_second_look(session, settings):
+    """這個文件裡的序列以前的數據都在路透名下，這次卻要記到「其他 Excel」名下：多半是數據源選錯了，要人確認。"""
+    commit_batch(session, preview_file(session, settings, LSEG_CSV, "reuters_20261203.csv", "auto")["batch_id"])
+    write_observations(session, [Obs("DUBAI_CASH", date(2026, 12, 1), 93.0)], "reuters_xls")
+    session.commit()
+    own = b"Date,BRENT_M1,WTI_M1,DUBAI_CASH\n2026-12-01,95.1,90.2,93.0\n2026-12-02,96.3,91.0,93.5\n"
+    preview = preview_file(session, settings, own, "copy.xlsx.csv", "excel_other")
+    hold, = preview["hold"]
+    assert hold.startswith("數據源可能選錯了：這個文件裡有 3 條序列（BRENT_M1、DUBAI_CASH、WTI_M1）")
+    assert "以前的數據都記在「路透（Excel 整理）」名下" in hold
+    assert "這次要記到「其他 Excel 導入」名下" in hold
+    again = preview_file(session, settings, own, "copy.xlsx.csv", "reuters_xls")       # 選對了：沒有這條
+    assert again["hold"] == []
+    one = b"Date,BRENT_M1,OMAN_M1,MURBAN_M1\n2026-12-01,95.1,90.2,93.0\n2026-12-02,96.3,91.0,93.5\n"
+    assert preview_file(session, settings, one, "new.csv", "excel_other")["hold"] == []  # 只有一條重疊，其餘是新序列

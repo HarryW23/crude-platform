@@ -32,6 +32,81 @@ class ImportFlowError(ValueError):
 
 
 CONTRACTS_HEADER = "日期,序列代碼,RIC,到期日,合約月"      # scripts/lseg_export.py 寫的合約對照文件的表頭
+AUTO = "auto"                 # 數據源寫 auto：按文件內容認（見 detect_source）
+REUTERS, MOMR, OTHER = "reuters_xls", "opec_momr", "excel_other"
+LSEG_CODE = re.compile(r"^[A-Z][A-Z0-9_]{1,63}$")
+OTHER_SOURCE_MIN = 3          # 這麼多條以上的序列以前都記在別的數據源名下、又佔這個文件的一半以上：多半是數據源選錯了
+
+
+def is_lseg_export(content: bytes, filename: str) -> bool:
+    """路透導出腳本（scripts/lseg_export.py）寫的 CSV：表頭第一格是「日期」，其餘每一格都是序列代碼的寫法。"""
+    if not filename.lower().endswith(".csv"):
+        return False
+    head = content.lstrip(b"\xef\xbb\xbf").split(b"\n", 1)[0].decode("utf-8", "replace").strip().split(",")
+    return len(head) >= 2 and head[0].strip() == "日期" and all(LSEG_CODE.match(c.strip()) for c in head[1:])
+
+
+def detect_source(stored: Path, content: bytes, filename: str, previews: list[SheetPreview]) -> str | None:
+    """文件本身看得出來自哪個數據源的：鋼聯終端導出的表（左上角「钢联数据」）、Kpler 終端下載的表（工作表名）、
+    OPEC 月報 PDF、路透導出腳本寫的 CSV。看不出來的（自己整理的 Excel）回傳 None。"""
+    from .connectors import mysteel
+    from .connectors.kpler import SHEET as KPLER_SHEET
+    if mysteel.is_export(stored):
+        return mysteel.SOURCE
+    if any(KPLER_SHEET.match(p.name.strip()) for p in previews):
+        return "kpler_xls"
+    if stored.suffix.lower() == ".pdf":
+        return MOMR
+    if is_lseg_export(content, filename):
+        return REUTERS
+    return None
+
+
+def _check_source(chosen: str, detected: str | None) -> None:
+    """選的數據源和文件對不上就拒絕：記錯數據源不是小事——同一條序列同一天，幾個來源按優先級取一個，
+    路透的文件記到鋼聯名下會蓋住路透以後的更新，還憑空多出一套數據。"""
+    if detected == chosen:
+        return
+    wrong = {
+        "mysteel_xls": "這是鋼聯數據終端導出的表，數據源要選「鋼聯數據（Excel 導出）」",
+        "kpler_xls": "這是 Kpler 終端下載的表，數據源要選「Kpler（終端下載）」",
+        MOMR: "這是 PDF（平台只認 OPEC 月報的 PDF），數據源要選「OPEC 月報（二手來源）」",
+        REUTERS: "這是路透導出腳本寫的文件（表頭是「日期」加序列代碼），數據源要選「路透（Excel 整理）」",
+    }
+    if detected is not None:
+        raise ImportFlowError(wrong[detected])
+    if chosen == "mysteel_xls":
+        raise ImportFlowError("數據源選了「鋼聯數據（Excel 導出）」，但這個文件不是鋼聯數據終端導出的表"
+                              "（導出的表左上角是「钢联数据」；文件不要改，原樣上傳）")
+    if chosen == "kpler_xls":
+        raise ImportFlowError("數據源選了「Kpler（終端下載）」，但這個文件不是 Kpler 終端下載的表（工作表名應該像 "
+                              "World monthly exports (Crude-Co…，文件名不要改）")
+
+
+def _other_source_hold(session: Session, source_code: str, observations: list[Obs]) -> list[str]:
+    """這個文件裡的序列，以前的數據都記在別的文件數據源名下、這個數據源名下一個點都沒有：多半是數據源選錯了。
+    序列第一次有數據、或者只有零星幾條是這樣（同一條數據兩個數據商都有）不算。"""
+    codes = {o.series_code for o in observations}
+    if not codes:
+        return []
+    files = {s.code: s.name for s in session.scalars(select(DataSource).where(DataSource.kind == "excel"))
+             if s.code != "demo"}
+    seen: dict[str, set[str]] = {}
+    for code, source in session.execute(select(Observation.series_code, Observation.source_code).where(
+            Observation.series_code.in_(codes)).distinct()):
+        seen.setdefault(code, set()).add(source)
+    moved = sorted(c for c, sources in seen.items() if source_code not in sources and sources & set(files))
+    if len(moved) < OTHER_SOURCE_MIN or len(moved) * 2 < len(codes):
+        return []
+    count: dict[str, int] = {}
+    for c in moved:
+        for source in seen[c] & set(files):
+            count[source] = count.get(source, 0) + 1
+    usual = files[max(count, key=lambda k: count[k])]
+    shown = "、".join(moved[:4]) + (f" 等 {len(moved)} 條" if len(moved) > 4 else "")
+    return [f"數據源可能選錯了：這個文件裡有 {len(moved)} 條序列（{shown}）以前的數據都記在「{usual}」名下，"
+            f"這次要記到「{files.get(source_code, source_code)}」名下。記錯了會憑空多出一套數據，"
+            "還可能蓋住原來那個數據源以後的更新。確實是第一次從這個數據源導入這些序列才繼續"]
 
 
 def make_resolver(session: Session):
@@ -169,9 +244,10 @@ def preview_file(session: Session, settings: Settings, content: bytes, filename:
                  source_code: str, actor: str = "local", vintage: date | None = None) -> dict:
     """vintage：機構報告的發佈日期。補錄歷史報告（例如 2025 年 3 月那一期 STEO）時填，
     按期保存的序列會記成那一期；不填就是今天。"""
-    source = session.get(DataSource, source_code)
-    if source is None or source.kind != "excel":
-        raise ImportFlowError(f"數據源 {source_code} 不能用於文件導入")
+    if source_code != AUTO:
+        source = session.get(DataSource, source_code)
+        if source is None or source.kind != "excel":
+            raise ImportFlowError(f"數據源 {source_code} 不能用於文件導入")
     if content.lstrip(b"\xef\xbb\xbf").startswith(CONTRACTS_HEADER.encode()):
         raise ImportFlowError("這是路透導出時順便寫的合約對照文件（_contracts.csv），不是行情數據，不用導入；"
                               "用 crudelab verify-rolls 文件名 核對換月規則")
@@ -193,6 +269,15 @@ def preview_file(session: Session, settings: Settings, content: bytes, filename:
             cover_note = f"報告期按月報封面上的發佈日期記為 {vintage}（補錄舊月報也不用另填）"
     if vintage is not None and vintage > date.today():
         raise ImportFlowError(f"報告期 {vintage} 晚於今天：期號是報告的發佈日期")
+    detected = detect_source(stored, content, filename, previews)
+    if source_code == AUTO:
+        if detected is None:
+            raise ImportFlowError(
+                "認不出這個文件來自哪個數據源，請在「數據源」裡選一個：路透上整理出來的表選「路透（Excel 整理）」，"
+                "自己整理的表選「其他 Excel 導入」。鋼聯、Kpler、OPEC 月報、路透導出腳本的文件能自動識別")
+        source_code = detected
+    else:
+        _check_source(source_code, detected)
     batch = ImportBatch(source_code=source_code, filename=filename, sha256=digest,
                         stored_path=str(stored), status="previewed", created_by=actor, vintage=vintage)
     session.add(batch)
@@ -204,18 +289,11 @@ def preview_file(session: Session, settings: Settings, content: bytes, filename:
     pdf = stored.suffix.lower() == ".pdf"
     warnings += [f"{p.name}：{p.note}" for p in previews
                  if p.note and "沒有讀入" in p.note and not (pdf and "季度匯總" in p.note)]
-    from .connectors.kpler import SHEET as KPLER_SHEET
-    kpler_file = any(KPLER_SHEET.match(p.name.strip()) for p in previews)
-    if kpler_file != (source_code == "kpler_xls"):
-        raise ImportFlowError("這是 Kpler 終端下載的表，數據源要選「Kpler（終端下載）」" if kpler_file else
-                              "數據源選了「Kpler（終端下載）」，但這個文件不是 Kpler 終端下載的表（工作表名應該像 "
-                              "World monthly exports (Crude-Co…，文件名不要改）")
     from .connectors import mysteel
-    mysteel_file = mysteel.is_export(stored)
-    if mysteel_file and source_code != mysteel.SOURCE:
-        raise ImportFlowError("這是鋼聯數據終端導出的表，數據源要選「鋼聯數據（Excel 導出）」")
+    mysteel_file = detected == mysteel.SOURCE
     observations, screened = screen(session, observations)
-    hold = scale_warnings(session, observations) + consistency_warnings(session, observations)
+    hold = _other_source_hold(session, source_code, observations)
+    hold += scale_warnings(session, observations) + consistency_warnings(session, observations)
     if mysteel_file:
         mismatched, unchecked = _mysteel_units(session, previews, mysteel.metadata(stored))
         hold += mismatched
@@ -234,6 +312,8 @@ def preview_file(session: Session, settings: Settings, content: bytes, filename:
         if hit and not hit & vintaged:
             warnings.append(f"填了報告期 {vintage}，但這個文件裡認出的序列都不是按期保存的，報告期不會起作用")
     return {"batch_id": batch.id, "filename": filename, "source_code": source_code,
+            "source_name": getattr(session.get(DataSource, source_code), "name", source_code),
+            "source_detected": detected is not None,
             "vintage": vintage.isoformat() if vintage else None, "importable": len(observations),
             "hold": hold,           # 疑似條件或單位錯了：收件夾自動導入時不收，人看過預覽才能確認
             "manual_conflicts": conflicts,      # 和手動錄入不一樣的點：入庫時用 replace_manual 指定哪些序列改用文件裡的
