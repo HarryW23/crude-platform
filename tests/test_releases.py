@@ -4,11 +4,13 @@ from datetime import date, datetime
 
 import pytest
 import yaml
+from sqlalchemy import delete
 
 from crudelab import freshness, releases, reports
 from crudelab.config import ConfigError, load_config
 from crudelab.indicators import IndicatorEngine
 from crudelab.ingest import Obs, write_observations
+from crudelab.models import Observation
 from crudelab.settings import PROJECT_ROOT
 
 TODAY = date(2026, 12, 4)
@@ -105,7 +107,9 @@ def test_an_input_missing_for_more_than_one_period_is_not_estimated(session, cfg
     assert cfg.releases.max_carry == 1
     info = IndicatorEngine(session, cfg).estimate_info(SHARE)
     assert list(info["periods"]) == ["2026-09-01"]    # 9 月：沿用 8 月。10 月要沿用兩期之前的，不給
-    assert info["pending"]["period"] == "2026-09-01" and info["pending"]["estimate"] is not None
+    pending = info["pending"]    # 提示的是有真數的最新一期：10 月，只說缺什麼
+    assert pending["period"] == "2026-10-01" and pending["estimate"] is None and pending["how"] is None
+    assert pending["missing"][0]["last_period"] == "2026-08"
     assert info["periods"]["2026-09-01"]["how"] == "中國自俄羅斯進口原油沿用 2026-08 的日均量"
 
 
@@ -128,6 +132,23 @@ def test_january_and_february_runs_fall_back_to_longzhong(session, cfg, on):
     assert info["pending"] is None    # 3 月是完整的，4 月誰都還沒有
     balance = engine.estimate_info("BAL_CN_CRUDE_BALANCE")
     assert list(balance["periods"]) == ["2026-01-01", "2026-02-01"]
+
+    # 3 月的統計局數據還沒導進來之前（3 月底、4 月初）也一樣：1、2 月都有暫估，提示停在 2 月，不會卡在 1 月
+    session.execute(delete(Observation).where(Observation.series_code == "CN_CRUDE_RUNS_NBS",
+                                               Observation.obs_date == date(2026, 3, 1)))
+    session.commit()
+    for day in (date(2026, 2, 27), date(2026, 3, 25), date(2026, 4, 10)):
+        on(day)
+        early = IndicatorEngine(session, cfg)
+        assert list(early.estimate_info("BAL_CN_CRUDE_BALANCE")["periods"])[:2] == ["2026-01-01", "2026-02-01"]
+    on(date(2026, 2, 27))
+    stuck = IndicatorEngine(session, cfg).summary("BAL_CN_CRUDE_D_RUNS")["pending"]
+    assert stuck["period"] == "2026-02-01" and stuck["final"] is True and stuck["late"] is False
+    assert stuck["text"].startswith("2026 年 2 月沒有正式值，缺：中國原油加工量（統計局）（統計局不單獨公佈")
+    on(date(2026, 4, 28))    # 3 月其他數都有了，統計局的過了寬限還沒有：提醒
+    late = IndicatorEngine(session, cfg).summary("BAL_CN_CRUDE_BALANCE")["pending"]
+    assert late["period"] == "2026-03-01" and late["late"] is True and late["final"] is False
+    put(session, "CN_CRUDE_RUNS_NBS", {"2026-03": 6300.0})
 
     # 4 月：隆眾的加工量月初就有，統計局的要到 5 月中。加工量這一項可以用隆眾的先頂上；
     # 平衡還不行：產量、表觀消費都只能沿用 3 月的，沒有一項是 4 月的正式數

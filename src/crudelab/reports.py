@@ -101,7 +101,8 @@ def _pending(name: str, pending: dict | None, unit: str) -> str | None:
         return None
     line = f"{name}：{pending['text']}。"
     if pending["estimate"] is not None:
-        line += f"暫估 {_n(pending['estimate'])} {unit}（{pending['how']}；真數出來後以真數為準）。"
+        after = "" if pending.get("final") else "；真數出來後以真數為準"
+        line += f"暫估 {_n(pending['estimate'])} {unit}（{pending['how']}{after}）。"
     return line
 
 

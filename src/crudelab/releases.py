@@ -101,10 +101,10 @@ def calendar(session: Session, cfg: Config, today: date) -> list[dict]:
     latest = dict(session.execute(select(Observation.series_code, func.max(Observation.obs_date)).where(
         Observation.series_code.in_(codes), Observation.obs_date <= today).group_by(Observation.series_code)).all())
     rows = []
-    for rule in cfg.releases.rules:
+    for number, rule in enumerate(cfg.releases.rules, 1):
         for code in rule.series:
             last = latest.get(code)
-            row = {"code": code, "name_zh": cfg.series[code].name_zh, "publisher": rule.publisher,
+            row = {"code": code, "rule": number, "name_zh": cfg.series[code].name_zh, "publisher": rule.publisher,
                    "verified": rule.verified, "note": rule.note, "last_period": last.isoformat()[:7] if last else None,
                    "next_period": None, "expected": None, "state": None, "text": "還沒有導入過數據"}
             if last is not None:

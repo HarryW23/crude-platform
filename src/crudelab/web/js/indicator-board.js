@@ -49,10 +49,10 @@ function traceNode(n) {
 // 最新一期還不能完整計算：缺什麼、各自什麼情況、暫估多少、怎麼補的。上面的最新值和走勢圖只用完整的月份。
 function pendingBox(summary) {
   const p = summary.pending;
-  return `<div class="msg${p.late ? " warn" : ""}"><b>${esc(p.label)}還不能完整計算。</b>最新值和走勢圖用的是最新的完整月份（${(summary.last_date ?? "").slice(0, 7)}）。
+  return `<div class="msg${p.late ? " warn" : ""}"><b>${esc(p.label)}${p.final ? "沒有正式值" : "還不能完整計算"}。</b>最新值和走勢圖用的是最新的完整月份（${(summary.last_date ?? "").slice(0, 7)}）。
     <ul style="margin:6px 0 6px 18px">${p.missing.map((m) => `<li>缺 ${esc(m.name_zh)}：${esc(m.release?.text ?? "還沒有這一期的數")}${m.last_period ? `（手上最新是 ${m.last_period}）` : ""}</li>`).join("")}</ul>
     ${p.estimate == null ? "缺的數沒法用舊數頂上（上一期也沒有），所以沒有暫估。"
-      : `如果把缺的用舊數頂上，${esc(p.label)}的結果是 <b>${num(p.estimate)}</b> ${esc(unitName(summary.unit))}（暫估：${esc(p.how)}）。真數出來後自動換成正式值；暫估不進信號和回測。`}</div>`;
+      : `如果把缺的用舊數頂上，${esc(p.label)}的結果是 <b>${num(p.estimate)}</b> ${esc(unitName(summary.unit))}（暫估：${esc(p.how)}）。${p.final ? "這一期的數不單獨發佈，不會有正式值；" : "真數出來後自動換成正式值；"}暫估不進信號和回測。`}</div>`;
 }
 
 export async function showIndicator(box, summary) {

@@ -135,7 +135,8 @@ class SeriesDef(Strict):
     kind: SeriesKind
     unit: str
     frequency: Frequency = "daily"
-    valid_days: int | None = Field(default=None, ge=0)   # 一個值最多沿用幾天；缺省按頻率定
+    # 一個值最多沿用幾天；缺省按頻率定。月度、季度序列在公式裡不看它：一個值只用於自己那個期間（見 indicators.PERIODIC）
+    valid_days: int | None = Field(default=None, ge=0)
     contract: str | None = None                          # 連續合約月序：M1 / M2 …
     benchmark: str | None = None
     module: Module = "common"

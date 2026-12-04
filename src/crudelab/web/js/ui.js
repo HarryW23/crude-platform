@@ -74,8 +74,8 @@ export function el(html) {
 export function pendingLine(s, digits = 2) {
   const p = s.pending;
   if (!p) return "";
-  const short = p.label.replace(/^\d+ 年 /, "");
-  const tip = p.text + (p.estimate == null ? "。" : `。暫估是這樣補的：${p.how}。真數出來後自動換成正式值。`);
+  const short = p.period.slice(0, 4) === String(new Date().getFullYear()) ? p.label.replace(/^\d+ 年 /, "") : p.label;   // 不是今年的帶上年份
+  const tip = p.text + (p.estimate == null ? "。" : `。暫估是這樣補的：${p.how}。${p.final ? "" : "真數出來後自動換成正式值。"}`);
   return `<div class="est-line${p.late ? " late" : ""}" title="${esc(tip)}">${short}${p.estimate == null ? "的數還不全" : `暫估 ${num(p.estimate, digits)}`}</div>`;
 }
 

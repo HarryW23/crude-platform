@@ -176,7 +176,7 @@ class IndicatorEngine:
     def estimating(self) -> IndicatorEngine:
         """暫估視圖：月度、季度序列缺數的期間補上之後再算。只用來顯示「如果把缺的用舊數頂上，結果是多少」，
         不進信號、回測和歷史曲線。補法（見 _fill）：登記了替代序列（releases.yaml 的 fallback）的用替代序列那一期的數；
-        否則沿用上一期（最多 releases.max_carry 期；月度總量按日均沿用）。只補到今天所在的期間，不補未來。"""
+        否則沿用上一期（最多 releases.max_carry 期；月度總量按日均沿用）。最新的數之後只補到今天所在的期間。"""
         if self._estimating:
             return self
         if self._estimator is None:
@@ -205,7 +205,7 @@ class IndicatorEngine:
         if rule is not None and rule.fallback:
             raw = self._raw(rule.fallback)
             fallback = pd.Series(raw.to_numpy(dtype=float), index=raw.index.to_period(freq))
-        last = min(pd.Timestamp(self._today()).to_period(freq), by_period.index.max() + self.cfg.releases.max_carry)
+        last = pd.Timestamp(self._today()).to_period(freq)     # 只補到今天所在的期間
         total = s.kind == "flow" and "/d" not in s.unit        # 月度總量（萬噸 / 月）：沿用的是日均，不是總量
         filled: dict[pd.Timestamp, dict] = {}
         out = by_period.copy()
@@ -239,9 +239,9 @@ class IndicatorEngine:
         from . import releases
         if code not in self.cfg.indicators or self.cfg.frequency_of(code) not in PERIODIC or self._pin is not None:
             return None
-        leaves = [c for c in self.dependencies(code)[0] if self.cfg.series[c].frequency in PERIODIC]
-        if not leaves:
-            return None
+        leaves = self.dependencies(code)[0]
+        if not leaves or any(self.cfg.series[c].frequency not in PERIODIC for c in leaves):
+            return None                    # 輸入裡有日度、周度序列（例如官價 + 日度價格）：結果是按天的，沒有「缺一期」
         frequency = self.cfg.frequency_of(code)
         freq = "Q" if frequency == "quarterly" else "M"
         official = self.compute(code)
@@ -288,18 +288,25 @@ class IndicatorEngine:
                                               "how": self._how(filled)}
         pending = None
         done = official[official.index <= cap]
-        if len(done):
-            nxt = (done.index[-1].to_period(freq) + 1).to_timestamp()
-            missing, filled = describe(nxt) if nxt <= cap else ([], [])
-            if missing and real(missing, filled):
-                key = nxt.date().isoformat()
-                label = releases.label(nxt.date()) if frequency == "monthly" else f"{nxt.year} 年 {nxt.quarter} 季度"
-                names = "；".join(f"{m['name_zh']}（{(m['release'] or {}).get('short') or '還沒有'}）" for m in missing)
-                pending = {"period": key, "label": label, "missing": missing,
-                           "estimate": periods[key]["value"] if key in periods else None,
-                           "late": any((m["release"] or {}).get("state") == releases.LATE for m in missing),
-                           "text": f"{label}還不能完整計算，缺：{names}",
-                           "how": periods[key]["how"] if key in periods else None}
+        after = pd.period_range(done.index[-1].to_period(freq) + 1, cap.to_period(freq), freq=freq) if len(done) else []
+        for period in reversed(after):         # 正式值之後、已經有真數的最新一期（中間隔著不發佈的月份也不會卡住）
+            nxt = period.to_timestamp()
+            missing, filled = describe(nxt)
+            if not missing or not real(missing, filled):
+                continue
+            key = nxt.date().isoformat()
+            label = releases.label(nxt.date()) if frequency == "monthly" else f"{nxt.year} 年 {nxt.quarter} 季度"
+            names = "；".join(f"{m['name_zh']}（{(m['release'] or {}).get('short') or '還沒有'}）" for m in missing)
+            states = {(m["release"] or {}).get("state") for m in missing}
+            final = states == {releases.SKIPPED}
+            pending = {"period": key, "label": label, "missing": missing,
+                       "estimate": periods[key]["value"] if key in periods else None,
+                       "late": releases.LATE in states,
+                       # 缺的都是「這個月本來就不發佈」的：不會有正式值，暫估就是能看到的全部
+                       "final": final,
+                       "text": f"{label}{'沒有正式值' if final else '還不能完整計算'}，缺：{names}",
+                       "how": periods[key]["how"] if key in periods else None}
+            break
         if not periods and pending is None:
             return None
         return {"frequency": frequency, "periods": periods, "pending": pending}
@@ -696,9 +703,9 @@ class IndicatorEngine:
         part = points[points["series_code"] == code]
         dates = pd.to_datetime(part["obs_date"])
         ts = pd.Timestamp(on)
-        if s.frequency in PERIODIC:               # 月度、季度：取當天所在期間的那個值
-            start = pd.Timestamp(_period_start(on, s.frequency))
-            part = part[dates == start]
+        if s.frequency in PERIODIC:               # 月度、季度：取當天所在期間的那個值（和 _within_period 一樣按期間找）
+            freq = "Q" if s.frequency == "quarterly" else "M"
+            part = part[dates.dt.to_period(freq) == ts.to_period(freq)]
         else:
             part = part[(dates <= ts) & (dates >= ts - pd.Timedelta(days=tolerance))]
         if part.empty:

@@ -27,12 +27,12 @@ export async function render(main) {
 
 const STATE = { late: ["bad", "晚了"], due: ["warn", "這幾天該出"], not_due: ["", "還沒到時間"], skipped: ["", "這個月不發"] };
 
-// 同一個發佈方、同一天該出、狀態也一樣的序列併成一行（海關分國別有十幾條）
+// 同一條規則、同一天該出、狀態也一樣的序列併成一行（海關分國別有好幾條）
 function releaseTable(rows) {
   if (!rows.length) return '<p class="muted">還沒有登記發佈日曆。</p>';
   const groups = new Map();
   for (const r of rows) {
-    const key = [r.publisher, r.last_period, r.next_period, r.expected, r.state].join("|");
+    const key = [r.rule, r.last_period, r.next_period, r.expected, r.state].join("|");
     if (!groups.has(key)) groups.set(key, { ...r, names: [] });
     groups.get(key).names.push(r.name_zh);
   }
