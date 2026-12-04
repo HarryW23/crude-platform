@@ -164,14 +164,26 @@ def test_restore_safety_checks(loaded, settings, cfg):
         backup.restore(other, cfg, path)
 
 
+def _readable_backup() -> bytes:
+    """只有清單的最小備份：清理只看清單讀不讀得出來（讀不出來的既不佔名額也不刪）。"""
+    data = json.dumps({"format": backup.FORMAT, "app": "crudelab", "files": [], "counts": {}}).encode()
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
+        info = tarfile.TarInfo("manifest.json")
+        info.size = len(data)
+        tar.addfile(info, io.BytesIO(data))
+    return buffer.getvalue()
+
+
 def test_prune_keeps_daily_weekly_monthly(settings, cfg):
     folder = backup.directory(settings, cfg)
     folder.mkdir(parents=True)
     start = datetime(2026, 1, 1, 2, 30, tzinfo=UTC)
+    good = _readable_backup()
     for i in range(300):                                                   # 300 天，每天兩份定時備份
         for hour in (0, 12):
             t = start + timedelta(days=i, hours=hour)
-            (folder / f"crudelab-{t:%Y%m%d-%H%M%S}-scheduled.tar.gz").write_bytes(b"x")
+            (folder / f"crudelab-{t:%Y%m%d-%H%M%S}-scheduled.tar.gz").write_bytes(good)
     (folder / "crudelab-20260105-120000-manual.tar.gz").write_bytes(b"x")
     (folder / "crudelab-20260106-120000-pre-restore.tar.gz").write_bytes(b"x")
     (folder / "something-else.tar.gz").write_bytes(b"x")

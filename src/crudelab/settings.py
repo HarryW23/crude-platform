@@ -108,6 +108,21 @@ def set_local_setting(name: str, value: str | None) -> None:
         raise
 
 
+class SettingsError(RuntimeError):
+    """環境變量或本機設定裡的值不能用。訊息可以直接給人看。"""
+
+
+def _session_hours() -> int:
+    raw = os.environ.get("CRUDELAB_SESSION_HOURS", "").strip() or "12"
+    try:
+        hours = int(raw)
+    except ValueError:
+        hours = 0
+    if hours < 1:           # 0 或負數會讓登錄的 cookie 一發下去就過期：登錄成功卻永遠進不去
+        raise SettingsError(f"CRUDELAB_SESSION_HOURS 必須是正整數（登錄後幾小時要重新登錄），現在是「{raw}」")
+    return hours
+
+
 def _flag(name: str) -> bool:
     return os.environ.get(name, "").strip().lower() in ("1", "on", "true", "yes")
 
@@ -120,5 +135,5 @@ def get_settings() -> Settings:
                     front_url=os.environ.get("CRUDELAB_FRONT_URL", "http://127.0.0.1:8000").rstrip("/"),
                     admin_url=os.environ.get("CRUDELAB_ADMIN_URL", "http://127.0.0.1:8001").rstrip("/"),
                     auth_enabled=_flag("CRUDELAB_AUTH"),
-                    session_hours=int(os.environ.get("CRUDELAB_SESSION_HOURS", "12")),
+                    session_hours=_session_hours(),
                     cookie_secure=_flag("CRUDELAB_COOKIE_SECURE"))

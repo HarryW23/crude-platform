@@ -47,6 +47,10 @@ def create_backtest(body: NewBacktest, session: Session = DB, state: AppState = 
         raise HTTPException(400, "評估間隔必須在 1 到 60 個交易日之間")
     if body.start and body.end and body.start >= body.end:
         raise HTTPException(400, "開始日期必須早於結束日期")
+    service.mark_stale(session)             # 進程被關掉留下的「執行中」不算，否則要等到有人打開列表才能再跑
+    if session.scalar(select(BacktestRun.id).where(BacktestRun.status == "running").limit(1)) is not None:
+        # 一次回測就是幾分鐘的滿載計算，連點幾下會同時起好幾個線程互相拖慢
+        raise HTTPException(409, "已經有一個回測在執行，等它跑完再開始新的")
     try:
         row = service.create(session, service.Options(body.mode, body.start, body.end, body.step), actor)
     except service.BacktestError as exc:

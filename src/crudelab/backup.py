@@ -36,6 +36,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import logging
 import os
 import re
 import shutil
@@ -61,6 +62,7 @@ DB_SQLITE, DB_PG = "database/crudelab.sqlite", "database/postgres.dump"
 ROOTS = ("config/", "data/", "database/")
 SECRET_LIKE = re.compile(r"(^secrets|\.env$|^\.env|\.pem$|\.key$|\.p12$|\.pfx$|^id_rsa|^credentials.*\.json$)", re.I)
 CHUNK = 1 << 20
+log = logging.getLogger("crudelab.backup")
 
 
 class BackupError(Exception):
@@ -123,35 +125,49 @@ def _check_sqlite(path: Path) -> None:
 def _snapshot_sqlite(src: Path, dest: Path) -> None:
     if not src.exists():
         raise BackupError("數據庫文件不存在：還沒有初始化過（crudelab init）")
-    source = sqlite3.connect(f"{src.resolve().as_uri()}?mode=ro", uri=True)
-    target = sqlite3.connect(dest)
     try:
-        source.backup(target)            # SQLite 在線備份：一致快照，包含 WAL 裡已提交的內容
-    finally:
-        target.close()
-        source.close()
+        source = sqlite3.connect(f"{src.resolve().as_uri()}?mode=ro", uri=True)
+        try:
+            target = sqlite3.connect(dest)
+            try:
+                source.backup(target)    # SQLite 在線備份：一致快照，包含 WAL 裡已提交的內容
+            finally:
+                target.close()
+        finally:
+            source.close()
+    except sqlite3.Error as exc:         # 現在的庫已經壞了：報成 BackupError，恢復時才能用 --force 跳過這一步
+        raise BackupError(f"數據庫文件讀不出來，可能已損壞（{type(exc).__name__}）") from None
     _check_sqlite(dest)
 
 
 def _sqlite_facts(path: Path) -> tuple[str | None, dict[str, int]]:
-    conn = sqlite3.connect(path)
     try:
-        tables = [r[0] for r in conn.execute(
-            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")]
-        counts = {t: conn.execute(f'SELECT COUNT(*) FROM "{t}"').fetchone()[0] for t in tables}
-        revision = (conn.execute("SELECT version_num FROM alembic_version").fetchone() or [None])[0] \
-            if "alembic_version" in tables else None
-    finally:
-        conn.close()
+        conn = sqlite3.connect(path)
+        try:
+            tables = [r[0] for r in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")]
+            counts = {t: conn.execute(f'SELECT COUNT(*) FROM "{t}"').fetchone()[0] for t in tables}
+            revision = (conn.execute("SELECT version_num FROM alembic_version").fetchone() or [None])[0] \
+                if "alembic_version" in tables else None
+        finally:
+            conn.close()
+    except sqlite3.Error as exc:
+        raise BackupError(f"數據庫快照讀不出來，可能已損壞（{type(exc).__name__}）") from None
     counts.pop("alembic_version", None)
     return revision, counts
 
 
 def _live_facts() -> tuple[str | None, dict[str, int]]:
+    from sqlalchemy import inspect
+
     from .models import Base
     with db.session_scope() as session:
-        counts = {t.name: session.scalar(select(func.count()).select_from(t)) or 0 for t in Base.metadata.sorted_tables}
-        revision = session.connection().exec_driver_sql("SELECT version_num FROM alembic_version").scalar()
+        # 只數庫裡真的有的表：表結構還沒升級的舊庫（升級前備份、恢復前備份）沒有新版本才加的表
+        existing = set(inspect(session.connection()).get_table_names())
+        counts = {t.name: session.scalar(select(func.count()).select_from(t)) or 0
+                  for t in Base.metadata.sorted_tables if t.name in existing}
+        revision = (session.connection().exec_driver_sql("SELECT version_num FROM alembic_version").scalar()
+                    if "alembic_version" in existing else None)
     return revision, dict(sorted(counts.items()))
 
 
@@ -181,6 +197,20 @@ def _other_pg_connections(settings: Settings) -> list[str]:
     finally:
         engine.dispose()
     return [f"{name}（{addr}）" for name, addr in rows]
+
+
+def _drop_pg_tables(settings: Settings) -> None:
+    """把目標庫裡現有的表全部刪掉（一個事務裡）。pg_restore --clean 只刪備份裡有的表：備份比現在的表結構舊時，
+    之後才加的表會留下來，接着升級表結構就撞上「表已存在」。只刪表，不動 schema 本身（權限、擴展都留着）。"""
+    from sqlalchemy import create_engine, inspect
+    engine = create_engine(settings.database_url)
+    try:
+        with engine.begin() as conn:
+            prepare = conn.dialect.identifier_preparer
+            for name in inspect(conn).get_table_names():
+                conn.exec_driver_sql(f"DROP TABLE IF EXISTS {prepare.quote(name)} CASCADE")
+    finally:
+        engine.dispose()
 
 
 def _run_pg(args: list[str], settings: Settings) -> None:
@@ -361,7 +391,13 @@ def verify(path: Path) -> dict:
     expected = {f["path"]: f for f in manifest["files"]}
     seen: set[str] = set()
     try:
-        with tempfile.TemporaryDirectory(prefix=".crudelab-verify-", dir=path.parent) as tmp:
+        try:
+            holder = tempfile.TemporaryDirectory(prefix=".crudelab-verify-", dir=path.parent)
+        except OSError:
+            # 備份放在只讀的介質上（NAS 快照、寫保護的 U 盤）：旁邊建不了臨時目錄，改用系統的臨時文件夾，
+            # 否則好的備份會因為寫不進去被報成「已損壞」
+            holder = tempfile.TemporaryDirectory(prefix="crudelab-verify-")
+        with holder as tmp:
             for member, stream in _members(path):
                 entry = expected.get(member.name)
                 if entry is None:
@@ -440,7 +476,8 @@ def prune(settings: Settings, cfg: Config) -> list[str]:
     days: set[date] = set()
     weeks: set[tuple[int, int]] = set()
     months: set[tuple[int, int]] = set()
-    for b in scheduled:
+    readable = [b for b in scheduled if not b["error"]]
+    for b in readable:                  # 讀不出來的不佔保留名額：否則幾份壞的會把好的擠出去刪掉
         d = datetime.fromisoformat(b["created_at"]).date()
         iso = d.isocalendar()
         week, month = (iso[0], iso[1]), (d.year, d.month)
@@ -453,11 +490,11 @@ def prune(settings: Settings, cfg: Config) -> list[str]:
         if month not in months and len(months) < rule.keep_monthly:
             months.add(month)
             keep.add(b["name"])
-    if scheduled:
-        keep.add(scheduled[0]["name"])
+    if readable:
+        keep.add(readable[0]["name"])
     target = directory(settings, cfg)
     removed = []
-    for b in scheduled:
+    for b in readable:                  # 讀不出來的也不刪：可能只是暫時讀不到（盤沒掛好），留給人判斷
         if b["name"] not in keep:
             (target / b["name"]).unlink(missing_ok=True)
             removed.append(b["name"])
@@ -492,6 +529,13 @@ def restore(settings: Settings, cfg: Config, path: Path, *, with_config: bool = 
     if manifest.get("revision") and manifest["revision"] not in _known_revisions():
         raise BackupError("這份備份來自更新版本的程序（表結構版本不認識），請先把程序升級到同一版本再恢復")
     current_exists = kind != "sqlite" or _sqlite_path(settings).exists()
+    if current_exists:
+        # 先按「不升級、舊結構也照開」連上現在的庫：否則下面第一次用到數據庫時會自動把它升級到最新，
+        # 恢復前的那份備份就不是原樣的舊庫了（恢復錯了想回去，回到的是被改過的庫）
+        try:
+            db.init_engine(settings, upgrade=False, require_current=False)
+        except Exception as exc:        # 連不上、打不開：正是需要恢復的時候，交給下面的備份步驟報錯或 --force 跳過
+            log.warning("恢復前連接現有數據庫失敗（%s）", type(exc).__name__)
     if current_exists and not force and _service_running():
         raise BackupError("服務還開著（調度器一分鐘內還在運行）。請先關掉 crudelab serve / crudelab scheduler 再恢復，"
                           "確定已經關掉可以加 --force")
@@ -504,6 +548,7 @@ def restore(settings: Settings, cfg: Config, path: Path, *, with_config: bool = 
                 raise BackupError(f"恢復前先備份現有數據，但失敗了：{exc}。如果現有數據已經損壞、確定不需要保留，"
                                   "可以加 --force 跳過") from None
 
+    settings.data_dir.mkdir(parents=True, exist_ok=True)       # 換了新機器：數據目錄可能還不存在
     with tempfile.TemporaryDirectory(prefix=".crudelab-restore-", dir=settings.data_dir) as tmp:
         root = Path(tmp)
         for member, stream in _members(path):
@@ -528,8 +573,15 @@ def restore(settings: Settings, cfg: Config, path: Path, *, with_config: bool = 
                                   "恢復要刪表重建，會一直等它們。請先關掉 crudelab serve / scheduler "
                                   "和其他連着它的客戶端（例如數據庫管理工具）再恢復；數據沒有改動")
             dbname = make_url(settings.database_url).database
-            _run_pg(["pg_restore", "--clean", "--if-exists", "--no-owner", "--single-transaction",
-                     f"--dbname={dbname}", str(root / DB_PG)], settings)
+            if shutil.which("pg_restore") is None:          # 先確認工具在：下面一刪表就回不了頭
+                _run_pg(["pg_restore"], settings)
+            _drop_pg_tables(settings)
+            try:
+                _run_pg(["pg_restore", "--clean", "--if-exists", "--no-owner", "--single-transaction",
+                         f"--dbname={dbname}", str(root / DB_PG)], settings)
+            except BackupError as exc:
+                back = f"恢復前的狀態在備份 {safety} 裡，可以用它恢復回去" if safety else "恢復前沒有做成備份"
+                raise BackupError(f"{exc}。數據庫裡原有的表已經清掉，現在是空的；{back}") from None
         restored_files = 0
         for entry in manifest["files"]:
             arc = entry["path"]

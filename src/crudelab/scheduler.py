@@ -16,6 +16,9 @@ from __future__ import annotations
 import logging
 import os
 import socket
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -31,6 +34,7 @@ from .settings import Settings
 # 多久檢查一次到點的任務。只給測試調短（多進程測試）；平時不用設
 TICK_SECONDS = max(1, int(os.environ.get("CRUDELAB_SCHEDULER_TICK_SECONDS") or 30))
 HEARTBEAT_FRESH = timedelta(minutes=2)
+HEARTBEAT_SECONDS = 30            # 任務執行期間每隔這麼久再報一次心跳（見 _keep_beating）
 log = logging.getLogger("crudelab.scheduler")
 _EPOCH = datetime(2000, 1, 1)
 _last_prune: datetime | None = None
@@ -106,15 +110,46 @@ def _when(job: JobDef) -> str:
     return f"{days} {job.at}"
 
 
+def _beat(session, now: datetime) -> None:
+    beat = session.get(SchedulerHeartbeat, 1)
+    if beat is None:
+        session.add(SchedulerHeartbeat(id=1, at=now, host=socket.gethostname()[:128]))
+    else:
+        beat.at, beat.host = now, socket.gethostname()[:128]
+
+
+@contextmanager
+def _keep_beating(interval: float | None = None) -> Iterator[None]:
+    """這一輪執行任務期間，另起一個線程每隔 HEARTBEAT_SECONDS 報一次心跳。
+
+    心跳平時只在每輪開頭寫一次，而任務是在這一輪裡順序執行的：一個任務跑過兩分鐘（備份、帶解讀的報告、
+    大文件導入），健康檢查就報調度器沒心跳，恢復備份也會以為服務已經關了。只在這一輪進行期間報：
+    這一輪結束線程就停，調度循環自己死掉時心跳照樣會斷。每次只開一個很短的事務，寫不進去（庫正被任務鎖着）
+    就等下一次，不影響任務本身。"""
+    stop = threading.Event()
+
+    def loop() -> None:
+        while not stop.wait(HEARTBEAT_SECONDS if interval is None else interval):
+            try:
+                with db.session_scope() as session:
+                    _beat(session, utcnow())
+            except Exception as exc:                  # 心跳寫不進去不能影響正在跑的任務；下一次再試
+                log.debug("任務執行期間補報心跳失敗（%s）", type(exc).__name__)
+
+    thread = threading.Thread(target=loop, name="scheduler-heartbeat", daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        thread.join(timeout=10)
+
+
 def tick(cfg: Config, settings: Settings, now: datetime | None = None) -> list[dict]:
     """看一遍所有任務，執行到點的。回傳這一輪執行的結果。"""
     now = now or utcnow()
     with db.session_scope() as session:
-        beat = session.get(SchedulerHeartbeat, 1)
-        if beat is None:
-            session.add(SchedulerHeartbeat(id=1, at=now, host=socket.gethostname()[:128]))
-        else:
-            beat.at, beat.host = now, socket.gethostname()[:128]
+        _beat(session, now)
         state = switches.load(session, cfg)
     global _last_prune
     if _last_prune is None or now - _last_prune >= timedelta(hours=6):    # 順便清理沒用的歷史記錄
@@ -125,6 +160,11 @@ def tick(cfg: Config, settings: Settings, now: datetime | None = None) -> list[d
             log.exception("清理任務歷史時出錯")
     if not state[switches.SCHEDULER]:                 # 總開關關著：只報心跳，什麼都不執行
         return []
+    with _keep_beating():
+        return _run_due(cfg, settings, now, state)
+
+
+def _run_due(cfg: Config, settings: Settings, now: datetime, state: dict) -> list[dict]:
     tz = ZoneInfo(cfg.schedule.timezone)
     results = []
     for job in cfg.schedule.jobs:

@@ -190,13 +190,23 @@ def cmd_import(args) -> int:
     from datetime import date
 
     from .imports import ImportFlowError, commit_batch, nothing_importable, preview_file
+    from .ingest import IngestError
     _init()
     path = Path(args.file)
     with db.session_scope() as session:
-        vintage = date.fromisoformat(args.vintage) if args.vintage else None
         try:
-            preview = preview_file(session, get_settings(), path.read_bytes(), path.name, args.source, vintage=vintage)
-        except ImportFlowError as exc:
+            vintage = date.fromisoformat(args.vintage) if args.vintage else None
+        except ValueError:
+            print(f"沒有入庫：--vintage 要寫成 2026-11-30 這樣的日期，現在是「{args.vintage}」", file=sys.stderr)
+            return 1
+        try:
+            data = path.read_bytes()
+        except OSError as exc:
+            print(f"沒有入庫：讀不到文件 {path}（{exc.strerror or type(exc).__name__}）", file=sys.stderr)
+            return 1
+        try:
+            preview = preview_file(session, get_settings(), data, path.name, args.source, vintage=vintage)
+        except (ImportFlowError, IngestError) as exc:
             print(f"沒有入庫：{exc}", file=sys.stderr)
             session.rollback()
             return 1
@@ -221,7 +231,7 @@ def cmd_import(args) -> int:
             replace = conflicts if wanted == ["all"] else wanted
             result = commit_batch(session, preview["batch_id"], replace_manual=replace,
                                   accept_hold=args.accept_hold)
-        except ImportFlowError as exc:
+        except (ImportFlowError, IngestError) as exc:
             print(f"沒有入庫：{exc}", file=sys.stderr)
             session.rollback()
             return 1
@@ -282,7 +292,7 @@ def cmd_pull(args) -> int:
     conn = get_connector(args.source)
     with db.session_scope() as session:
         try:
-            observations = conn.fetch(list(session.scalars(select(Series))), None, None)
+            observations = conn.fetch(list(session.scalars(select(Series).where(Series.active))), None, None)
         except ConnectorNotReady as exc:
             print(f"無法取數：{exc}", file=sys.stderr)
             return 1
@@ -328,6 +338,17 @@ def cmd_coverage(args) -> int:
     missing = [c for c in codes if c not in stats]
     print(f"\n共 {len(codes)} 條，有數據 {len(stats)} 條" + (f"，沒取到：{'、'.join(missing)}" if missing else ""))
     return 0
+
+
+def _positive_seconds(text: str) -> int:
+    """--loop 的值：0 或負數會變成不停地連續檢查（或直接出錯），不如一開始就說清楚。"""
+    try:
+        value = int(text)
+    except ValueError:
+        value = 0
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"要給正整數的秒數，例如 60（現在是「{text}」）")
+    return value
 
 
 def cmd_watchdog(args) -> int:
@@ -797,7 +818,7 @@ def cmd_local(args) -> int:
     try:
         if args.action == "set":
             if args.value is None:
-                print("請給出要設定的值，例如：crudelab local set CRUDELAB_LLM_PROVIDER deepseek", file=sys.stderr)
+                print("請給出要設定的值，例如：crudelab local set CRUDELAB_SESSION_HOURS 24", file=sys.stderr)
                 return 1
             set_local_setting(args.name, args.value)
             print(f"已設定 {args.name}={args.value}（{local_settings_path()}）。重新啟動後生效。")
@@ -1099,7 +1120,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--require-scheduler", action="store_true", help="調度器沒有心跳也算有問題（檢查後台時用）")
     p.add_argument("--failures", type=int, default=2, help="連續失敗幾次才告警（預設 2，避免重啟時誤報）")
     p.add_argument("--channel", action="append", help="只發到這個渠道（可重複）；不給就發所有 default 渠道")
-    p.add_argument("--loop", type=int, metavar="秒", help="常駐：每隔這麼多秒檢查一次；不給就檢查一次後退出")
+    p.add_argument("--loop", type=_positive_seconds, metavar="秒", help="常駐：每隔這麼多秒檢查一次；不給就檢查一次後退出")
     p.add_argument("--no-notify", action="store_true", help="只檢查不發通知（試用時用）")
     p.set_defaults(func=cmd_watchdog)
     p = sub.add_parser("user", help="帳號管理")
@@ -1123,8 +1144,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "secret" and args.action != "list" and not args.name:
         parser.error("這個操作需要給密鑰名")
     from . import credentials
+    from .settings import SettingsError
     credentials.install_log_redaction()
-    return args.func(args)
+    try:
+        return args.func(args)
+    except SettingsError as exc:        # 環境變量寫錯了：說清楚是哪一項，不給一屏堆棧
+        print(exc, file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

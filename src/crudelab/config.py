@@ -243,6 +243,9 @@ def _load_master(ld: _Loader, cfg: Config) -> None:
     """字典：單位、地區、品種、數據源。"""
     master = ld.dir / "master"
     unit_doc = ld.read(master / "units.yaml") or {}
+    if not isinstance(unit_doc, dict):      # 寫成了列表或一段文字：報成配置錯誤（熱載入時繼續用舊配置），而不是程序出錯
+        ld.errors.append(f"{ld.rel(master / 'units.yaml')}：最外層應該是 atoms: 和 units: 兩段，現在不是")
+        unit_doc = {}
     cfg.atoms = {a.code for a in ld.items(AtomDef, master / "units.yaml", unit_doc.get("atoms", []))}
     cfg.units = ld.keyed(ld.items(UnitDef, master / "units.yaml", unit_doc.get("units", [])), "單位")
     cfg.locations = ld.keyed(ld.items(LocationDef, master / "locations.yaml"), "地區")
@@ -391,10 +394,17 @@ def _validate_dictionary(cfg: Config) -> list[str]:
 
     owner_of: dict[str, str] = {}
     for s in cfg.series.values():
-        for alias in (s.code, s.name_zh, *s.aliases):
+        # 路透代碼（lseg.ric）也算別名：同步到數據庫時它和別名登記在一起（master.sync_to_db），導入靠它認列。
+        # 兩條序列寫了同一個 RIC 時只有先登記的那條生效，另一條的數據會悄悄進錯序列
+        for alias in (s.code, s.name_zh, *s.aliases, *([s.lseg.ric] if s.lseg else [])):
             norm = normalize_alias(alias)
             if norm and owner_of.setdefault(norm, s.code) != s.code:
                 errors.append(f"別名「{alias}」同時指向 {owner_of[norm]} 和 {s.code}")
+    # 在這裡才引入：data_needs 反過來要用這個模塊
+    from .data_needs import PROVIDERS
+    for s in cfg.series.values():
+        if s.provider is not None and s.provider not in PROVIDERS:
+            errors.append(f"序列 {s.code}：provider {s.provider} 不認識，可用的：{'、'.join(PROVIDERS)}")
 
     for s in cfg.series.values():
         if s.calendar is not None and s.calendar not in cfg.calendars:

@@ -22,7 +22,7 @@ import re
 import stat
 import tempfile
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 # 系統認得的密鑰。新增數據源或模型供應商時在這裡登記，否則 get() 會拒絕、脫敏也遮不到。
 KNOWN: dict[str, str] = {
@@ -196,9 +196,13 @@ def _known_values() -> list[str]:
                 continue
             values.add(value)
             if "://" in value:                      # 連接串：密碼單獨也要遮
-                password = urlsplit(value).password
+                try:
+                    password = urlsplit(value).password
+                except ValueError:                  # 連接串寫壞了（例如方括號不成對）：脫敏不能因此報錯，整串照遮
+                    password = None
                 if password:
                     values.add(password)
+                    values.add(unquote(password))   # 連接串裡的密碼是轉義過的（%40），報錯裡出現的常是原樣（@）
     return sorted((v for v in values if len(v) >= _MIN_REDACT_LENGTH), key=len, reverse=True)
 
 
@@ -212,21 +216,47 @@ def redact(text: object) -> str:
     return out
 
 
+def _redact_record(record: logging.LogRecord) -> None:
+    try:
+        message = record.getMessage()
+    except Exception:                               # 格式和參數對不上：不能讓打日誌的那行代碼因此報錯
+        message = f"{record.msg} {record.args!r}"
+    record.msg, record.args = redact(message), None
+    if record.exc_info and record.exc_info[0] is not None:    # 把異常堆棧先排成文字再遮，之後就不會再按原樣排一次
+        record.exc_text = redact(logging.Formatter().formatException(record.exc_info))
+        record.exc_info = None
+    elif record.exc_text:
+        record.exc_text = redact(record.exc_text)
+
+
 class _RedactingFilter(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
-        record.msg, record.args = redact(record.getMessage()), None
-        if record.exc_info:                         # 把異常堆棧先排成文字再遮，之後就不會再按原樣排一次
-            record.exc_text = redact(logging.Formatter().formatException(record.exc_info))
-            record.exc_info = None
-        elif record.exc_text:
-            record.exc_text = redact(record.exc_text)
+        _redact_record(record)
         return True
+
+
+def _install_record_factory() -> None:
+    """日誌記錄一建立就脫敏。掛在 handler 上的過濾器只管得到安裝那一刻已經存在的 handler，而且
+    crudelab.jobs、sqlalchemy 這些子日誌器的記錄不經過根日誌器的過濾器；沒配 handler 時 Python 還會把
+    警告以上的記錄直接打到 stderr。在建立記錄的地方遮，就和記錄從哪個日誌器來、handler 什麼時候加的都無關。"""
+    current = logging.getLogRecordFactory()
+    if getattr(current, "_crudelab_redacting", False):
+        return
+
+    def factory(*args, **kwargs) -> logging.LogRecord:
+        record = current(*args, **kwargs)
+        _redact_record(record)
+        return record
+
+    factory._crudelab_redacting = True              # type: ignore[attr-defined]
+    logging.setLogRecordFactory(factory)
 
 
 def install_log_redaction() -> None:
     """給所有日誌輸出加上脫敏，並關掉會把完整請求網址打出來的第三方日誌。重複調用無害。"""
     for name in ("httpx", "httpcore"):              # 這兩個在 INFO 級別會打印完整網址（EIA 的 key 在網址裡）
         logging.getLogger(name).setLevel(logging.WARNING)
+    _install_record_factory()
     target = logging.getLogger()
     loggers = [target, *(logging.getLogger(n) for n in ("uvicorn", "uvicorn.error", "uvicorn.access", "alembic"))]
     for logger in loggers:

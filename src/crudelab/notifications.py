@@ -187,10 +187,16 @@ def decide(session: Session, cfg: Config, run: JobRun) -> str | None:
         return None
     if previous != "failed":
         return "failure"
-    last_sent = session.scalar(select(Notification.created_at).where(
+    last = session.execute(select(Notification.created_at, Notification.results, Notification.event).where(
         Notification.job_code == run.job_code, Notification.event.in_(("failure", "reminder")))
-        .order_by(Notification.id.desc()).limit(1))
-    if last_sent is None or utcnow() - last_sent >= timedelta(hours=rules.repeat_hours):
+        .order_by(Notification.id.desc()).limit(1)).first()
+    if last is None:
+        return "reminder"
+    if last.results and not any(v == "ok" for v in last.results.values()):
+        # 上一條試着發了、但一個渠道都沒送到（網絡斷了、對方接口出錯）：等於沒人收到，不能按「已經提醒過」
+        # 壓住後面的。沒有任何渠道可發（results 是空的）不算，照常按間隔，否則每次失敗都白記一條
+        return last.event
+    if utcnow() - last.created_at >= timedelta(hours=rules.repeat_hours):
         return "reminder"
     return None
 

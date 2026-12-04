@@ -1,7 +1,7 @@
 """總覽、字典、日誌、維護。"""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -61,8 +61,8 @@ def meta(state: AppState = Depends(get_state)):
 
 
 @admin_router.get("/audit")
-def audit(limit: int = 200, session: Session = DB):
-    rows = session.scalars(select(AuditLog).order_by(AuditLog.id.desc()).limit(min(limit, 1000)))
+def audit(limit: int = Query(200, ge=1, le=1000), session: Session = DB):
+    rows = session.scalars(select(AuditLog).order_by(AuditLog.id.desc()).limit(limit))
     return [{"ts": a.ts, "actor": a.actor, "action": a.action, "entity": a.entity,
              "entity_id": a.entity_id, "detail": a.detail} for a in rows]
 

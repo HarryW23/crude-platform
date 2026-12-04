@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from ...data_needs import ric_of
 from ...ingest import IngestError, Obs, load_points, load_points_cached, write_observations
 from ...models import AuditLog, Observation, ObservationRevision
-from ..deps import DB, AppState, get_actor, get_state
+from ..deps import DB, AppState, get_actor, get_as_of, get_state
 
 router = APIRouter(tags=["series"])                # 兩個站點都有：只讀
 admin_router = APIRouter(tags=["series-admin"])    # 只在後台：錄入數據
@@ -49,11 +49,12 @@ def list_series(session: Session = DB, state: AppState = Depends(get_state)):
 
 
 @router.get("/series/{code}/data")
-def series_data(code: str, start: date | None = None, end: date | None = None, as_of: datetime | None = None,
+def series_data(code: str, start: date | None = None, end: date | None = None,
+                as_of: datetime | None = Depends(get_as_of),
                 session: Session = DB, state: AppState = Depends(get_state)):
     if code not in state.cfg.series:
         raise HTTPException(404, f"沒有名為 {code} 的序列")
-    df = load_points(session, [code], start, end, as_of=as_of.replace(tzinfo=None) if as_of else None)
+    df = load_points(session, [code], start, end, as_of=as_of)
     return [{"date": r.obs_date, "value": r.value, "source": r.source_code, "ref": r.source_ref}
             for r in df.itertuples()]
 

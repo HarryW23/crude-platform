@@ -50,6 +50,8 @@ def probe(url: str, require_scheduler: bool, timeout: float = TIMEOUT) -> Probe:
         data = response.json()
     except ValueError:
         data = {}
+    if not isinstance(data, dict):          # 回的是 JSON 但不是我們的格式（null、列表……，例如端口上是別的程序）
+        data = {}
     if response.status_code == 200 and data.get("status") == "ok":
         return Probe(True, "正常")
     checks = data.get("checks") or {}

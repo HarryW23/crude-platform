@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -25,10 +25,10 @@ def schedule_status(state: AppState = Depends(get_state)):
 
 
 @admin_router.get("/schedule/runs")
-def runs(limit: int = 100, job: str | None = None, session: Session = DB,
+def runs(limit: int = Query(100, ge=1, le=500), job: str | None = None, session: Session = DB,
          state: AppState = Depends(get_state)):
     tz = ZoneInfo(state.cfg.schedule.timezone)
-    return [scheduler.run_view(r, tz) for r in jobs.recent_runs(session, min(limit, 500), job)]
+    return [scheduler.run_view(r, tz) for r in jobs.recent_runs(session, limit, job)]
 
 
 @admin_router.post("/schedule/{code}/run")

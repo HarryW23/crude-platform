@@ -51,6 +51,8 @@ def required_role(site: str, method: str, path: str) -> str | None:
         return None
     if site == "admin":
         return "admin"
+    if path == "/api/auth/password":        # 改自己的密碼：登錄了就能改，只讀帳號也一樣
+        return "viewer"
     if method in SAFE_METHODS or any(p.match(path) for p in READ_ONLY_POSTS):
         return "viewer"
     return "analyst"
@@ -58,12 +60,14 @@ def required_role(site: str, method: str, path: str) -> str | None:
 
 def guard(request: Request, state: AppState = Depends(get_state), session: Session = DB) -> None:
     request.state.user = None
-    if not state.settings.auth_enabled:
-        return
+    # 來源檢查不管有沒有開登錄都做：沒開登錄時，瀏覽器裡打開的任何別的網頁都能向 127.0.0.1 發不帶內容的 POST
+    #（撤銷導入、執行任務……），攔它只能靠這裡。瀏覽器的跨站寫請求一定帶 Origin；命令行、腳本不帶，不受影響
     if request.method not in SAFE_METHODS:
         origin = request.headers.get("origin")
         if origin and urlparse(origin).netloc != request.headers.get("host"):
             raise HTTPException(403, "請求來源和本站不一致，已拒絕")
+    if not state.settings.auth_enabled:
+        return
     user = auth.resolve_session(session, request.cookies.get(COOKIE))
     request.state.user = user
     needed = required_role(state.site, request.method, request.url.path)

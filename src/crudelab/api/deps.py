@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Iterator
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
@@ -27,7 +27,14 @@ SYNC_ATTEMPTS = 3               # 幾個進程同時同步同一份新配置會�
 
 
 def _fingerprint(config_dir: Path) -> tuple:
-    return tuple(sorted((str(p), p.stat().st_mtime_ns, p.stat().st_size) for p in config_dir.rglob("*.yaml")))
+    found = []
+    for p in config_dir.rglob("*.yaml"):
+        try:
+            info = p.stat()
+        except OSError:             # 編輯器的臨時文件、鎖文件：列出來之後、讀狀態之前就沒了（或是斷掉的鏈接）
+            continue
+        found.append((str(p), info.st_mtime_ns, info.st_size))
+    return tuple(sorted(found))
 
 
 class AppState:
@@ -112,7 +119,11 @@ def get_actor(request: Request) -> str:
 
 
 def get_as_of(as_of: datetime | None = Query(None, description="還原這個時點（UTC）當時的數據")) -> datetime | None:
-    return as_of.replace(tzinfo=None) if as_of else None
+    if as_of is None:
+        return None
+    if as_of.tzinfo is not None:            # 帶時區的（例如 +08:00）先換成 UTC 再去掉時區，否則差出一個時區的小時數
+        as_of = as_of.astimezone(UTC)
+    return as_of.replace(tzinfo=None)
 
 
 def get_engine(session: Session = DB, state: AppState = Depends(get_state),

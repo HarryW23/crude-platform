@@ -115,9 +115,18 @@ def _import_folder(session: Session, cfg: Config, settings: Settings, job: JobDe
             entry.update(inserted=result["inserted"], updated=result["updated"],
                          unmapped=result["unmapped_columns"], warnings=preview["warnings"],
                          manual_kept=result["manual_kept"])
+            # 先提交再移文件：文件進了 done/ 就不會再被導入，數據必須已經真的寫進庫裡。
+            # 否則後面的文件或移動出錯、整個任務回滾時，done/ 裡的文件對應的數據就丟了
+            session.commit()
             target = folder / "done"
         except (ImportFlowError, IngestError, OSError) as exc:
             entry["error"] = credentials.redact(exc)
+            failed += 1
+            target = folder / "failed"
+        except Exception as exc:      # 意料之外：只丟掉這個文件沒提交的部分，其他文件照常導入；原文進日誌（有脫敏）
+            session.rollback()
+            log.exception("收件夾任務 %s 導入 %s 時發生未預期的錯誤", job.code, path.name)
+            entry["error"] = f"未預期的錯誤（{type(exc).__name__}），詳情見服務器日誌"
             failed += 1
             target = folder / "failed"
         shutil.move(str(path), str(target / f"{stamp}_{path.name}"))
@@ -146,10 +155,14 @@ def _report(session: Session, cfg: Config, settings: Settings, job: JobDef) -> R
     if job.narrative:
         from .llm import LLMError, LLMNotConfigured, get_provider
         from .llm.tasks import write_narrative
+        # 報告先提交再調大模型：調用的用量記錄是另開連接寫的，這裡還握著沒提交的寫入的話，
+        # SQLite 上兩邊互相等到超時，報告也跟著回滾。先提交還保證解讀失敗時報告本身留得住
+        session.commit()
         try:
             provider = get_provider("narrative", cfg.llm)
             result = write_narrative(provider, report.markdown, report_service.KINDS[_kind(job)])
             report.narrative, report.narrative_meta = result.pop("text"), result
+            session.commit()
             message += "，含大模型解讀" + ("" if result["guard_passed"] else "（數字核對未通過）")
         except LLMNotConfigured:
             message += "；大模型未配置，沒有寫解讀"
