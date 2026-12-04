@@ -260,7 +260,7 @@ WTI 休斯頓 2019-02-25 是錯價；TD3C 2026-06-29、米德蘭 2020-04-13 和 
   原油出口（`CN_CRUDE_EXPORTS`）有些月份海關不公佈，沒有登記，登記了會月月誤報。
 - 提示（`pending`）指的是正式值之後、已經有真數的**最新**一期；缺的都是「本來就不發佈」的月份時 `final = true`，頁面上不說「真數出來後替換」。
 - 沒有數據庫遷移。要撤回：`git revert` 9cf328c 和它後面那個修複查問題的提交（或回到分支 `restore-before-monthly-estimates`）。
-- **複查找到、沒有動、等他定的一處**：`CIF_CN_ARAB_LIGHT` / `_ARAB_MEDIUM` / `_BASRAH_MEDIUM`（以及用到它們的 `CN_CRUDE_ARAB_MEDIUM_CNY_T`、
+- **複查找到、他說不用改的一處（2026-12-04 問過，回答「不用」，不要再提）**：`CIF_CN_ARAB_LIGHT` / `_ARAB_MEDIUM` / `_BASRAH_MEDIUM`（以及用到它們的 `CN_CRUDE_ARAB_MEDIUM_CNY_T`、
   `ARB_SC_VS_ARAB_MEDIUM`）寫了 `ffill_limit: 14`（為了周度更新的運費），連帶把子指標 `OUT_*`（官價 + 當月均價）也沿用 14 天：
   月初新官價沒錄時，會拿上月月底的離岸價加本月運費。以前就這樣，改了會動數（他庫裡這幾個指標現在沒有數，要手錄官價升貼水才有）。
   想改的話：讓 `ffill_limit` 不作用在按期間對齊的子指標上。
