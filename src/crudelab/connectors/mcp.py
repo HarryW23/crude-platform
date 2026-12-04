@@ -90,6 +90,7 @@ class MCPClient:
         if resp.status_code == 429:
             raise MCPRateLimited(f"{self.name}說請求太頻繁（429），請稍後再試")
         if resp.status_code == 404 and self._session:
+            self._session, self._open = None, False            # 丟掉過期的會話，下次調用才會真的重新連接
             raise MCPError(f"{self.name}的會話已過期（404），下次調用會重新連接")
         if resp.status_code >= 300:
             raise MCPError(f"{self.name}回報錯誤 {resp.status_code}")
@@ -119,8 +120,8 @@ class MCPClient:
                                            "clientInfo": {"name": "crudelab", "version": "1"}}) or {}
         self.protocol = result.get("protocolVersion") or self.protocol
         self.server_info = result.get("serverInfo") or {}
-        self._open = True
         self._send("notifications/initialized", notification=True)
+        self._open = True
 
     def close(self) -> None:
         if self._own_client:

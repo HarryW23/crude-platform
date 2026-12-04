@@ -36,6 +36,9 @@ def check_totals(rows: list[tuple[str, list]]) -> None:
             group.append(row)
             continue
         parts = totals if label == GRAND_TOTAL and totals else group
+        if any(len(r) != len(row) for r in parts):
+            raise MomrError(f"{where}：合計行「{row[0]}」和上面各行的列數不一樣，沒法逐列核對。這個文件沒有導入，"
+                            "請改用導入模板貼上")
         for j in range(1, len(row)):
             values = [parse_number(r[j]) for r in parts]
             stated = parse_number(row[j])
@@ -116,14 +119,22 @@ def read_pages(pages: list[str]) -> dict[str, list[list]]:
         raise MomrError(f"{rows[0][0] if rows else '這個 PDF'}：表裡沒有任何合計行（Total OPEC / Total DoC），"
                         "國別數字無法用月報的合計核對，這個文件沒有導入。請確認是完整的月報 PDF")
     check_totals(rows)
-    for p, text in enumerate(pages, 1):
-        balance = _balance(text, p)
-        if balance is not None:
-            out[f"第{p}頁 供需平衡"] = balance
-            break
-    if not out and missed:
+    if not out and missed:                 # 先查產量表：平衡表讀出來了，也不能蓋住「產量表讀不出」
         raise MomrError(f"{missed[0]} 讀不出：找不到表頭寫著 Secondary sources 的表身。"
                         "這個文件沒有導入，請改用導入模板貼上")
+    failed: MomrError | None = None
+    for p, text in enumerate(pages, 1):
+        try:
+            balance = _balance(text, p)
+        except MomrError as exc:           # 目錄頁、正文裡提到表名的頁也有那句標題：先記下，後面的頁找到真表就不算錯
+            failed = failed or exc
+            continue
+        if balance is not None:
+            out[f"第{p}頁 供需平衡"] = balance
+            failed = None
+            break
+    if failed is not None:
+        raise failed
     if not out:
         raise MomrError("這個 PDF 裡沒有找到 OPEC 月報的二手來源產量表"
                         "（標題含 crude oil production based on secondary sources）。目前 PDF 只支援 OPEC 月報")

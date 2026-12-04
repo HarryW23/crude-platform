@@ -288,7 +288,7 @@ def contract_info(frame) -> dict[date, tuple[str, str]]:
     if not present:
         return {}
     out = {}
-    for ts, row in zip(frame.index, frame.itertuples(index=False), strict=True):
+    for ts, row in zip(frame.index, frame.itertuples(index=False)):   # 不用 strict=：公用機可能是 Python 3.9
         values = []
         for f in CONTRACT_FIELDS:
             v = row[columns.index(f)] if f in present else None

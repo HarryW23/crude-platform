@@ -39,7 +39,7 @@ class Jin10QuoteConnector(PullConnector):
     def fetch(self, series: list[Series], start: date | None, end: date | None) -> list[Obs]:
         from .. import jin10
         from ..models import utcnow
-        from .mcp import MCPError
+        from .mcp import MCPError, MCPRateLimited
         try:
             client = jin10.Jin10(self._config(), self._client)
         except jin10.Jin10NotReady as exc:
@@ -56,7 +56,10 @@ class Jin10QuoteConnector(PullConnector):
                         continue
                     try:
                         got = jin10.close_on(client, code, day)
-                    except jin10.Jin10LimitReached as exc:
+                    except (jin10.Jin10LimitReached, MCPRateLimited) as exc:
+                        # 額度用完 / 對方限流：已經取到的留下（金十只留一個交易日的分鐘線，丟了補不回來），其餘下次再取
+                        if out:
+                            return out
                         raise ConnectorNotReady(str(exc)) from None
                     except MCPError as exc:
                         raise ConnectorError(f"{exc}（品種 {code}）") from None

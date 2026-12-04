@@ -38,6 +38,8 @@ if exist "%STAMP%" set /p HAVE=<"%STAMP%"
 set "NEED="
 if not exist ".venv\Scripts\crudelab.exe" set "NEED=1"
 if not "%HAVE%"=="%WANT%" set "NEED=1"
+rem certutil 被禁用時算不出校驗碼（只剩一個 -）：每次都裝一遍，已經裝好的話很快
+if "%WANT%"=="-" set "NEED=1"
 if defined NEED (
   if exist "%STAMP%" echo 依賴有變化，正在更新，需要聯網，請稍候...
   ".venv\Scripts\python.exe" -m pip install --quiet --disable-pip-version-check -e . -c constraints.txt

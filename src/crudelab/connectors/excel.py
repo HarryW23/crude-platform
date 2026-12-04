@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import csv
+import posixpath
 import re
 import zipfile
 from collections.abc import Callable
@@ -35,6 +36,7 @@ from ..periods import is_quarter, parse_period
 MAX_ROWS, MAX_COLS, HEADER_DEPTH = 200_000, 16_384, 12
 _DATE_FORMATS = ("%Y-%m-%d", "%Y/%m/%d", "%Y.%m.%d", "%Y%m%d", "%d-%b-%Y", "%d %b %Y", "%d-%b-%y",
                  "%b %d, %Y", "%Y年%m月%d日", "%d/%m/%Y")
+_SLASH_DATE = re.compile(r"^(\d{1,2})/(\d{1,2})/\d{4}$")
 _TIME_TAIL = re.compile(r"[ T]\d{1,2}:\d{2}(:\d{2})?(\.\d+)?$")
 
 Resolver = Callable[[str], str | None]   # 列名 → 序列代碼（找不到回 None）
@@ -74,6 +76,8 @@ def parse_date(value) -> date | None:
         return value
     if isinstance(value, bool) or value is None:
         return None
+    if isinstance(value, float) and value.is_integer():      # .xls 裡的數字格都是浮點：20260115.0
+        value = int(value)
     if isinstance(value, int) and 19000101 <= value <= 21001231:
         value = str(value)
     if not isinstance(value, str):
@@ -295,24 +299,40 @@ def _xlsx_merges(path: Path, live: LiveCells | None = None) -> dict[str, list[tu
                 target = targets.get(sheet.get(f"{ns_rel}id"))
                 if not target:
                     continue
-                member = target.lstrip("/") if target.startswith("/") else f"xl/{target}"
-                ranges = []
-                with z.open(member) as fh:
-                    for _event, el in iterparse(fh):
-                        if el.tag == f"{ns_main}mergeCell" and el.get("ref"):
-                            c0, r0, c1, r1 = range_boundaries(el.get("ref"))
-                            ranges.append((r0 - 1, c0 - 1, r1 - 1, c1 - 1))
-                        elif el.tag == f"{ns_main}c" and live is not None:
-                            f, v = el.find(f"{ns_main}f"), el.find(f"{ns_main}v")
-                            live.cell(sheet.get("name"), el.get("r"), f.text if f is not None else None,
-                                      v.text if v is not None and el.get("t") == "e" else None)
-                        elif el.tag == f"{ns_main}row":
-                            el.clear()                         # 數據行不需要：讀過就丟，保持內存小
+                # 路徑相對於 xl/（"worksheets/sheet1.xml"、"../xl/worksheets/sheet1.xml"），或以 / 開頭的絕對路徑
+                member = target.lstrip("/") if target.startswith("/") else posixpath.normpath(f"xl/{target}")
+                try:                                           # 一張表讀不了，不連累其他表
+                    ranges = _sheet_merges(z, member, sheet.get("name"), live, ns_main, range_boundaries, iterparse)
+                except (KeyError, ValueError, TypeError, OSError, SyntaxError):
+                    continue
                 if ranges:
                     out[sheet.get("name")] = ranges
     except (KeyError, ValueError, zipfile.BadZipFile, OSError, SyntaxError):
         return {}
     return out
+
+
+def _sheet_merges(z, member: str, name: str, live: LiveCells | None, ns_main: str, range_boundaries, iterparse) -> list:
+    ranges = []
+    shared: dict[str, str] = {}            # 共享公式：只有第一格寫了公式文字，後面的格子只帶編號（si）
+    with z.open(member) as fh:
+        for _event, el in iterparse(fh):
+            if el.tag == f"{ns_main}mergeCell" and el.get("ref"):
+                c0, r0, c1, r1 = range_boundaries(el.get("ref"))
+                if None not in (c0, r0, c1, r1):               # 整行、整列的合併（"1:1"）沒有邊界：不展開
+                    ranges.append((r0 - 1, c0 - 1, r1 - 1, c1 - 1))
+            elif el.tag == f"{ns_main}c" and live is not None:
+                f, v = el.find(f"{ns_main}f"), el.find(f"{ns_main}v")
+                formula = f.text if f is not None else None
+                if f is not None and f.get("t") == "shared" and f.get("si") is not None:
+                    if formula:
+                        shared[f.get("si")] = formula
+                    else:
+                        formula = shared.get(f.get("si"))
+                live.cell(name, el.get("r"), formula, v.text if v is not None and el.get("t") == "e" else None)
+            elif el.tag == f"{ns_main}row":
+                el.clear()                                     # 數據行不需要：讀過就丟，保持內存小
+    return ranges
 
 
 def _read_xls(path: Path) -> tuple[dict[str, list[list]], dict[str, str]]:
@@ -407,6 +427,14 @@ def _parse_sheet(name: str, grid: list[list], resolver: Resolver,
     if transposed:
         grid = [list(col) for col in zip(*grid)]
         col_counts, _ = date_counts(grid)
+    # 斜線日期按「日/月/年」讀。一列裡出現「12/25/2026」這種第二段大於 12 的，說明是美式「月/日/年」：
+    # 照舊讀會把 1–12 日的錯成別的月份、13 日以後的整行丟掉，而且不報錯。不猜，直接請使用者改寫法
+    for j in range(len(grid[0])):
+        slash = [m for row in grid if isinstance(row[j], str) and (m := _SLASH_DATE.match(row[j].strip()))]
+        us = next((m.group(0) for m in slash if int(m.group(2)) > 12 >= int(m.group(1))), None)
+        if us is not None and len(slash) >= 2:
+            raise ValueError(f"工作表「{name}」的日期像是美式的「月/日/年」寫法（例如 {us}），平台按「日/月/年」讀。"
+                             "請把日期改成 2026-11-25 這種寫法（或在 Excel 裡設成日期格式）再導入")
     if max(col_counts) < 2:
         return SheetPreview(name, "unrecognized", note="找不到日期列（至少要有兩個日期）"), []
 
@@ -506,7 +534,7 @@ def _parse_sheet(name: str, grid: list[list], resolver: Resolver,
 
 
 _NO_VALUE = {"-", "–", "—", "n.a.", "na", "n/a", "...", ".."}           # PDF 表格裡「沒有數」的寫法
-_MONTH_TOKEN = re.compile(r"^[A-Za-z]{3}$")
+_MONTH_TOKEN = re.compile(r"^(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)$", re.I)   # WTI 75 不是月份
 
 
 def tokens(text: str) -> list[str]:

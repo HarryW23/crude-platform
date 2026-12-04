@@ -216,13 +216,14 @@ class RollRule(Strict):
         for md in self.not_eve_of:
             try:
                 date(2000, int(md[:2]), int(md[3:]))
-                assert len(md) == 5 and md[2] == "-"
+                assert len(md) == 5 and md[2] == "-" and (md[:2] + md[3:]).isdigit()
             except (ValueError, AssertionError):
                 raise ValueError(f"not_eve_of 的 {md!r} 要寫成 MM-DD，例如 12-25") from None
         if self.count_from_day and not isinstance(self.day, int):
             raise ValueError("count_from_day 只用於整數 day（last_business 沒有「那個日曆日」）")
         for key in self.overrides:
-            if len(key) != 7 or key[4] != "-" or not key[:4].isdigit() or not 1 <= int(key[5:] or 0) <= 12:
+            if (len(key) != 7 or key[4] != "-" or not (key[:4] + key[5:]).isdigit()
+                    or not 1 <= int(key[5:]) <= 12):
                 raise ValueError(f"overrides 的鍵必須寫成 YYYY-MM：{key}")
         return self
 

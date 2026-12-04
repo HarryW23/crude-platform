@@ -53,13 +53,15 @@ def read_contracts(path: Path) -> dict[str, list[tuple[date, str, str]]]:
         for n, row in enumerate(reader, 2):
             if not row:
                 continue
+            if len(row) < 5:
+                raise ValueError(f"{path.name} 第 {n} 行只有 {len(row)} 列（應有五列）")
             try:
                 day = date.fromisoformat(row[0][:10])
             except ValueError:
                 raise ValueError(f"{path.name} 第 {n} 行的日期看不懂：{row[0]}") from None
             out.setdefault(row[1], []).append((day, row[3].strip(), row[4].strip()))
-    for rows in out.values():
-        rows.sort()
+    for code, rows in out.items():                 # 同一天出現兩次（幾個文件接在一起）：留後面那一行
+        out[code] = sorted({day: (day, ltd, month) for day, ltd, month in rows}.values())
     return out
 
 

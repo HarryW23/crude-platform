@@ -38,8 +38,8 @@ def _text(cell) -> str:
 def _is_day(cell) -> bool:
     if isinstance(cell, (datetime, date)):
         return True
-    text = str(cell or "").strip()
-    return len(text) >= 8 and text[:4].isdigit() and text[4] in "-/年."
+    from .excel import parse_date  # 文字日期（含 2026-09、2026年9月、2026Q3）和一般表格同一套認法
+    return parse_date(cell) is not None
 
 
 def _layout(grid: list[list]) -> tuple[int, int] | None:

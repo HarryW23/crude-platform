@@ -18,8 +18,6 @@ import re
 from datetime import date
 from pathlib import Path
 
-from ..periods import parse_period
-
 PREFIX = "kpler:"
 # Kpler 下載的工作表名：「區域 粒度 種類 (商品…」，例如 World monthly exports (Crude-Co…
 SHEET = re.compile(r"^(?P<zone>.+?)\s+(?P<granularity>daily|weekly|monthly|quarterly|yearly)\s+"
@@ -77,7 +75,8 @@ def adapt(path: Path, grids: dict[str, list[list]], today: date | None = None) -
         kept = [grid[0]]
         dropped = []
         for row in grid[1:]:
-            period = parse_period(str(row[0] or "")) if row else None
+            from .excel import parse_date
+            period = parse_date(row[0]) if row else None           # 文字（2026-11、2026-W48、2026-11-01）和日期格都認
             if period is not None and _current(period, granularity, today):
                 dropped.append(str(row[0]))
                 continue

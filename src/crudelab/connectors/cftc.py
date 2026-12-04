@@ -12,6 +12,7 @@ series.yaml 裡用 cftc: {market: 合約代碼, field: 字段名} 登記；同�
 """
 from __future__ import annotations
 
+import math
 from collections import defaultdict
 from datetime import date, timedelta
 
@@ -38,7 +39,7 @@ class CFTCConnector(PullConnector):
         return ConnectorStatus(True, "公開數據，不需要密鑰（每周五發佈，數據截至周二）")
 
     def fetch(self, series: list[Series], start: date | None, end: date | None) -> list[Obs]:
-        start = start or date.today() - timedelta(days=365 * DEFAULT_YEARS)
+        start = start or (end or date.today()) - timedelta(days=365 * DEFAULT_YEARS)
         groups: dict[tuple[str, str], list[tuple[Series, str]]] = defaultdict(list)
         for s in self.supported(series):
             ref = s.external_ids["cftc"]
@@ -81,6 +82,8 @@ class CFTCConnector(PullConnector):
                         try:
                             number = float(value)
                         except (TypeError, ValueError):
+                            continue
+                        if isinstance(value, bool) or not math.isfinite(number):
                             continue
                         out.append(Obs(s.code, when, number, f"cftc:{dataset}:{market}:{field}"))
         finally:

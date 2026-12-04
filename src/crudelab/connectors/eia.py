@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import math
 from datetime import date
 
 import httpx
@@ -27,6 +28,16 @@ def _period_date(period: str) -> date | None:
     if len(period) == 4 and period.isdigit():
         return date(int(period), 1, 1)
     return parse_period(period)
+
+
+def _number(value) -> float | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
 
 
 class EIAConnector(PullConnector):
@@ -69,15 +80,26 @@ class EIAConnector(PullConnector):
                 if resp.status_code != 200:
                     raise ConnectorError(f"EIA 回報錯誤 {resp.status_code}，序列 {s.code}（{eia_id}）")
                 try:
-                    rows = resp.json().get("response", {}).get("data", [])
+                    body = resp.json()["response"]
+                    rows, total = body["data"], body.get("total")
+                    if not isinstance(rows, list):
+                        raise TypeError
                 except ValueError:
                     raise ConnectorError(f"EIA 回覆的不是 JSON，序列 {s.code}（{eia_id}）") from None
+                except (KeyError, TypeError):
+                    raise ConnectorError(f"EIA 回覆的格式不符合預期，序列 {s.code}（{eia_id}）") from None
+                if str(total or "").isdigit() and int(total) > len(rows):       # 一次最多 5000 行：不靜默截斷
+                    raise ConnectorError(f"EIA 的序列 {s.code}（{eia_id}）有 {total} 行，一次只取到 {len(rows)} 行；"
+                                         "請縮短取數的日期範圍")
                 for row in rows:
-                    period, value = row.get("period"), row.get("value")
+                    if not isinstance(row, dict):
+                        continue
+                    period = row.get("period")
                     when = _period_date(str(period)) if period is not None else None
+                    value = _number(row.get("value"))      # 保密、缺測的格子（"W"、"NA"、""）跳過，不連累整批
                     if when is None or value is None:
                         continue
-                    out.append(Obs(s.code, when, float(value), f"eia:{eia_id}"))
+                    out.append(Obs(s.code, when, value, f"eia:{eia_id}"))
         finally:
             if self._client is None:
                 client.close()

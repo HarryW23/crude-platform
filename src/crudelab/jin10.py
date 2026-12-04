@@ -207,7 +207,9 @@ def sync_calendar(session: Session, cfg: Config, jin: Jin10) -> dict:
             existing[key] = event
             stats["new"] += 1
         else:
-            changed = {k: v for k, v in fields.items() if getattr(event, k) != v and not (k == "actual" and v is None)}
+            # 已經有的實際值、預期值不拿空值去蓋：公佈實際值的那一刻對方把預期清掉的話，凍結的預期就沒了
+            changed = {k: v for k, v in fields.items()
+                       if getattr(event, k) != v and not (k in ("actual", "consensus") and v is None)}
             for k, v in changed.items():
                 setattr(event, k, v)
             if changed:
@@ -321,7 +323,8 @@ def sync_flash(session: Session, cfg: Config, jin: Jin10) -> dict:
                 continue
             new_rows.append(NewsFlash(source=SOURCE, ext_id=ext_id, time=when, content=text[:4000],
                                       url=_clip(item.get("url"), 500), keywords=hit,
-                                      important=bool(item.get("important") or (item.get("star") or 0) >= 3)))
+                                      important=bool(item.get("important") or (str(item.get("star") or "").isdigit()
+                                                                               and int(item["star"]) >= 3))))
         data = content.get("data", {}) if isinstance(content, dict) else {}
         cursor = data.get("next_cursor") if isinstance(data, dict) else None
         if reached_known or not cursor or not (isinstance(data, dict) and data.get("has_more")):
