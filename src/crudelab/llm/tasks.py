@@ -4,8 +4,9 @@ from __future__ import annotations
 import json
 import re
 from datetime import date
+from typing import Annotated
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, StringConstraints, ValidationError
 
 from ..config import Config
 from ..events import CATEGORIES
@@ -16,7 +17,8 @@ _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.M)
 
 
 class ExtractedEvent(BaseModel):
-    title: str = Field(min_length=1, max_length=200)
+    # 先去掉首尾空白再量長度：只有空白的標題算無效，這一條丟掉，不連累同一批的其他草稿
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
     category: str = "other"
     location_code: str | None = None
     status: str = "confirmed"

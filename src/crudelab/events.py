@@ -75,6 +75,8 @@ def update(session: Session, cfg: Config, event_id: int, changes: dict, actor: s
     unknown = set(changes) - set(EDITABLE) - {"draft"}
     if unknown:
         raise EventError(f"不能修改的字段：{', '.join(sorted(unknown))}")
+    if "draft" in changes and not isinstance(changes["draft"], bool):
+        raise EventError("草稿標記（draft）只能是 true 或 false")
     merged = {k: changes.get(k, getattr(row, k)) for k in EDITABLE}
     _validate(cfg, merged)
     before = {k: str(getattr(row, k)) for k in changes if str(getattr(row, k)) != str(changes[k])}

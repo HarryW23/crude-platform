@@ -24,9 +24,9 @@ export async function render(main) {
         <td><button class="btn" data-active="${u.id}" data-to="${!u.active}">${u.active ? "停用" : "啟用"}</button></td></tr>`).join("")}</table></div>`
       : '<p class="muted">還沒有帳號。</p>'}<div id="t-msg"></div></div>`;
   const $ = (id) => main.querySelector("#" + id);
-  const patch = async (id, body, done) => {
+  const patch = async (id, body, done, undo) => {
     try { await api(`/users/${id}`, { method: "PATCH", json: body }); done ? done() : await render(main); }
-    catch (e) { $("t-msg").innerHTML = errorBox(e); }
+    catch (e) { undo?.(); $("t-msg").innerHTML = errorBox(e); }
   };
   $("u-add").addEventListener("click", async () => {
     try {
@@ -34,7 +34,8 @@ export async function render(main) {
       await render(main);
     } catch (e) { $("u-msg").innerHTML = errorBox(e); }
   });
-  main.querySelectorAll("[data-role]").forEach((s) => s.addEventListener("change", () => patch(s.dataset.role, { role: s.value })));
+  main.querySelectorAll("[data-role]").forEach((s) => s.addEventListener("change", () => patch(s.dataset.role, { role: s.value }, null,
+    () => { s.value = [...s.options].find((o) => o.defaultSelected)?.value ?? s.value; })));     // 沒改成：選項退回原來的角色
   main.querySelectorAll("[data-active]").forEach((b) => b.addEventListener("click", () => patch(b.dataset.active, { active: b.dataset.to === "true" })));
   main.querySelectorAll("[data-unlock]").forEach((b) => b.addEventListener("click", () => patch(b.dataset.unlock, { unlock: true })));
   main.querySelectorAll("[data-reset]").forEach((b) => b.addEventListener("click", () => {

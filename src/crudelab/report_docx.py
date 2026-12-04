@@ -32,6 +32,7 @@ TABLE_FONT_PT = 9                               # 表格裡的字號：研究報
 CELL_PADDING = Pt(12)                           # 單元格左右邊距合計
 _HEADING = re.compile(r"^(#{1,4}) (.*)$")
 _BOLD = re.compile(r"\*\*(.+?)\*\*")
+_PIPE = re.compile(r"(?<!\\)\|")          # 沒有被反斜線轉義的豎線
 _NUMBER = re.compile(r"^[−+\-]?[\d,]+(\.\d+)?%?$|^—$")
 WARNING = ("請勿採信", "數字核對未通過")
 # XML 不允許的控制字符（從 PDF、Excel 貼進事件標題或解讀裡的換頁符之類）：留着的話整份 Word 都寫不出來
@@ -140,6 +141,14 @@ def _page_footer(document, note: str) -> None:
         r.font.size = Pt(8)
 
 
+def _cells(line: str) -> list[str]:
+    """表格的一行拆成格子。只在沒有轉義的豎線處拆；格子裡的 \\| 還原成豎線（reports._table 這樣寫的）。"""
+    text = line.strip()[1:]
+    if text.endswith("|") and not text.endswith("\\|"):
+        text = text[:-1]
+    return [c.strip().replace("\\|", "|") for c in _PIPE.split(text)]
+
+
 def to_docx(markdown: str, *, title: str, template: Path | None = None) -> bytes:
     """把報告全文排成 .docx，回傳文件內容。"""
     markdown, title = _ILLEGAL.sub("", markdown), _ILLEGAL.sub("", title)
@@ -167,7 +176,7 @@ def to_docx(markdown: str, *, title: str, template: Path | None = None) -> bytes
         if line.startswith("|"):
             rows = []
             while i < len(lines) and lines[i].startswith("|"):
-                rows.append([c.strip() for c in lines[i].strip().strip("|").split("|")])
+                rows.append(_cells(lines[i]))
                 i += 1
             if len(rows) >= 2:
                 _table(document, rows)

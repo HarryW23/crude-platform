@@ -14,7 +14,7 @@ function markdownToHtml(md) {
     if (heading) { out.push(`<h${heading[1].length}>${inline(heading[2])}</h${heading[1].length}>`); continue; }
     if (line.startsWith("|")) {
       const rows = [];
-      while (i < lines.length && lines[i].startsWith("|")) rows.push(lines[i++].slice(1, -1).split("|").map((c) => c.trim()));
+      while (i < lines.length && lines[i].startsWith("|")) rows.push(lines[i++].slice(1, -1).split(/(?<!\\)\|/).map((c) => c.trim().replaceAll("\\|", "|")));   // 格子裡的豎線寫成 \|
       i--;
       out.push(`<div class="scroll"><table><tr>${rows[0].map((c) => `<th>${inline(c)}</th>`).join("")}</tr>
         ${rows.slice(2).map((r) => `<tr>${r.map((c) => `<td>${inline(c)}</td>`).join("")}</tr>`).join("")}</table></div>`);

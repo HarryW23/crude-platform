@@ -145,7 +145,7 @@ export function balanceBars(bars, { unit = "", height = 220 } = {}) {
         ${bars.some((b) => b.base != null && b.base !== b.value) ? '<span><i style="background:var(--ink);height:2px;vertical-align:3px"></i>基準</span>' : ""}
         <span>${esc(unit)}</span></div>
       <svg width="${W}" height="${H}" role="img" aria-label="各期平衡">
-        ${firstForecast > 0 ? `<rect x="${L + slot * firstForecast}" y="${T - 14}" width="${W - R - L - slot * firstForecast}" height="${H - T - B + 14}" fill="var(--soft)"/>
+        ${firstForecast >= 0 ? `<rect x="${L + slot * firstForecast}" y="${T - 14}" width="${W - R - L - slot * firstForecast}" height="${H - T - B + 14}" fill="var(--soft)"/>
           <text x="${L + slot * firstForecast + 6}" y="${T - 3}">預測期</text>` : ""}
         ${ticks(lo, hi).map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--hairline)"/>
           <text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${num(v, d)}</text>`).join("")}

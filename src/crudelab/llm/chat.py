@@ -25,6 +25,7 @@ from typing import Any
 
 import pandas as pd
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from .. import events as event_service
@@ -366,6 +367,11 @@ def _run_tool(ctx: _Ctx, name, args) -> dict:
         return {"error": str(exc)}
     except TypeError as exc:                    # 參數名不對或缺參數
         return {"error": f"參數不對：{exc}"}
+    except (ValueError, AttributeError, LookupError, ArithmeticError) as exc:
+        # 參數的類型不對（last 給了 "abc"、parameters 給了字串…）：同樣交還給模型改正，不讓整個問答變成 500
+        return {"error": f"參數的類型或取值不對（{type(exc).__name__}）：{exc}"}
+    except SQLAlchemyError as exc:              # 參數拿去查庫時被拒絕；訊息裡有 SQL，不轉述
+        return {"error": f"參數的類型不對，查詢被拒絕（{type(exc).__name__}）"}
 
 
 def _shown(result: dict) -> str:
@@ -403,6 +409,8 @@ def answer(provider: LLMProvider, session: Session, cfg: Config, question: str,
     ctx = _Ctx(session, cfg, IndicatorEngine(session, cfg))
     turns = [t for t in (history or []) if t.get("role") in ("user", "assistant") and t.get("content")]
     turns = turns[-2 * MAX_HISTORY_TURNS:]
+    while turns and turns[0]["role"] != "user":     # 對話必須從使用者開始（截斷後可能以助手開頭，Claude 會拒絕）
+        turns = turns[1:]
     history_text = "".join(f"{'使用者' if t['role'] == 'user' else '助手'}：{t['content']}\n" for t in turns)
     if protocol_for(provider, protocol) == "native":
         return _answer_native(provider, ctx, question, turns, history_text)
@@ -413,7 +421,8 @@ def _answer_native(provider: LLMProvider, ctx: _Ctx, question: str, turns: list[
     messages = [{"role": t["role"], "text": str(t["content"])} for t in turns] + [{"role": "user", "text": question}]
     specs, system = tool_specs(), _native_system_prompt()
     steps: list[dict] = []
-    while True:
+    # 輪數要有上限：參數解析失敗的調用不算一步，模型一直發壞參數的話，只看步數永遠停不下來
+    for _ in range(MAX_STEPS + 1):
         turn = provider.chat_tools(system, messages, specs, max_tokens=2000)
         if not turn.calls:
             return _finish(provider, "native", question, history_text, turn.text.strip(), steps)
@@ -443,7 +452,8 @@ def _answer_json(provider: LLMProvider, ctx: _Ctx, question: str, history_text: 
         if reply is None:                       # 不是 JSON：當作直接回答（照樣要過數字核對）
             reply = {"answer": raw.strip()}
         if "answer" in reply:
-            return _finish(provider, "json", question, transcript, str(reply["answer"]).strip(), steps)
+            # 核對只拿歷史對話當依據，不拿 transcript：那裡面有模型自己寫進工具參數的數字，不能算「已知」
+            return _finish(provider, "json", question, history_text, str(reply["answer"]).strip(), steps)
         name, args = reply.get("tool"), reply.get("args") or {}
         if len(steps) >= MAX_STEPS:
             break

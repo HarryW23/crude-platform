@@ -63,7 +63,7 @@ export async function render(main) {
       ${flashes.configured ? "" : '<div class="msg warn">還沒有設定金十的 token（在服務器上運行 <span class="mono">crudelab secret set JIN10_TOKEN</span>），快訊不會更新。</div>'}
       ${flashes.items.length ? `<div class="scroll" style="max-height:420px"><table>
         ${flashes.items.map((f) => `<tr><td class="nw muted">${time(f.time)}</td>
-          <td>${f.important ? '<span class="tag warn">重要</span> ' : ""}${esc(f.content)}${f.url ? ` <a href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">原文</a>` : ""}
+          <td>${f.important ? '<span class="tag warn">重要</span> ' : ""}${esc(f.content)}${/^https?:\/\//i.test(f.url ?? "") ? ` <a href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">原文</a>` : ""}
             <div>${f.keywords.map((k) => `<span class="tag">${esc(k)}</span>`).join(" ")}</div></td>
           <td class="nw">${f.extracted ? `<span class="muted">已抽取${f.drafts ? ` ${f.drafts} 條草稿` : "，沒有事件"}</span>`
             : `<button class="btn" data-write data-flash="${f.id}" ${llm.configured ? "" : 'disabled title="大模型未配置"'}>抽成草稿</button>`}</td></tr>`).join("")}</table></div>`
@@ -118,7 +118,11 @@ export async function render(main) {
   main.querySelectorAll("select[data-field]").forEach((s) => s.addEventListener("change", async () => {
     const value = s.dataset.field === "bias" ? Number(s.value) : s.value;
     try { await api(`/events/${s.dataset.id}`, { method: "PATCH", json: { [s.dataset.field]: value } }); await reload(); }
-    catch (e) { s.closest("td").insertAdjacentHTML("beforeend", errorBox(e)); }
+    catch (e) {
+      s.value = [...s.options].find((o) => o.defaultSelected)?.value ?? s.value;      // 沒改成：選項退回原來的值
+      s.closest("td").querySelectorAll(".msg.bad").forEach((old) => old.remove());      // 提示只留最新一條
+      s.closest("td").insertAdjacentHTML("beforeend", errorBox(e));
+    }
   }));
   main.querySelectorAll("input[data-num]").forEach((input) => input.addEventListener("change", async () => {
     const field = input.dataset.num, raw = input.value.trim();
@@ -182,8 +186,14 @@ function playbookForm(box, event, playbooks, reload) {
     box.querySelector("#pb").addEventListener("change", (ev) => draw(ev.target.value));
     box.querySelector("#pb-cancel").addEventListener("click", () => { box.innerHTML = ""; });
     box.querySelector("#pb-apply").addEventListener("click", async () => {
+      const days = p.impacts.map((_, k) => box.querySelector(`[data-days="${k}"]`).value.trim());
+      // 持續天數填了但不是 1 以上的整數（例如「30天」）：不能當成沒填，沒填的意思是一直持續
+      if (days.some((d) => d !== "" && !(/^\d+$/.test(d) && Number(d) >= 1))) {
+        box.querySelector("#pb-msg").innerHTML = errorBox(new Error("持續天數要填 1 以上的整數（只填數字）；不填表示一直持續。"));
+        return;
+      }
       const impacts = p.impacts.map((i, k) => ({ target: i.target, delta: Number(box.querySelector(`[data-delta="${k}"]`).value),
-        duration_days: box.querySelector(`[data-days="${k}"]`).value ? Number(box.querySelector(`[data-days="${k}"]`).value) : null,
+        duration_days: days[k] === "" ? null : Number(days[k]),
         note: box.querySelector(`[data-note="${k}"]`).value.trim() || null }));
       if (impacts.some((i) => !Number.isFinite(i.delta))) { box.querySelector("#pb-msg").innerHTML = errorBox(new Error("加減量必須是數字。")); return; }
       try {

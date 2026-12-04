@@ -20,16 +20,19 @@
 """
 from __future__ import annotations
 
+import logging
 import time
 from datetime import timedelta
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 
 from .. import credentials, db
 from ..models import LLMCall, LLMPause, utcnow
 from ..schema import LLMSettings
 from .base import LLMError, LLMProvider
 
+logger = logging.getLogger(__name__)
 RUNNING_STALE = timedelta(minutes=15)      # 「進行中」的記錄超過這麼久就不再算作進行中（進程被殺掉的情況）
 PURPOSES = {"chat": "問答", "extract": "抽取事件", "narrative": "報告解讀", "test": "連通測試", "models": "查模型列表",
             "other": "其他"}
@@ -55,6 +58,7 @@ def _pause_rule(status: int | None, strikes: int, session, provider: str) -> tup
         if n >= 3:
             return timedelta(hours=1), "1 小時內被拒絕了 3 次（常見原因是內容審核），先停一下", strikes
         return None
+    # 200 是對方正常應答、但回覆用不了（被截斷、空的、拒答）：不是連不上，不計入這一條
     if status is None or status >= 500:
         recent = list(session.scalars(select(LLMCall).where(
             LLMCall.provider == provider, LLMCall.started_at >= utcnow() - timedelta(minutes=10),
@@ -156,13 +160,20 @@ class LimitedProvider(LLMProvider):
         try:
             result = call_inner()
         except LLMError as exc:
-            self._finish(call_id, "failed", exc.status, credentials.redact(exc))
+            self._finish_failed(call_id, exc.status, credentials.redact(exc))
             raise
         except Exception as exc:
-            self._finish(call_id, "failed", None, f"未預期的錯誤（{type(exc).__name__}）")
+            self._finish_failed(call_id, None, f"未預期的錯誤（{type(exc).__name__}）")
             raise
         self._finish(call_id, "ok", 200, None)
         return result
+
+    def _finish_failed(self, call_id: int, http_status: int | None, message: str) -> None:
+        """記一次失敗。記錄本身出錯（例如數據庫忙）不能蓋掉原本的錯誤：調用方接著要把那個錯誤拋給使用者。"""
+        try:
+            self._finish(call_id, "failed", http_status, message)
+        except Exception:
+            logger.exception("大模型調用記錄沒能寫入（call_id=%s）", call_id)
 
     def _finish(self, call_id: int, status: str, http_status: int | None, message: str | None) -> None:
         with db.session_scope() as session:
@@ -180,8 +191,17 @@ class LimitedProvider(LLMProvider):
                 return
             length, reason, strikes = rule
             if pause is None:
-                pause = LLMPause(provider=self.name, until=utcnow(), reason="", strikes=0)
-                session.add(pause)
+                # 兩個請求同時失敗時會搶著建同一行（主鍵是供應商）。放在保存點裡：輸的那個只回滾這一步，
+                # 上面對調用記錄的更新照常提交，不會留下一條永遠「進行中」的記錄、也不會蓋掉原本的錯誤
+                try:
+                    with session.begin_nested():
+                        session.add(LLMPause(provider=self.name, until=utcnow() + length, reason=reason,
+                                             strikes=strikes))
+                    return
+                except IntegrityError:
+                    pause = session.get(LLMPause, self.name)
+                    if pause is None:                        # 剛好又被解除了：這次就不暫停，下次失敗再說
+                        return
             pause.until, pause.reason, pause.strikes = utcnow() + length, reason, strikes
 
 

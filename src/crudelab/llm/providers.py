@@ -75,17 +75,21 @@ class OpenAICompatibleProvider(LLMProvider):
             choice = payload["choices"][0]
             usage = payload.get("usage") or {}
             self.last_usage = (usage.get("prompt_tokens"), usage.get("completion_tokens"))
+            # 讀回覆的每一步都放在 try 裡：choices: [null]、message: null 這類畸形回覆一律報「格式不符合預期」
+            text, reason = (choice.get("message") or {}).get("content"), choice.get("finish_reason")
+            if text is not None and not isinstance(text, str):
+                raise TypeError("content 不是文字")
         except httpx.HTTPStatusError as exc:
             raise self._fail(exc) from None
         except httpx.HTTPError as exc:
             raise LLMError(f"連不上 {self.name}（{type(exc).__name__}）") from None
-        except (KeyError, IndexError, ValueError):
-            raise LLMError(f"{self.name} 的回覆格式不符合預期") from None
-        text = (choice.get("message") or {}).get("content")
+        except (KeyError, IndexError, TypeError, AttributeError, ValueError):
+            raise LLMError(f"{self.name} 的回覆格式不符合預期", status=200) from None
+        # 下面兩種是對方正常應答（HTTP 200）但內容用不了：記 200，不算「連不上」，不觸發連接失敗的自動暫停
         if not text:
-            raise LLMError(f"{self.name} 沒有回覆內容（結束原因：{choice.get('finish_reason')}）")
-        if choice.get("finish_reason") == "length":
-            raise LLMError(f"{self.name} 的回覆因長度上限被截斷，結果不完整")
+            raise LLMError(f"{self.name} 沒有回覆內容（結束原因：{reason}）", status=200)
+        if reason == "length":
+            raise LLMError(f"{self.name} 的回覆因長度上限被截斷，結果不完整", status=200)
         return text
 
     supports_tools = True
@@ -122,6 +126,20 @@ class OpenAICompatibleProvider(LLMProvider):
             message = choice["message"]
             usage = payload.get("usage") or {}
             self.last_usage = (usage.get("prompt_tokens"), usage.get("completion_tokens"))
+            # 讀回覆的每一步都放在 try 裡：message: null、tool_calls: [null] 這類畸形回覆一律報「格式不符合預期」
+            reason = choice.get("finish_reason")
+            calls = []
+            for item in message.get("tool_calls") or []:
+                function = item.get("function") or {}
+                args, problem = _parse_args(function.get("arguments"))
+                calls.append(ToolCall(id=str(item.get("id")), name=str(function.get("name")), args=args,
+                                      error=problem))
+            text = message.get("content") or ""
+            if not isinstance(text, str):
+                raise TypeError("content 不是文字")
+            raw = {"role": "assistant", "content": message.get("content"), "tool_calls": message.get("tool_calls")}
+            if message.get("reasoning_content") is not None:          # DeepSeek 思考模式：同一題內要原樣帶回
+                raw["reasoning_content"] = message["reasoning_content"]
         except httpx.HTTPStatusError as exc:
             error = self._fail(exc)
             if exc.response.status_code in (400, 422):
@@ -130,21 +148,13 @@ class OpenAICompatibleProvider(LLMProvider):
             raise error from None
         except httpx.HTTPError as exc:
             raise LLMError(f"連不上 {self.name}（{type(exc).__name__}）") from None
-        except (KeyError, IndexError, TypeError, ValueError):
-            raise LLMError(f"{self.name} 的回覆格式不符合預期") from None
-        if choice.get("finish_reason") == "length":
-            raise LLMError(f"{self.name} 的回覆因長度上限被截斷，結果不完整")
-        calls = []
-        for item in message.get("tool_calls") or []:
-            function = item.get("function") or {}
-            args, error = _parse_args(function.get("arguments"))
-            calls.append(ToolCall(id=str(item.get("id")), name=str(function.get("name")), args=args, error=error))
-        text = message.get("content") or ""
+        except (KeyError, IndexError, TypeError, AttributeError, ValueError):
+            raise LLMError(f"{self.name} 的回覆格式不符合預期", status=200) from None
+        # 對方正常應答（HTTP 200）但內容用不了：記 200，不算「連不上」
+        if reason == "length":
+            raise LLMError(f"{self.name} 的回覆因長度上限被截斷，結果不完整", status=200)
         if not calls and not text.strip():
-            raise LLMError(f"{self.name} 沒有回覆內容（結束原因：{choice.get('finish_reason')}）")
-        raw = {"role": "assistant", "content": message.get("content"), "tool_calls": message.get("tool_calls")}
-        if message.get("reasoning_content") is not None:          # DeepSeek 思考模式：同一題內要原樣帶回
-            raw["reasoning_content"] = message["reasoning_content"]
+            raise LLMError(f"{self.name} 沒有回覆內容（結束原因：{reason}）", status=200)
         return ToolTurn(text=text, calls=calls, raw={k: v for k, v in raw.items() if v is not None})
 
 
@@ -163,14 +173,25 @@ class AnthropicProvider(LLMProvider):
 
     name = "anthropic"
 
-    def __init__(self, model: str, api_key: str | None = None):
+    # 新型號預設會思考，思考也算在輸出長度裡：一般調用至少留這麼多，免得回覆被截斷。
+    # 調用方只要很短的回覆（連通測試要 50）時照它給的來：輸出上限只有 4K / 8K 的舊型號不接受 16000。
+    MIN_MAX_TOKENS = 16000
+    SMALL_REQUEST = 256
+
+    def __init__(self, model: str, api_key: str | None = None, timeout: float | None = None):
         try:
             import anthropic
         except ImportError as exc:
             raise LLMError('沒有安裝 anthropic 套件，請運行 pip install -e ".[anthropic]"') from exc
         self._sdk = anthropic
         # 給了 key 就用它（來自密鑰文件）；沒給則交給 SDK 按自己的順序找（環境變量、ant auth login 的登錄檔）
-        self._client = anthropic.Anthropic(api_key=api_key) if api_key else anthropic.Anthropic()
+        # max_retries=0：SDK 預設會自動重試 2 次，和「失敗就停、不自動重試」的規矩相悖（見 limits.py）
+        options: dict = {"max_retries": 0}
+        if timeout is not None:
+            options["timeout"] = timeout
+        if api_key:
+            options["api_key"] = api_key
+        self._client = anthropic.Anthropic(**options)
         self.model = model
 
     def list_models(self) -> list[str]:
@@ -204,19 +225,22 @@ class AnthropicProvider(LLMProvider):
         usage = getattr(response, "usage", None)
         self.last_usage = (getattr(usage, "input_tokens", None), getattr(usage, "output_tokens", None))
         if response.stop_reason == "refusal":
-            raise LLMError("Claude 拒絕了這個請求")
+            raise LLMError("Claude 拒絕了這個請求", status=200)        # 對方正常應答：記 200，不算「連不上」
         if response.stop_reason == "max_tokens":
-            raise LLMError("Claude 的回覆因長度上限被截斷，結果不完整")
+            raise LLMError("Claude 的回覆因長度上限被截斷，結果不完整", status=200)
         return response
+
+    def _max_tokens(self, requested: int) -> int:
+        return requested if requested <= self.SMALL_REQUEST else max(requested, self.MIN_MAX_TOKENS)
 
     def complete(self, system: str, user: str, *, json: bool = False, max_tokens: int = 4000) -> str:
         if json:
             system += "\n\n只輸出一個 JSON 對象，不要加任何說明文字或代碼塊標記。"
-        response = self._create(dict(model=self.model, max_tokens=max(max_tokens, 16000), system=system,
+        response = self._create(dict(model=self.model, max_tokens=self._max_tokens(max_tokens), system=system,
                                      messages=[{"role": "user", "content": user}]))
         text = "".join(block.text for block in response.content if block.type == "text")
         if not text:
-            raise LLMError("Claude 沒有回覆內容")
+            raise LLMError("Claude 沒有回覆內容", status=200)
         return text
 
     supports_tools = True
@@ -240,12 +264,12 @@ class AnthropicProvider(LLMProvider):
     def chat_tools(self, system: str, messages: list[dict], tools: list[ToolSpec], *,
                    max_tokens: int = 4000) -> ToolTurn:
         # tool_choice 用預設的 auto：新型號不接受強制調用（any / tool 會 400），由系統提示引導
-        response = self._create(dict(model=self.model, max_tokens=max(max_tokens, 16000), system=system,
+        response = self._create(dict(model=self.model, max_tokens=self._max_tokens(max_tokens), system=system,
                                      messages=self._messages(messages),
                                      tools=[{"name": t.name, "description": t.description,
                                              "input_schema": t.parameters} for t in tools]))
         if response.stop_reason == "pause_turn":
-            raise LLMError("Claude 暫停了這一輪（沒有用到服務端工具，不應出現），請重試")
+            raise LLMError("Claude 暫停了這一輪（沒有用到服務端工具，不應出現），請重試", status=200)
         calls = []
         for block in response.content:
             if block.type == "tool_use":
@@ -253,5 +277,5 @@ class AnthropicProvider(LLMProvider):
                 calls.append(ToolCall(id=block.id, name=block.name, args=args, error=error))
         text = "".join(block.text for block in response.content if block.type == "text")
         if not calls and not text.strip():
-            raise LLMError("Claude 沒有回覆內容")
+            raise LLMError("Claude 沒有回覆內容", status=200)
         return ToolTurn(text=text, calls=calls, raw=response.content)

@@ -122,10 +122,11 @@ function renderTables(root, m, base, scenario, state = { shifts: {} }) {
     <div><h3>加減項</h3><div class="scroll"><table><tr><th>項目</th><th class="n">基準</th>${cmp ? '<th class="n">試算</th><th class="n">差異</th>' : ""}</tr>
       ${base.components.map((c, i) => {
         const v = c.value, w = scenario?.components[i].value;
+        const diff = v != null && w != null ? w - v : null;      // 有一邊算不出來就不給差異：null 當 0 減會畫出假的數
         const prefix = c.category === "subtotal" || c.category === "total" ? "" : c.sign > 0 ? "＋ " : "－ ";
         return `<tr class="${c.category === "total" ? "total" : ""}"><td>${prefix}${esc(c.label)}
           ${c.ref_kind === "parameter" ? `<input class="num" style="margin-left:8px" data-param="${c.ref}" data-base="${v}" value="${w ?? v ?? ""}" inputmode="decimal" aria-label="${esc(c.label)}">` : ""}</td>
-          <td class="n">${num(v)}</td>${cmp ? `<td class="n">${num(w)}</td><td class="n ${w - v > 0 ? "up" : w - v < 0 ? "down" : ""}">${signed(w - v)}</td>` : ""}</tr>`;
+          <td class="n">${num(v)}</td>${cmp ? `<td class="n">${num(w)}</td><td class="n ${diff > 0 ? "up" : diff < 0 ? "down" : ""}">${diff == null ? "—" : signed(diff)}</td>` : ""}</tr>`;
       }).join("")}</table></div></div>
     <div><h3>產品</h3><div class="scroll"><table><tr><th>產品</th><th class="n">收率</th><th class="n">價格</th><th class="n">價格變動</th><th class="n">消費稅</th><th class="n">收入</th>${cmp ? '<th class="n">試算</th>' : ""}</tr>
       ${lineRows(base.products, scenario?.products, "收率")}

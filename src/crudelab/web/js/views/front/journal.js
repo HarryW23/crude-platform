@@ -60,7 +60,10 @@ export async function render(main) {
       : '<p class="muted">還沒有記錄。</p>'}<div id="list-msg"></div></div>`;
 
   const $ = (id) => main.querySelector("#" + id);
-  main.querySelectorAll("[data-h]").forEach((b) => b.addEventListener("click", () => { state.horizon = b.dataset.h; render(main); }));
+  main.querySelectorAll("[data-h]").forEach((b) => b.addEventListener("click", () => {
+    state.horizon = b.dataset.h;                              // 只換按鈕的選中狀態，不重畫：重畫會清掉已經填的表單
+    main.querySelectorAll("[data-h]").forEach((x) => x.classList.toggle("on", x === b));
+  }));
   main.querySelectorAll("[data-dir]").forEach((b) => b.addEventListener("click", () => {
     state.direction = Number(b.dataset.dir);
     main.querySelectorAll("[data-dir]").forEach((x) => x.classList.toggle("on", x === b));

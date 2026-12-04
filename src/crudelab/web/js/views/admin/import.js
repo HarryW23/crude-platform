@@ -43,8 +43,11 @@ export async function render(main) {
           + `。\n涉及 ${plan.series.length} 條序列。撤銷後留有記錄，按時點查詢仍能看到撤銷前的數。確定撤銷？`);
         if (!ok) return;
         const done = await api(`/imports/${id}/revert`, { method: "POST" });
-        msg.innerHTML = `<div class="msg ok">已撤銷批次 ${done.batch_id}：刪掉 ${done.removed} 個點，恢復 ${done.restored} 個舊值${done.manual_restored ? `，放回 ${done.manual_restored} 個手動錄入` : ""}。</div>`;
-        history();
+        const note = `<div class="msg ok">已撤銷批次 ${done.batch_id}：刪掉 ${done.removed} 個點，恢復 ${done.restored} 個舊值${done.manual_restored ? `，放回 ${done.manual_restored} 個手動錄入` : ""}。</div>`;
+        msg.innerHTML = note;
+        await history();                                    // 重畫記錄會把提示那一格也換掉：畫完再寫一次
+        const fresh = hist.querySelector("#revert-msg");
+        if (fresh) fresh.innerHTML = note;
       } catch (err) {
         msg.innerHTML = errorBox(err);
       }

@@ -88,11 +88,14 @@ def save_choice(session, provider: str, model: str, thinking: bool, actor: str, 
         raise LLMNotConfigured("請選擇或填寫模型名")
     if len(model) > 128 or any(c.isspace() for c in model):
         raise LLMNotConfigured("模型名不能有空格，也不能超過 128 個字符")
+    base_url = (base_url or "").strip()
     if base_url and not base_url.startswith("https://"):
         raise LLMNotConfigured("接口地址必須是 https")
-    value = {"provider": provider, "model": model if provider != "none" else "",
-             "thinking": bool(thinking) and provider in SUPPORTS_THINKING, "base_url": base_url or ""}
     row = session.get(AppSetting, CHOICE_KEY)
+    if not base_url and row is not None and (row.value or {}).get("provider") == provider:
+        base_url = (row.value.get("base_url") or "").strip()      # 沒填新地址、供應商也沒換：沿用已存的，不清空
+    value = {"provider": provider, "model": model if provider != "none" else "",
+             "thinking": bool(thinking) and provider in SUPPORTS_THINKING, "base_url": base_url}
     if row is None:
         session.add(AppSetting(key=CHOICE_KEY, value=value, updated_by=actor))
     else:
@@ -135,7 +138,7 @@ def _raw_provider(settings: LLMSettings, require_model: bool = True, provider: s
     if thinking:
         timeout = max(timeout, 300.0)            # 思考模式回覆慢得多
     if name == "anthropic":
-        return AnthropicProvider(model, credentials.get("ANTHROPIC_API_KEY"))
+        return AnthropicProvider(model, credentials.get("ANTHROPIC_API_KEY"), timeout=timeout)
     base_url, key_env = _OPENAI_STYLE[name]
     base_url = base_url or choice.base_url
     if not base_url:
@@ -153,6 +156,7 @@ def status(settings: LLMSettings | None = None) -> dict:
     choice = current_choice(settings)
     base = {"provider": choice.provider, "provider_name": PROVIDERS.get(choice.provider, choice.provider),
             "model": choice.model or None, "thinking": choice.thinking, "source": choice.source,
+            "base_url": choice.base_url or None,          # 頁面用它預填「接口地址」，再保存時才不會被清空
             "supports_thinking": choice.provider in SUPPORTS_THINKING, "key_name": KEY_NAMES.get(choice.provider),
             "key_set": bool(credentials.get(KEY_NAMES[choice.provider])) if choice.provider in KEY_NAMES else False}
     try:

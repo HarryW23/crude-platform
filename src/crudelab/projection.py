@@ -439,7 +439,7 @@ def compute(session: Session, cfg: Config, projection_id: int, as_of: datetime |
     total_probability = sum(c.probability for c in case_rows)
     probabilities_ok = abs(total_probability - 1) < 1e-6
     if not probabilities_ok:
-        problems.append(f"各分支機率之和是 {total_probability:.0%}，不等於 100%，所以不計算機率加權價")
+        problems.append(f"各分支機率之和是 {total_probability:.1%}，不等於 100%，所以不計算機率加權價")
 
     from .models import Event
     for c in case_rows:                       # 事件在同步之後改過機率或結束了：提醒重新同步

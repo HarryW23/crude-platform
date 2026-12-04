@@ -22,7 +22,7 @@ export async function render(main) {
         <label>模型<br><select id="c-model" style="min-width:240px"></select></label>
         <button class="btn" id="c-list">查可用的模型</button>
         <label id="c-manual-wrap">或手動填寫<br><input id="c-manual" class="mono" style="width:220px" placeholder="型號名" value=""></label>
-        <label id="c-base-wrap" hidden>接口地址<br><input id="c-base" class="mono" style="width:260px" placeholder="https://…" value=""></label>
+        <label id="c-base-wrap" hidden>接口地址<br><input id="c-base" class="mono" style="width:260px" placeholder="https://…" value="${s.provider === "compatible" ? esc(s.base_url ?? "") : ""}"></label>
         <span id="c-think-wrap"><span class="ink2">思考模式</span><br><label class="switch" title="思考模式"><input type="checkbox" id="c-think" ${s.thinking ? "checked" : ""} aria-label="思考模式"><span></span></label></span>
         <button class="btn primary" id="c-save">保存</button>
       </div>

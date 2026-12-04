@@ -45,6 +45,8 @@ export async function render(main) {
   const $ = (id) => main.querySelector("#" + id);
   $("go").addEventListener("click", async () => {
     const step = $("step").value.trim();
+    // 填了但不是 1 以上的整數（例如「5天」）：說清楚，不發請求。不然會悄悄變成「自動」
+    if (step !== "" && !(/^\d+$/.test(step) && Number(step) >= 1)) { $("msg").innerHTML = errorBox(new Error("間隔要填 1 以上的整數（只填數字）；不填就是自動。")); return; }
     try {
       const r = await api("/backtests", { json: { mode: $("mode").value, start: $("start").value || null, end: $("end").value || null,
                                                    step: step === "" ? null : Number(step) } });

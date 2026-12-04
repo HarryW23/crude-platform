@@ -6,6 +6,11 @@ const KEY = "chat-turns";
 const load = () => { try { return JSON.parse(sessionStorage.getItem(KEY)) ?? []; } catch { return []; } };
 const save = (turns) => sessionStorage.setItem(KEY, JSON.stringify(turns.slice(-40)));
 
+// 等回答的時候可能切到別的頁面再回來（每次回來都是重新畫的一頁），所以這三樣放在頁面之外：
+let busy = false;        // 有一題正在等回答
+let failed = null;       // 上一題失敗了、還沒讓使用者看到：{ question, message }
+let refresh = null;      // 最近畫出來的那一頁的重畫函數；回答到了就叫它（頁面已經不在就什麼都不做）
+
 const EXAMPLES = ["現在 Brent 和 WTI 的價差是多少，處在一年裡的什麼位置？", "美國原油庫存比五年均值高還是低？",
                   "山東燃料型煉廠的毛利是怎麼構成的？", "各模組的方向信號現在是什麼？",
                   "如果 OPEC 從下個月起每天少供應 1 百萬桶，持續三個月，平衡和價格會怎樣？"];
@@ -23,7 +28,6 @@ function turnHtml(t) {
 
 export async function render(main) {
   const llm = await api("/llm");
-  let turns = load();
   main.innerHTML = `<div class="chat"><h2>問答</h2>
     <p class="sub">用自然語言提問。回答時，大模型只能調用系統的查詢工具取數，「如果…會怎樣」也是交給系統去算；回答裡的每個數字都會和查到的數據核對，展開「依據」可以看到每一步查了什麼。問答只能查詢和試算，不會修改任何數據。</p>
     ${llm.configured ? `<p class="ink2"><span class="tag ok">${esc(llm.provider)} / ${esc(llm.model)}</span></p>`
@@ -36,37 +40,51 @@ export async function render(main) {
       <button class="btn" id="clear">清空對話</button></div><div id="msg"></div></div>`;
   const $ = (id) => main.querySelector("#" + id);
   const draw = () => {
+    if (!main.isConnected) return;                  // 已經切到別的頁面：不動畫面，內容都在 sessionStorage 裡，回來會重畫
+    const turns = load();
     $("log").innerHTML = turns.map(turnHtml).join("");
     $("chips").hidden = turns.length > 0;
+    $("send").disabled = busy || !llm.configured;
+    $("clear").disabled = busy;                     // 等回答時不能清空：回答回來會接在被清掉的對話後面
+    if (busy) $("msg").innerHTML = '<div class="msg" data-busy>查詢中… 需要查幾次數據，可能要十幾秒。</div>';
+    else if (failed) {
+      if (!$("q").value) $("q").value = failed.question;
+      $("msg").innerHTML = errorBox(new Error(failed.message));
+      failed = null;
+    } else if ($("msg").querySelector("[data-busy]")) $("msg").innerHTML = "";
     $("log").lastElementChild?.scrollIntoView({ block: "nearest" });
   };
+  refresh = draw;
   draw();
 
   const ask = async () => {
     const question = $("q").value.trim();
-    if (!question || $("send").disabled) return;
-    const history = turns.map((t) => ({ role: t.role, content: t.content }));
-    turns.push({ role: "user", content: question });
-    draw();
+    if (!question || busy || !llm.configured) return;
+    const before = load();
+    // 先存再動畫面：問題和回答都以 sessionStorage 為準，中途切走也不會丟
+    save([...before, { role: "user", content: question }]);
+    busy = true;
+    failed = null;
     $("q").value = "";
-    $("send").disabled = true;
-    $("msg").innerHTML = '<div class="msg">查詢中… 需要查幾次數據，可能要十幾秒。</div>';
-    try {
-      const r = await api("/chat", { json: { question, history } });
-      turns.push({ role: "assistant", content: r.answer, steps: r.steps, guard_passed: r.guard_passed,
-                   unknown_numbers: r.unknown_numbers, provider: r.provider, model: r.model, protocol: r.protocol });
-      $("msg").innerHTML = "";
-    } catch (e) {
-      turns.pop();
-      $("q").value = question;
-      $("msg").innerHTML = errorBox(e);
-    }
-    save(turns);
     draw();
-    $("send").disabled = !llm.configured;
+    try {
+      const r = await api("/chat", { json: { question, history: before.map((t) => ({ role: t.role, content: t.content })) } });
+      save([...load(), { role: "assistant", content: r.answer, steps: r.steps, guard_passed: r.guard_passed,
+                         unknown_numbers: r.unknown_numbers, provider: r.provider, model: r.model, protocol: r.protocol }]);
+    } catch (e) {
+      const turns = load();
+      if (turns.at(-1)?.role === "user" && turns.at(-1).content === question) turns.pop();     // 沒答成：問題退回輸入框
+      save(turns);
+      failed = { question, message: String(e.message ?? e) };
+    }
+    busy = false;
+    refresh?.();
   };
   $("send").addEventListener("click", ask);
-  $("q").addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); ask(); } });
-  $("clear").addEventListener("click", () => { turns = []; save(turns); draw(); });
+  $("q").addEventListener("keydown", (ev) => {
+    if (ev.isComposing || ev.keyCode === 229) return;       // 輸入法選字時的 Enter 是確認候選字，不是送出
+    if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); ask(); }
+  });
+  $("clear").addEventListener("click", () => { if (busy) return; save([]); draw(); });
   main.querySelectorAll("#chips button").forEach((b) => b.addEventListener("click", () => { $("q").value = b.textContent; $("q").focus(); }));
 }

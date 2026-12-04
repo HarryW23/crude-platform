@@ -175,6 +175,12 @@ def _clip(value, size: int = 64) -> str | None:
     return str(value)[:size]
 
 
+def _http_url(value) -> str | None:
+    """快訊的原文連結只收 http(s)：頁面會把它放進 <a href>，javascript: 這類不能存進來。"""
+    url = _clip(str(value).strip() if value is not None else None, 500)
+    return url if url and url.lower().startswith(("http://", "https://")) else None
+
+
 # ------------------------------ 財經日曆 ------------------------------
 
 def surprise(event: CalendarEvent) -> float | None:
@@ -322,7 +328,7 @@ def sync_flash(session: Session, cfg: Config, jin: Jin10) -> dict:
             if not hit or not keywords:
                 continue
             new_rows.append(NewsFlash(source=SOURCE, ext_id=ext_id, time=when, content=text[:4000],
-                                      url=_clip(item.get("url"), 500), keywords=hit,
+                                      url=_http_url(item.get("url")), keywords=hit,
                                       important=bool(item.get("important") or (str(item.get("star") or "").isdigit()
                                                                                and int(item["star"]) >= 3))))
         data = content.get("data", {}) if isinstance(content, dict) else {}

@@ -107,8 +107,11 @@ def _pending(name: str, pending: dict | None, unit: str) -> str | None:
 
 
 def _table(header: list[str], rows: list[list[str]]) -> list[str]:
-    return ["| " + " | ".join(header) + " |", "|" + "|".join("---" for _ in header) + "|",
-            *("| " + " | ".join(row) + " |" for row in rows), ""]
+    def cell(text: str) -> str:
+        # 格子裡的豎線和換行會把表格拆壞（事件標題是人填的）：豎線轉義，換行換成空格
+        return " ".join(str(text).splitlines()).replace("|", "\\|")
+    return ["| " + " | ".join(cell(c) for c in header) + " |", "|" + "|".join("---" for _ in header) + "|",
+            *("| " + " | ".join(cell(c) for c in row) + " |" for row in rows), ""]
 
 
 def _indicator_section(lines: list[str], title: str, groups: dict[str, list[dict]], level: int = 2) -> None:

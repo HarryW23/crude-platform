@@ -17,6 +17,8 @@ function trackTag(t) {
     + (t.hit_rate != null && ["effective", "reversed", "weak"].includes(t.verdict) ? ` <span class="muted mono">${num(t.hit_rate * 100, 0)}%</span>` : "");
 }
 const pct = (v) => `${num(v * 100, 0)}%`;
+// 機率給輸入框和合計用：不四捨五入到整數（33.4 / 33.3 / 33.3 要原樣顯示），最多 4 位小數、去掉尾巴的 0
+const probText = (v) => String(Number((v * 100).toFixed(4)));
 
 function scoreBar(score) {
   if (score == null) return '<span class="muted">—</span>';
@@ -55,6 +57,7 @@ export async function render(main) {
           <input id="new-name" placeholder="新推演的名稱" size="18" data-write>
           ${fvs.length ? `<label data-write><input type="checkbox" id="new-drift"> 加上基本面回歸</label>` : ""}
           <button class="btn" id="new" data-write>新建推演</button></div>
+        <div id="new-msg"></div>
         <div id="projection">${projections.length ? "" : '<p class="muted">還沒有推演。新建一個之後，加入情境分支並分配機率。</p>'}</div></div>`;
   const $ = (id) => main.querySelector("#" + id);
 
@@ -79,7 +82,7 @@ export async function render(main) {
         drift_model: $("new-drift")?.checked ? fvs[0].code : null } })).id;
       await render(main);
     }
-    catch (e) { $("projection").innerHTML = errorBox(e); }
+    catch (e) { $("new-msg").innerHTML = errorBox(e); }          // 寫在自己的位置：不要把下面正在看的推演換掉
   });
   $("pick")?.addEventListener("change", (ev) => { state.projection = Number(ev.target.value); render(main); });
   main.querySelectorAll("[data-h]").forEach((b) => b.addEventListener("click", () => { state.horizon = b.dataset.h; render(main); }));
@@ -149,7 +152,7 @@ async function renderProjection(box, scenarios, main, fvs) {
     <div class="stat"><div>${esc(a.name_zh)}（${a.date ?? "無數據"}）<b>${num(a.price)}</b></div>
       <div>年化波動率<b>${p.volatility.annualized == null ? "—" : pct(p.volatility.annualized)}</b></div>
       <div title="庫存每多累積 1 百萬桶，價格跌多少（${esc(p.sensitivity.unit)}）">庫存敏感度<b>${p.sensitivity.value == null ? '<span class="tag warn">未設定</span>' : num(p.sensitivity.value, 3)}</b></div>
-      <div>機率合計<b class="${Math.abs(p.total_probability - 1) < 1e-6 ? "" : "down"}">${pct(p.total_probability)}</b></div>
+      <div>機率合計<b class="${Math.abs(p.total_probability - 1) < 1e-6 ? "" : "down"}">${probText(p.total_probability)}%</b></div>
       ${sources.length ? `<div>漂移<b><select id="drift" data-write-field aria-label="漂移來源" style="font-size:14px">
         <option value="">不加</option>
         ${sources.map((d) => `<option value="${d.code}" ${p.drift_model === d.code ? "selected" : ""} ${d.available || p.drift_model === d.code ? "" : "disabled"}
@@ -163,7 +166,7 @@ async function renderProjection(box, scenarios, main, fvs) {
     <div class="scroll"><table><tr><th>分支</th><th class="n">機率</th><th class="n">直接價格調整</th><th class="n" title="期限內平衡的平均變化 / 累積的庫存變化（過剩 × 天數）">平衡變化 / 累庫（1 個月）</th>
       ${p.horizons.map((h) => `<th class="n">${esc(h.name_zh)}</th>`).join("")}<th></th></tr>
       ${p.cases.map((c) => `<tr><td style="min-width:220px"><b>${esc(c.label)}</b>${c.event_id ? ' <span class="tag" title="機率和溢價跟著事件走：在「地緣事件」頁改，再回來同步">事件同步</span>' : ""}<div class="muted">${c.scenario_code ? "情境 " + c.scenario_code : c.event_id ? "只有風險溢價" : "基準（不加調整）"}</div>${c.note ? `<div class="ink2">${esc(c.note)}</div>` : ""}</td>
-        <td class="n"><input class="num" style="width:64px" data-write-field data-prob="${c.id}" value="${num(c.probability * 100, 0)}" inputmode="decimal" aria-label="機率"> %</td>
+        <td class="n"><input class="num" style="width:64px" data-write-field data-prob="${c.id}" value="${probText(c.probability)}" inputmode="decimal" aria-label="機率"> %</td>
         <td class="n"><input class="num" style="width:70px" data-write-field data-adj="${c.id}" value="${c.price_adjustment}" inputmode="decimal" aria-label="直接價格調整"></td>
         <td class="n nw">${c.horizons.M1?.balance_change == null ? "—" : `${signed(c.horizons.M1.balance_change)}<div class="muted">累庫 ${signed(c.horizons.M1.stock_change, 0)}</div>`}</td>
         ${p.horizons.map((h) => `<td class="n">${cell(c.horizons[h.code])}</td>`).join("")}
@@ -197,9 +200,12 @@ async function renderProjection(box, scenarios, main, fvs) {
     } catch (e) { box.querySelector("#sync-msg").innerHTML = errorBox(e); }
   });
   box.querySelectorAll("[data-save]").forEach((b) => b.addEventListener("click", async () => {
-    const id = b.dataset.save, prob = Number(box.querySelector(`[data-prob="${id}"]`).value), adj = Number(box.querySelector(`[data-adj="${id}"]`).value);
-    if (!Number.isFinite(prob) || !Number.isFinite(adj)) { fail(new Error("請填有效的數字。")); return; }
-    try { await api(`/projection-cases/${id}`, { method: "PATCH", json: { probability: prob / 100, price_adjustment: adj } }); await reload(); } catch (e) { fail(e); }
+    const id = b.dataset.save, probInput = box.querySelector(`[data-prob="${id}"]`);
+    const prob = Number(probInput.value), adj = Number(box.querySelector(`[data-adj="${id}"]`).value);
+    if (probInput.value.trim() === "" || !Number.isFinite(prob) || !Number.isFinite(adj)) { fail(new Error("請填有效的數字。")); return; }
+    // 機率只在改過時才送：沒動過的不要把顯示出來的（可能少了幾位小數的）數存回去
+    const json = { price_adjustment: adj, ...(probInput.value !== probInput.defaultValue ? { probability: prob / 100 } : {}) };
+    try { await api(`/projection-cases/${id}`, { method: "PATCH", json }); await reload(); } catch (e) { fail(e); }
   }));
   box.querySelectorAll("[data-remove]").forEach((b) => b.addEventListener("click", async () => {
     try { await api(`/projection-cases/${b.dataset.remove}`, { method: "DELETE" }); await reload(); } catch (e) { fail(e); }

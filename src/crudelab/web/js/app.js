@@ -14,16 +14,22 @@ const IDS = PAGES.map(([id]) => id);
 const main = document.getElementById("main");
 const nav = document.getElementById("nav");
 
+// 每次切換頁面都給頁面一個新的容器，換掉 main 裡上一個容器。頁面只往自己的容器裡寫：
+// 切得快時，慢的那一頁（或它還沒回來的請求）之後寫的是已經拿掉的舊容器，不會蓋掉現在這一頁。
 export async function show(id) {
   if (!IDS.includes(id)) id = IDS[0];
   if (location.hash.slice(1) !== id) history.replaceState(null, "", "#" + id);
   nav.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.page === id));
-  main.innerHTML = '<p class="muted">載入中…</p>';
+  const page = document.createElement("div");
+  page.className = "page";
+  page.dataset.page = id;
+  page.innerHTML = '<p class="muted">載入中…</p>';
+  main.replaceChildren(page);
   try {
     const view = await import(`./views/${SITE.site}/${id}.js`);
-    await view.render(main);
+    await view.render(page);
   } catch (e) {
-    main.innerHTML = errorBox(e);
+    page.innerHTML = errorBox(e);
   }
 }
 
