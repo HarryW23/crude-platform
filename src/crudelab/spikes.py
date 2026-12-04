@@ -96,6 +96,6 @@ def import_warnings(kinds: Mapping[str, str], names: Mapping[str, str],
         shown = "；".join(f"{s.day} 是 {s.value:g}（前後兩天 {s.before:g}、{s.after:g}）" for s in items[:3])
         more = f" 等 {len(items)} 處" if len(items) > 3 else ""
         out.append(f"{code}（{names.get(code, code)}）可能有錯價：{shown}{more}。單日跳動後又回到原位，"
-                   "同一天其他序列沒有類似波動；請在路透上核對：錯了就在序列頁手動改正，"
+                   "同一天其他序列沒有類似波動；請向數據商（路透 / 鋼聯）核對：錯了就在序列頁手動改正，"
                    "確實是行情就寫進 config/freshness.yaml 的 spikes.confirmed")
     return out

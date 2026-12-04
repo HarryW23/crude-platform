@@ -41,7 +41,8 @@ series:
      aliases: ["NWE Diesel 10ppm", "ULSD NWE"]}
   - {code: NWE_JET, name_zh: 西北歐航煤, commodity: JET, location: NWE, kind: spot, unit: USD/t, module: refinery,
      aliases: ["NWE Jet", "Jet CIF NWE", "航空煤油：國際市場：FOB價：西北歐（日）"],
-     notes: 隆眾的西北歐航煤 FOB 價（美元/噸），2003 年起，從鋼聯數據終端導出}
+     notes: 隆眾的西北歐航煤 FOB 價（美元/噸），2003 年起，從鋼聯數據終端導出,
+     bad_days: [2013-08-02]}                 # 813.5，前後兩天 984.2、977.26；同一天鹿特丹航煤 992：錯價
   - {code: NWE_NAPHTHA, name_zh: 西北歐石腦油, commodity: NAPHTHA, location: NWE, kind: spot, unit: USD/t, module: refinery,
      aliases: ["NWE Naphtha", "Naphtha CIF NWE"]}
   - {code: RDAM_HSFO_35, name_zh: 鹿特丹 3.5% 燃料油, commodity: HSFO, location: NWE, kind: spot, unit: USD/t, module: refinery,

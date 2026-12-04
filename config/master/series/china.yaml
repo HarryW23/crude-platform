@@ -37,7 +37,8 @@ series:
      unit: USD/bbl, module: spread, provider: mysteel, valid_days: 10,
      aliases: ["原油：海上運輸：運費價格：中東地區→中國（日）"],
      notes: 隆眾按路透的 TD3C 報價折成的美元/桶，2020-04 起。和 TD3C（WS 點）水平相關 0.999，有了它就不需要 Worldscale 基準費率。
-       終端裡比別的日度數據晚一周左右更新，所以一個值最多沿用 10 天}
+       終端裡比別的日度數據晚一周左右更新，所以一個值最多沿用 10 天,
+     bad_days: [2022-10-05]}                 # 2.27，前後兩天 1.69、1.73；同一天 TD3C 是 WS 78（前後 77、81），沒有動：錯價
   - {code: SC_WAREHOUSE_STOCK, calendar: CN, name_zh: 上海原油期貨倉單庫存, commodity: SC, location: CHINA, kind: stock,
      unit: bbl, module: balance, provider: mysteel, aliases: ["SHFE：原油：期貨庫存（日）"]}
 
@@ -149,7 +150,9 @@ series:
   # ---------- 只存不用的（核對過，沒有進任何指標；登記在這裡是為了導出模板不用刪列、導入時不提示「未識別」） ----------
   - {code: SD_DIESEL_0_MKT, calendar: CN, name_zh: 山東 0# 柴油市場價（口徑不明）, commodity: GASOIL, location: SHANDONG, kind: spot,
      unit: CNY/t, module: refinery, provider: mysteel, aliases: ["汽柴油：0#：市場價：山東（日）"],
-     notes: 終端裡的標題是「汽柴油 0#」。比京博柴油出廠價低約 530 元、日變化相關只有 0.49，不像是同一個口徑的柴油價：不要用在模型裡}
+     notes: 終端裡的標題是「汽柴油 0#」。比京博柴油出廠價低約 530 元、日變化相關只有 0.49，不像是同一個口徑的柴油價：不要用在模型裡,
+     # 6368、8362、7290：單日偏離前後幾天六百到一千元，同一天濱州、東營、京博的柴油都沒有這樣的跳動：錯價
+     bad_days: [2021-11-24, 2022-02-25, 2022-03-21]}
   - {code: SD_GASOLINE_92_YULONG, calendar: CN, name_zh: 山東 92# 汽油出廠價（裕龍）, commodity: GASOLINE, location: SHANDONG, kind: spot,
      unit: CNY/t, module: refinery, provider: mysteel, aliases: ["汽油：國六：92#：出廠價：山東：裕龍石化（日）"],
      notes: 2024-10 起（裕龍投產後），周末也報價。比模型用的京博汽油穩定低約 190 元（相關 0.99）：這個差既可能是廠家價差，
@@ -162,7 +165,8 @@ series:
      notes: 東海是中石化的品牌，比地煉的瀝青（海韻、弘潤）貴約 150 元：模型用海韻}
   - {code: RDAM_JET, name_zh: 鹿特丹航煤, commodity: JET, location: NWE, kind: spot, unit: USD/t, module: refinery,
      provider: mysteel, aliases: ["航空煤油：國際市場：FOB價：鹿特丹港（日）"],
-     notes: 2002 年起。比西北歐航煤（NWE_JET）平均高約 12 美元/噸；西北歐模型用 NWE_JET}
+     notes: 2002 年起。比西北歐航煤（NWE_JET）平均高約 12 美元/噸；西北歐模型用 NWE_JET,
+     bad_days: [2005-09-27]}                 # 828.5，前後兩天 661.75、704.5；同一天西北歐航煤 680.5：錯價
   - {code: LZ_SD_GM_ACTUAL, name_zh: 隆眾山東地煉成品油實際毛利（月）, commodity: CN_FUNDAMENTAL, location: SHANDONG, kind: diff,
      unit: CNY/t, frequency: monthly, module: refinery, provider: mysteel,
      aliases: ["成品油：煉油工序：實際毛利：山東：獨立煉廠（月）"],
