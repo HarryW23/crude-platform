@@ -59,6 +59,8 @@ def create_scenario(body: NewScenario, session: Session = DB, actor: str = Depen
 def archive_scenario(code: str, session: Session = DB):
     try:
         service.archive(session, code)
+    except service.ScenarioInUse as exc:
+        raise HTTPException(409, str(exc)) from exc
     except service.ScenarioError as exc:
         raise HTTPException(404, str(exc)) from exc
     return {"code": code, "archived": True}

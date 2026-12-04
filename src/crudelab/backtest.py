@@ -353,7 +353,9 @@ def _evaluate_fair_value(cfg: Config, model, fits: dict, dates: pd.DatetimeIndex
                 predicted[t] = None
                 continue
             effect = fair_value.drift_effect(fit, model, fit.price, h.trading_days)
-            predicted[t] = math.log((fit.price + effect) / fit.price) if effect is not None else None
+            # 直接對價格回歸（level）的模型，公允價值可以是負的：價格或預測價不是正數時取不了對數，這一天不計
+            predicted[t] = (math.log((fit.price + effect) / fit.price)
+                            if effect is not None and fit.price > 0 and fit.price + effect > 0 else None)
         drift[h.code] = evaluate_drift(pd.Series(predicted, dtype=float).reindex(dates), fwd[h.code], h.trading_days,
                                        step, settings.min_effective_samples)
     counts = status.value_counts()
@@ -446,7 +448,8 @@ def evaluate_relation(cfg: Config, engine: IndicatorEngine, code: str, dates: pd
     return {"code": code, "name_zh": rel.name_zh, "y_name": cfg.name_of(rel.y), "x_name": cfg.name_of(rel.x),
             "y_unit": cfg.unit_of(rel.y), "lag_days": lag, "x_lead_days": rel.lag_days,
             "method": method, "shape": shape, "spec_name": SPEC_NAMES[(method, shape)],
-            "approx": mode == "observation" and bool(freqs & {"monthly", "quarterly"}),
+            # 關係模型在兩種方式下都是用今天看到的數值算的（按入庫時間也沒有逐日還原），用到月度、季度數據就是近似
+            "approx": bool(freqs & {"monthly", "quarterly"}),
             "by_horizon": {h.code: summarize(h) for h in horizons}, "stability": stability}
 
 

@@ -173,12 +173,17 @@ def compute(session: Session, engine: IndicatorEngine) -> dict:
                         "signals_ok": len(ok), "signals_total": len(items), "signals": items})
 
     events = active_events(session)
+    if engine.as_of is not None:
+        # 歷史時點：之後才建的事件當時還不存在（事件沒有保存歷史版本，狀態和方向用的是現在的）
+        events = [e for e in events if e.created_at <= engine.as_of]
     geo_score = _clip(sum(e.bias for e in events) / 4) if events else None
     modules.append({"module": "geo", "name_zh": MODULE_NAMES["geo"], "score": geo_score, "label": label(geo_score),
                     "signals_ok": len(events), "signals_total": len(events),
                     "signals": [{"code": f"EVENT_{e.id}", "name_zh": e.title, "module": "geo", "status": "ok",
                                  "bias": e.bias, "score": e.bias / 2, "weight": 1.0, "date": str(e.started_on or "")}
                                 for e in events]})
+    if engine.as_of is not None:
+        modules[-1]["note"] = "歷史時點：只計入當時已經建立的事件；事件的狀態和方向判斷沒有保存歷史版本，用的是現在的"
 
     weighted, weight_sum = 0.0, 0.0
     for m in modules:

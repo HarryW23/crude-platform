@@ -69,9 +69,10 @@ def list_versions(key: str, session: Session = DB):
 
 
 @admin_router.post("/parameters/{key}/versions")
-def add_version(key: str, body: NewVersion, session: Session = DB, actor: str = Depends(get_actor)):
+def add_version(key: str, body: NewVersion, session: Session = DB, actor: str = Depends(get_actor),
+                state: AppState = Depends(get_state)):
     try:
-        version = service.set_value(session, key, body.value, body.valid_from, body.note, actor)
+        version = service.set_value(session, key, body.value, body.valid_from, body.note, actor, cfg=state.cfg)
     except service.ParameterError as exc:
         raise HTTPException(400, str(exc)) from exc
     return {"key": key, "value": version.value, "valid_from": version.valid_from}
@@ -188,7 +189,8 @@ def adopt_calibration(run_id: int, session: Session = DB, engine: IndicatorEngin
         note = (f"按回測 #{run_id} 校準（{cal['horizon_name']}，逐步前推 IC {walk['current']['ic']:.3f} → "
                 f"{walk['calibrated']['ic']:.3f}）：{change['reason']}")
         try:
-            version = service.set_value(session, change["parameter"], change["proposed"], date.today(), note, actor)
+            version = service.set_value(session, change["parameter"], change["proposed"], date.today(), note, actor,
+                                        cfg=engine.cfg)
         except service.ParameterError as exc:
             raise HTTPException(400, str(exc)) from exc
         written.append({"parameter": change["parameter"], "value": version.value})

@@ -4,6 +4,7 @@ from __future__ import annotations
 import calendar
 import math
 from datetime import UTC, date, datetime
+from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
@@ -11,6 +12,11 @@ from sqlalchemy.orm import Session
 
 from .models import Parameter, ParameterVersion
 from .schema import EPOCH
+
+if TYPE_CHECKING:
+    from .config import Config
+
+WEIGHT_GROUP = "信號權重"            # 每個信號的權重參數 W_{code} 的分組（和 config._load_models 生成時寫的一樣）
 
 
 class ParameterError(ValueError):
@@ -27,16 +33,20 @@ def effective_versions(session: Session, key: str) -> list[ParameterVersion]:
 
 
 def set_value(session: Session, key: str, value: float, valid_from: date | None = None,
-              note: str | None = None, actor: str = "local") -> ParameterVersion:
+              note: str | None = None, actor: str = "local", cfg: Config | None = None) -> ParameterVersion:
     """新增一個版本。valid_from 不給 = 更正目前生效的那個版本（還沒有任何版本時 = 自始生效）。
 
-    由人設定的值視為已核對。
+    由人設定的值視為已核對。cfg：給了才認得出模組權重（projection.yaml 的 module_weights，key 是配置裡指定的）。
     """
     param = session.get(Parameter, key)
     if param is None or not param.active:
         raise ParameterError(f"沒有名為 {key} 的參數")
     if not isinstance(value, (int, float)) or not math.isfinite(value):
         raise ParameterError("參數值必須是有效數字")
+    module_weights = cfg.projection.module_weights.values() if cfg is not None and cfg.projection else ()
+    if value < 0 and (param.group == WEIGHT_GROUP or key in module_weights):
+        # 負的權重會讓加權平均的分數跑出 −1 到 +1：要讓一個信號反過來看，改它的 direction；不想用它，權重填 0
+        raise ParameterError("信號權重不能是負數：不想讓它參與合成請填 0")
     if valid_from is None:
         today = date.today()
         current = [v for v in effective_versions(session, key) if v.valid_from <= today]

@@ -502,7 +502,11 @@ class IndicatorEngine:
         dynamic = [name for name in env if name not in self._step]
         if not dynamic:
             self._step.add(code)
-        if any(values.empty for values in env.values()):
+        # 只寫在 gate(x, 開關) 第一個參數裡的名字，沒有數也不算「缺輸入」：gate 的用處就是開關為 0 的日子不看 x
+        # （例如已退出協議的成員，配額、產量從來沒填過）。它在那些日子記 0；開關不是 0 的日子照樣沒有結果。
+        # 同一個名字在 gate 外面也用到時，空值照常傳下去，那幾天沒有結果，和原來一樣
+        gated = set(fx.names_inside(ind.formula, "gate"))
+        if any(values.empty for name, values in env.items() if name not in gated):
             result = _empty()
         else:
             index = pd.DatetimeIndex([])
@@ -650,13 +654,29 @@ class IndicatorEngine:
         notes = []
         if used is not None and used != on:
             notes.append(f"當天無值，沿用 {used.isoformat()} 的值")
+        delta = self._scenario_delta(name, day)
+        if value is not None and delta:
+            notes.append(f"含情境調整 {delta:+g}（公式算出來是 {value - delta:g}）")
         if fx.uses_window(ind.formula):
             notes.append("公式含 lag / ma / diff，結果還用到了更早日期的值，下面只列出當天的輸入")
         if notes:
             node["note"] = "；".join(notes)
         return node
 
+    def _scenario_delta(self, name: str, on: date) -> float:
+        """情境在 on 那天給 name（序列或指標）加了多少。沒有情境、或情境沒有動它：0。"""
+        return float(self._shifted(name, pd.Series([0.0], index=pd.DatetimeIndex([pd.Timestamp(on)]))).iloc[0])
+
     def _trace_parameter(self, key: str, on: date) -> dict:
+        node = self._trace_parameter_base(key, on)
+        if key in self.scenario.parameters:        # 情境把這個參數換掉了：顯示計算實際用的值，上下層才對得上
+            original = node["value"]
+            node["value"] = float(self.scenario.parameters[key])
+            node["note"] = ("情境把這個參數換成了 " + f"{node['value']:g}"
+                            + (f"（原來是 {original:g}）" if original is not None else "（原來沒有數值）"))
+        return node
+
+    def _trace_parameter_base(self, key: str, on: date) -> dict:
         p = self.cfg.parameters[key]
         node: dict[str, Any] = {"kind": "parameter", "code": key, "name_zh": p.name_zh, "unit": p.unit, "value": None,
                 "verified": self._verified.get(key, False)}
@@ -688,7 +708,8 @@ class IndicatorEngine:
         front = contracts.front_ordinal(contracts.roll_of(self.cfg.curves[view.curve]), on)
         n = target - front + 1
         if n >= 1:
-            node["children"] = [self._trace_series(f"{view.curve}_M{n}", on, 0)]
+            # 計價視角是用曲線的原始價格算的（情境對曲線月份的調整不經過它），下面也顯示原始值
+            node["children"] = [self._trace_series(f"{view.curve}_M{n}", on, 0, adjust=False)]
             node["note"] = f"計價月份 {contracts.contract_label(target)}，當天是曲線上的 M{n}"
         else:
             node["note"] = f"計價月份 {contracts.contract_label(target)} 的合約已到期，用它的最後結算價"
@@ -696,7 +717,7 @@ class IndicatorEngine:
             node["note"] = f"當天無值，沿用 {on.isoformat()} 的值；" + node["note"]
         return node
 
-    def _trace_series(self, code: str, on: date, tolerance: int) -> dict:
+    def _trace_series(self, code: str, on: date, tolerance: int, adjust: bool = True) -> dict:
         s = self.cfg.series[code]
         node: dict[str, Any] = {"kind": "series", "code": code, "name_zh": s.name_zh, "unit": s.unit, "value": None}
         points = self._all_points()
@@ -718,6 +739,11 @@ class IndicatorEngine:
                     filename=batch.filename if batch else None)
         if row["obs_date"] != on:
             node["note"] = f"當天無值，沿用 {row['obs_date'].isoformat()} 的值"
+        delta = self._scenario_delta(code, row["obs_date"]) if adjust else 0.0
+        if delta:                                  # 顯示計算實際用的值（原始值 + 情境調整），上下層才對得上
+            node["note"] = "；".join([*([node["note"]] if "note" in node else []),
+                                     f"含情境調整 {delta:+g}（原始值 {node['value']:g}）"])
+            node["value"] += delta
         return node
 
 

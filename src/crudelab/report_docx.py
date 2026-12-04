@@ -34,6 +34,8 @@ _HEADING = re.compile(r"^(#{1,4}) (.*)$")
 _BOLD = re.compile(r"\*\*(.+?)\*\*")
 _NUMBER = re.compile(r"^[−+\-]?[\d,]+(\.\d+)?%?$|^—$")
 WARNING = ("請勿採信", "數字核對未通過")
+# XML 不允許的控制字符（從 PDF、Excel 貼進事件標題或解讀裡的換頁符之類）：留着的話整份 Word 都寫不出來
+_ILLEGAL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 
 def _set_cjk_font(style, cjk: str, latin: str) -> None:
@@ -140,6 +142,7 @@ def _page_footer(document, note: str) -> None:
 
 def to_docx(markdown: str, *, title: str, template: Path | None = None) -> bytes:
     """把報告全文排成 .docx，回傳文件內容。"""
+    markdown, title = _ILLEGAL.sub("", markdown), _ILLEGAL.sub("", title)
     use_template = template is not None and template.is_file()
     document = Document(str(template)) if use_template else Document()
     if not use_template:

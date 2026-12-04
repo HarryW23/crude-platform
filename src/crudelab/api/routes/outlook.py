@@ -56,9 +56,11 @@ def calendar(days_back: int = 7, days_ahead: int = 21, min_star: int = 0, sessio
     """財經日曆（來自金十）：最近幾天已公佈的和之後幾周要公佈的，附「實際 − 公佈時的預期」。"""
     from ... import credentials, jin10
     rows = jin10.calendar_view(session, max(0, min(days_back, 90)), max(0, min(days_ahead, 90)), min_star)
-    rules = [r.match for r in state.cfg.jin10.calendar_rules]
+    rules = state.cfg.jin10.calendar_rules
+    # 和 jin10 寫入「意外值」時同一個條件：標題裡沒有 require（通常是單位）的不會被換算，也就不算追蹤
     for r in rows:
-        r["tracked"] = any(m in r["title"] for m in rules)
+        r["tracked"] = any(rule.match in r["title"] and (rule.require is None or rule.require in r["title"])
+                           for rule in rules)
     return {"configured": bool(credentials.get("JIN10_TOKEN")), "events": rows}
 
 

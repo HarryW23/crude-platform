@@ -36,15 +36,40 @@ def create(session: Session, code: str, name_zh: str, description: str | None = 
     return row
 
 
-def _require(session: Session, code: str) -> ScenarioRow:
+class ScenarioInUse(ScenarioError):
+    """情境還被推演分支或事件用着，不能歸檔。"""
+
+
+def _require(session: Session, code: str, as_of: datetime | None = None) -> ScenarioRow:
+    """as_of：還原那個時點時，之後才歸檔的情境當時還在。"""
     row = session.get(ScenarioRow, code)
-    if row is None or row.archived_at is not None:
+    if row is None or (row.archived_at is not None and (as_of is None or row.archived_at <= as_of)):
         raise ScenarioError(f"沒有名為 {code} 的情境")
     return row
 
 
+def references(session: Session, code: str) -> list[str]:
+    """還在用這個情境的地方（給人看的說明）：沒結束的事件、沒歸檔的推演裡沒移除的分支。"""
+    from .events import LIVE_STATUSES
+    from .models import Event, Projection, ProjectionCase
+    found = [f"事件「{e.title}」" for e in session.scalars(
+        select(Event).where(Event.scenario_code == code, Event.status.in_(LIVE_STATUSES)).order_by(Event.id))]
+    rows = session.execute(
+        select(Projection.name_zh, ProjectionCase.label)
+        .join(ProjectionCase, ProjectionCase.projection_id == Projection.id)
+        .where(ProjectionCase.scenario_code == code, ProjectionCase.removed_at.is_(None),
+               Projection.archived_at.is_(None)).order_by(ProjectionCase.id))
+    return found + [f"推演「{name}」的分支「{label}」" for name, label in rows]
+
+
 def archive(session: Session, code: str) -> None:
-    _require(session, code).archived_at = utcnow()
+    """歸檔情境。還被事件或推演分支用着的不能歸檔：歸檔之後它們就算不出來了，而歸檔沒有撤銷。"""
+    row = _require(session, code)
+    used = references(session, code)
+    if used:
+        raise ScenarioInUse(f"情境 {code} 還在用，不能歸檔：{'、'.join(used)}。"
+                            "先把事件標為「已結束」或「不採納」、把推演裡的分支移除，再歸檔")
+    row.archived_at = utcnow()
 
 
 def add_adjustment(session: Session, cfg: Config, scenario_code: str, target: str, date_from: date,
@@ -81,7 +106,7 @@ def adjustments(session: Session, scenario_code: str, as_of: datetime | None = N
 
 def load(session: Session, cfg: Config, scenario_code: str, as_of: datetime | None = None) -> Scenario:
     """把保存的情境變成引擎能用的 Scenario。目標已從配置裡移除的調整會被跳過。"""
-    _require(session, scenario_code)
+    _require(session, scenario_code, as_of)
     ranged = tuple(RangedShift(a.target, a.date_from, a.date_to, a.delta)
                    for a in adjustments(session, scenario_code, as_of)
                    if a.target in cfg.series or a.target in cfg.indicators)

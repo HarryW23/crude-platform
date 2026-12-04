@@ -128,9 +128,11 @@ def _names(formula: str) -> tuple[str, ...]:
 def names_inside(formula: str, func: str) -> list[str]:
     """公式裡寫在 func(...) 第一個參數裡面的名字（例如 per_day(A - B) → [A, B]）。"""
     out: list[str] = []
-    for node in ast.walk(parse(formula)):
+    tree = parse(formula)
+    function_nodes = {id(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)}     # 函數名不是引用的名字
+    for node in ast.walk(tree):
         if isinstance(node, ast.Call) and _func(node) == func and node.args:
-            out += [n.id for n in ast.walk(node.args[0]) if isinstance(n, ast.Name)]
+            out += [n.id for n in ast.walk(node.args[0]) if isinstance(n, ast.Name) and id(n) not in function_nodes]
     return list(dict.fromkeys(out))
 
 

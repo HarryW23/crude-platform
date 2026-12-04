@@ -69,20 +69,20 @@ series:
      aliases: ["華東汽油92", "華東92#"], lseg: {ric: "LNZD-GSL-ECN", field: TRDPRC_1}, notes: 隆眾華東 92# 汽油市場價}
   - {code: EC_DIESEL_0, calendar: CN, name_zh: 華東 0# 柴油, commodity: GASOIL, location: EAST_CHINA, kind: spot, unit: CNY/t, module: refinery,
      aliases: ["華東柴油0", "華東0#"], lseg: {ric: "LNZD-DSL-ECN", field: TRDPRC_1}, notes: 隆眾華東 0# 柴油市場價}
-  - {code: CN_JET_EXWORKS, name_zh: 中國航煤出廠價, commodity: JET, location: CHINA, kind: spot, unit: CNY/t, module: refinery,
+  - {code: CN_JET_EXWORKS, calendar: CN, name_zh: 中國航煤出廠價, commodity: JET, location: CHINA, kind: spot, unit: CNY/t, module: refinery,
      aliases: ["航煤出廠價", "中國航煤出廠價"],
      lseg: {ric: "LNZC-KER-SPC", field: TRDPRC_1, proxy: "隆眾的中石化航煤出廠價（中石油的是 LNZC-KER-PCC，一般差幾十元）"},
      notes: 出廠價每月調一次，路透每天給一個數，月內不變是正常的（不算沿用舊值）}
-  - {code: FU_M1, name_zh: 上期所燃料油主力, commodity: HSFO, location: CHINA, kind: futures, unit: CNY/t, module: refinery,
+  - {code: FU_M1, calendar: CN, name_zh: 上期所燃料油主力, commodity: HSFO, location: CHINA, kind: futures, unit: CNY/t, module: refinery,
      aliases: ["FU主力", "SHFE FU"], lseg: {ric: "SFUoi1", field: SETTLE}, data_from: 2018-07-16,
      notes: "上期所燃料油 2018-07-16 按新規格（高硫 380）重新上市；之前的老合約幾乎沒有成交，報價九成以上的日子不動，不用"}
-  - {code: LU_M1, name_zh: INE 低硫燃料油主力, commodity: VLSFO, location: CHINA, kind: futures, unit: CNY/t, module: refinery,
+  - {code: LU_M1, calendar: CN, name_zh: INE 低硫燃料油主力, commodity: VLSFO, location: CHINA, kind: futures, unit: CNY/t, module: refinery,
      aliases: ["LU主力", "INE LU", "PROBE_LU_OI1"], lseg: {ric: "ILUoi1", field: SETTLE},
      notes: "主力合約的連續價（ILUoi1，和高硫燃料油、瀝青同一種寫法）。2026-12-04 之前用的是 ILUcv1：那是複權過的連續價，
        2020 年上市時實際約 2,400 元/噸，它給的是 −529 到 −1,129，2021 年底以前都是負的，歷史水平不能用。
        把三個代碼 2020 年以來的歷史導出來比過：ILUoi1 沒有負值，比高硫燃料油各年高 570–1,500 元（低硫一直比高硫貴）；
        ILUc1 是最近月合約，臨近交割時價格亂跳，不用。別名 PROBE_LU_OI1 是那次對照導出的列名：把那個文件導進來就能一次改正全部歷史"}
-  - {code: BU_M1, name_zh: 上期所瀝青主力, commodity: BITUMEN, location: CHINA, kind: futures, unit: CNY/t, module: refinery,
+  - {code: BU_M1, calendar: CN, name_zh: 上期所瀝青主力, commodity: BITUMEN, location: CHINA, kind: futures, unit: CNY/t, module: refinery,
      aliases: ["BU主力", "瀝青主力"], lseg: {ric: "SBUoi1", field: SETTLE}}
 
   # ---------- 化工品（一體化煉廠用） ----------
@@ -90,18 +90,18 @@ series:
      aliases: ["PX CFR China", "PX CFR中國"], lseg: {ric: "PXCFRCNSPOT", field: TRDPRC_1}}
   - {code: BENZENE_FOB_KOREA, name_zh: 純苯 FOB 韓國, commodity: BENZENE, location: KOREA, kind: spot, unit: USD/t, module: refinery,
      aliases: ["Benzene FOB Korea", "純苯FOB韓國"], lseg: {ric: "BZFOBKRSPOT", field: TRDPRC_1}}
-  - {code: BENZENE_EC, name_zh: 華東純苯, commodity: BENZENE, location: EAST_CHINA, kind: spot, unit: CNY/t, module: refinery,
+  - {code: BENZENE_EC, calendar: CN, name_zh: 華東純苯, commodity: BENZENE, location: EAST_CHINA, kind: spot, unit: CNY/t, module: refinery,
      aliases: ["華東純苯", "純苯華東"], lseg: {ric: "LNZD-BEN-EST", field: TRDPRC_1}, notes: 隆眾華東純苯市場價,
      bad_days: [2026-09-29]}                 # 11325，前後兩天 10510、10355；同一天山東純苯 9938（前後 9911、10046）沒有動：錯價
   - {code: ETHYLENE_CFR_NEA, name_zh: 乙烯 CFR 東北亞, commodity: ETHYLENE, location: NEA, kind: spot, unit: USD/t, module: refinery,
      aliases: ["Ethylene CFR NE Asia", "乙烯CFR東北亞"], lseg: {ric: "ETHYCFRNEASPOT", field: TRDPRC_1}}
   - {code: PROPYLENE_CFR_CHINA, name_zh: 丙烯 CFR 中國, commodity: PROPYLENE, location: CHINA, kind: spot, unit: USD/t, module: refinery,
      aliases: ["Propylene CFR China", "丙烯CFR中國"]}
-  - {code: PP_CN, name_zh: 聚丙烯期貨主力, commodity: PP, location: CHINA, kind: futures, unit: CNY/t, module: refinery,
+  - {code: PP_CN, calendar: CN, name_zh: 聚丙烯期貨主力, commodity: PP, location: CHINA, kind: futures, unit: CNY/t, module: refinery,
      aliases: ["PP主力", "DCE PP"], lseg: {ric: "DCCPv1", field: SETTLE}}
-  - {code: LLDPE_CN, name_zh: LLDPE 期貨主力, commodity: LLDPE, location: CHINA, kind: futures, unit: CNY/t, module: refinery,
+  - {code: LLDPE_CN, calendar: CN, name_zh: LLDPE 期貨主力, commodity: LLDPE, location: CHINA, kind: futures, unit: CNY/t, module: refinery,
      aliases: ["L主力", "塑料主力", "DCE LLDPE"], lseg: {ric: "DLLoi1", field: SETTLE}}
-  - {code: PTA_CN, name_zh: PTA 期貨主力, commodity: PTA, location: CHINA, kind: futures, unit: CNY/t, module: refinery,
+  - {code: PTA_CN, calendar: CN, name_zh: PTA 期貨主力, commodity: PTA, location: CHINA, kind: futures, unit: CNY/t, module: refinery,
      aliases: ["TA主力", "PTA主力"], lseg: {ric: "CTAoi1", field: SETTLE}}
-  - {code: MEG_CN, name_zh: 乙二醇期貨主力, commodity: MEG_CHEM, location: CHINA, kind: futures, unit: CNY/t, module: refinery,
+  - {code: MEG_CN, calendar: CN, name_zh: 乙二醇期貨主力, commodity: MEG_CHEM, location: CHINA, kind: futures, unit: CNY/t, module: refinery,
      aliases: ["EG主力", "乙二醇主力"], lseg: {ric: "DEGoi1", field: SETTLE}}

@@ -195,15 +195,16 @@ def sync_events(session: Session, cfg: Config, projection_id: int, actor: str = 
     usable = [e for e in live if e.scenario_code or e.price_premium]
     skipped = [e.title for e in live if e not in usable]
     rows = cases(session, projection_id)
+    base = next((c for c in rows if c.event_id is None and c.scenario_code is None), None)
+    # 基準之外、不是事件生成的都是手動分支：沒有情境、只填了價格調整的也算，它的機率同樣已經被佔掉
+    manual = [c for c in rows if c.event_id is None and c is not base]
+    taken = sum(e.probability or 0.0 for e in usable) + sum(c.probability for c in manual)   # SQL 已篩掉沒有機率的事件
+    if taken > 1 + 1e-9:                      # 先檢查、通過了再動分支：拒絕同步時原來的分支原樣留着
+        raise ProjectionError(f"事件和手動分支的機率加起來是 {taken:.0%}，超過 100%："
+                              "這種情況下不能把它們當作互斥的分支。請先調低事件的機率，或移除部分手動分支")
     for c in rows:
         if c.event_id is not None:
             c.removed_at = utcnow()
-    manual = [c for c in rows if c.event_id is None and c.scenario_code is not None]
-    base = next((c for c in rows if c.event_id is None and c.scenario_code is None), None)
-    taken = sum(e.probability or 0.0 for e in usable) + sum(c.probability for c in manual)   # SQL 已篩掉沒有機率的事件
-    if taken > 1 + 1e-9:
-        raise ProjectionError(f"事件和手動分支的機率加起來是 {taken:.0%}，超過 100%："
-                              "這種情況下不能把它們當作互斥的分支。請先調低事件的機率，或移除部分手動分支")
     for e in usable:
         session.add(ProjectionCase(projection_id=projection_id, label=f"地緣：{e.title}"[:128],
                                    scenario_code=e.scenario_code, probability=float(e.probability or 0.0),
@@ -236,7 +237,12 @@ def event_impacts(session: Session, cfg: Config, as_of: datetime | None = None) 
     for e in live:
         if not (e.scenario_code or e.price_premium):
             continue
-        scenario = scenarios.load(session, cfg, e.scenario_code, as_of) if e.scenario_code else Scenario()
+        try:
+            scenario = scenarios.load(session, cfg, e.scenario_code, as_of) if e.scenario_code else Scenario()
+        except scenarios.ScenarioError:           # 情境被歸檔了：這個事件算不出影響，別的事件照常
+            reason = f"事件的情境 {e.scenario_code} 已經歸檔或不存在，算不出量化影響"
+            out["events"][e.id] = {code: {"if_happens": None, "expected": None, "reason": reason} for code in base}
+            continue
         hit = adhoc(session, cfg, scenario, float(e.price_premium or 0.0), as_of)["horizons"]
         row = {}
         for code, cell in hit.items():
@@ -351,12 +357,17 @@ def adhoc(session: Session, cfg: Config, scenario: Scenario, price_adjustment: f
     """不保存、臨時算一個分支：給一個情境，回傳它在各期限的價格中樞與區間。問答的「如果…會怎樣」用它。"""
     ctx, _, prices = _context(session, cfg, as_of)
     balance = IndicatorEngine(session, cfg, as_of=as_of, scenario=scenario).compute(ctx.settings.balance_indicator)
+    cells = _case_cells(ctx, balance, price_adjustment)
+    if not (scenario.parameters or scenario.shifts or scenario.ranged):
+        # 情境是空的（例如只有風險溢價的事件）：平衡沒有變，平衡表在這段期間沒有數據也不妨礙算中樞，
+        # 和推演裡沒有情境的分支一樣。有數據的期限結果不變
+        plain = _case_cells(ctx, None, price_adjustment)
+        cells = {code: plain[code] if cell["balance_effect"] is None else cell for code, cell in cells.items()}
     return {"anchor": ctx.settings.anchor, "unit": cfg.series[ctx.settings.anchor].unit, "price": ctx.price,
             "price_date": prices.index[-1].date().isoformat() if len(prices) else None,
             "sensitivity": ctx.sensitivity, "balance_indicator": ctx.settings.balance_indicator,
             "horizons": {h.code: {"name_zh": h.name_zh, **cell}
-                         for h, cell in zip(ctx.settings.horizons,
-                                            _case_cells(ctx, balance, price_adjustment).values(), strict=True)}}
+                         for h, cell in zip(ctx.settings.horizons, cells.values(), strict=True)}}
 
 
 def _drift(cfg: Config, engine: IndicatorEngine, code: str | None, ctx: _Context,
@@ -450,13 +461,24 @@ def compute(session: Session, cfg: Config, projection_id: int, as_of: datetime |
     drift, drift_info = _drift(cfg, base, drift_model, ctx, problems)
     out_cases: list[dict[str, Any]] = []
     for c in case_rows:
-        scenario_balance = (IndicatorEngine(session, cfg, as_of=as_of,
-                                            scenario=scenarios.load(session, cfg, c.scenario_code, as_of))
-                            .compute(settings.balance_indicator) if c.scenario_code else None)
+        try:
+            scenario_balance = (IndicatorEngine(session, cfg, as_of=as_of,
+                                                scenario=scenarios.load(session, cfg, c.scenario_code, as_of))
+                                .compute(settings.balance_indicator) if c.scenario_code else None)
+            horizons = _case_cells(ctx, scenario_balance, c.price_adjustment, drift)
+        except scenarios.ScenarioError:
+            # 分支用的情境被歸檔了：這個分支留空並說明，其餘分支照常算（原來整個推演、連同報告都打不開）
+            reason = f"情境 {c.scenario_code} 已經歸檔或不存在，這個分支算不出來"
+            problems.append(f"分支「{c.label}」用的情境 {c.scenario_code} 已經歸檔或不存在，算不出來："
+                            "請移除這個分支，或重新同步地緣事件")
+            horizons = {code: {**cell, "balance_change": None, "stock_change": None, "balance_effect": None,
+                               "central": None, "low": None, "high": None, "reason": reason}
+                        for code, cell in _case_cells(ctx, None, c.price_adjustment, drift).items()}
+            for cell in horizons.values():
+                cell.pop("band", None)
         out_cases.append({"id": c.id, "label": c.label, "scenario_code": c.scenario_code,
                           "probability": c.probability, "price_adjustment": c.price_adjustment, "note": c.note,
-                          "event_id": c.event_id,
-                          "horizons": _case_cells(ctx, scenario_balance, c.price_adjustment, drift)})
+                          "event_id": c.event_id, "horizons": horizons})
 
     expected = {}
     for h in settings.horizons:

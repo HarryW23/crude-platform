@@ -122,7 +122,8 @@ def _indicator_section(lines: list[str], title: str, groups: dict[str, list[dict
         lines += [f"{'#' * (level + 1)} {group}", ""]
         if ready:
             lines += _table(["指標", "日期", "最新值", "上期變化", "20 期變化", "一年分位", "單位"],
-                            [[i["name_zh"], i["last_date"], _n(i["last_value"]), _s(i["chg_1d"]), _s(i["chg_20d"]),
+                            [[i["name_zh"], i["last_date"] or "—", _n(i["last_value"]), _s(i["chg_1d"]),
+                              _s(i["chg_20d"]),
                               "" if i["percentile_1y"] is None else f"{i['percentile_1y']:.0f}%", i["unit"]]
                              for i in ready])
             notes = [n for i in ready if (n := _pending(i["name_zh"], i.get("pending"), i["unit"]))]
@@ -151,6 +152,7 @@ def render_markdown(facts: dict) -> str:
     _indicator_section(lines, "供需指標", facts["indicators"].get("balance", {}), level=3)
     _refinery_section(lines, facts)
     _indicator_section(lines, "裂解與價差", facts["indicators"].get("refinery", {}), level=3)
+    _indicator_section(lines, signal_service.MODULE_NAMES["positioning"], facts["indicators"].get("positioning", {}))
     _event_section(lines, facts)
     _projection_section(lines, facts)
     return "\n".join(lines).rstrip() + "\n"
@@ -201,7 +203,7 @@ def _balance_section(lines: list[str], facts: dict) -> None:
             lines += [f"{b['name_zh']}：{STATUS_TEXT.get(b['status'], b['status'])}"
                       + (f"（{'、'.join(b['missing_series'])}）" if b["missing_series"] else "") + "。", ""]
             continue
-        lines += [f"{b['name_zh']}：最新一期（{b['last_date']}）平衡 {_s(b['last_value'])} {b['unit']}"
+        lines += [f"{b['name_zh']}：最新一期（{b['last_date'] or '—'}）平衡 {_s(b['last_value'])} {b['unit']}"
                   "（正為累庫）。" + (_pending("", b.get("pending"), b["unit"]) or "").lstrip("："), ""]
         if b["forecast"]:
             lines += _table(["預測期", *[f["date"][:7] for f in b["forecast"]]],

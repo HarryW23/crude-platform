@@ -24,7 +24,7 @@ import pandas as pd
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import projection, signals
+from . import projection, signals, stats_models
 from .config import Config
 from .indicators import IndicatorEngine
 from .models import AuditLog, MarketView, utcnow
@@ -87,7 +87,13 @@ def create(session: Session, cfg: Config, *, horizon: str, direction: int, low: 
     adjusted = adjusted[adjusted.index <= pd.Timestamp(made_on)]
     settings = cfg.projection
     assert settings is not None                  # _anchor() 已經檢查過 projection.yaml 存在
-    vol = projection._volatility(adjusted, settings.volatility_lookback, settings.volatility_min_points)
+    # 和推演用同一種波動率（projection.yaml 的 volatility_method）：設成 ewma 時這裡也要跟着用。
+    # historical 保留原來的算法：和 latest_volatility 是同一個數，但滾動計算的浮點尾數會差最後一位，
+    # 存下來的數不想因此和以前記的不一樣
+    if settings.volatility_method == "historical":
+        vol = projection._volatility(adjusted, settings.volatility_lookback, settings.volatility_min_points)
+    else:
+        vol = stats_models.latest_volatility(adjusted, settings) if len(adjusted) else None
     system = signals.compute(session, engine)
     snapshot = {"overall": system["overall"]["score"], "label": system["overall"]["label"],
                 "modules": {m["module"]: m["score"] for m in system["modules"]}}

@@ -534,6 +534,13 @@ def _validate_projection(cfg: Config) -> list[str]:
     for key in (p.sensitivity_parameter, *p.module_weights.values()):
         if key not in cfg.parameters:
             errors.append(f"projection.yaml：參數 {key} 不存在")
+    codes = [h.code for h in p.horizons]
+    repeated = sorted({c for c in codes if codes.count(c) > 1})
+    if repeated:           # 結果按期限代碼存：重複的會互相覆蓋
+        errors.append(f"projection.yaml：horizons 裡的期限代碼重複：{'、'.join(repeated)}")
+    if cfg.backtest.calibration_horizon not in codes:      # 否則會悄悄改用最後一個期限校準
+        errors.append(f"backtest.yaml：calibration_horizon {cfg.backtest.calibration_horizon} 不是 projection.yaml 的 "
+                      f"horizons 裡定義的期限（{'、'.join(codes)}）")
     if errors:
         return errors
     try:    # 敏感度的單位必須是 價格 ÷（平衡 × 天），這樣 敏感度 × 累積庫存變化（平衡 × 天數）才是價格
@@ -567,6 +574,9 @@ def _validate_indicators(cfg: Config) -> list[str]:
         unknown = [n for n in deps[ind.code] if n not in known]
         if unknown:
             errors.append(f"{owner}：公式引用了不存在的名字 {', '.join(unknown)}")
+            continue
+        if not deps[ind.code]:       # 只有常數：結果沒有日期可言，計算時會出錯。固定的數應該做成參數
+            errors.append(f"{owner}：公式沒有引用任何序列、參數或指標（只有常數）。固定的數請做成參數")
             continue
         # per_day 是「月度總量 ÷ 當月天數」：裡面只能是月度序列，周度、季度的放進去除數就錯了，單位檢查看不出來
         not_monthly = [n for n in fx.names_inside(ind.formula, "per_day")
@@ -607,10 +617,21 @@ def _validate_indicators(cfg: Config) -> list[str]:
 
     # lag / ma / diff 等按「期」數的函數，是在公式各輸入對齊後的日期上數的：
     # 混了不同頻率時，周度數據會被攤到每天，lag(周度, 1) 就變成錯開 1 天。乾脆不允許這樣寫。
+    pure: dict[str, bool] = {}
+
+    def pure_parameter(code: str) -> bool:
+        """只由參數算出來的指標（純參數指標）：和參數一樣是階梯函數，不隨日期逐期變化。"""
+        if code not in pure:
+            pure[code] = code in deps and all(n in cfg.parameters or (n in cfg.indicators and pure_parameter(n))
+                                              for n in deps[code])
+        return pure[code]
+
     for ind in cfg.indicators.values():
         if ind.code not in deps or not fx.uses_window(ind.formula):
             continue
-        dynamic = [n for n in deps[ind.code] if n in cfg.series or n in cfg.indicators or n in cfg.views]
+        # 純參數指標和參數一樣不算「有頻率的輸入」：它跟着別的輸入的日期走
+        dynamic = [n for n in deps[ind.code] if n in cfg.series or n in cfg.views
+                   or (n in cfg.indicators and not pure_parameter(n))]
         freqs = {cfg.frequency_of(n) for n in dynamic}
         if len(freqs) > 1:
             errors.append(f"指標 {ind.code}：公式用了按期數計算的函數（lag / ma / diff 等），但輸入的頻率不同"
