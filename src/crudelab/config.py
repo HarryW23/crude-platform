@@ -18,6 +18,7 @@ config/ 的結構：
     schedule.yaml              定時任務
     notifications.yaml         通知渠道與規則
     freshness.yaml             數據斷更的判斷規則
+    releases.yaml              月度數據通常什麼時候發佈，最新一個月缺數時怎麼暫估
     backtest.yaml              回測設定
     fair_value.yaml            基本面公允價值模型
     backup.yaml                備份位置與保留策略
@@ -70,6 +71,7 @@ from .schema import (
     ProjectionSettings,
     RefineryModelDef,
     RelationDef,
+    ReleasesDef,
     ScheduleDef,
     SeriesDef,
     SeriesFile,
@@ -115,6 +117,7 @@ class Config:
     schedule: ScheduleDef = field(default_factory=ScheduleDef)
     notifications: NotificationsDef = field(default_factory=NotificationsDef)
     freshness: FreshnessDef = field(default_factory=FreshnessDef)
+    releases: ReleasesDef = field(default_factory=ReleasesDef)
     backtest: BacktestSettings = field(default_factory=BacktestSettings)
     backup: BackupSettings = field(default_factory=BackupSettings)
     llm: LLMSettings = field(default_factory=LLMSettings)
@@ -310,6 +313,7 @@ def _load_sections(ld: _Loader, cfg: Config) -> None:
     cfg.llm = ld.section(LLMSettings, "llm.yaml") or LLMSettings()
     cfg.backup = ld.section(BackupSettings, "backup.yaml") or BackupSettings()
     cfg.freshness = ld.section(FreshnessDef, "freshness.yaml") or FreshnessDef()
+    cfg.releases = ld.section(ReleasesDef, "releases.yaml") or ReleasesDef()
     ld.keyed(cfg.notifications.channels, "通知渠道")
     channel_codes = {c.code for c in cfg.notifications.channels}
     for job in cfg.schedule.jobs:
@@ -343,7 +347,8 @@ def load_config(config_dir: Path) -> Config:
 
 def _validate(cfg: Config) -> list[str]:
     return (_validate_dictionary(cfg) + _validate_references(cfg) + _validate_projection(cfg)
-            + _validate_schedule(cfg) + _validate_freshness(cfg) + _validate_indicators(cfg))
+            + _validate_schedule(cfg) + _validate_freshness(cfg) + _validate_releases(cfg)
+            + _validate_indicators(cfg))
 
 
 def _validate_dictionary(cfg: Config) -> list[str]:
@@ -439,6 +444,32 @@ def _validate_references(cfg: Config) -> list[str]:
                    for f in m.factors if not cfg.has(f.input)]
     if cfg.backtest.anchor and cfg.backtest.anchor not in cfg.series:
         errors.append(f"backtest.yaml：anchor {cfg.backtest.anchor} 不是序列")
+    return errors
+
+
+def _validate_releases(cfg: Config) -> list[str]:
+    errors: list[str] = []
+    seen: dict[str, int] = {}
+    for i, rule in enumerate(cfg.releases.rules, 1):
+        where = f"releases.yaml 第 {i} 條規則（{rule.publisher}）"
+        for code in rule.series:
+            s = cfg.series.get(code)
+            if s is None:
+                errors.append(f"{where}：{code} 不是序列")
+            elif s.frequency != "monthly":
+                errors.append(f"{where}：{code} 不是月度序列（發佈日曆目前只管月度數據）")
+            elif code in seen:
+                errors.append(f"{where}：{code} 已經在第 {seen[code]} 條規則裡了")
+            else:
+                seen[code] = i
+        if rule.fallback is not None:
+            fb = cfg.series.get(rule.fallback)
+            if fb is None:
+                errors.append(f"{where}：fallback {rule.fallback} 不是序列")
+            else:
+                errors += [f"{where}：fallback {rule.fallback} 的單位或頻率和 {code} 不一樣"
+                           for code in rule.series if code in cfg.series
+                           and (cfg.series[code].unit, cfg.series[code].frequency) != (fb.unit, fb.frequency)]
     return errors
 
 

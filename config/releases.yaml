@@ -1,0 +1,86 @@
+# 月度數據的發佈日曆：每組數據通常什麼時候發佈。用來分辨「還沒到發佈時間」（正常，不提醒）和「比平時晚了」（提醒）。
+# 最新一個月有的數據出了、有的還沒出時，指標這樣顯示：
+#   正式值  只用同一個月的數據算，取最新的完整月份，寫明是幾月的
+#   暫估值  缺的那幾項用上一期的數頂上（月度總量按日均沿用），標「暫估」。只顯示，不進信號、回測和歷史曲線
+#
+# 規則的寫法（字段說明見 schema.ReleaseRule）：
+#   P 月的數通常在 P + months_after 月的 day 日前後發佈；過了 tolerance_days 天還沒有才算晚
+#   late_months: {1: 2}   1 月的數要晚 2 個月（海關、統計局的 1 月數據和 2 月的一起在 3 月發）
+#   skip_months: [1, 2]   這兩個月的數不單獨發佈：不算缺、不提醒。fallback 是暫估時改用的另一條序列
+#   verified: false       發佈時間還沒核對過（預設）。核對過的寫 verified: true
+#
+# ⚠ 下面的日子是 2026-12 按常識和一次導出時看到的情況寫的，都還沒有核對：
+#   2026-12-03 從鋼聯終端導出時，隆眾的加工量、港口庫存、檢修損失量已經有 11 月的；統計局、海關、表觀消費、
+#   出口配額最新還是 10 月。平台會記下每期數據實際入庫的日子（observation.created_at），攢幾個月後可以拿來校準這裡的數。
+#   沒寫在這裡的月度序列（EIA 的 STEO、Kpler）：STEO 每期都帶預測，沒有「最新一個月缺數」的問題；Kpler 每天都在更新。
+
+max_carry: 1        # 暫估時，缺的那一項最多沿用幾期之前的數。缺兩期以上不給暫估，只說缺什麼
+
+rules:
+  # ---------- 海關總署 ----------
+  # 原油出口（CN_CRUDE_EXPORTS）不登記：有些月份海關不公佈，沒有固定的日子，登記了只會月月誤報
+  - series: [CN_CRUDE_IMPORTS, CN_PRODUCT_EXPORTS, CN_GASOLINE_EXPORTS, CN_DIESEL_EXPORTS]
+    publisher: 海關總署（分品種進出口）
+    months_after: 1
+    day: 20
+    tolerance_days: 7
+    late_months: {1: 2}
+    note: 分品種的月度數據次月 18–20 日前後發佈；1 月的和 2 月的一起在 3 月發
+  - series: [CN_CRUDE_IMP_RUSSIA, CN_CRUDE_IMP_SAUDI, CN_CRUDE_IMP_KAZAKHSTAN, CN_CRUDE_IMP_KUWAIT, CN_CRUDE_IMP_CANADA]
+    publisher: 海關總署（分國別）
+    months_after: 1
+    day: 20
+    tolerance_days: 10
+    late_months: {1: 2}
+    note: 分國別的數和分品種的同一批或稍晚幾天
+
+  # ---------- 國家統計局 ----------
+  - series: [CN_CRUDE_RUNS_NBS]
+    publisher: 國家統計局
+    months_after: 1
+    day: 17
+    tolerance_days: 7
+    skip_months: [1, 2]
+    skip_why: 統計局不單獨公佈 1、2 月的加工量（只有 1–2 月合計）
+    fallback: CN_CRUDE_RUNS_LZ
+    note: 次月中旬隨工業增加值數據發佈。1、2 月暫估時用隆眾的加工量（比統計局的高約 2%）
+  - series: [CN_CRUDE_PRODUCTION]
+    publisher: 國家統計局（隆眾整理）
+    months_after: 1
+    day: 17
+    tolerance_days: 7
+    late_months: {1: 2}
+    note: 1、2 月的數是隆眾在 3 月統計局發佈合計之後拆出來的
+
+  # ---------- 隆眾資訊 ----------
+  - series: [CN_CRUDE_APPARENT]
+    publisher: 隆眾資訊
+    months_after: 1
+    day: 22
+    tolerance_days: 10
+    late_months: {1: 2}
+    note: 表觀消費 = 產量 + 進口 − 出口，要等海關數據出來
+  - series: [CN_CRUDE_RUNS_LZ, CN_PORT_CRUDE_M, CN_MAINT_LOSS, CN_MAINT_LOSS_MAJOR, CN_MAINT_LOSS_IND, LZ_SD_GM_ACTUAL]
+    publisher: 隆眾資訊
+    months_after: 1
+    day: 5
+    tolerance_days: 7
+    note: 隆眾自己調查的月度數據，月初就有上個月的
+  - series: [CN_PRODUCT_EXPORT_QUOTA, CN_PRODUCT_EXPORT_QUOTA_USED, CN_TEAPOT_CRUDE_USE]
+    publisher: 隆眾資訊
+    months_after: 1
+    day: 25
+    tolerance_days: 10
+    note: 出口配額完成率要等海關的出口數據
+
+  # ---------- OPEC 月報（二手來源產量表） ----------
+  - series: [CRUDE_PROD_SAUDI, CRUDE_PROD_IRAQ, CRUDE_PROD_UAE, CRUDE_PROD_KUWAIT, CRUDE_PROD_IRAN, CRUDE_PROD_RUSSIA,
+             CRUDE_PROD_OPEC, CRUDE_PROD_ALGERIA, CRUDE_PROD_CONGO, CRUDE_PROD_EQ_GUINEA, CRUDE_PROD_GABON,
+             CRUDE_PROD_LIBYA, CRUDE_PROD_NIGERIA, CRUDE_PROD_VENEZUELA, CRUDE_PROD_AZERBAIJAN, CRUDE_PROD_BAHRAIN,
+             CRUDE_PROD_BRUNEI, CRUDE_PROD_KAZAKHSTAN, CRUDE_PROD_MALAYSIA, CRUDE_PROD_MEXICO, CRUDE_PROD_OMAN,
+             CRUDE_PROD_SUDAN, CRUDE_PROD_SOUTH_SUDAN, CRUDE_PROD_NON_OPEC_DOC, CRUDE_PROD_DOC]
+    publisher: OPEC 月報
+    months_after: 1
+    day: 14
+    tolerance_days: 7
+    note: 月報每月 10–15 日前後發佈，產量表到上個月（2026-11-11 那一期到 10 月）

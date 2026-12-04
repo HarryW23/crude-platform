@@ -69,6 +69,16 @@ export function el(html) {
 }
 
 // 指標狀態標籤。缺什麼就把缺的東西列出來。
+// 月度、季度指標最新一期還不能完整計算時（summary.pending）接在日期下面的一小行：「10 月暫估 24.49」。
+// 還沒到發佈時間是常態，用灰色；過了平時的發佈日還沒出才用提醒色。完整的說明放在 title 裡。
+export function pendingLine(s, digits = 2) {
+  const p = s.pending;
+  if (!p) return "";
+  const short = p.label.replace(/^\d+ 年 /, "");
+  const tip = p.text + (p.estimate == null ? "。" : `。暫估是這樣補的：${p.how}。真數出來後自動換成正式值。`);
+  return `<div class="est-line${p.late ? " late" : ""}" title="${esc(tip)}">${short}${p.estimate == null ? "的數還不全" : `暫估 ${num(p.estimate, digits)}`}</div>`;
+}
+
 export function statusTag(s) {
   if (s.status === "ok") {
     return s.unverified_parameters.length

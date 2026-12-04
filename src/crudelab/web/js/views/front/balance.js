@@ -98,7 +98,7 @@ async function renderTable(box, main) {
   const digits = t.unit === "kb/d" ? 0 : 2;
   const cls = { supply_total: "sum", demand_total: "sum", balance: "bal" };
   const section = { supply: "供應", demand: "需求" };
-  let lastSection = null;
+  let lastSection = null, hasEstimate = false;
 
   const body = t.rows.map((r) => {
     let head = "";
@@ -108,6 +108,11 @@ async function renderTable(box, main) {
     }
     return head + `<tr class="${cls[r.kind] ?? ""}"><td>${esc(r.label)}</td>${r.values.map((v, i) => {
       const adj = changed(r, i);
+      const est = v == null ? r.estimates?.[i] : null;
+      if (est != null) {
+        hasEstimate = true;
+        return `<td class="est${t.periods[i].forecast ? " fc" : ""}" title="暫估：${esc(t.estimate_notes?.[t.periods[i].date] ?? "缺的數用舊數頂上")}">≈${num(est, digits)}</td>`;
+      }
       return `<td class="${t.periods[i].forecast ? "fc " : ""}${adj ? "adj" : ""}" ${adj ? `title="基準 ${num(r.base_values[i], digits)}，調整 ${signed(v - r.base_values[i], digits)}"` : ""}>${v == null ? '<span class="muted">—</span>' : num(v, digits)}</td>`;
     }).join("")}</tr>`;
   }).join("");
@@ -118,13 +123,16 @@ async function renderTable(box, main) {
     ${t.balance.status === "ok" ? "" : `<div class="msg">${statusTag(t.balance)}</div>`}
     ${t.periods.length ? `<div class="scroll"><table class="periods"><tr><th></th>${t.periods.map((p) =>
         `<th class="${p.forecast ? "fc" : ""}" title="${p.date}">${periodLabel(p.date, t.frequency)}${p.forecast ? "<br>預測" : ""}</th>`).join("")}</tr>${body}</table></div>
-      <p class="muted" style="margin:8px 0 0">平衡 = 供應 − 需求，正數表示累庫。灰底是預測期。${state.scenario ? "底部有橙線的格子被情境調整過，滑鼠停留可看基準值。" : ""}某一項缺數據時，合計和平衡在那一期留空。</p>`
+      <p class="muted" style="margin:8px 0 0">平衡 = 供應 − 需求，正數表示累庫。灰底是預測期。${state.scenario ? "底部有橙線的格子被情境調整過，滑鼠停留可看基準值。" : ""}某一項缺數據時，合計和平衡在那一期留空。</p>
+      ${hasEstimate ? `<p class="muted" style="margin:6px 0 0">帶 ≈ 的斜體是<b>暫估</b>：那一期有的數還沒發佈（或那個月本來就不單獨發佈），先用舊數或替代數據頂上算出來的，真數出來後自動換成正式值。暫估不進信號和回測。
+        ${Object.entries(t.estimate_notes ?? {}).map(([d, how]) => `<br>${periodLabel(d, t.frequency)}：${esc(how)}`).join("")}</p>` : ""}
+      ${t.balance.pending ? `<div class="msg${t.balance.pending.late ? " warn" : ""}">${esc(t.balance.pending.text)}。</div>` : ""}`
       : '<p class="muted">這張表還沒有任何數據。</p>'}</div>
     <div class="cols"><div class="panel"><h2>各期平衡</h2><div id="bars"></div></div>
       <div class="panel" id="adjust"></div></div>`;
   if (t.periods.length) {
     box.querySelector("#bars").append(balanceBars(t.periods.map((p, i) => ({
-      label: periodLabel(p.date, t.frequency), value: balance.values[i], base: balance.base_values[i], forecast: p.forecast,
+      label: periodLabel(p.date, t.frequency), value: balance.values[i], base: balance.base_values[i], forecast: p.forecast,   // 只畫正式值，暫估不上圖
     })), { unit: t.unit }));
   }
   await renderAdjustments(box.querySelector("#adjust"), t, main);

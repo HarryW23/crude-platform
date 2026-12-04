@@ -2,7 +2,7 @@
 import { api } from "./api.js";
 import { lineChart } from "./charts.js";
 import { adminLink } from "./site.js";
-import { deltaCell, esc, num, statusTag } from "./ui.js";
+import { deltaCell, esc, num, pendingLine, statusTag } from "./ui.js";
 
 const FREQ = { daily: "日", weekly: "周", monthly: "月", quarterly: "季" };
 const unitName = (u) => (u === "1" ? "比例" : u);      // 無量綱在配置裡寫作 "1"
@@ -20,7 +20,7 @@ export function indicatorTable(list, { formula = false } = {}) {
     ${list.map((i) => `<tr class="click" data-ind="${i.code}">
       <td>${esc(i.name_zh)}${freqs.size > 1 ? ` <span class="tag">${FREQ[i.frequency]}度</span>` : ""}<div class="mono muted">${i.code}</div></td>
       ${formula ? `<td class="mono">${esc(i.formula)}</td>` : ""}
-      <td class="nw">${i.last_date ?? ""}${i.forecast_until ? `<div class="muted" title="之後的期間是預測值">預測至 ${i.forecast_until.slice(0, 7)}</div>` : ""}</td><td class="n">${i.status === "ok" ? num(i.last_value) : "—"}</td>
+      <td class="nw">${i.last_date ?? ""}${i.forecast_until ? `<div class="muted" title="之後的期間是預測值">預測至 ${i.forecast_until.slice(0, 7)}</div>` : ""}${pendingLine(i)}</td><td class="n">${i.status === "ok" ? num(i.last_value) : "—"}</td>
       ${["chg_1d", "chg_5d", "chg_20d"].map((k) => deltaCell(i[k], 2, (i.chg_unadjusted ?? []).includes(k) ? UNADJUSTED : "")).join("")}
       <td class="n">${i.percentile_1y == null ? "" : num(i.percentile_1y, 0) + "%"}</td>
       <td class="nw">${esc(unitName(i.unit))}</td><td>${statusTag(i)}</td></tr>`).join("")}</table>`;
@@ -46,6 +46,15 @@ function traceNode(n) {
     ${n.children ? `<ul class="tree">${n.children.map(traceNode).join("")}</ul>` : ""}</li>`;
 }
 
+// 最新一期還不能完整計算：缺什麼、各自什麼情況、暫估多少、怎麼補的。上面的最新值和走勢圖只用完整的月份。
+function pendingBox(summary) {
+  const p = summary.pending;
+  return `<div class="msg${p.late ? " warn" : ""}"><b>${esc(p.label)}還不能完整計算。</b>最新值和走勢圖用的是最新的完整月份（${(summary.last_date ?? "").slice(0, 7)}）。
+    <ul style="margin:6px 0 6px 18px">${p.missing.map((m) => `<li>缺 ${esc(m.name_zh)}：${esc(m.release?.text ?? "還沒有這一期的數")}${m.last_period ? `（手上最新是 ${m.last_period}）` : ""}</li>`).join("")}</ul>
+    ${p.estimate == null ? "缺的數沒法用舊數頂上（上一期也沒有），所以沒有暫估。"
+      : `如果把缺的用舊數頂上，${esc(p.label)}的結果是 <b>${num(p.estimate)}</b> ${esc(unitName(summary.unit))}（暫估：${esc(p.how)}）。真數出來後自動換成正式值；暫估不進信號和回測。`}</div>`;
+}
+
 export async function showIndicator(box, summary) {
   box.innerHTML = '<div class="panel"><p class="muted">載入中…</p></div>';
   const panel = box.firstElementChild;
@@ -53,6 +62,7 @@ export async function showIndicator(box, summary) {
     summary.roll_adjusted ? api(`/indicators/${summary.code}/rolls`) : Promise.resolve([])]);
   panel.innerHTML = `<h2>${esc(summary.name_zh)} <span class="mono muted">${summary.code}</span></h2>
     <p class="sub mono">${esc(summary.formula)}${summary.notes ? `<br><span style="font-family:inherit">${esc(summary.notes)}</span>` : ""}</p>`;
+  if (summary.pending) panel.insertAdjacentHTML("beforeend", pendingBox(summary));
   if (!data.length) {
     const why = summary.status === "missing_parameter"
       ? `缺參數：${esc(summary.missing_parameters.join("、"))}。到${adminLink("params", "參數")}錄入後即可計算。`

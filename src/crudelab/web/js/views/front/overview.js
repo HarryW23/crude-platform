@@ -1,7 +1,7 @@
 import { api } from "../../api.js";
 import { show } from "../../app.js";
 import { adminLink } from "../../site.js";
-import { deltaCell, esc, num, statusTag } from "../../ui.js";
+import { deltaCell, esc, num, pendingLine, statusTag } from "../../ui.js";
 
 export async function render(main) {
   const [o, models, indicators, balances, sig, fresh, review] = await Promise.all(
@@ -40,7 +40,7 @@ export async function render(main) {
         <td class="nw">${esc(m.unit)}</td><td>${statusTag(m.margin)}</td></tr>`).join("")}</table></div>
       <h2 style="margin-top:22px">供需平衡</h2><p class="sub">各平衡表最新一期的平衡（供應 − 需求，正為累庫）。點一行進入平衡表。</p>
       <div class="scroll"><table><tr><th>平衡表</th><th>期間</th><th class="n">平衡</th><th class="n">上期變化</th><th>單位</th><th>狀態</th></tr>
-      ${balances.map((b) => `<tr class="click" data-balance="${b.code}"><td>${esc(b.name_zh)}</td><td class="nw">${b.balance.last_date ?? ""}</td>
+      ${balances.map((b) => `<tr class="click" data-balance="${b.code}"><td>${esc(b.name_zh)}</td><td class="nw">${b.balance.last_date ?? ""}${pendingLine(b.balance, b.unit === "kb/d" ? 0 : 2)}</td>
         <td class="n">${b.balance.status === "ok" ? num(b.balance.last_value) : "—"}</td>${deltaCell(b.balance.chg_1d)}
         <td class="nw">${esc(b.unit)}</td><td>${statusTag(b.balance)}</td></tr>`).join("")}</table></div></div>
     <div class="panel"><h2>關鍵價差</h2><p class="sub">完整列表見「地域價差」和「煉廠盈利」。</p>

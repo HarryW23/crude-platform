@@ -6,6 +6,8 @@
   stale     超過期限；或最新的值已經連續很多天沒變（重複報價，數據商在沿用舊值，見 repeats.py）
   never     從沒有過數據（只對 required 裡的序列報）
   ignored   在 ignore 裡，不檢查
+登記了發佈日曆的月度序列（config/releases.yaml）不按「多少天沒更新」判斷，而是看下一期過了平時的發佈日（加寬限）
+還沒出才算斷更：官方發佈本來就有早有晚，1–2 月合併發佈之類的月份也不該報。
 「今天」按 schedule.yaml 的時區算。
 """
 from __future__ import annotations
@@ -17,7 +19,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from . import repeats
+from . import releases, repeats
 from .calendars import WEEKDAYS, Calendar
 from .config import Config
 from .models import Observation
@@ -79,7 +81,17 @@ def check(session: Session, cfg: Config, now: datetime | None = None) -> dict:
                "rule": describe_rule(rule) if rule else None,
                "basis": rule.basis if rule else None, "max_days": rule.max_days if rule else None,
                "last": None, "lag": None, "required": code in fr.required}
-        if rule is not None and has_data:
+        release = releases.rule_for(cfg, code) if rule is not None and has_data else None
+        if release is not None:
+            last = observed.get(code)
+            row.update(basis="release", max_days=None, last=last.isoformat() if last else None,
+                       rule=(f"按發佈日曆：{release.publisher}，通常每月 {release.day} 日前後發佈，"
+                             f"過 {release.tolerance_days} 天還沒有才算晚"))
+            late = releases.overdue(cfg, code, last, today) if last else None
+            row["status"] = "stale" if last is None or late else "fresh"
+            if late:
+                row["release"] = {"period": late[0].isoformat(), **late[1].to_dict()}
+        elif rule is not None and has_data:
             if rule.basis == "observed":
                 last = observed.get(code)            # 只有未來日期的數據（純預測）時為 None
             else:
@@ -124,6 +136,8 @@ def summary_line(row: dict) -> str:
         return f"{row['name_zh']}：從沒有過數據"
     if row.get("repeat"):
         return f"{row['name_zh']}：{row['repeat']['text']}，多半是數據商在沿用舊值，不是新報價"
+    if row.get("release"):
+        return f"{row['name_zh']}：{row['release']['text']}"
     if row["lag"] is None:
         return f"{row['name_zh']}：只有未來日期的數據"
     unit = " 個工作日" if "工作日" in (row["rule"] or "") else " 天"

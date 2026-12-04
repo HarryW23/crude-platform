@@ -838,6 +838,43 @@ class RepeatRule(Strict):
         return self.slow_max_run if code in self.slow else self.max_run
 
 
+class ReleaseRule(Strict):
+    """一組月度數據通常什麼時候發佈（config/releases.yaml）。用來分辨「還沒到發佈時間」和「比平時晚了」。
+
+    P 月的數通常在 P + months_after 月的 day 日前後發佈，過了 tolerance_days 天還沒有才算晚。
+    late_months   個別月份的數發得更晚：{1: 2} = 1 月的數要晚 2 個月（和 2 月的一起在 3 月發）
+    skip_months   這些月份的數根本不單獨發佈（統計局的 1、2 月）：那幾個月不算缺、不提醒
+    fallback      沒有數的期間，暫估時改用這條序列的數（單位、頻率要一樣），不是沿用上一期
+    verified      發佈時間核對過沒有。沒核對的是按常識寫的，頁面上會標出來
+    """
+    series: list[str] = Field(min_length=1)
+    publisher: str
+    months_after: int = Field(default=1, ge=0, le=6)
+    day: int = Field(ge=1, le=31)
+    tolerance_days: int = Field(default=5, ge=0, le=60)
+    late_months: dict[int, int] = {}
+    skip_months: list[int] = []
+    skip_why: str | None = None
+    fallback: str | None = None
+    note: str | None = None
+    verified: bool = False
+
+    @model_validator(mode="after")
+    def _months(self):
+        bad = [m for m in (*self.late_months, *self.skip_months) if not 1 <= m <= 12]
+        if bad:
+            raise ValueError(f"月份要在 1–12 之間：{bad}")
+        if any(not 0 <= v <= 6 for v in self.late_months.values()):
+            raise ValueError("late_months 的值是晚幾個月，0–6")
+        return self
+
+
+class ReleasesDef(Strict):
+    """月度數據的發佈日曆，和「最新一個月缺數時怎麼暫估」的設定。"""
+    max_carry: int = Field(default=1, ge=0, le=3)      # 暫估時，缺的那一項最多沿用幾期之前的數
+    rules: list[ReleaseRule] = []
+
+
 class SpikeRule(Strict):
     """單日錯價檢查（見 spikes.py）。confirmed：已經核對過、確實是行情的日子，導入時不再提醒。"""
     confirmed: dict[str, list[date]] = {}

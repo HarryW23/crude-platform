@@ -12,6 +12,7 @@ export async function render(main) {
     const [cls, text] = h.repeat ? ["bad", "沿用舊值"] : HEALTH[h.status];
     const tip = h.status === "ignored" ? "在 freshness.yaml 的 ignore 裡"
       : h.repeat ? `${h.repeat.text}：多半是數據商在沿用舊值，不是新報價（規則見 freshness.yaml 的 repeats）`
+      : h.release ? `${h.release.text}（發佈日曆在 config/releases.yaml）`
       : `${h.rule}${h.lag == null ? "" : `；目前 ${h.lag}`}`;
     return `<span class="tag ${cls}" title="${esc(tip)}">${text}</span>`;
   };

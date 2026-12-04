@@ -107,6 +107,9 @@ table.periods .fc { background: var(--soft); }
 table.periods tr.sum td { font-weight: 600; border-top: 1px solid var(--axis); }
 table.periods tr.bal td { font-weight: 700; border-top: 2px solid var(--axis); }
 table.periods td.adj { box-shadow: inset 0 -2px 0 var(--series-2); }
+table.periods td.est { font-style: italic; color: var(--ink-2); font-weight: 400; }
+.est-line { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.est-line.late { color: var(--warn); }
 .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
 .tabs button { border: 1px solid var(--axis); background: var(--surface); color: var(--ink-2); padding: 6px 14px;
   border-radius: 99px; font: inherit; cursor: pointer; }

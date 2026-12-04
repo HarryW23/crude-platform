@@ -36,7 +36,8 @@ def build_facts(session: Session, cfg: Config, kind: str, projection_id: int | N
             continue
         groups.setdefault(s["module"], {}).setdefault(s["group"], []).append(
             {k: s[k] for k in ("code", "name_zh", "unit", "status", "last_date", "last_value", "chg_1d", "chg_5d",
-                               "chg_20d", "percentile_1y", "frequency", "missing_series", "missing_parameters")})
+                               "chg_20d", "percentile_1y", "frequency", "missing_series", "missing_parameters",
+                               "pending")})
 
     balances = []
     for spec in cfg.balances.values():
@@ -47,7 +48,7 @@ def build_facts(session: Session, cfg: Config, kind: str, projection_id: int | N
                   if ts.date().isoformat() > today][:6]
         balances.append({"code": spec.code, "name_zh": spec.definition.name_zh, "unit": spec.definition.unit,
                          "status": s["status"], "last_date": s["last_date"], "last_value": s["last_value"],
-                         "missing_series": s["missing_series"], "forecast": future})
+                         "missing_series": s["missing_series"], "forecast": future, "pending": s["pending"]})
 
     refineries = [{"code": spec.code, "name_zh": spec.definition.name_zh, "unit": spec.definition.unit,
                    **{k: summaries[spec.margin][k] for k in ("status", "last_date", "last_value", "chg_1d", "chg_20d",
@@ -94,6 +95,16 @@ def _s(value: float | None, digits: int = 2) -> str:
     return "" if value is None else f"{value:+,.{digits}f}"
 
 
+def _pending(name: str, pending: dict | None, unit: str) -> str | None:
+    """最新一期還不能完整計算的月度指標：缺什麼、暫估多少。沒有就回傳 None。"""
+    if not pending:
+        return None
+    line = f"{name}：{pending['text']}。"
+    if pending["estimate"] is not None:
+        line += f"暫估 {_n(pending['estimate'])} {unit}（{pending['how']}；真數出來後以真數為準）。"
+    return line
+
+
 def _table(header: list[str], rows: list[list[str]]) -> list[str]:
     return ["| " + " | ".join(header) + " |", "|" + "|".join("---" for _ in header) + "|",
             *("| " + " | ".join(row) + " |" for row in rows), ""]
@@ -113,6 +124,9 @@ def _indicator_section(lines: list[str], title: str, groups: dict[str, list[dict
                             [[i["name_zh"], i["last_date"], _n(i["last_value"]), _s(i["chg_1d"]), _s(i["chg_20d"]),
                               "" if i["percentile_1y"] is None else f"{i['percentile_1y']:.0f}%", i["unit"]]
                              for i in ready])
+            notes = [n for i in ready if (n := _pending(i["name_zh"], i.get("pending"), i["unit"]))]
+            if notes:
+                lines += ["表裡是最新的完整月份。" + "".join(notes), ""]
         blocked = [i for i in items if i["status"] != "ok"]
         if blocked:
             def why(i: dict) -> str:
@@ -187,7 +201,7 @@ def _balance_section(lines: list[str], facts: dict) -> None:
                       + (f"（{'、'.join(b['missing_series'])}）" if b["missing_series"] else "") + "。", ""]
             continue
         lines += [f"{b['name_zh']}：最新一期（{b['last_date']}）平衡 {_s(b['last_value'])} {b['unit']}"
-                  "（正為累庫）。", ""]
+                  "（正為累庫）。" + (_pending("", b.get("pending"), b["unit"]) or "").lstrip("："), ""]
         if b["forecast"]:
             lines += _table(["預測期", *[f["date"][:7] for f in b["forecast"]]],
                             [[f"平衡（{b['unit']}）", *[_s(f["value"]) for f in b["forecast"]]]])

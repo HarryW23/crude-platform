@@ -62,6 +62,15 @@ def calendar(days_back: int = 7, days_ahead: int = 21, min_star: int = 0, sessio
     return {"configured": bool(credentials.get("JIN10_TOKEN")), "events": rows}
 
 
+@router.get("/releases")
+def release_calendar(session: Session = DB, state: AppState = Depends(get_state)):
+    """月度數據的發佈日曆（config/releases.yaml）：每條序列最新到哪個月、下一期通常哪天出、現在算什麼情況。"""
+    from ... import freshness, releases
+    today = freshness.today_in(state.cfg)
+    return {"today": today.isoformat(), "max_carry": state.cfg.releases.max_carry,
+            "rows": releases.calendar(session, state.cfg, today)}
+
+
 @router.get("/signals/track-record")
 def track_record(session: Session = DB, state: AppState = Depends(get_state)):
     """最近一次完成的回測裡，各信號、模組、綜合分數在各期限的表現和結論（有效 / 方向相反 / 不顯著 / 樣本不足）。"""
