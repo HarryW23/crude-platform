@@ -3,6 +3,8 @@
 # 歷史水平不能用。試下面幾個，看哪個 2020-06-22 上市那幾天在 2,300–2,500 元/噸、而且一直是正數。用法：
 #   python lseg_export.py find --candidates lseg_probe_lu.txt --out lseg_find_lu.txt
 # 格式同 lseg_candidates.txt（代碼 | 搜索詞 | RIC）；這裡的代碼只是標籤，不是平台裡的序列。
+# 2026-12-04 試取結果：ILUc1、ILUoi1、ILUcv1 都有數，最後一個值都是 4909（複權價在最新一天等於真實價，試取分不出來）；
+# ILUcm1 無效。要比歷史：見 lseg_rics_lu.txt。
 PROBE_LU_C1   | | ILUc1
 PROBE_LU_OI1  | | ILUoi1
 PROBE_LU_CM1  | | ILUcm1

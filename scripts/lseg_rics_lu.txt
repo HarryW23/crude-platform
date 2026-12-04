@@ -1,0 +1,9 @@
+# 低硫燃料油連續代碼的歷史對照（2026-12-04）。平台現在用的 ILUcv1 是複權過的連續價，歷史水平不能用
+# （見 config/master/series/products.yaml 裡 LU_M1 的說明）。試取（find）只回最後一個值，三個代碼都是 4909，分不出來：
+# 複權價在最新一天等於真實價，差別只在歷史上。所以要把歷史導出來比。用法：
+#   python lseg_export.py export --days 2400 --rics lseg_rics_lu.txt --out reuters_lu_history.csv
+# 每行：序列代碼  RIC  [字段]。這裡的代碼只是標籤，不是平台裡的序列；最後一行高硫燃料油是對照。
+PROBE_LU_C1              ILUc1            SETTLE
+PROBE_LU_OI1             ILUoi1           SETTLE
+PROBE_LU_CV1             ILUcv1           SETTLE
+PROBE_FU_OI1             SFUoi1           SETTLE
