@@ -231,11 +231,17 @@ def test_files_still_tied_to_the_reuters_addin_are_rejected(session, settings, t
 def test_preview_warns_about_repeated_quotes(session, settings):
     """導入預覽：升貼水連續 5 天以上同一個數，提醒是數據商沿用舊值；期貨結算價不變不提醒。"""
     days = [date(2026, 9, 1) + timedelta(days=i) for i in range(10)]
-    lines = ["Date,FORTIES_DIFF,BRENT_M1"] + [f"{d},{1.15 if i < 7 else 0.2 * i},80" for i, d in enumerate(days)]
+    lines = ["Date,MARS_DIFF,BRENT_M1"] + [f"{d},{1.15 if i < 7 else 0.2 * i},80" for i, d in enumerate(days)]
     preview = preview_file(session, settings, "\n".join(lines).encode(), "r.csv", "reuters_xls")
     hits = [w for w in preview["warnings"] if "連續" in w]
-    assert len(hits) == 1 and hits[0].startswith("FORTIES_DIFF（福蒂斯升貼水）有 1 段連續 5 次以上相同的值")
-    assert "從 2026-09-01 起連續 7 個數據點都是 1.15" in hits[0]
+    assert len(hits) == 1 and hits[0].startswith("MARS_DIFF（Mars 升貼水）有 1 段連續 5 次以上相同的值")
+    assert "從 2026-09-01 起連續 5 個數據點都是 1.15" in hits[0]             # 7 個點裡周末兩個不算
+    # 一年多以前的一段：不逐條提醒，合成一行
+    old = [f"{date(2025, 3, 3) + timedelta(days=i)},0.9,80" for i in range(5)]
+    recent = [f"{date(2026, 9, 1) + timedelta(days=i)},{0.1 * i},80" for i in range(10)]
+    body = "\n".join(["Date,MARS_DIFF,BRENT_M1", *old, *recent]).encode()
+    hits = [w for w in preview_file(session, settings, body, "h.csv", "reuters_xls")["warnings"] if "相同的值" in w]
+    assert len(hits) == 1 and hits[0].startswith("另有 1 條序列只在更早的歷史裡有連續多天相同的值（MARS_DIFF）")
 
 
 def test_zero_prices_and_data_before_data_from_are_not_imported(session, settings):

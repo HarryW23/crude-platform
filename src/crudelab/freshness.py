@@ -91,7 +91,7 @@ def check(session: Session, cfg: Config, now: datetime | None = None) -> dict:
                 row["lag"] = lag(rule, last, today, cfg.calendar_of(code))
                 row["status"] = "stale" if row["lag"] > rule.max_days else "fresh"
             run = trailing.get(code)
-            if run is not None and run.n >= fr.repeats.max_run:
+            if run is not None and run.n >= fr.repeats.limit(code):
                 row["repeat"] = {"since": run.start.isoformat(), "n": run.n, "value": run.value,
                                  "text": repeats.describe(run)}
                 row["status"] = "stale"

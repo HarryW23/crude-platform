@@ -824,11 +824,18 @@ class FreshnessOverride(FreshnessRule):
 
 class RepeatRule(Strict):
     """重複報價：同一個數連續出現 max_run 次以上，當作數據商沿用舊值（見 repeats.py）。
-    只看日度序列。kinds 是要檢查的序列類型：期貨結算價、匯率在假期或冷門月份不變是正常的，預設不查。"""
+    只看日度序列，只數周一到周五的數據點（有些報價周末也掛，照抄周五的，不算）。
+    kinds 是要檢查的序列類型：期貨結算價、匯率在假期或冷門月份不變是正常的，預設不查。
+    slow：掛牌價、不是每天評估的價（煉廠出廠價、聽到報盤才改的升貼水）：幾天不動是常態，用更長的期限 slow_max_run。"""
     max_run: int = Field(default=5, ge=2, le=250)
     kinds: list[SeriesKind] = ["spot", "diff"]
     series: list[str] = []          # 另外要檢查的序列（不在 kinds 裡的）
     ignore: list[str] = []          # 不檢查的序列（例如本來就每周才更新一次、每天沿用是正常的）
+    slow: list[str] = []            # 幾天不動是常態的序列：期限用 slow_max_run
+    slow_max_run: int = Field(default=15, ge=2, le=250)
+
+    def limit(self, code: str) -> int:
+        return self.slow_max_run if code in self.slow else self.max_run
 
 
 class SpikeRule(Strict):

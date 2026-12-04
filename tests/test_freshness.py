@@ -142,27 +142,27 @@ def test_repeated_quotes_count_as_stale(session, cfg):
     """升貼水、現貨連續 5 天以上同一個數：數據商在沿用舊值，日期每天都是新的，原來的斷更檢查看不出來。"""
     days = _days(12)
     for i, d in enumerate(days):
-        put(session, "URALS_DIFF", d, 1.55 if i >= 4 else 1.0 + i / 10)      # 最後 8 天都是 1.55
-        put(session, "FORTIES_DIFF", d, 0.3 if i >= 8 else 0.1 * i)               # 最後 4 天相同：還不算
+        put(session, "WTI_MEH_DIFF", d, 1.55 if i >= 4 else 1.0 + i / 10)      # 最後 8 天都是 1.55
+        put(session, "MARS_DIFF", d, 0.3 if i >= 8 else 0.1 * i)               # 最後 4 天相同：還不算
         put(session, "BRENT_M1", d, 80.0)                                          # 期貨：不查重複
     r = rows(session, cfg)
-    urals = r["URALS_DIFF"]
-    assert urals["status"] == "stale" and urals["lag"] == 0
-    assert urals["repeat"] == {"since": days[4].isoformat(), "n": 8, "value": 1.55,
+    meh = r["WTI_MEH_DIFF"]
+    assert meh["status"] == "stale" and meh["lag"] == 0
+    assert meh["repeat"] == {"since": days[4].isoformat(), "n": 8, "value": 1.55,
                                "text": f"從 {days[4]} 起連續 8 個數據點都是 1.55"}
-    assert freshness.summary_line(urals) == (f"烏拉爾升貼水：從 {days[4]} 起連續 8 個數據點都是 1.55，"
+    assert freshness.summary_line(meh) == (f"WTI 休斯頓升貼水：從 {days[4]} 起連續 8 個數據點都是 1.55，"
                                              "多半是數據商在沿用舊值，不是新報價")
-    assert r["FORTIES_DIFF"]["status"] == "fresh" and "repeat" not in r["FORTIES_DIFF"]
+    assert r["MARS_DIFF"]["status"] == "fresh" and "repeat" not in r["MARS_DIFF"]
     assert r["BRENT_M1"]["status"] == "fresh" and "repeat" not in r["BRENT_M1"]
 
     # 規則可以改：max_run、加查某條期貨、忽略某條升貼水
     rule = cfg.freshness.repeats
     cfg.freshness.repeats = rule.model_copy(update={"max_run": 4, "series": ["BRENT_M1"],
-                                                    "ignore": ["URALS_DIFF"]})
+                                                    "ignore": ["WTI_MEH_DIFF"]})
     try:
         r = rows(session, cfg)
-        assert r["FORTIES_DIFF"]["repeat"]["n"] == 4 and r["BRENT_M1"]["repeat"]["n"] == 12
-        assert r["URALS_DIFF"]["status"] == "fresh"
+        assert r["MARS_DIFF"]["repeat"]["n"] == 4 and r["BRENT_M1"]["repeat"]["n"] == 12
+        assert r["WTI_MEH_DIFF"]["status"] == "fresh"
     finally:
         cfg.freshness.repeats = rule
 
@@ -175,3 +175,21 @@ def test_repeat_rule_is_validated(tmp_path):
     (root / "freshness.yaml").write_text(yaml.safe_dump(data, allow_unicode=True), encoding="utf-8")
     with pytest.raises(ConfigError, match="repeats.series：NOPE 不是序列"):
         load_config(root)
+
+
+def test_weekend_copies_and_posted_prices_do_not_trip_the_repeat_check(session, cfg):
+    """周末照抄周五的點不算；掛牌價（slow）幾天不動是常態，連續 15 個工作日不變才報。"""
+    from crudelab import repeats
+    friday = date(2026, 11, 6)
+    points = [(friday + timedelta(days=i), 8459.0) for i in range(5)]             # 周五到下周二：5 個點，3 個工作日
+    assert repeats.trailing(points).n == 3 and repeats.runs(points, 5) == []
+    rule = cfg.freshness.repeats
+    assert (rule.limit("SD_GASOLINE_92"), rule.limit("DATED_BRENT")) == (15, 5)
+    assert "SD_GASOLINE_92" in rule.slow and "CPC_DIFF" in rule.ignore
+    days = _days(16)
+    for i, d in enumerate(days):
+        put(session, "SD_GASOLINE_92", d, 8459.0 if i >= 2 else 8400.0 + i)       # 最後 14 個工作日不變：掛牌價，還不算
+        put(session, "SD_PETCOKE", d, 2400.0)                                      # 16 個工作日不變：報
+    r = rows(session, cfg)
+    assert r["SD_GASOLINE_92"]["status"] == "fresh" and "repeat" not in r["SD_GASOLINE_92"]
+    assert r["SD_PETCOKE"]["status"] == "stale" and r["SD_PETCOKE"]["repeat"]["n"] == 16

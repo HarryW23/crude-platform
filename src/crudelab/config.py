@@ -448,6 +448,7 @@ def _validate_freshness(cfg: Config) -> list[str]:
     for label, codes in (("required", fr.required), ("ignore", fr.ignore),
                          ("overrides", [o.series for o in fr.overrides]),
                          ("repeats.series", fr.repeats.series), ("repeats.ignore", fr.repeats.ignore),
+                         ("repeats.slow", fr.repeats.slow),
                          ("spikes.confirmed", list(fr.spikes.confirmed))):
         errors += [f"freshness.yaml 的 {label}：{code} 不是序列" for code in codes if code not in cfg.series]
     missing = [f for f in ("daily", "weekly", "monthly", "quarterly") if f not in fr.defaults]

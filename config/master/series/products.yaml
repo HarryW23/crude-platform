@@ -90,7 +90,8 @@ series:
   - {code: BENZENE_FOB_KOREA, name_zh: 純苯 FOB 韓國, commodity: BENZENE, location: KOREA, kind: spot, unit: USD/t, module: refinery,
      aliases: ["Benzene FOB Korea", "純苯FOB韓國"], lseg: {ric: "BZFOBKRSPOT", field: TRDPRC_1}}
   - {code: BENZENE_EC, name_zh: 華東純苯, commodity: BENZENE, location: EAST_CHINA, kind: spot, unit: CNY/t, module: refinery,
-     aliases: ["華東純苯", "純苯華東"], lseg: {ric: "LNZD-BEN-EST", field: TRDPRC_1}, notes: 隆眾華東純苯市場價}
+     aliases: ["華東純苯", "純苯華東"], lseg: {ric: "LNZD-BEN-EST", field: TRDPRC_1}, notes: 隆眾華東純苯市場價,
+     bad_days: [2026-09-29]}                 # 11325，前後兩天 10510、10355；同一天山東純苯 9938（前後 9911、10046）沒有動：錯價
   - {code: ETHYLENE_CFR_NEA, name_zh: 乙烯 CFR 東北亞, commodity: ETHYLENE, location: NEA, kind: spot, unit: USD/t, module: refinery,
      aliases: ["Ethylene CFR NE Asia", "乙烯CFR東北亞"], lseg: {ric: "ETHYCFRNEASPOT", field: TRDPRC_1}}
   - {code: PROPYLENE_CFR_CHINA, name_zh: 丙烯 CFR 中國, commodity: PROPYLENE, location: CHINA, kind: spot, unit: USD/t, module: refinery,
