@@ -112,13 +112,14 @@ def test_monthly_series_fed_daily_values_is_called_out(session, settings):
     assert "有 1 個期間每個都有幾個不同的值（例如 2026-10）" in note and "很可能其實是日度數據" in note
 
 
-def test_a_price_series_that_is_mostly_negative_is_called_out(session, settings):
+def test_a_price_series_that_is_mostly_negative_is_called_out(session, cfg, settings):
     """複權過的連續合約：歷史價被整體平移，早年成片是負數。照樣導入，但預覽裡提醒水平不能用。"""
     lines = ["Date,LU_M1,WTI_M1"] + [f"2020-07-{d:02d},{-600 + d},{40 + d / 10}" for d in range(1, 11)]
     lines[3] = "2020-07-03,-597,-37.63"                                  # 單獨一天是負的（WTI 2020-04 那種）不提醒
     preview = preview_file(session, settings, "\n".join(lines).encode(), "lu.csv", "reuters_xls")
     notes = [w for w in preview["warnings"] if "是負數" in w]
     assert len(notes) == 1 and notes[0].startswith("LU_M1") and "10 個值是負數" in notes[0] and "複權" in notes[0]
+    assert cfg.series["LU_M1"].lseg.ric == "ILUoi1"                      # 主力連續；ILUcv1 是複權的，不能用
 
 
 def test_official_price_series_from_reuters_are_daily(cfg):

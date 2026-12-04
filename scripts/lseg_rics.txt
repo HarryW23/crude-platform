@@ -106,7 +106,7 @@ EC_GASOLINE_92           LNZD-GSL-ECN     TRDPRC_1
 EC_DIESEL_0              LNZD-DSL-ECN     TRDPRC_1
 CN_JET_EXWORKS           LNZC-KER-SPC     TRDPRC_1   # 替代：隆眾的中石化航煤出廠價（中石油的是 LNZC-KER-PCC，一般差幾十元）
 FU_M1                    SFUoi1           SETTLE
-LU_M1                    ILUcv1           SETTLE
+LU_M1                    ILUoi1           SETTLE
 BU_M1                    SBUoi1           SETTLE
 PX_CFR_CHINA             PXCFRCNSPOT      TRDPRC_1
 BENZENE_FOB_KOREA        BZFOBKRSPOT      TRDPRC_1
