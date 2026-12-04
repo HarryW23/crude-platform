@@ -24,10 +24,11 @@ watch: has_data
 required: []
 ignore: []
 # ignore：航煤出廠價每月調一次；山東到岸升貼水按成交評估，幾周不變是常態（ESPO 2023 年有連續 48 天都是 −5.7）；
-#         山東瀝青和渣油是煉廠掛牌價，一兩周不調是常態（弘潤瀝青近兩年有 11 段連續 6 天以上不變）
+#         山東瀝青和渣油是煉廠掛牌價，一兩周不調是常態（弘潤瀝青近兩年有 11 段連續 6 天以上不變）；裕龍汽油是出廠價，周末也報、常常一周不調
 repeats: {max_run: 5, kinds: [spot, diff], series: [],
           ignore: [CN_JET_EXWORKS, ESPO_DES_SD_DIFF, OMAN_DES_SD_DIFF, TUPI_DES_SD_DIFF, DJENO_DES_SD_DIFF, JS_DES_SD_DIFF,
-                   SD_BITUMEN_HAIYUN, SD_BITUMEN_HONGRUN, SD_RESID_HS]}
+                   SD_BITUMEN_HAIYUN, SD_BITUMEN_HONGRUN, SD_BITUMEN_DONGHAI, SD_RESID_HS,
+                   SD_GASOLINE_92_YULONG]}
 # spikes     單日錯價提醒（導入預覽）。confirmed：核對過、確實是行情的日子，不再提醒
 spikes:
   # 錯的那些不寫在這裡，寫在序列配置的 bad_days（導入時跳過、已入庫的移除）

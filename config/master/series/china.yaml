@@ -145,3 +145,29 @@ series:
      frequency: monthly, module: refinery, provider: mysteel, aliases: ["汽油：出口數量終值：中國（月）"]}
   - {code: CN_DIESEL_EXPORTS, name_zh: 中國柴油出口（海關）, commodity: CN_FUNDAMENTAL, location: CHINA, kind: flow, unit: wt,
      frequency: monthly, module: refinery, provider: mysteel, aliases: ["柴油：出口數量終值：中國（月）"]}
+
+  # ---------- 只存不用的（核對過，沒有進任何指標；登記在這裡是為了導出模板不用刪列、導入時不提示「未識別」） ----------
+  - {code: SD_DIESEL_0_MKT, calendar: CN, name_zh: 山東 0# 柴油市場價（口徑不明）, commodity: GASOIL, location: SHANDONG, kind: spot,
+     unit: CNY/t, module: refinery, provider: mysteel, aliases: ["汽柴油：0#：市場價：山東（日）"],
+     notes: 終端裡的標題是「汽柴油 0#」。比京博柴油出廠價低約 530 元、日變化相關只有 0.49，不像是同一個口徑的柴油價：不要用在模型裡}
+  - {code: SD_GASOLINE_92_YULONG, calendar: CN, name_zh: 山東 92# 汽油出廠價（裕龍）, commodity: GASOLINE, location: SHANDONG, kind: spot,
+     unit: CNY/t, module: refinery, provider: mysteel, aliases: ["汽油：國六：92#：出廠價：山東：裕龍石化（日）"],
+     notes: 2024-10 起（裕龍投產後），周末也報價。比模型用的京博汽油穩定低約 190 元（相關 0.99）：這個差既可能是廠家價差，
+       也可能是 95# 和 92# 的價差，定不了京博那條的標號}
+  - {code: SD_PROPANE, calendar: CN, name_zh: 山東 C3（丙烷）, commodity: LPG, location: SHANDONG, kind: spot,
+     unit: CNY/t, module: refinery, provider: mysteel, aliases: ["C3：市場價：山東（日）"],
+     notes: 是丙烷，不是地煉賣的民用液化氣：比華東民用氣高約 260 元、日變化相關 0.47，沒有拿它替換模型裡的液化氣}
+  - {code: SD_BITUMEN_DONGHAI, calendar: CN, name_zh: 山東 70# 瀝青（東海）, commodity: BITUMEN, location: SHANDONG, kind: spot,
+     unit: CNY/t, module: refinery, provider: mysteel, aliases: ["瀝青：70#：市場價：山東：東海（日）"],
+     notes: 東海是中石化的品牌，比地煉的瀝青（海韻、弘潤）貴約 150 元：模型用海韻}
+  - {code: RDAM_JET, name_zh: 鹿特丹航煤, commodity: JET, location: NWE, kind: spot, unit: USD/t, module: refinery,
+     provider: mysteel, aliases: ["航空煤油：國際市場：FOB價：鹿特丹港（日）"],
+     notes: 2002 年起。比西北歐航煤（NWE_JET）平均高約 12 美元/噸；西北歐模型用 NWE_JET}
+  - {code: LZ_SD_GM_ACTUAL, name_zh: 隆眾山東地煉成品油實際毛利（月）, commodity: CN_FUNDAMENTAL, location: SHANDONG, kind: diff,
+     unit: CNY/t, frequency: monthly, module: refinery, provider: mysteel,
+     aliases: ["成品油：煉油工序：實際毛利：山東：獨立煉廠（月）"],
+     notes: 和隆眾綜合利潤的月均值幾乎是同一個數（相關 0.88，2020 年以後各年均值相差不到 100 元）：沒有反映折價油，沒有新信息}
+  - {code: CN_TEAPOT_CRUDE_USE, name_zh: 傳統獨立煉廠原油實際消費量, commodity: CN_FUNDAMENTAL, location: CHINA, kind: flow, unit: wt,
+     frequency: monthly, module: refinery, provider: mysteel,
+     aliases: ["原油：中質：傳統獨立煉廠：實際消費量：中國（月）"],
+     notes: 萬噸/月，只有 2024 年以後的數；量級約是山東地煉周度加工量折月的六成，口徑不清楚}
