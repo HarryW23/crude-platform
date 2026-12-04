@@ -183,6 +183,13 @@ def test_weekend_copies_and_posted_prices_do_not_trip_the_repeat_check(session, 
     friday = date(2026, 11, 6)
     points = [(friday + timedelta(days=i), 8459.0) for i in range(5)]             # 周五到下周二：5 個點，3 個工作日
     assert repeats.trailing(points).n == 3 and repeats.runs(points, 5) == []
+    monday = date(2026, 11, 2)
+    weeks = [(monday + timedelta(days=i), 7000.0) for i in range(26) if (monday + timedelta(days=i)).weekday() < 5]
+    raised = weeks + [(date(2026, 11, 28), 7150.0), (date(2026, 11, 29), 7150.0)]   # 周末調了價：重複段斷了
+    assert repeats.trailing(weeks).n == 20
+    assert (repeats.trailing(raised).n, repeats.trailing(raised).value) == (1, 7150.0)
+    same = weeks + [(date(2026, 11, 28), 7000.0)]                                    # 周末照抄：還是那一段
+    assert repeats.trailing(same).n == 20
     rule = cfg.freshness.repeats
     assert (rule.limit("SD_GASOLINE_92"), rule.limit("DATED_BRENT")) == (15, 5)
     assert "SD_GASOLINE_92" in rule.slow and "CPC_DIFF" in rule.ignore

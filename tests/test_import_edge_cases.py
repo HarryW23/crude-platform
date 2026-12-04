@@ -149,9 +149,11 @@ LSEG_CSV = ("\ufeff日期,BRENT_M1,WTI_M1\n2026-12-01,95.1,90.2\n2026-12-02,96.3
 
 def test_reuters_export_cannot_be_filed_under_another_source(session, settings):
     """路透導出腳本寫的文件（表頭「日期」+ 序列代碼）選了鋼聯或其他數據源：拒絕。不選數據源時按內容認出是路透的。"""
-    for wrong in ("mysteel_xls", "excel_other", "kpler_xls", "opec_momr"):
+    for wrong in ("mysteel_xls", "kpler_xls", "opec_momr"):
         with pytest.raises(ImportFlowError, match="這是路透導出腳本寫的文件"):
             preview_file(session, settings, LSEG_CSV, "reuters_20261203.csv", wrong)
+    # 表頭是「日期」加代碼的 CSV 也可能是自己整理的：明確選「其他 Excel」不攔（真是路透的文件，另有一關，見下面）
+    assert preview_file(session, settings, LSEG_CSV, "mine.csv", "excel_other")["source_code"] == "excel_other"
     preview = preview_file(session, settings, LSEG_CSV, "reuters_20261203.csv", "auto")
     assert (preview["source_code"], preview["source_detected"], preview["hold"]) == ("reuters_xls", True, [])
     assert commit_batch(session, preview["batch_id"])["inserted"] == 6
@@ -177,7 +179,52 @@ def test_series_that_always_came_from_another_source_need_a_second_look(session,
     assert hold.startswith("數據源可能選錯了：這個文件裡有 3 條序列（BRENT_M1、DUBAI_CASH、WTI_M1）")
     assert "以前的數據都記在「路透（Excel 整理）」名下" in hold
     assert "這次要記到「其他 Excel 導入」名下" in hold
+    with pytest.raises(ImportFlowError, match="這一批有要先核對的問題，沒有入庫：數據源可能選錯了"):
+        commit_batch(session, preview["batch_id"])                  # 不管從頁面、接口還是命令行：沒確認就不入庫
+    assert used(session, "DUBAI_CASH") == {"2026-12-01": (93.0, "reuters_xls")}
+    assert commit_batch(session, preview["batch_id"], accept_hold=True)["inserted"] == 6
     again = preview_file(session, settings, own, "copy.xlsx.csv", "reuters_xls")       # 選對了：沒有這條
     assert again["hold"] == []
     one = b"Date,BRENT_M1,OMAN_M1,MURBAN_M1\n2026-12-01,95.1,90.2,93.0\n2026-12-02,96.3,91.0,93.5\n"
     assert preview_file(session, settings, one, "new.csv", "excel_other")["hold"] == []  # 只有一條重疊，其餘是新序列
+
+
+def test_cli_refuses_a_held_batch_until_told_to_go_ahead(tmp_path, capsys):
+    from crudelab.cli import main
+    first, copy = tmp_path / "reuters_20261203.csv", tmp_path / "copy.csv"
+    first.write_bytes(LSEG_CSV)
+    copy.write_bytes(b"Date,BRENT_M1,WTI_M1\n2026-12-01,95.1,90.2\n2026-12-02,96.3,91.0\n2026-12-03,94.8,89.7\n")
+    assert main(["import", str(first)]) == 0
+    extra = tmp_path / "more.csv"
+    extra.write_bytes("\ufeff日期,DUBAI_CASH\n2026-12-01,93.0\n2026-12-02,93.5\n".encode())
+    assert main(["import", str(extra)]) == 0
+    capsys.readouterr()
+    copy.write_bytes(b"Date,BRENT_M1,WTI_M1,DUBAI_CASH\n2026-12-01,95.1,90.2,93.0\n2026-12-02,96.3,91.0,93.5\n")
+    assert main(["import", str(copy), "--source", "excel_other"]) == 1
+    assert "數據源可能選錯了" in capsys.readouterr().err
+    assert main(["import", str(copy), "--source", "excel_other", "--accept-hold"]) == 0
+
+
+def test_opec_template_is_recognised_as_the_monthly_report(session, settings, cfg):
+    from crudelab import templates
+    body = templates.opec_production(cfg)
+    with pytest.raises(ImportFlowError, match="數據源要選「OPEC 月報（二手來源）」"):
+        preview_file(session, settings, body, "opec_production.xlsx", "reuters_xls")
+    for source in ("auto", "opec_momr"):
+        try:
+            assert preview_file(session, settings, body, "opec_production.xlsx", source)["source_code"] == "opec_momr"
+        except ImportFlowError as exc:                               # 空模板沒有數：可以報「沒有數據」，不能報數據源
+            assert "數據源" not in str(exc)
+
+
+def test_export_made_with_an_old_series_list_is_called_out(session, settings):
+    """導出那台機器上的 lseg_rics.txt 是舊的：文件裡有已經改名或刪掉的代碼。RIC 換過的序列平台看不出來，所以要提醒。"""
+    old = ("\ufeff日期,BRENT_M1,ARAB_LIGHT_OSP_ASIA_PRICE,ESPO_DIFF\n"
+           "2026-12-01,95.1,81.2,3\n2026-12-02,96.3,82.0,3\n").encode()
+    preview = preview_file(session, settings, old, "reuters_20261202.csv", "auto")
+    note = next(w for w in preview["warnings"] if "舊的序列清單" in w)
+    assert "ARAB_LIGHT_OSP_ASIA_PRICE、ESPO_DIFF 在平台裡已經改名或刪掉了" in note and "lseg_rics.txt" in note
+    cols = {c["label"]: c["series_code"] for c in preview["sheets"][0]["columns"]}
+    assert cols["ARAB_LIGHT_OSP_ASIA_PRICE"] == "ARAB_LIGHT_OSP_ASIA_DAILY" and cols["ESPO_DIFF"] is None
+    fresh = preview_file(session, settings, LSEG_CSV, "reuters_20261203.csv", "auto")
+    assert not [w for w in fresh["warnings"] if "舊的序列清單" in w]

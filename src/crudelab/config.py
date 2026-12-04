@@ -527,6 +527,12 @@ def _validate_indicators(cfg: Config) -> list[str]:
         if unknown:
             errors.append(f"{owner}：公式引用了不存在的名字 {', '.join(unknown)}")
             continue
+        # per_day 是「月度總量 ÷ 當月天數」：裡面只能是月度序列，周度、季度的放進去除數就錯了，單位檢查看不出來
+        not_monthly = [n for n in fx.names_inside(ind.formula, "per_day")
+                       if n not in cfg.series or cfg.series[n].frequency != "monthly"]
+        if not_monthly:
+            errors.append(f"{owner}：per_day() 裡只能放月度序列，{', '.join(not_monthly)} 不是")
+            continue
         try:
             declared = cfg.dim(ind.unit)
             inferred = fx.infer_unit(ind.formula, lambda name: cfg.dim(cfg.unit_of(name)))

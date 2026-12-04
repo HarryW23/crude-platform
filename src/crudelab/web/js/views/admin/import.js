@@ -112,7 +112,7 @@ export async function render(main) {
       out.querySelectorAll("select[data-key]").forEach((s) => { if (s.value !== s.dataset.auto) mapping[s.dataset.key] = s.value || null; });
       const replaceManual = [...out.querySelectorAll("select[data-conflict]")].filter((s) => s.value === "file").map((s) => s.dataset.conflict);
       try {
-        const r = await api(`/imports/${preview.batch_id}/commit`, { json: { mapping, learn: out.querySelector("#learn").checked, replace_manual: replaceManual } });
+        const r = await api(`/imports/${preview.batch_id}/commit`, { json: { mapping, learn: out.querySelector("#learn").checked, replace_manual: replaceManual, accept_hold: hold.length > 0 && out.querySelector("#holdok").checked } });
         out.innerHTML = `<div class="msg ok">入庫完成：新增 ${r.inserted}，更新 ${r.updated}，未變 ${r.unchanged}。${r.learned_aliases ? `記住了 ${r.learned_aliases} 個新對應。` : ""}${r.manual_replaced ? `手動錄入的 ${r.manual_replaced} 個點改用了文件裡的。` : ""}</div>` +
           r.warnings.map((w) => `<div class="msg warn">${esc(w)}</div>`).join("") +
           (r.unmapped.length ? `<div class="msg">沒有導入的列：${r.unmapped.map(esc).join("；")}</div>` : "");

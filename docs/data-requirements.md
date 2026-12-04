@@ -278,33 +278,33 @@ WS 點折成 美元/桶 還需要 Worldscale 每年的基準費率，見下面�
 | `CN_GASDIESEL_STOCK` | 全國汽柴油庫存 | wt | 周 | 煉廠 1 |
 | `CN_DIESEL_STOCK` | 全國柴油商業庫存 | wt | 周 | 煉廠 1 |
 | `US_OIL_RIGS` | 美國石油鑽機數 | rig | 周 | 供需 2 |
-| `CN_MAINT_LOSS` | 全國煉廠檢修損失量 | wt | 月 | 煉廠 1 |
-| `CN_MAINT_LOSS_MAJOR` | 主營煉廠檢修損失量 | wt | 月 | 煉廠 1 |
-| `CN_MAINT_LOSS_IND` | 獨立煉廠檢修損失量 | wt | 月 | 煉廠 1 |
-| `CN_PRODUCT_EXPORT_QUOTA` | 成品油出口配額（年內累計下發） | wt | 月 | 煉廠 1 |
-| `CN_PRODUCT_EXPORT_QUOTA_USED` | 成品油出口配額完成率 | pct | 月 | 煉廠 1 |
-| `CN_CRUDE_PRODUCTION` | 中國原油產量 | wt | 月 | 供需 1 |
-| `CN_CRUDE_RUNS_NBS` | 中國原油加工量（統計局） | wt | 月 | 供需 1 |
-| `CN_CRUDE_RUNS_LZ` | 中國原油加工量（隆眾） | wt | 月 | 供需 1 |
-| `CN_CRUDE_APPARENT` | 中國原油表觀消費量 | wt | 月 | 供需 1 |
-| `CN_CRUDE_IMPORTS` | 中國原油進口（海關） | kg | 月 | 供需 6 |
-| `CN_CRUDE_EXPORTS` | 中國原油出口（海關） | kg | 月 | 供需 1 |
-| `CN_PORT_CRUDE_M` | 全國港口原油庫存（月） | wt | 月 | （目前沒有指標用到） |
-| `CN_CRUDE_IMP_RUSSIA` | 中國自俄羅斯進口原油 | t | 月 | 供需 1 |
-| `CN_CRUDE_IMP_SAUDI` | 中國自沙特進口原油 | t | 月 | 供需 1 |
-| `CN_CRUDE_IMP_KAZAKHSTAN` | 中國自哈薩克斯坦進口原油 | t | 月 | 供需 1 |
-| `CN_CRUDE_IMP_KUWAIT` | 中國自科威特進口原油 | t | 月 | 供需 1 |
-| `CN_CRUDE_IMP_CANADA` | 中國自加拿大進口原油 | t | 月 | 供需 1 |
-| `CN_PRODUCT_EXPORTS` | 中國成品油出口（海關） | wt | 月 | 煉廠 1 |
-| `CN_GASOLINE_EXPORTS` | 中國汽油出口（海關） | wt | 月 | 煉廠 1 |
-| `CN_DIESEL_EXPORTS` | 中國柴油出口（海關） | wt | 月 | 煉廠 1 |
+| `CN_MAINT_LOSS` | 全國煉廠檢修損失量 | wt | 月（只對當期生效：日期記適用期間的 1 日，例如官價記裝船月） | 煉廠 1 |
+| `CN_MAINT_LOSS_MAJOR` | 主營煉廠檢修損失量 | wt | 月（只對當期生效：日期記適用期間的 1 日，例如官價記裝船月） | 煉廠 1 |
+| `CN_MAINT_LOSS_IND` | 獨立煉廠檢修損失量 | wt | 月（只對當期生效：日期記適用期間的 1 日，例如官價記裝船月） | 煉廠 1 |
+| `CN_PRODUCT_EXPORT_QUOTA` | 成品油出口配額（年內累計下發） | wt | 月（只對當期生效：日期記適用期間的 1 日，例如官價記裝船月） | 煉廠 1 |
+| `CN_PRODUCT_EXPORT_QUOTA_USED` | 成品油出口配額完成率 | pct | 月（只對當期生效：日期記適用期間的 1 日，例如官價記裝船月） | 煉廠 1 |
+| `CN_CRUDE_PRODUCTION` | 中國原油產量 | wt | 月（只對當期生效：日期記適用期間的 1 日，例如官價記裝船月） | 供需 1 |
+| `CN_CRUDE_RUNS_NBS` | 中國原油加工量（統計局） | wt | 月（只對當期生效：日期記適用期間的 1 日，例如官價記裝船月） | 供需 1 |
+| `CN_CRUDE_RUNS_LZ` | 中國原油加工量（隆眾） | wt | 月（只對當期生效：日期記適用期間的 1 日，例如官價記裝船月） | 供需 1 |
+| `CN_CRUDE_APPARENT` | 中國原油表觀消費量 | wt | 月（只對當期生效：日期記適用期間的 1 日，例如官價記裝船月） | 供需 1 |
+| `CN_CRUDE_IMPORTS` | 中國原油進口（海關） | kg | 月（只對當期生效：日期記適用期間的 1 日，例如官價記裝船月） | 供需 6 |
+| `CN_CRUDE_EXPORTS` | 中國原油出口（海關） | kg | 月（只對當期生效：日期記適用期間的 1 日，例如官價記裝船月） | 供需 1 |
+| `CN_PORT_CRUDE_M` | 全國港口原油庫存（月） | wt | 月（只對當期生效：日期記適用期間的 1 日，例如官價記裝船月） | （目前沒有指標用到） |
+| `CN_CRUDE_IMP_RUSSIA` | 中國自俄羅斯進口原油 | t | 月（只對當期生效：日期記適用期間的 1 日，例如官價記裝船月） | 供需 1 |
+| `CN_CRUDE_IMP_SAUDI` | 中國自沙特進口原油 | t | 月（只對當期生效：日期記適用期間的 1 日，例如官價記裝船月） | 供需 1 |
+| `CN_CRUDE_IMP_KAZAKHSTAN` | 中國自哈薩克斯坦進口原油 | t | 月（只對當期生效：日期記適用期間的 1 日，例如官價記裝船月） | 供需 1 |
+| `CN_CRUDE_IMP_KUWAIT` | 中國自科威特進口原油 | t | 月（只對當期生效：日期記適用期間的 1 日，例如官價記裝船月） | 供需 1 |
+| `CN_CRUDE_IMP_CANADA` | 中國自加拿大進口原油 | t | 月（只對當期生效：日期記適用期間的 1 日，例如官價記裝船月） | 供需 1 |
+| `CN_PRODUCT_EXPORTS` | 中國成品油出口（海關） | wt | 月（只對當期生效：日期記適用期間的 1 日，例如官價記裝船月） | 煉廠 1 |
+| `CN_GASOLINE_EXPORTS` | 中國汽油出口（海關） | wt | 月（只對當期生效：日期記適用期間的 1 日，例如官價記裝船月） | 煉廠 1 |
+| `CN_DIESEL_EXPORTS` | 中國柴油出口（海關） | wt | 月（只對當期生效：日期記適用期間的 1 日，例如官價記裝船月） | 煉廠 1 |
 | `SD_DIESEL_0_MKT` | 山東 0# 柴油市場價（口徑不明） | CNY/t | 日 | （目前沒有指標用到） |
 | `SD_GASOLINE_92_YULONG` | 山東 92# 汽油出廠價（裕龍） | CNY/t | 日 | （目前沒有指標用到） |
 | `SD_PROPANE` | 山東 C3（丙烷） | CNY/t | 日 | （目前沒有指標用到） |
 | `SD_BITUMEN_DONGHAI` | 山東 70# 瀝青（東海） | CNY/t | 日 | （目前沒有指標用到） |
 | `RDAM_JET` | 鹿特丹航煤 | USD/t | 日 | （目前沒有指標用到） |
-| `LZ_SD_GM_ACTUAL` | 隆眾山東地煉成品油實際毛利（月） | CNY/t | 月 | （目前沒有指標用到） |
-| `CN_TEAPOT_CRUDE_USE` | 傳統獨立煉廠原油實際消費量 | wt | 月 | （目前沒有指標用到） |
+| `LZ_SD_GM_ACTUAL` | 隆眾山東地煉成品油實際毛利（月） | CNY/t | 月（只對當期生效：日期記適用期間的 1 日，例如官價記裝船月） | （目前沒有指標用到） |
+| `CN_TEAPOT_CRUDE_USE` | 傳統獨立煉廠原油實際消費量 | wt | 月（只對當期生效：日期記適用期間的 1 日，例如官價記裝船月） | （目前沒有指標用到） |
 | `ESPO_DES_SD` | ESPO 山東到岸價 | USD/bbl | 日 | 煉廠 1、地域價差 2 |
 | `ESPO_DES_SD_DIFF` | ESPO 山東到岸升貼水 | USD/bbl | 日 | 地域價差 1 |
 | `ESPO_DES_SD_CNY` | ESPO 山東到岸價（人民幣） | CNY/t | 日 | 煉廠 2、地域價差 1 |

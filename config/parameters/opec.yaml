@@ -25,7 +25,8 @@
 - {key: OPEC_QUOTA_OMAN, name_zh: 阿曼配額, unit: kb/d, group: OPEC+ 配額,
    review: {days: 35, why: "OPEC+ 大約每月開一次會：對照最新一次會議新聞稿的配額表（opec.org）"}}
 # 還在不在 OPEC+ 的產量協議裡：1 = 在，0 = 已退出。退出的國家不刪：產量和產能照樣跟蹤，只是不再計入
-# 「有配額國家超產合計」和「協議內閒置產能」。再有國家退出：照這個寫法加一個參數，在合計的公式裡乘上它。
+# 「有配額國家超產合計」和「協議內閒置產能」。再有國家退出：照這個寫法加一個參數，在合計的公式裡用 gate(那一項, 這個參數)。
+# 不直接乘：退出之後 OPEC 月報遲早不再列它，那一項沒有數時 0 × 空值還是空值，整個合計會跟著沒了；gate 在開關是 0 的月份直接記 0。
 - {key: OPEC_IN_DEAL_UAE, name_zh: 阿聯酋在 OPEC+ 協議內（1 = 在，0 = 已退出）, group: OPEC+ 成員, verified: true,
    description: "2026-04-28 宣佈、2026-05-01 生效，同時退出 OPEC 和 OPEC+（合作宣言）",
    versions: [{valid_from: 1900-01-01, value: 1}, {valid_from: 2026-05-01, value: 0, note: 退出 OPEC 和 OPEC+}]}

@@ -88,3 +88,20 @@ def test_removed_series_is_deactivated_not_deleted(session, cfg, tmp_path):
     sync_to_db(session, smaller)
     session.commit()
     assert session.get(Series, "EIA_JET_STOCKS").active is False
+
+
+def test_per_day_only_takes_monthly_series(tmp_path):
+    """per_day 是月度總量 ÷ 當月天數：周度序列放進去除數是錯的，單位檢查看不出來，載入配置時要攔住。"""
+    import shutil
+
+    from crudelab.settings import PROJECT_ROOT
+    target = tmp_path / "config"
+    shutil.copytree(PROJECT_ROOT / "config", target)
+    path = target / "indicators" / "refinery.yaml"
+    text = path.read_text(encoding="utf-8")
+    old = 'formula: "CN_SD_TEAPOT_RUNS * KB_PER_WT_CRUDE / DAYS_PER_WEEK"'
+    assert old in text
+    new = 'formula: "per_day(CN_SD_TEAPOT_RUNS) * KB_PER_WT_CRUDE"'
+    path.write_text(text.replace(old, new), encoding="utf-8")
+    with pytest.raises(ConfigError, match=r"per_day\(\) 裡只能放月度序列，CN_SD_TEAPOT_RUNS 不是"):
+        load_config(target)

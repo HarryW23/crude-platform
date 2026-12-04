@@ -75,7 +75,7 @@
 - {code: OPEC_OVER_OMAN, name_zh: 阿曼超產, module: balance, group: OPEC+ 產量, unit: kb/d,
    formula: "CRUDE_PROD_OMAN - OPEC_QUOTA_OMAN"}
 - {code: OPEC_OVER_TOTAL, name_zh: 有配額國家超產合計, module: balance, group: OPEC+ 產量, unit: kb/d,
-   formula: "OPEC_OVER_SAUDI + OPEC_OVER_IRAQ + OPEC_OVER_UAE * OPEC_IN_DEAL_UAE + OPEC_OVER_KUWAIT + OPEC_OVER_RUSSIA + OPEC_OVER_KAZAKHSTAN + OPEC_OVER_ALGERIA + OPEC_OVER_OMAN",
+   formula: "OPEC_OVER_SAUDI + OPEC_OVER_IRAQ + gate(OPEC_OVER_UAE, OPEC_IN_DEAL_UAE) + OPEC_OVER_KUWAIT + OPEC_OVER_RUSSIA + OPEC_OVER_KAZAKHSTAN + OPEC_OVER_ALGERIA + OPEC_OVER_OMAN",
    notes: 逐月增產的那幾國合計（2026 年 4 月之前八國，阿聯酋 5 月退出後七國）；為正 = 整體在超產，實際供應比配額多}
 - {code: OPEC_SPARE_SAUDI, name_zh: 沙特閒置產能, module: balance, group: OPEC+ 產量, unit: kb/d,
    formula: "OPEC_CAPACITY_SAUDI - CRUDE_PROD_SAUDI"}
@@ -90,7 +90,7 @@
    formula: "OPEC_SPARE_SAUDI + OPEC_SPARE_IRAQ + OPEC_SPARE_UAE + OPEC_SPARE_KUWAIT",
    notes: 四國物理上的合計。阿聯酋 2026-05 退出後，可以由協議調度的緩衝看「協議內海灣國家閒置產能」}
 - {code: OPEC_SPARE_DEAL, name_zh: 協議內海灣國家閒置產能, module: balance, group: OPEC+ 產量, unit: kb/d,
-   formula: "OPEC_SPARE_SAUDI + OPEC_SPARE_IRAQ + OPEC_SPARE_KUWAIT + OPEC_SPARE_UAE * OPEC_IN_DEAL_UAE",
+   formula: "OPEC_SPARE_SAUDI + OPEC_SPARE_IRAQ + OPEC_SPARE_KUWAIT + gate(OPEC_SPARE_UAE, OPEC_IN_DEAL_UAE)",
    notes: 還在 OPEC+ 協議裡的海灣國家（2026 年 4 月之前含阿聯酋）；全球能調度的閒置產能幾乎都在這裡，越少，供應中斷時越沒有緩衝}
 
 # ---------- 中國原油（隆眾、海關、統計局；從鋼聯數據終端導出。只作觀察：不進全球平衡和信號） ----------

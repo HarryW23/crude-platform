@@ -63,10 +63,15 @@ def runs(points: Iterable[tuple[date, float]], min_n: int) -> list[Run]:
 
 
 def trailing(points: Sequence[tuple[date, float]]) -> Run | None:
-    """最新的值已經連續出現了多少次（不管多短都回傳；只數周一到周五的點）。points 要按日期排好。"""
-    points = _weekdays(points)
+    """最新的值已經連續出現了多少次（不管多短都回傳；只數周一到周五的點）。
+    最後一個工作日之後還有周末的點、而且值變了（掛牌價周末調了價）：重複段已經斷了，從那個點重新數。"""
+    ordered = sorted(points, key=lambda p: p[0])
+    points = _weekdays(ordered)
     if not points:
         return None
+    changed = [(d, v) for d, v in ordered if d > points[-1][0] and abs(v - points[-1][1]) > TOLERANCE]
+    if changed:
+        return Run(changed[0][0], ordered[-1][0], 1, ordered[-1][1])
     last_day, last_value = points[-1]
     n, start = 0, last_day
     for d, v in reversed(points):
@@ -103,7 +108,7 @@ def import_warnings(cfg: Config, by_series: dict[str, list[tuple[date, float]]])
             continue
         longest = max(recent, key=lambda r: r.n)
         out.append(f"{code}（{cfg.series[code].name_zh}）有 {len(found)} 段連續 {limit} 次以上相同的值，"
-                   f"最近的一段{describe(longest)}。多半是數據商在沿用舊值，不是新報價；"
+                   f"最近 {RECENT_DAYS} 天裡最長的一段{describe(longest)}。多半是數據商在沿用舊值，不是新報價；"
                    f"日變化、波動率會偏小，最新一段如果還在延續，斷更檢查會報出來")
     if old:
         shown = "、".join(old[:8]) + (f" 等 {len(old)} 條" if len(old) > 8 else "")

@@ -219,7 +219,8 @@ def cmd_import(args) -> int:
             conflicts = [c["series_code"] for c in preview["manual_conflicts"]]
             wanted = [c.strip() for c in (args.replace_manual or "").split(",") if c.strip()]
             replace = conflicts if wanted == ["all"] else wanted
-            result = commit_batch(session, preview["batch_id"], replace_manual=replace)
+            result = commit_batch(session, preview["batch_id"], replace_manual=replace,
+                                  accept_hold=args.accept_hold)
         except ImportFlowError as exc:
             print(f"沒有入庫：{exc}", file=sys.stderr)
             session.rollback()
@@ -1019,6 +1020,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--source", default="auto",
                    help="數據源代碼；不寫 = 按文件內容認（鋼聯、Kpler、OPEC 月報 PDF、路透導出腳本的 CSV 認得出來）")
     p.add_argument("--dry-run", action="store_true", help="只預覽，不入庫")
+    p.add_argument("--accept-hold", action="store_true",
+                   help="預覽裡有要先核對的問題（疑似數據源、單位或篩選條件錯了）時，核對過了、確認要導入")
     p.add_argument("--vintage", default=None, help="機構報告的發佈日期（補錄歷史報告時填，例如 2025-03-11）")
     p.add_argument("--replace-manual", default=None, metavar="序列代碼",
                    help="文件裡的數和後台手動錄入的不一樣時，這些序列改用文件裡的（多個用逗號，all = 全部）；不給 = 都用手填的")

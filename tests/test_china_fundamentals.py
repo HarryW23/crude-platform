@@ -131,3 +131,33 @@ def test_official_price_series_from_reuters_are_daily(cfg):
     assert not [s.code for s in cfg.series.values() if s.lseg and s.lseg.period]
     assert cfg.indicators["CIF_CN_ARAB_LIGHT_DAILY"].formula == "ARAB_LIGHT_OSP_ASIA_DAILY + FRT_TD3C_BBL"
     assert cfg.indicators["CIF_CN_ARAB_LIGHT"].formula == "OUT_ARAB_LIGHT + FRT_TD3C_BBL"        # 結算口徑不動
+
+
+def test_a_month_is_never_filled_from_the_month_before(session, cfg, settings, tmp_path):
+    """月度數據更新到的月份不一樣（海關分國數據常比總量晚一個月）：最新一個月不能拿上個月的數頂上去算。"""
+    rows = [(date(2026, 9, 1), 1821.0, 5527.9, 5747.7, 3.71e10, 9.94e6),
+            (date(2026, 10, 1), 1845.4, None, 5830.2, 4.19e10, None)]            # 10 月：表觀消費、分國進口還沒出
+    codes = ("CN_CRUDE_PRODUCTION", "CN_CRUDE_APPARENT", "CN_CRUDE_RUNS_NBS", "CN_CRUDE_IMPORTS", "CN_CRUDE_IMP_RUSSIA")
+    points = [Obs(c, r[0], v) for r in rows for c, v in zip(codes, r[1:], strict=True) if v is not None]
+    write_observations(session, points, "mysteel_xls")
+    session.commit()
+    engine = IndicatorEngine(session, cfg)
+    for code in ("BAL_CN_CRUDE_S_NET_IMPORTS", "BAL_CN_CRUDE_BALANCE", "CN_CRUDE_IMP_RUSSIA_SHARE"):
+        assert [str(d.date()) for d in engine.compute(code).dropna().index] == ["2026-09-01"], code   # 10 月不出數
+    production = engine.compute("BAL_CN_CRUDE_S_PRODUCTION").dropna()
+    assert [str(d.date()) for d in production.index] == ["2026-09-01", "2026-10-01"]
+    assert all(s.within_period for s in cfg.series.values() if s.provider == "mysteel" and s.frequency == "monthly")
+    from crudelab.ingest import IngestError
+    with pytest.raises(IngestError, match="日期 2026-10-31 不對"):                     # 手動錄入也得記在當月 1 日
+        write_observations(session, [Obs("CN_CRUDE_PRODUCTION", date(2026, 10, 31), 1850.0)], "manual")
+
+
+def test_gate_and_per_day_are_used_as_meant(cfg):
+    x = pd.Series([5.0, float("nan"), 7.0], index=pd.to_datetime(["2026-04-01", "2026-05-01", "2026-06-01"]))
+    flag = pd.Series([1.0, 0.0, 0.0], index=x.index)
+    assert fx.evaluate("gate(X, F)", {"X": x, "F": flag}).tolist() == [5.0, 0.0, 0.0]   # 開關是 0：有沒有數都記 0
+    assert fx.evaluate("gate(X, F)", {"X": x, "F": 1.0}).fillna(-1).tolist() == [5.0, -1.0, 7.0]
+    assert fx.names_inside("per_day(A - B) * K + C", "per_day") == ["A", "B"]
+    for code, ind in cfg.indicators.items():                              # per_day 裡只放月度序列（載入配置時也查）
+        for name in fx.names_inside(ind.formula, "per_day"):
+            assert cfg.series[name].frequency == "monthly", (code, name)

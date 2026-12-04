@@ -25,12 +25,15 @@ FUNCTIONS: dict[str, Callable] = {
     "seasonal_avg": lambda x, n: analytics.seasonal_stats(x, int(n))["avg"],   # 前 n 年同期均值（n 年不齊則無值）
     "mtd": lambda x: _month_to_date_mean(x),         # 當月 1 日到當天的平均（月底那天 = 整月均價）
     "per_day": lambda x: x / x.index.days_in_month,  # 月度總量 ÷ 當月天數 = 日均（萬噸/月 → 萬噸/日）；單位多一個 /d
+    # gate(x, 開關)：開關不是 0 的日子取 x，開關是 0 的日子記 0（那天 x 沒有數也記 0）。
+    # 用在「退出之後不再計入合計」：直接乘開關的話，退出之後這一項一旦沒有數，0 × 空值還是空值，整個合計都沒了
+    "gate": lambda x, flag: _gate(x, flag),
 }
-SERIES_ONLY = {"per_day"}                                                  # 第一個參數必須是序列（要用到日期）
+SERIES_ONLY = {"per_day", "gate"}                                          # 第一個參數必須是序列（要用到日期）
 WINDOW_FUNCTIONS = {"lag", "ma", "diff", "yoy", "seasonal_avg", "mtd"}    # 會用到更早日期的值
 # 每個函數的參數個數（最少, 最多），以及哪些位置必須是正整數常數（期數、年數）
 ARITY = {"lag": (2, 2), "ma": (2, 2), "diff": (1, 2), "abs": (1, 1), "yoy": (1, 1), "seasonal_avg": (2, 2),
-         "mtd": (1, 1), "per_day": (1, 1)}
+         "mtd": (1, 1), "per_day": (1, 1), "gate": (2, 2)}
 COUNT_ARGS = {"lag": {1}, "ma": {1}, "diff": {1}, "seasonal_avg": {1}}
 _BINOPS = {ast.Add: lambda a, b: a + b, ast.Sub: lambda a, b: a - b, ast.Mult: lambda a, b: a * b,
            ast.Div: lambda a, b: a / b, ast.Pow: lambda a, b: a ** b}
@@ -38,6 +41,13 @@ _BINOPS = {ast.Add: lambda a, b: a + b, ast.Sub: lambda a, b: a - b, ast.Mult: l
 
 class FormulaError(ValueError):
     pass
+
+
+def _gate(x: pd.Series, flag) -> pd.Series:
+    if isinstance(flag, pd.Series):
+        flag = flag.reindex(x.index)
+        return x.where(flag != 0, 0.0).where(flag.notna())      # 開關本身沒有值的日子：沒有結果
+    return x if flag != 0 else pd.Series(0.0, index=x.index)
 
 
 def _month_to_date_mean(x: pd.Series) -> pd.Series:
@@ -113,6 +123,15 @@ def _names(formula: str) -> tuple[str, ...]:
     found = [n for n in ast.walk(tree) if isinstance(n, ast.Name) and id(n) not in function_nodes]
     found.sort(key=lambda n: (n.lineno, n.col_offset))
     return tuple(dict.fromkeys(n.id for n in found))
+
+
+def names_inside(formula: str, func: str) -> list[str]:
+    """公式裡寫在 func(...) 第一個參數裡面的名字（例如 per_day(A - B) → [A, B]）。"""
+    out: list[str] = []
+    for node in ast.walk(parse(formula)):
+        if isinstance(node, ast.Call) and _func(node) == func and node.args:
+            out += [n.id for n in ast.walk(node.args[0]) if isinstance(n, ast.Name)]
+    return list(dict.fromkeys(out))
 
 
 def uses_window(formula: str) -> bool:

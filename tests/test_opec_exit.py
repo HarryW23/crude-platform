@@ -65,3 +65,18 @@ def test_quota_of_a_country_that_left_is_not_chased(session, cfg):
     after = row(date(2026, 12, 1))
     assert (after["status"], after["ended"], after["until"]) == ("ok", True, "2026-05-01")
     assert after["text"] == "2026-05-01 起不會再有新值，不用更新"
+
+
+def test_totals_survive_once_the_report_stops_listing_the_country(session, cfg):
+    """退出之後 OPEC 月報遲早不再列它：那一項沒有數，合計照樣出（gate 在開關是 0 的月份記 0）。
+    退出之前缺數的月份，合計還是沒有值（那時它算在裡面）。"""
+    for country in MEMBERS:
+        parameters.set_value(session, f"OPEC_QUOTA_{country}", 1000, date(2026, 1, 1))
+    march = date(2026, 3, 1)
+    obs = [Obs(f"CRUDE_PROD_{c}", m, 1100) for c in MEMBERS for m in (march, APRIL, MAY, JUNE)
+           if not (c == "UAE" and m != APRIL)]                         # 阿聯酋只有 4 月有數
+    write_observations(session, obs, "manual")
+    session.commit()
+    total = IndicatorEngine(session, cfg).compute("OPEC_OVER_TOTAL")
+    assert {str(d.date()): float(v) for d, v in total.items()} == {"2026-04-01": 800.0, "2026-05-01": 700.0,
+                                                                   "2026-06-01": 700.0}

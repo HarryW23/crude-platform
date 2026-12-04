@@ -66,8 +66,8 @@ def _align_period_start(rows: dict, observations: list[Obs]) -> tuple[list[Obs],
     """月度、季度序列的日期歸到期間第一天（平台的約定：月度數據記在當月 1 日）。
     鋼聯數據終端、統計局這類把月度數據記在月末的，原樣存會和別的月度數據錯開一個月，同比、季節性也會算錯。
     同一個期間裡有幾個日期的（少見），留最後一個。已經在第一天的原樣返回。
-    只對一個期間生效的序列（within_period，例如官價）不動：那種序列日期寫在月中多半是公佈日，
-    而公佈日所在的月份不是它適用的月份（11 月初公佈的是 12 月裝船的官價），自動歸位會歸錯，入庫時照舊拒絕。"""
+    官價（kind = osp）不動：它的日期寫在月中多半是公佈日，而公佈日所在的月份不是它適用的月份
+    （11 月初公佈的是 12 月裝船的官價），自動歸位會歸錯，入庫時照舊拒絕。"""
     from dataclasses import replace
     moved: dict[str, date] = {}
     out: dict[tuple[str, date, date | None], Obs] = {}
@@ -75,7 +75,7 @@ def _align_period_start(rows: dict, observations: list[Obs]) -> tuple[list[Obs],
     varied: dict[str, set[date]] = {}                    # 同一個期間裡出現過不同的值：這條多半其實是日度數據
     for o in sorted(observations, key=lambda o: o.obs_date):
         row = rows.get(o.series_code)
-        if row is None or row.frequency not in ("monthly", "quarterly") or row.within_period:
+        if row is None or row.frequency not in ("monthly", "quarterly") or row.kind == "osp":
             plain.append(o)
             continue
         month = o.obs_date.month if row.frequency == "monthly" else 3 * ((o.obs_date.month - 1) // 3) + 1

@@ -48,15 +48,15 @@ def is_lseg_export(content: bytes, filename: str) -> bool:
 
 def detect_source(stored: Path, content: bytes, filename: str, previews: list[SheetPreview]) -> str | None:
     """文件本身看得出來自哪個數據源的：鋼聯終端導出的表（左上角「钢联数据」）、Kpler 終端下載的表（工作表名）、
-    OPEC 月報 PDF、路透導出腳本寫的 CSV。看不出來的（自己整理的 Excel）回傳 None。"""
+    OPEC 月報 PDF 和導入模板、路透導出腳本寫的 CSV。看不出來的（自己整理的 Excel）回傳 None。"""
     from .connectors import mysteel
     from .connectors.kpler import SHEET as KPLER_SHEET
     if mysteel.is_export(stored):
         return mysteel.SOURCE
     if any(KPLER_SHEET.match(p.name.strip()) for p in previews):
         return "kpler_xls"
-    if stored.suffix.lower() == ".pdf":
-        return MOMR
+    if stored.suffix.lower() == ".pdf" or {"貼上", "手填"} <= {p.name.strip() for p in previews}:
+        return MOMR                                  # 月報 PDF，或者平台給的月報產量導入模板（工作表「貼上」「手填」）
     if is_lseg_export(content, filename):
         return REUTERS
     return None
@@ -67,10 +67,14 @@ def _check_source(chosen: str, detected: str | None) -> None:
     路透的文件記到鋼聯名下會蓋住路透以後的更新，還憑空多出一套數據。"""
     if detected == chosen:
         return
+    if detected == REUTERS and chosen in (OTHER, "demo"):
+        # 表頭是「日期」加序列代碼的 CSV 不一定是路透導出的（自己照代碼整理的表也長這樣）：明確選了「其他 Excel」或
+        # 演示數據就照辦。真是路透的文件，下面「以前都記在別的數據源名下」那一關會攔住
+        return
     wrong = {
         "mysteel_xls": "這是鋼聯數據終端導出的表，數據源要選「鋼聯數據（Excel 導出）」",
         "kpler_xls": "這是 Kpler 終端下載的表，數據源要選「Kpler（終端下載）」",
-        MOMR: "這是 PDF（平台只認 OPEC 月報的 PDF），數據源要選「OPEC 月報（二手來源）」",
+        MOMR: "這是 OPEC 月報（PDF 或平台的月報產量導入模板），數據源要選「OPEC 月報（二手來源）」",
         REUTERS: "這是路透導出腳本寫的文件（表頭是「日期」加序列代碼），數據源要選「路透（Excel 整理）」",
     }
     if detected is not None:
@@ -81,6 +85,19 @@ def _check_source(chosen: str, detected: str | None) -> None:
     if chosen == "kpler_xls":
         raise ImportFlowError("數據源選了「Kpler（終端下載）」，但這個文件不是 Kpler 終端下載的表（工作表名應該像 "
                               "World monthly exports (Crude-Co…，文件名不要改）")
+
+
+def _stale_export(session: Session, content: bytes) -> list[str]:
+    """路透導出的文件裡有平台已經改名或刪掉的序列代碼：導出那台機器上的 lseg_rics.txt 是舊的。
+    要提醒：代碼沒變、只換了 RIC 的序列（例如換成不複權的連續合約），舊清單取到的還是舊 RIC 的數，平台看不出來。"""
+    head = content.lstrip(b"\xef\xbb\xbf").split(b"\n", 1)[0].decode("utf-8", "replace").strip().split(",")
+    active = set(session.scalars(select(Series.code).where(Series.active)))
+    stale = [c.strip() for c in head[1:] if c.strip() not in active]
+    if not stale:
+        return []
+    shown = "、".join(stale[:4]) + (f" 等 {len(stale)} 個" if len(stale) > 4 else "")
+    return [f"這個文件是用舊的序列清單導出的：{shown} 在平台裡已經改名或刪掉了。把倉庫裡最新的 scripts/lseg_rics.txt "
+            "拷到導出那台機器再導；不換的話，代碼沒變但 RIC 換過的序列取到的還是舊 RIC 的數"]
 
 
 def _other_source_hold(session: Session, source_code: str, observations: list[Obs]) -> list[str]:
@@ -274,7 +291,8 @@ def preview_file(session: Session, settings: Settings, content: bytes, filename:
         if detected is None:
             raise ImportFlowError(
                 "認不出這個文件來自哪個數據源，請在「數據源」裡選一個：路透上整理出來的表選「路透（Excel 整理）」，"
-                "自己整理的表選「其他 Excel 導入」。鋼聯、Kpler、OPEC 月報、路透導出腳本的文件能自動識別")
+                "自己整理的表選「其他 Excel 導入」。鋼聯終端導出的表、Kpler 下載的表、OPEC 月報 PDF 和導入模板、"
+                "路透導出腳本寫的 CSV 能自動識別")
         source_code = detected
     else:
         _check_source(source_code, detected)
@@ -304,6 +322,8 @@ def preview_file(session: Session, settings: Settings, content: bytes, filename:
         warnings.append(_conflict_warning(conflicts))
     if cover_note:
         warnings.append(cover_note)
+    if detected == REUTERS:
+        warnings += _stale_export(session, content)
     if earlier:
         warnings.append(f"同一個文件之前已導入過（批次 {', '.join(map(str, earlier))}），重複導入不會產生重複數據")
     if vintage is not None:
@@ -311,6 +331,7 @@ def preview_file(session: Session, settings: Settings, content: bytes, filename:
         hit = {col.series_code for p in previews for col in p.columns if col.series_code}
         if hit and not hit & vintaged:
             warnings.append(f"填了報告期 {vintage}，但這個文件裡認出的序列都不是按期保存的，報告期不會起作用")
+    batch.stats = {"hold": hold} if hold else None          # 入庫時（commit_batch）據此要求確認
     return {"batch_id": batch.id, "filename": filename, "source_code": source_code,
             "source_name": getattr(session.get(DataSource, source_code), "name", source_code),
             "source_detected": detected is not None,
@@ -321,14 +342,21 @@ def preview_file(session: Session, settings: Settings, content: bytes, filename:
 
 
 def commit_batch(session: Session, batch_id: int, mapping: dict[str, str | None] | None = None,
-                 learn: bool = True, actor: str = "local", replace_manual: list[str] | None = None) -> dict:
+                 learn: bool = True, actor: str = "local", replace_manual: list[str] | None = None,
+                 accept_hold: bool = False) -> dict:
     """replace_manual：文件裡的數和後台手動錄入的不一樣時（預覽的 manual_conflicts），這些序列改用文件裡的；
-    沒列出的序列照舊用手填的。"""
+    沒列出的序列照舊用手填的。
+    accept_hold：預覽裡有要先核對的問題（hold：疑似數據源、單位或篩選條件錯了）時，要明確確認才入庫。
+    頁面上是勾選「我核對過了」，命令行是 --accept-hold；不管從哪裡入庫都要過這一關。"""
     batch = session.get(ImportBatch, batch_id)
     if batch is None:
         raise ImportFlowError(f"找不到導入批次 {batch_id}")
     if batch.status == "committed":
         raise ImportFlowError(f"批次 {batch_id} 已經入庫過")
+    held = (batch.stats or {}).get("hold") or []
+    if held and not accept_hold:
+        raise ImportFlowError("這一批有要先核對的問題，沒有入庫：" + "；".join(held)
+                              + "。核對過確實要導入：頁面上勾選「我核對過了」，命令行加 --accept-hold")
     mapping = dict(mapping or {})
     known = set(session.scalars(select(Series.code).where(Series.active)))
     bad = sorted({c for c in [*mapping.values(), *(replace_manual or [])] if c and c not in known})
