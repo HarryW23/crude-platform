@@ -318,7 +318,8 @@ def test_phase4_api(client, admin, sample_path, monkeypatch):
     assert client.get("/api/events").json()[0]["adjustments"] == 1
     table = client.get(f"/api/balances/GLOBAL?scenario=EVT_{event['id']}").json()        # 事件的影響能在平衡表裡看
     opec = next(r for r in table["rows"] if r["indicator"] == "BAL_GLOBAL_S_OPEC")
-    assert any(abs(v - b + 3.0) < 1e-9 for v, b in zip(opec["values"], opec["base_values"], strict=True))
+    # 12 月 1 日起 30 天、每天少 300 萬桶：12 月有 31 天，月度日均少 3.0 × 30 / 31
+    assert any(abs(v - b + 3.0 * 30 / 31) < 1e-9 for v, b in zip(opec["values"], opec["base_values"], strict=True))
 
     assert client.get("/api/llm").json()["configured"] is False
     assert client.post("/api/events/extract", json={"text": "一段足夠長的新聞文字內容"}).status_code == 409

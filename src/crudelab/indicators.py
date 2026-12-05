@@ -155,12 +155,17 @@ class IndicatorEngine:
     def _shifted(self, name: str, values: pd.Series) -> pd.Series:
         """套用情境裡針對 name 的加減。"""
         out = values + self.scenario.shifts.get(name, 0.0)
+        periodic = self.cfg.has(name) and self.cfg.frequency_of(name) in PERIODIC
         for r in self.scenario.ranged:
-            if r.target == name and len(out):
-                mask = out.index >= pd.Timestamp(r.date_from)
-                if r.date_to is not None:
-                    mask &= out.index <= pd.Timestamp(r.date_to)
-                out = out + np.where(mask, r.delta, 0.0)
+            if r.target != name or not len(out):
+                continue
+            if periodic:
+                out = out + r.delta * _overlap_share(out.index, self.cfg.frequency_of(name), r.date_from, r.date_to)
+                continue
+            mask = out.index >= pd.Timestamp(r.date_from)
+            if r.date_to is not None:
+                mask &= out.index <= pd.Timestamp(r.date_to)
+            out = out + np.where(mask, r.delta, 0.0)
         return out
 
     def series_values(self, code: str) -> pd.Series:
@@ -745,6 +750,19 @@ class IndicatorEngine:
                                      f"含情境調整 {delta:+g}（原始值 {node['value']:g}）"])
             node["value"] += delta
         return node
+
+
+def _overlap_share(index: pd.DatetimeIndex, frequency: str, date_from: date, date_to: date | None) -> np.ndarray:
+    """月度、季度的一個值代表整個期間（日均量）。區間 [date_from, date_to] 只蓋住期間的一部分時，
+    加減量按「重疊天數 ÷ 期間天數」折算：6 月 15 日起 14 天、每天少 30 萬桶 = 6 月的日均少 14/30 × 30 萬桶。
+    不折算的話，只看期間第一天落不落在區間裡：月中開始的中斷影響是 0，1 日開始的又被算成整月。"""
+    periods = index.to_period("Q" if frequency == "quarterly" else "M")
+    starts, ends = periods.start_time.normalize(), periods.end_time.normalize()         # 期間的第一天、最後一天
+    lo = np.maximum(starts.to_numpy(), np.datetime64(pd.Timestamp(date_from)))
+    hi = ends.to_numpy() if date_to is None else np.minimum(ends.to_numpy(), np.datetime64(pd.Timestamp(date_to)))
+    overlap = ((hi - lo) / np.timedelta64(1, "D")).astype(float) + 1
+    days = ((ends - starts) / np.timedelta64(1, "D")).to_numpy().astype(float) + 1
+    return np.clip(overlap, 0, None) / days
 
 
 def _period_start(day: date, frequency: str) -> date:

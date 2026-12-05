@@ -64,7 +64,10 @@ class Fit:
 
 def aligned_frame(engine: IndicatorEngine, cfg: Config, model: FairValueModel,
                   lags: dict[Frequency, int] | None = None, until: pd.Timestamp | None = None) -> pd.DataFrame:
-    """以 target 的交易日為索引：price、y，以及每個因子在那一天已知的最後一個值（扣發佈延遲 lags，按頻率）。"""
+    """以 target 的交易日為索引：price、y，以及每個因子在那一天已知的最後一個值（扣發佈延遲 lags，按頻率）。
+    因子的數據太舊（離那一天超過 signals.STALE_DAYS，和方向信號同一條規則）就當作沒有：
+    斷更幾個月的庫存不能繼續拿舊值算公允價值，頁面上卻顯示正常。實時和回測走同一個函數，規則一致。"""
+    from . import signals
     from .backtest import as_available  # 共用同一個「當時已知」的對齊
     prices = engine.values(model.target).dropna()
     if until is not None:
@@ -76,7 +79,9 @@ def aligned_frame(engine: IndicatorEngine, cfg: Config, model: FairValueModel,
         values = engine.values(factor.input).dropna()
         lag = (lags or {}).get(cfg.frequency_of(factor.input), 0)
         if len(frame):
-            frame[factor.input] = as_available(values.to_frame("v"), frame.index, lag)["v"].astype(float)
+            known = as_available(values.to_frame("v"), frame.index, lag)
+            age = (known.index - pd.to_datetime(known["data_date"])).dt.days    # 沒有數據時是 NaN，比較結果為 False
+            frame[factor.input] = known["v"].astype(float).where(~(age > signals.stale_days(cfg, factor.input)))
         else:
             frame[factor.input] = pd.Series(dtype=float)
     return frame
