@@ -153,8 +153,10 @@
 - {code: FRT_TD3C_BBL_WS, name_zh: 中東→中國 VLCC（按 WS 點和基準費率折算）, module: spread, group: 運費, unit: USD/bbl,
    formula: "TD3C_WS / WS_BASE * FLAT_TD3C / BBL_PER_T_ARAB_LIGHT",
    notes: 核對用：錄入 Worldscale 基準費率後，和上面隆眾折好的那條應該一致。沒錄基準費率時沒有值，不影響到岸成本}
-- {code: FRT_TD15_BBL, name_zh: 西非→中國 VLCC, module: spread, group: 運費, unit: USD/bbl,
-   formula: "TD15_WS / WS_BASE * FLAT_TD15 / BBL_PER_T_BONNY_LIGHT"}
+- {code: FRT_TD15_BBL, name_zh: 西非→中國 VLCC, module: spread, group: 運費, unit: USD/bbl, ffill_limit: 14,
+   formula: "FRT_WAF_CN", notes: 隆眾折好的美元/桶（從鋼聯數據終端導出），和中東→中國那條同一個做法：不需要基準費率}
+- {code: FRT_TD15_BBL_WS, name_zh: 西非→中國 VLCC（按 WS 點和基準費率折算）, module: spread, group: 運費, unit: USD/bbl,
+   formula: "TD15_WS / WS_BASE * FLAT_TD15 / BBL_PER_T_BONNY_LIGHT", notes: 有基準費率時用來和隆眾那條對照}
 - {code: FRT_TD20_BBL, name_zh: 西非→歐洲 蘇伊士型, module: spread, group: 運費, unit: USD/bbl,
    formula: "TD20_WS / WS_BASE * FLAT_TD20 / BBL_PER_T_BONNY_LIGHT"}
 - {code: FRT_TD25_BBL, name_zh: 美灣→歐洲 阿芙拉型, module: spread, group: 運費, unit: USD/bbl,

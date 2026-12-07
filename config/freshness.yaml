@@ -60,6 +60,7 @@ spikes:
 overrides:
   # 隆眾的中東→中國運費在鋼聯終端裡比別的日度數據晚一周左右才有
   - {series: FRT_ME_CN, max_days: 10, count: weekdays}
+  - {series: FRT_WAF_CN, max_days: 10, count: weekdays}
   - {series: ARAB_LIGHT_OSP_ASIA, max_days: 40, basis: received}
   - {series: ARAB_MEDIUM_OSP_ASIA, max_days: 40, basis: received}
   - {series: ARAB_HEAVY_OSP_ASIA, max_days: 40, basis: received}

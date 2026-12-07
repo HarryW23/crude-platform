@@ -41,6 +41,11 @@ series:
      notes: 隆眾按路透的 TD3C 報價折成的美元/桶，2020-04 起。和 TD3C（WS 點）水平相關 0.999，有了它就不需要 Worldscale 基準費率。
        終端裡比別的日度數據晚一周左右更新，所以一個值最多沿用 14 天（和斷更期限 10 個工作日對齊）,
      bad_days: [2022-10-05]}                 # 2.27，前後兩天 1.69、1.73；同一天 TD3C 是 WS 78（前後 77、81），沒有動：錯價
+  - {code: FRT_WAF_CN, name_zh: 西非→中國原油運費（隆眾）, commodity: FREIGHT_DIRTY, location: GLOBAL, kind: freight,
+     unit: USD/bbl, module: spread, provider: mysteel, valid_days: 14,
+     aliases: ["原油：海上運輸：運費價格：非洲西部→中國（日）"],
+     notes: 隆眾折好的美元/桶，2020-04 起，和中東→中國那條同一套。有了它，西非→中國不需要 Worldscale 基準費率（FLAT_TD15）。
+       2026-12-07 按終端的指標清單接的，還沒有看到數據：第一次導入後要和 TD15 的 WS 點對一下水平和走勢}
   - {code: SC_WAREHOUSE_STOCK, calendar: CN, name_zh: 上海原油期貨倉單庫存, commodity: SC, location: CHINA, kind: stock,
      unit: bbl, module: balance, provider: mysteel, aliases: ["SHFE：原油：期貨庫存（日）"]}
 
