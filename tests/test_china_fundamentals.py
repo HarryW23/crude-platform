@@ -79,20 +79,23 @@ def test_official_prices_dated_mid_month_are_still_refused(session, settings):
         commit_batch(session, preview["batch_id"])
 
 
-def test_middle_east_freight_comes_from_the_vendor_series(session, cfg):
-    """中東→中國運費直接用隆眾折好的美元/桶，不再等 Worldscale 基準費率；晚一周更新，最新值沿用 10 天。"""
-    tuesday, next_thursday = date(2026, 11, 24), date(2026, 12, 3)
-    write_observations(session, [Obs("FRT_ME_CN", tuesday, 31.71), Obs("OMAN_M1", next_thursday, 80.0),
-                                 Obs("DUBAI_CASH", next_thursday, 82.0),
+def test_middle_east_freight_is_reuters_points_times_the_derived_flat_rate(session, cfg):
+    """運費一律用路透的數：TD3C 的 WS 點 × 從運費遠期算出來的基準費率 ÷ 桶噸比。隆眾折好的那條只作對照。"""
+    day = date(2026, 12, 3)
+    write_observations(session, [Obs("TD3C_WS", day, 1000.0), Obs("FFA_TD3C_WS_M1", day, 985.235),
+                                 Obs("FFA_TD3C_USD_M1", day, 199.116), Obs("FRT_ME_CN", day, 30.77),
+                                 Obs("OMAN_M1", day, 80.0), Obs("DUBAI_CASH", day, 82.0),
                                  Obs("ARAB_LIGHT_OSP_ASIA", date(2026, 12, 1), 2.0)], "manual")
     session.commit()
     engine = IndicatorEngine(session, cfg)
-    assert engine.summary("FRT_TD3C_BBL")["status"] == "ok"
-    assert engine.summary("FRT_TD3C_BBL_WS")["missing_parameters"] == ["FLAT_TD3C"]     # 核對用的那條照舊要基準費率
-    cif = engine.compute("CIF_CN_ARAB_LIGHT").dropna()               # 離岸（81 + 官價 2）+ 9 天前的運費 31.71
-    assert (cif.index[-1].date(), float(cif.iloc[-1])) == (next_thursday, pytest.approx(83 + 31.71))
-    rule = next(o for o in cfg.freshness.overrides if o.series == "FRT_ME_CN")
-    assert rule.max_days == 10
+    freight = 1000.0 / 100 * (199.116 / 985.235 * 100) / 7.31
+    assert float(engine.compute("FRT_TD3C_BBL")[str(day)]) == pytest.approx(freight) and round(freight, 2) == 27.65
+    assert engine.summary("FRT_TD3C_BBL")["missing_parameters"] == []                  # 不用手填基準費率
+    assert float(engine.compute("FRT_TD3C_BBL_LZ")[str(day)]) == 30.77                 # 隆眾的：對照
+    assert "FRT_ME_CN" not in engine.dependencies("CIF_CN_ARAB_LIGHT")[0]              # 不進到岸成本
+    cif = engine.compute("CIF_CN_ARAB_LIGHT").dropna()                                 # 離岸（81 + 官價 2）+ 運費
+    assert float(cif.iloc[-1]) == pytest.approx(83 + freight)
+    assert engine.summary("FRT_TD3C_BBL_WS")["missing_parameters"] == ["FLAT_TD3C"]    # 按手填費率折算的那條照舊
 
 
 def test_shandong_model_prices_diesel_and_bitumen_off_shandong_spot(cfg):
@@ -180,3 +183,14 @@ def test_flat_rate_is_derived_from_the_two_versions_of_a_freight_forward(session
     assert freight["status"] == "ok" and freight["missing_parameters"] == []
     assert round(freight["last_value"], 2) == round(380.0 / 100 * (68.324 / 385.576 * 100) / 7.40, 2)
     assert not {"FLAT_TD15", "FLAT_TD20", "FLAT_TD25"} & set(cfg.parameters)
+
+
+def test_hold_year_end_keeps_this_years_value_through_december():
+    """近月合約 12 月下旬就換成 1 月的：從它算出來的「按年換的數」那幾天沿用今年的，1 月才換。"""
+    days = pd.to_datetime(["2025-12-18", "2025-12-19", "2025-12-24", "2025-12-31", "2026-01-02", "2026-06-30"])
+    x = pd.Series([21.84, 21.84, 21.47, 21.47, 21.47, 21.47], index=days)
+    assert fx.evaluate("hold_year_end(X)", {"X": x}).tolist() == [21.84, 21.84, 21.84, 21.84, 21.47, 21.47]
+    late_only = pd.Series([5.0, 6.0], index=pd.to_datetime(["2025-12-22", "2025-12-23"]))     # 之前沒有值：原樣
+    assert fx.evaluate("hold_year_end(X)", {"X": late_only}).tolist() == [5.0, 6.0]
+    mid_year = pd.Series([25.86, 20.41, 20.41], index=pd.to_datetime(["2020-03-30", "2020-03-31", "2020-12-10"]))
+    assert fx.evaluate("hold_year_end(X)", {"X": mid_year}).tolist() == [25.86, 20.41, 20.41]    # 年中改費率照常

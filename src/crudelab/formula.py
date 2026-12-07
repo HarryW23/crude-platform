@@ -28,12 +28,15 @@ FUNCTIONS: dict[str, Callable] = {
     # gate(x, 開關)：開關不是 0 的日子取 x，開關是 0 的日子記 0（那天 x 沒有數也記 0）。
     # 用在「退出之後不再計入合計」：直接乘開關的話，退出之後這一項一旦沒有數，0 × 空值還是空值，整個合計都沒了
     "gate": lambda x, flag: _gate(x, flag),
+    # hold_year_end(x)：12 月 20 日起到年底，沿用 12 月 20 日之前最後一個值。用在「按年換的數」上：
+    # 近月合約在 12 月下旬就換成 1 月的合約，從它算出來的基準費率會提前幾天跳到明年的，而現貨到 12 月 31 日還按今年的
+    "hold_year_end": lambda x: _hold_year_end(x),
 }
-SERIES_ONLY = {"per_day", "gate"}                                          # 第一個參數必須是序列（要用到日期）
-WINDOW_FUNCTIONS = {"lag", "ma", "diff", "yoy", "seasonal_avg", "mtd"}    # 會用到更早日期的值
+SERIES_ONLY = {"per_day", "gate", "hold_year_end"}       # 第一個參數必須是序列（要用到日期）
+WINDOW_FUNCTIONS = {"lag", "ma", "diff", "yoy", "seasonal_avg", "mtd", "hold_year_end"}    # 會用到更早日期的值
 # 每個函數的參數個數（最少, 最多），以及哪些位置必須是正整數常數（期數、年數）
 ARITY = {"lag": (2, 2), "ma": (2, 2), "diff": (1, 2), "abs": (1, 1), "yoy": (1, 1), "seasonal_avg": (2, 2),
-         "mtd": (1, 1), "per_day": (1, 1), "gate": (2, 2)}
+         "mtd": (1, 1), "per_day": (1, 1), "gate": (2, 2), "hold_year_end": (1, 1)}
 COUNT_ARGS = {"lag": {1}, "ma": {1}, "diff": {1}, "seasonal_avg": {1}}
 _BINOPS = {ast.Add: lambda a, b: a + b, ast.Sub: lambda a, b: a - b, ast.Mult: lambda a, b: a * b,
            ast.Div: lambda a, b: a / b, ast.Pow: lambda a, b: a ** b}
@@ -48,6 +51,16 @@ def _gate(x: pd.Series, flag) -> pd.Series:
         flag = flag.reindex(x.index)
         return x.where(flag != 0, 0.0).where(flag.notna())      # 開關本身沒有值的日子：沒有結果
     return x if flag != 0 else pd.Series(0.0, index=x.index)
+
+
+YEAR_END_FROM_DAY = 20          # 12 月的這一天起算「年底」：近月合約最早在聖誕節前換成 1 月的
+
+
+def _hold_year_end(x: pd.Series) -> pd.Series:
+    x = x.dropna()
+    late = (x.index.month == 12) & (x.index.day >= YEAR_END_FROM_DAY)
+    held = x.where(~late).groupby(x.index.year).ffill()       # 只在同一年裡沿用；那一年 12 月 20 日前沒有值就保持原值
+    return held.where(held.notna(), x)
 
 
 def _month_to_date_mean(x: pd.Series) -> pd.Series:
