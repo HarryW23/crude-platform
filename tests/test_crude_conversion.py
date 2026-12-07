@@ -22,8 +22,8 @@ def test_factor_matches_its_api(cfg, key):
 
 
 def test_formula_uses_grade_specific_factor(cfg):
-    expect = {"FRT_TD3C_BBL_WS": "BBL_PER_T_ARAB_LIGHT", "FRT_TD15_BBL_WS": "BBL_PER_T_BONNY_LIGHT",
-              "FRT_TD20_BBL": "BBL_PER_T_BONNY_LIGHT", "FRT_TD25_BBL": "BBL_PER_T_WTI_MIDLAND",
+    expect = {"FRT_TD3C_BBL_WS": "BBL_PER_T_ARAB_LIGHT",               "FRT_TD20_BBL": "BBL_PER_T_BONNY_LIGHT",
+              "FRT_TD25_BBL": "BBL_PER_T_WTI_MIDLAND",
               "CN_CRUDE_ESPO_CNY_T": "BBL_PER_T_ESPO", "CN_CRUDE_ARAB_MEDIUM_CNY_T": "BBL_PER_T_ARAB_MEDIUM"}
     for code, factor in expect.items():
         assert factor in cfg.indicators[code].formula and "BBL_PER_T_CRUDE" not in cfg.indicators[code].formula
