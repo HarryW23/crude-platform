@@ -166,7 +166,8 @@ def test_gate_and_per_day_are_used_as_meant(cfg):
 def test_flat_rate_is_derived_from_the_two_versions_of_a_freight_forward(session, cfg):
     """基準費率不手填：運費遠期近月合約的 美元/噸 ÷ 點數 × 100（2026-12-07 路透上 12 月合約的真實報價）。"""
     day = date(2026, 12, 4)
-    pairs = {"TD3C": (985.235, 199.116), "TD15": (481.488, 159.180), "TD20": (385.576, 68.324), "TD25": (633.610, 136.036)}
+    pairs = {"TD3C": (985.235, 199.116), "TD15": (481.488, 159.180),
+             "TD20": (385.576, 68.324), "TD25": (633.610, 136.036)}
     quotes = {"TD20_WS": 380.0}
     for route, (points, dollars) in pairs.items():
         quotes |= {f"FFA_{route}_WS_M1": points, f"FFA_{route}_USD_M1": dollars}
