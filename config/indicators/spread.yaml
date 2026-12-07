@@ -152,6 +152,8 @@
 # 近月合約在 12 月下旬就換成 1 月的，算出來的費率會提前四五天跳到明年的：hold_year_end 讓那幾天沿用今年的。
 - {code: FLAT_TD3C_FFA, name_zh: TD3C 基準費率（從運費遠期算）, module: spread, group: 運費, unit: USD/t,
    formula: "hold_year_end(FFA_TD3C_USD_M1 / FFA_TD3C_WS_M1 * WS_BASE)"}
+- {code: FLAT_TD15_FFA, name_zh: TD15 基準費率（從運費遠期算）, module: spread, group: 運費, unit: USD/t,
+   formula: "hold_year_end(FFA_TD15_USD_M1 / FFA_TD15_WS_M1 * WS_BASE)"}
 - {code: FLAT_TD20_FFA, name_zh: TD20 基準費率（從運費遠期算）, module: spread, group: 運費, unit: USD/t,
    formula: "hold_year_end(FFA_TD20_USD_M1 / FFA_TD20_WS_M1 * WS_BASE)"}
 - {code: FLAT_TD25_FFA, name_zh: TD25 基準費率（從運費遠期算）, module: spread, group: 運費, unit: USD/t,
@@ -166,6 +168,9 @@
    notes: 核對用：錄入 Worldscale 基準費率後，和上面隆眾折好的那條應該一致。沒錄基準費率時沒有值，不影響到岸成本}
 - {code: FRT_TD15_BBL, name_zh: 西非→中國 VLCC, module: spread, group: 運費, unit: USD/bbl, ffill_limit: 14,
    formula: "FRT_WAF_CN", notes: 隆眾折好的美元/桶（從鋼聯數據終端導出），和中東→中國那條同一個做法：不需要基準費率}
+- {code: FRT_TD15_BBL_FFA, name_zh: 西非→中國 VLCC（路透的點數 × 算出來的基準費率）, module: spread, group: 運費, unit: USD/bbl, ffill_limit: 3,
+   formula: "TD15_WS / WS_BASE * FLAT_TD15_FFA / BBL_PER_T_BONNY_LIGHT",
+   notes: TD15 的運費遠期取到數之後，西非→中國的運費要換成這一條（和另外三條航線同一個口徑），隆眾的那條降成對照}
 - {code: FRT_TD20_BBL, name_zh: 西非→歐洲 蘇伊士型, module: spread, group: 運費, unit: USD/bbl, ffill_limit: 3,
    formula: "TD20_WS / WS_BASE * FLAT_TD20_FFA / BBL_PER_T_BONNY_LIGHT",
    notes: 基準費率每天從路透的運費遠期算出來（FLAT_TD20_FFA），不用手填}
