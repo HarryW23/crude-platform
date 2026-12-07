@@ -45,7 +45,10 @@ series:
      unit: USD/bbl, module: spread, provider: mysteel, valid_days: 14,
      aliases: ["原油：海上運輸：運費價格：非洲西部→中國（日）"],
      notes: 隆眾折好的美元/桶，2020-04 起，和中東→中國那條同一套。有了它，西非→中國不需要 Worldscale 基準費率（FLAT_TD15）。
-       2026-12-07 用他導出的數據核對過：和路透 TD15 的 WS 點水平相關 0.998（1627 天），是同一個東西}
+       2026-12-07 用他導出的數據核對過：和路透 TD15 的 WS 點水平相關 0.998（1627 天），是同一個東西,
+     # 2022-10-05：4.47（前後 3.56、3.73），同一天 TD15 是 WS 82（前後 79、83）沒有動，中東→中國那條同一天也錯。
+     # 2023-01-02：4.08（前後 3.37、3.18），元旦假期路透沒有報價，中東→中國那條當天是 1.64（前後 1.65、1.53）沒有動
+     bad_days: [2022-10-05, 2023-01-02]}
   - {code: SC_WAREHOUSE_STOCK, calendar: CN, name_zh: 上海原油期貨倉單庫存, commodity: SC, location: CHINA, kind: stock,
      unit: bbl, module: balance, provider: mysteel, aliases: ["SHFE：原油：期貨庫存（日）"]}
 
