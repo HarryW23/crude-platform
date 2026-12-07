@@ -161,3 +161,22 @@ def test_gate_and_per_day_are_used_as_meant(cfg):
     for code, ind in cfg.indicators.items():                              # per_day 裡只放月度序列（載入配置時也查）
         for name in fx.names_inside(ind.formula, "per_day"):
             assert cfg.series[name].frequency == "monthly", (code, name)
+
+
+def test_flat_rate_is_derived_from_the_two_versions_of_a_freight_forward(session, cfg):
+    """基準費率不手填：運費遠期近月合約的 美元/噸 ÷ 點數 × 100（2026-12-07 路透上 12 月合約的真實報價）。"""
+    day = date(2026, 12, 4)
+    pairs = {"TD3C": (985.235, 199.116), "TD15": (481.488, 159.180), "TD20": (385.576, 68.324), "TD25": (633.610, 136.036)}
+    quotes = {"TD20_WS": 380.0}
+    for route, (points, dollars) in pairs.items():
+        quotes |= {f"FFA_{route}_WS_M1": points, f"FFA_{route}_USD_M1": dollars}
+    write_observations(session, [Obs(code, day, value) for code, value in quotes.items()], "manual")
+    session.commit()
+    engine = IndicatorEngine(session, cfg)
+    flats = {r: round(float(engine.compute(f"FLAT_{r}_FFA")[str(day)]), 2) for r in ("TD3C", "TD15", "TD20", "TD25")}
+    assert flats == {"TD3C": 20.21, "TD15": 33.06, "TD20": 17.72, "TD25": 21.47}
+    assert cfg.indicators["FLAT_TD20_FFA"].unit == "USD/t"
+    freight = engine.summary("FRT_TD20_BBL")                    # 西非→歐洲：不再缺參數
+    assert freight["status"] == "ok" and freight["missing_parameters"] == []
+    assert round(freight["last_value"], 2) == round(380.0 / 100 * (68.324 / 385.576 * 100) / 7.40, 2)
+    assert not {"FLAT_TD15", "FLAT_TD20", "FLAT_TD25"} & set(cfg.parameters)

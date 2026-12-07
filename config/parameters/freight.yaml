@@ -1,6 +1,5 @@
 # 油輪運費換算。WS 點 → 美元/噸 = WS / 100 × 當年基準費率（flat rate）。
-# 基準費率由 Worldscale 每年 1 月 1 日更新，屬於需要訂閱的數據，這裡不提供初始值。
-# 請在後台按年錄入（每年一個生效日期），歷史運費會按當年的費率計算。
+# 基準費率由 Worldscale 每年 1 月 1 日更新，屬於需要訂閱的數據，公開渠道查不到。
 # review = 多久該看一次（到期沒更新也沒確認就提醒，見 conversion.yaml 開頭的字段說明）。
 
 - {key: WS_BASE, name_zh: WS 基數, value: 100, unit: WS, group: 運費, verified: true,
@@ -8,12 +7,6 @@
 - {key: FLAT_TD3C, name_zh: TD3C 基準費率（拉斯坦努拉→寧波）, unit: USD/t, group: 運費,
    description: Worldscale 年度 flat rate,
    review: {yearly: "01-01", why: "Worldscale 每年 1 月 1 日換新的基準費率：向經紀商或航運部門要當年的數，按 1 月 1 日生效錄入"}}
-- {key: FLAT_TD15, name_zh: TD15 基準費率（西非→寧波）, unit: USD/t, group: 運費,
-   description: Worldscale 年度 flat rate,
-   review: {yearly: "01-01", why: "Worldscale 每年 1 月 1 日換新的基準費率：向經紀商或航運部門要當年的數，按 1 月 1 日生效錄入"}}
-- {key: FLAT_TD20, name_zh: TD20 基準費率（西非→鹿特丹）, unit: USD/t, group: 運費,
-   description: Worldscale 年度 flat rate,
-   review: {yearly: "01-01", why: "Worldscale 每年 1 月 1 日換新的基準費率：向經紀商或航運部門要當年的數，按 1 月 1 日生效錄入"}}
-- {key: FLAT_TD25, name_zh: TD25 基準費率（美灣→歐洲）, unit: USD/t, group: 運費,
-   description: Worldscale 年度 flat rate,
-   review: {yearly: "01-01", why: "Worldscale 每年 1 月 1 日換新的基準費率：向經紀商或航運部門要當年的數，按 1 月 1 日生效錄入"}}
+# TD15、TD20、TD25 的基準費率不再手填：每天從路透的運費遠期算出來（指標 FLAT_TD15_FFA 等，見 indicators/spread.yaml）。
+# TD3C 這個參數留著，只給「按手填費率折算」的對照指標 FRT_TD3C_BBL_WS 用；到岸成本用的是隆眾折好的美元/桶。
+
