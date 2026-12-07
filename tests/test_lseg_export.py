@@ -324,3 +324,29 @@ def test_weekly_statistics_are_fetched_weekly_after_70406(fake_lseg):
     client = script.Client("k" * 40)
     frame = script.fetch(client, "WEEKLYSTAT", date(2026, 9, 1), date(2026, 11, 20))
     assert len(frame) == 5 and fake_lseg.count(("history", "WEEKLYSTAT")) == 2
+
+
+def test_monthly_contracts_are_stitched_month_by_month(monkeypatch):
+    """沒有連續合約代碼的品種：RIC 裡的 {MY} 按月份拼成合約代碼，每個月取當月合約在那個月裡的數。
+    過期的合約代碼後面多一個 ^ 和年代數字；連續兩個月取不到就不再往回試。"""
+    script = load_script()
+    asked = []
+
+    def fetch(client, ric, start, end):
+        asked.append((ric, start, end))
+        if ric not in ("BAWAMZ6", "BAWAMX6^2", "BAWAMV6^2"):            # 更早的路透已經不保留
+            raise script.Fail(f"{ric}：RIC 或請求無效")
+        days = pd.bdate_range(start, end)
+        return pd.DataFrame({"TRDPRC_1": [float(day.month * 100 + day.day) for day in days]}, index=days)
+
+    monkeypatch.setattr(script, "fetch", fetch)
+    monkeypatch.setattr(script.time, "sleep", lambda seconds: None)
+    values, used = script.fetch_monthly(None, "BAWAM{MY}", date(2026, 1, 1), date(2026, 12, 4), None)
+    assert used == ["BAWAMZ6", "BAWAMX6^2", "BAWAMV6^2"]
+    assert min(values) == date(2026, 10, 1) and max(values) == date(2026, 12, 4)
+    assert values[date(2026, 11, 27)] == 1127.0 and values[date(2026, 12, 4)] == 1204.0
+    rics = [ric for ric, _, _ in asked]
+    assert rics[:2] == ["BAWAMZ6", "BAWAMX6^2"]                         # 當月的先試沒過期的寫法，過去的先試過期的
+    assert "BAWAMU6^2" in rics and "BAWAMQ6^2" in rics and "BAWAMN6^2" not in rics    # 9、8 月都沒有：停
+    assert all(start.month == end.month for _, start, end in asked)     # 每次只要那一個月
+    assert script.monthly_candidates("X{MY}", 2027, 1, date(2026, 12, 4)) == ["XF7", "XF7^2"]

@@ -81,8 +81,8 @@ TD20_WS                  .BAWU            TRDPRC_1
 TD25_WS                  .BAUM            TRDPRC_1
 FFA_TD3C_WS_M1           BADBMc1
 FFA_TD3C_USD_M1          BADBDMc1
-FFA_TD15_WS_M1           BAWAMc1
-FFA_TD15_USD_M1          BAWACMc1
+FFA_TD15_WS_M1           BAWAM{MY}
+FFA_TD15_USD_M1          BAWACM{MY}
 FFA_TD20_WS_M1           BABTMc1
 FFA_TD20_USD_M1          BABTDMc1
 FFA_TD25_WS_M1           BUMAMc1

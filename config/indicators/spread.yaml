@@ -153,7 +153,8 @@
 - {code: FLAT_TD3C_FFA, name_zh: TD3C 基準費率（從運費遠期算）, module: spread, group: 運費, unit: USD/t,
    formula: "hold_year_end(FFA_TD3C_USD_M1 / FFA_TD3C_WS_M1 * WS_BASE)"}
 - {code: FLAT_TD15_FFA, name_zh: TD15 基準費率（從運費遠期算）, module: spread, group: 運費, unit: USD/t,
-   formula: "hold_year_end(FFA_TD15_USD_M1 / FFA_TD15_WS_M1 * WS_BASE)"}
+   formula: "FFA_TD15_USD_M1 / FFA_TD15_WS_M1 * WS_BASE",
+   notes: TD15 取的是每個月當月的合約（不是連續合約），12 月用的就是 12 月合約，不需要 hold_year_end}
 - {code: FLAT_TD20_FFA, name_zh: TD20 基準費率（從運費遠期算）, module: spread, group: 運費, unit: USD/t,
    formula: "hold_year_end(FFA_TD20_USD_M1 / FFA_TD20_WS_M1 * WS_BASE)"}
 - {code: FLAT_TD25_FFA, name_zh: TD25 基準費率（從運費遠期算）, module: spread, group: 運費, unit: USD/t,

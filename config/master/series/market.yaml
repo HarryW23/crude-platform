@@ -14,16 +14,18 @@ series:
   # ---------- 運費遠期（波羅的海交易所 FFA 近月合約）：同一個合約有點數版和美元/噸版，兩者之比就是當年的 Worldscale 基準費率 ----------
   # 基準費率是 Worldscale 協會的收費數據，路透上沒有；但 美元/噸 = 點數 ÷ 100 × 基準費率，所以每天拿這一對數就能算出來
   #（指標 FLAT_*_FFA），每年 1 月換新費率時自動跟上。2026-12-07 他在路透上逐條查過 12 月合約的兩個版本；
-  # TD3C、TD20、TD25 的連續合約代碼 2026-12-07 取到了十年歷史。TD15 的兩個代碼他在路透上搜到了（名字是 Monthly Continuation 1），
-  # 但第一次導出沒有取到數，原因還不知道（可能是字段不同，或這兩個連續合約沒有歷史）：等他把導出腳本對這兩條的提示發來。
+  # TD3C、TD20、TD25 的連續合約代碼 2026-12-07 取到了十年歷史。TD15 的連續合約（BAWAMc1 / BAWACMc1）他的帳號沒有權限，
+  # 但單月合約取得到：用 {MY} 讓導出腳本按月份拼代碼、逐月取當月合約（見 scripts/lseg_export.py 的 fetch_monthly）。
+  # 2026-12-07 試過：12 月合約 BAWAMZ6 / BAWACMZ6、剛過期的 11 月合約 BAWAMX6^2 / BAWACMX6^2 都有數（兩個月算出來都是 33.06），
+  # 一年前的 BAWAMZ5^2 已經取不到：歷史只能回到路透還保留的那幾個月。
   - {code: FFA_TD3C_WS_M1, name_zh: TD3C 中東→中國 運費遠期近月（點數）, commodity: FREIGHT_DIRTY, location: GLOBAL, kind: freight,
      unit: WS, module: spread, lseg: {ric: "BADBMc1"}}
   - {code: FFA_TD3C_USD_M1, name_zh: TD3C 中東→中國 運費遠期近月（美元/噸）, commodity: FREIGHT_DIRTY, location: GLOBAL, kind: freight,
      unit: USD/t, module: spread, lseg: {ric: "BADBDMc1"}}
   - {code: FFA_TD15_WS_M1, name_zh: TD15 西非→中國 運費遠期近月（點數）, commodity: FREIGHT_DIRTY, location: GLOBAL, kind: freight,
-     unit: WS, module: spread, lseg: {ric: "BAWAMc1"}}
+     unit: WS, module: spread, lseg: {ric: "BAWAM{MY}"}}
   - {code: FFA_TD15_USD_M1, name_zh: TD15 西非→中國 運費遠期近月（美元/噸）, commodity: FREIGHT_DIRTY, location: GLOBAL, kind: freight,
-     unit: USD/t, module: spread, lseg: {ric: "BAWACMc1"}}
+     unit: USD/t, module: spread, lseg: {ric: "BAWACM{MY}"}}
   - {code: FFA_TD20_WS_M1, name_zh: TD20 西非→歐洲 運費遠期近月（點數）, commodity: FREIGHT_DIRTY, location: GLOBAL, kind: freight,
      unit: WS, module: spread, lseg: {ric: "BABTMc1"}}
   - {code: FFA_TD20_USD_M1, name_zh: TD20 西非→歐洲 運費遠期近月（美元/噸）, commodity: FREIGHT_DIRTY, location: GLOBAL, kind: freight,

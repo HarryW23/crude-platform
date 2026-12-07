@@ -75,7 +75,9 @@ class CftcRef(Strict):
 
 class LsegRef(Strict):
     """在路透 / LSEG Workspace 上的代碼。由 scripts/lseg_export.py 取數；RIC 也會當作導入時的表頭別名。"""
-    ric: str = Field(pattern=r"^[0-9A-Za-z.][0-9A-Za-z#.=/^:_+-]{0,39}$")   # 指數以 . 開頭，例如 .BMEG
+    # 指數以 . 開頭，例如 .BMEG。可以帶一個 {MY}：導出腳本按月份拼代碼（月份字母 + 年份末位），逐月取當月合約，
+    # 用在沒有連續合約代碼、但單月合約取得到的品種（見 scripts/lseg_export.py 的 fetch_monthly）
+    ric: str = Field(pattern=r"^[0-9A-Za-z.][0-9A-Za-z#.=/^:_+-]{0,39}(\{MY\}[0-9A-Za-z#.=/^:_+-]{0,8})?$")
     field: str | None = Field(default=None, pattern=r"^[A-Z][A-Z0-9_]{1,24}$")   # 不寫時依次試 SETTLE、TRDPRC_1…
     # 不是這條序列本身、而是含義接近的替代（例如用掉期代替現貨、用期貨代替評估價）時寫明，數據頁會顯示
     proxy: str | None = None

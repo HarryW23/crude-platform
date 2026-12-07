@@ -327,6 +327,51 @@ def series_of(frame, field: str) -> dict[date, float]:
     return out
 
 
+# 按月份拼代碼的合約：RIC 裡寫 {MY} 的地方換成「月份字母 + 年份末位」（2026 年 12 月 = Z6）。
+# 用在沒有連續合約代碼（或沒有權限）、但單月合約取得到的品種：每個月只取當月那個合約在當月的數，接成一條歷史。
+# 過期的合約路透不刪，代碼後面多一個 ^ 和年代數字（2026 年 11 月的合約過期後是 …X6^2），留多久因品種而異。
+MONTH_MARK = "{MY}"
+MONTH_LETTERS = "FGHJKMNQUVXZ"
+MONTHS_BACK = 18               # 最多往回試多少個月（每個月一次請求）
+MISSES_TO_STOP = 2             # 連續幾個月都取不到就不再往回試：更早的多半已經不保留了
+
+
+def monthly_candidates(template: str, year: int, month: int, today: date) -> list[str]:
+    live = template.replace(MONTH_MARK, f"{MONTH_LETTERS[month - 1]}{year % 10}")
+    expired = f"{live}^{year // 10 % 10}"
+    return [live, expired] if (year, month) >= (today.year, today.month) else [expired, live]
+
+
+def fetch_monthly(client: Client, template: str, start: date, end: date, wanted: str | None) -> tuple[dict, list[str]]:
+    """（每天的值, 用到的合約代碼）。每個月取當月合約在那個月裡的數。"""
+    out: dict[date, float] = {}
+    used: list[str] = []
+    year, month, misses = end.year, end.month, 0
+    for _ in range(MONTHS_BACK):
+        first = date(year, month, 1)
+        last = (date(year + (month == 12), month % 12 + 1, 1) - timedelta(days=1))
+        if last < start or misses >= MISSES_TO_STOP:
+            break
+        got: dict[date, float] = {}
+        for ric in monthly_candidates(template, year, month, end):
+            try:
+                frame = fetch(client, ric, max(first, start), min(last, end))
+            except Fail:
+                frame = None
+            finally:
+                time.sleep(PAUSE_SECONDS)
+            field = pick_field(frame, wanted) if frame is not None and len(frame) else None
+            if field is not None:
+                got = {d: v for d, v in series_of(frame, field).items() if first <= d <= last}
+                if got:
+                    used.append(ric)
+                    break
+        misses = 0 if got else misses + 1
+        out.update(got)
+        year, month = (year - 1, 12) if month == 1 else (year, month - 1)
+    return out, used
+
+
 # ------------------------------ 兩個命令 ------------------------------
 
 def probe() -> int:
@@ -377,6 +422,15 @@ def export(days: int, out: Path, rics_path: Path) -> int:
     problems = []
     try:
         for i, (code, ric, wanted) in enumerate(rics, 1):
+            if MONTH_MARK in ric:                    # 按月份拼代碼的合約：逐月取
+                values, used = fetch_monthly(client, ric, start, end, wanted)
+                if not values:
+                    problems.append(f"{ric}（{code}）：按月份拼出來的合約一個都沒取到")
+                    continue
+                table[code] = values
+                print(f"[{i}/{len(rics)}] {code:<18} {ric:<10} {len(used)} 個合約 {len(values)} 天"
+                      f"（{used[-1]} … {used[0]}）")
+                continue
             try:
                 frame = fetch(client, ric, start, end)
             except Fail as exc:
