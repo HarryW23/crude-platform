@@ -63,6 +63,16 @@ class NoAdminAccount(RuntimeError):
     """開了登錄卻沒有管理員：拒絕啟動，否則誰也進不去後台。"""
 
 
+class _FreshStatic(StaticFiles):
+    """頁面的腳本和樣式：每次都讓瀏覽器回來問一句「變了沒有」（沒變回 304，很快）。
+    不加這個頭，瀏覽器會自己決定把舊文件用多久：更新平台之後頁面還是舊的，新加的功能看不到。"""
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 def create_app(settings: Settings | None = None, site: Site = "front") -> FastAPI:
     settings = settings or get_settings()
     db.init_engine(settings)
@@ -86,7 +96,7 @@ def create_app(settings: Settings | None = None, site: Site = "front") -> FastAP
 
     @app.get("/", include_in_schema=False)
     def index():
-        return FileResponse(WEB_DIR / _PAGES[site])
+        return FileResponse(WEB_DIR / _PAGES[site], headers={"Cache-Control": "no-cache"})
 
-    app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
+    app.mount("/static", _FreshStatic(directory=WEB_DIR), name="static")
     return app

@@ -232,3 +232,11 @@ def test_config_changes_are_picked_up_without_restart(tmp_path, monkeypatch):
     assert "NOPE" in front.get("/api/site").json()["config_error"]
     extra.unlink()
     assert len(front.get("/api/indicators").json()) == n and front.get("/api/site").json()["config_error"] is None
+
+
+def test_static_files_are_revalidated_so_an_update_shows_up(client):
+    """更新平台之後，瀏覽器不能繼續用舊的腳本：每次都回來確認，沒變就 304。"""
+    first = client.get("/static/js/app.js")
+    assert first.status_code == 200 and first.headers["cache-control"] == "no-cache"
+    again = client.get("/static/js/app.js", headers={"If-None-Match": first.headers["etag"]})
+    assert again.status_code == 304 and again.headers["cache-control"] == "no-cache"
