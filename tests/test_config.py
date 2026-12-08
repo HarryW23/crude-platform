@@ -18,7 +18,7 @@ def test_shipped_config_is_valid(cfg):
     assert cfg.series["ARAB_LIGHT_OSP_ASIA"].resolved_valid_days == 35
     assert cfg.series["BRENT_M1"].resolved_valid_days == 0
     assert set(cfg.refineries) == {"SG_COMPLEX", "SG_SIMPLE", "NWE_COMPLEX", "CN_FUEL_SD", "CN_INTEGRATED"}
-    assert cfg.parameters["FLAT_TD3C"].seed_versions == []             # 必填但尚未提供
+    assert cfg.parameters["OPEC_QUOTA_SAUDI"].seed_versions == []             # 必填但尚未提供
     assert [v.value for v in cfg.parameters["CN_VAT_RATE"].seed_versions] == [0.17, 0.16, 0.13]
 
 

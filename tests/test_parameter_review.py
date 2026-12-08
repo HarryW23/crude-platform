@@ -25,7 +25,7 @@ def status(session, cfg, today=TODAY) -> dict[str, dict]:
 
 def test_rules_are_on_what_people_type_in_and_not_on_constants(cfg):
     p = cfg.parameters
-    assert p["OPEC_QUOTA_SAUDI"].review.days == 35 and p["FLAT_TD3C"].review.yearly == "01-01"
+    assert p["OPEC_QUOTA_SAUDI"].review.days == 35 and p["CN_CRUDE_TARIFF"].review.yearly == "01-01"
     assert p["CN_CT_GASOLINE"].review.days == 365 and p["RM_CN_FUEL_SD_Y_GASOLINE"].review.days == 365
     assert p["GAL_PER_BBL"].review is None and p["BBL_PER_T_ESPO"].review is None       # 換算係數不會變
     assert p["SIG_WEIGHT_SPREAD"].review is None                                          # 權重由回測校準，不按日子催
@@ -53,14 +53,14 @@ def test_days_rule_counts_from_the_last_change_or_confirmation(session, cfg):
 
 
 def test_yearly_rule_wants_this_years_value_once_the_day_has_passed(session, cfg):
-    """Worldscale 基準費率每年 1 月 1 日換：過了這天，要麼有當年生效的新版本，要麼這天之後確認過。"""
-    parameters.set_value(session, "FLAT_TD3C", 19.5, date(2026, 1, 1))
-    backdate(session, "FLAT_TD3C", date(2026, 1, 5))
-    assert status(session, cfg, date(2026, 12, 31))["FLAT_TD3C"]["status"] == "ok"          # 2026 年的已經填了
-    row = status(session, cfg, date(2027, 1, 1))["FLAT_TD3C"]
+    """進口關稅每年 1 月 1 日換：過了這天，要麼有當年生效的新版本，要麼這天之後確認過。"""
+    parameters.set_value(session, "CN_CRUDE_TARIFF", 0.0, date(2026, 1, 1))
+    backdate(session, "CN_CRUDE_TARIFF", date(2026, 1, 5))
+    assert status(session, cfg, date(2026, 12, 31))["CN_CRUDE_TARIFF"]["status"] == "ok"    # 2026 年的已經填了
+    row = status(session, cfg, date(2027, 1, 1))["CN_CRUDE_TARIFF"]
     assert row["status"] == "due" and row["text"] == "2027 年的新值（每年 01-01 更新）還沒有填"
-    parameters.set_value(session, "FLAT_TD3C", 20.1, date(2027, 1, 1))
-    assert status(session, cfg, date(2027, 1, 2))["FLAT_TD3C"]["status"] == "ok"
+    parameters.set_value(session, "CN_CRUDE_TARIFF", 0.01, date(2027, 1, 1))
+    assert status(session, cfg, date(2027, 1, 2))["CN_CRUDE_TARIFF"]["status"] == "ok"
 
     parameters.set_value(session, "CN_PX_TARIFF", 0.02)                              # 關稅：年初看過沒變，確認即可
     backdate(session, "CN_PX_TARIFF", date(2026, 6, 1))

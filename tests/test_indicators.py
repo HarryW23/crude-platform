@@ -36,13 +36,13 @@ def test_spread_and_crack_values(session, cfg):
 
 
 def test_missing_parameter_blocks_indicator_until_provided(session, cfg):
-    load(session, {"TD3C_WS": [60, 62, 64, 66]})
-    summary = IndicatorEngine(session, cfg).summary("FRT_TD3C_BBL_WS")
-    assert summary["status"] == "missing_parameter" and summary["missing_parameters"] == ["FLAT_TD3C"]
-    set_value(session, "FLAT_TD3C", 22.0, valid_from=date(2026, 1, 1))
+    load(session, {"CRUDE_PROD_SAUDI": [9990]}, dates=[date(2026, 10, 1)])
+    summary = IndicatorEngine(session, cfg).summary("OPEC_OVER_SAUDI")
+    assert summary["status"] == "missing_parameter" and summary["missing_parameters"] == ["OPEC_QUOTA_SAUDI"]
+    set_value(session, "OPEC_QUOTA_SAUDI", 10478.0, valid_from=date(2026, 9, 1))
     session.commit()
-    freight = IndicatorEngine(session, cfg).compute("FRT_TD3C_BBL_WS").iloc[0]
-    assert freight == pytest.approx(60 / 100 * 22 / 7.31)                # 中東→中國按沙特輕質折桶（#28）
+    over = IndicatorEngine(session, cfg).compute("OPEC_OVER_SAUDI").iloc[0]
+    assert over == pytest.approx(9990 - 10478)                           # 產量 − 配額
 
 
 def test_parameters_apply_by_effective_date(session, cfg):

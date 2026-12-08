@@ -95,7 +95,7 @@ def test_middle_east_freight_is_reuters_points_times_the_derived_flat_rate(sessi
     assert "FRT_ME_CN" not in engine.dependencies("CIF_CN_ARAB_LIGHT")[0]              # 不進到岸成本
     cif = engine.compute("CIF_CN_ARAB_LIGHT").dropna()                                 # 離岸（81 + 官價 2）+ 運費
     assert float(cif.iloc[-1]) == pytest.approx(83 + freight)
-    assert engine.summary("FRT_TD3C_BBL_WS")["missing_parameters"] == ["FLAT_TD3C"]    # 按手填費率折算的那條照舊
+    assert "FLAT_TD3C" not in cfg.parameters                                           # 手填的基準費率已經沒有了
 
 
 def test_shandong_model_prices_diesel_and_bitumen_off_shandong_spot(cfg):

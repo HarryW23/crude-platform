@@ -282,7 +282,7 @@ def test_report_is_a_snapshot_with_every_section(loaded, cfg):
     for heading in ("# 原油市場周報", "## 方向信號", "## 地域價差", "## 供需平衡", "## 煉廠盈利", "## 地緣事件",
                     "## 價格推演"):
         assert heading in text
-    assert "航道受阻" in text and "缺參數：FLAT_TD3C" in text and "待核對" in text
+    assert "航道受阻" in text and "缺參數：" in text and "待核對" in text
     brent_wti = next(i for i in report.facts["indicators"]["spread"]["基準價差"] if i["code"] == "SPR_BRENT_WTI")
     assert f"{brent_wti['last_value']:,.2f}" in text
     assert unknown_numbers(text, text) == []

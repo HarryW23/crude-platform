@@ -164,9 +164,6 @@
    notes: 路透的 TD3C 點數 × 從運費遠期算出來的基準費率。2026-12-07 起不再用隆眾折好的美元/桶（那條留作對照，見 FRT_TD3C_BBL_LZ）}
 - {code: FRT_TD3C_BBL_LZ, name_zh: 中東→中國 VLCC（隆眾折好的，對照）, module: spread, group: 運費, unit: USD/bbl, ffill_limit: 14,
    formula: "FRT_ME_CN", notes: 隆眾折算的口徑不明（反推的費率和 Worldscale 的對不上，各年差 −18% 到 +12%），只作對照，不進到岸成本}
-- {code: FRT_TD3C_BBL_WS, name_zh: 中東→中國 VLCC（按 WS 點和基準費率折算）, module: spread, group: 運費, unit: USD/bbl,
-   formula: "TD3C_WS / WS_BASE * FLAT_TD3C / BBL_PER_T_ARAB_LIGHT",
-   notes: 核對用：錄入 Worldscale 基準費率後，和上面隆眾折好的那條應該一致。沒錄基準費率時沒有值，不影響到岸成本}
 - {code: FRT_TD15_BBL, name_zh: 西非→中國 VLCC, module: spread, group: 運費, unit: USD/bbl, ffill_limit: 3,
    formula: "TD15_WS / WS_BASE * FLAT_TD15_FFA / BBL_PER_T_BONNY_LIGHT",
    notes: 路透的 TD15 點數 × 從運費遠期算出來的基準費率，和另外三條航線同一個口徑。TD15 的運費遠期只取得到單月合約，

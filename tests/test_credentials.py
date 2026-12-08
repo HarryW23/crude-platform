@@ -204,4 +204,4 @@ def test_data_requirements_doc_is_current_and_complete(cfg):
              "CN_SD_TEAPOT_UTIL")}
     assert more == {"CFTC_WTI_MM_LONG": "cftc", "CAL_EIA_CRUDE_SURPRISE": "jin10", "MACRO_XAUUSD": "jin10",
                     "GLOBAL_REFINERY_OUTAGES": "consult", "CN_SD_TEAPOT_UTIL": "cn_vendor"}   # 自動取的不能歸到 Platts
-    assert "FLAT_TD3C" in text and "PROJ_PRICE_PER_STOCK" in text
+    assert "OPEC_QUOTA_SAUDI" in text and "PROJ_PRICE_PER_STOCK" in text
