@@ -128,7 +128,7 @@ def test_daily_current_month_quotes_are_filed_under_the_month(session, settings)
     points = to_series(load_points(session, ["BASRAH_MEDIUM_OSP_ASIA"]), "BASRAH_MEDIUM_OSP_ASIA")
     assert {str(d.date()): v for d, v in points.items()} == {"2026-10-01": 1.10, "2026-11-01": 1.45}
 
-    plain = ["Date,ARAB_LIGHT_OSP_ASIA", "2026-11-05,1.2", "2026-12-05,1.4"]
+    plain = ["Date,BASRAH_HEAVY_OSP_ASIA", "2026-11-05,1.2", "2026-12-05,1.4"]
     preview = preview_file(session, settings, "\n".join(plain).encode(), "r2.csv", "reuters_xls")
     with pytest.raises(Exception, match="日期 2026-11-05 不對"):
         commit_batch(session, preview["batch_id"])

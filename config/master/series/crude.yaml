@@ -93,14 +93,21 @@ series:
   # ---------- 中東官價（月度，亞洲方向，對 阿曼/迪拜 均價的升貼水） ----------
   # ⚠ 日期記「適用的裝船月」的 1 日，不是公布日：12 月裝船的官價（一般 11 月初公布）記 2026-12-01。
   #   within_period: 只用於那個月，不沿用到下個月；日期不是 1 日的數據入庫時會被拒絕（防止按公布日錯開一個月）。
+  #   升貼水從路透直接取：官價頁面（OSP/SA）上同一個代碼下有升貼水、基準價、折算價，升貼水在字段 FUT_BASIS 裡
+  #   （2026-12-08 用 fields 命令查到：沙輕 −7、沙中 −8、沙重 −9.35、巴士拉中質 −8.8，和 12 月的官方價目表一致）。
+  #   路透每天給的是「當天所在裝船月」的升貼水（period: current），導入時歸到當月 1 日。巴士拉重質路透上沒有對應的代碼。
   - {code: ARAB_LIGHT_OSP_ASIA, name_zh: 沙特輕質官價（亞洲）, commodity: ARAB_LIGHT, location: MEG, kind: osp, unit: USD/bbl,
-     frequency: monthly, within_period: true, module: spread, benchmark: "OMAN/DUBAI 均價", aliases: ["Arab Light OSP Asia", "沙輕OSP"]}
+     frequency: monthly, within_period: true, module: spread, benchmark: "OMAN/DUBAI 均價", aliases: ["Arab Light OSP Asia", "沙輕OSP"],
+     lseg: {ric: "ARL-OSP-A", field: FUT_BASIS, period: current}}
   - {code: ARAB_MEDIUM_OSP_ASIA, name_zh: 沙特中質官價（亞洲）, commodity: ARAB_MEDIUM, location: MEG, kind: osp, unit: USD/bbl,
-     frequency: monthly, within_period: true, module: spread, benchmark: "OMAN/DUBAI 均價", aliases: ["Arab Medium OSP Asia", "沙中OSP"]}
+     frequency: monthly, within_period: true, module: spread, benchmark: "OMAN/DUBAI 均價", aliases: ["Arab Medium OSP Asia", "沙中OSP"],
+     lseg: {ric: "ARM-OSP-A", field: FUT_BASIS, period: current}}
   - {code: ARAB_HEAVY_OSP_ASIA, name_zh: 沙特重質官價（亞洲）, commodity: ARAB_HEAVY, location: MEG, kind: osp, unit: USD/bbl,
-     frequency: monthly, within_period: true, module: spread, benchmark: "OMAN/DUBAI 均價", aliases: ["Arab Heavy OSP Asia", "沙重OSP"]}
+     frequency: monthly, within_period: true, module: spread, benchmark: "OMAN/DUBAI 均價", aliases: ["Arab Heavy OSP Asia", "沙重OSP"],
+     lseg: {ric: "ARH-OSP-A", field: FUT_BASIS, period: current}}
   - {code: BASRAH_MEDIUM_OSP_ASIA, name_zh: 巴士拉中質官價（亞洲）, commodity: BASRAH_MEDIUM, location: MEG, kind: osp, unit: USD/bbl,
-     frequency: monthly, within_period: true, module: spread, benchmark: "OMAN/DUBAI 均價", aliases: ["Basrah Medium OSP Asia"]}
+     frequency: monthly, within_period: true, module: spread, benchmark: "OMAN/DUBAI 均價", aliases: ["Basrah Medium OSP Asia"],
+     lseg: {ric: "BSM-OSP-A", field: FUT_BASIS, period: current}}
   - {code: BASRAH_HEAVY_OSP_ASIA, name_zh: 巴士拉重質官價（亞洲）, commodity: BASRAH_HEAVY, location: MEG, kind: osp, unit: USD/bbl,
      frequency: monthly, within_period: true, module: spread, benchmark: "OMAN/DUBAI 均價", aliases: ["Basrah Heavy OSP Asia"]}
 

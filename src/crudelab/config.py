@@ -396,7 +396,7 @@ def _validate_dictionary(cfg: Config) -> list[str]:
     for s in cfg.series.values():
         # 路透代碼（lseg.ric）也算別名：同步到數據庫時它和別名登記在一起（master.sync_to_db），導入靠它認列。
         # 兩條序列寫了同一個 RIC 時只有先登記的那條生效，另一條的數據會悄悄進錯序列
-        for alias in (s.code, s.name_zh, *s.aliases, *([s.lseg.ric] if s.lseg else [])):
+        for alias in (s.code, s.name_zh, *s.aliases, *([s.lseg.alias] if s.lseg and s.lseg.alias else [])):
             norm = normalize_alias(alias)
             if norm and owner_of.setdefault(norm, s.code) != s.code:
                 errors.append(f"別名「{alias}」同時指向 {owner_of[norm]} 和 {s.code}")

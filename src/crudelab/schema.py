@@ -85,6 +85,12 @@ class LsegRef(Strict):
     # 用於只在期間內有效的月度序列：導入時把每天的值歸到所屬期間的第一天（見 import_checks.screen）
     period: Literal["current"] | None = None
 
+    @property
+    def alias(self) -> str | None:
+        """這個 RIC 能不能當導入時的表頭別名。取「當期」的數（period）的序列和另一條日度序列共用同一個 RIC、只是字段不同
+        （官價：折算價是 TRDPRC_1，升貼水是 FUT_BASIS）：表頭寫 RIC 時認的是日度那條，這條不登記。"""
+        return None if self.period else self.ric
+
 
 class RescaleRule(Strict):
     """數據商在一段時間裡把單位寫錯了（例如把百分數寫成小數：0.63 應為 63）：這段時間裡符合條件的值乘以 factor 再用。

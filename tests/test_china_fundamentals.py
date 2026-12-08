@@ -72,8 +72,9 @@ def test_a_wrong_unit_in_the_export_holds_the_import(session, settings, tmp_path
 
 
 def test_official_prices_dated_mid_month_are_still_refused(session, settings):
-    """只對一個期間生效的序列（官價）不自動歸位：月中的日期多半是公佈日，歸到那個月會歸錯。"""
-    lines = ["Date,ARAB_LIGHT_OSP_ASIA", "2026-11-05,1.2", "2026-12-05,1.4"]
+    """只對一個期間生效的序列（官價）不自動歸位：月中的日期多半是公佈日，歸到那個月會歸錯。
+    （路透每天給當月升貼水的那四條除外：見 lseg.period。巴士拉重質路透上沒有，還是手錄。）"""
+    lines = ["Date,BASRAH_HEAVY_OSP_ASIA", "2026-11-05,1.2", "2026-12-05,1.4"]
     preview = preview_file(session, settings, "\n".join(lines).encode(), "osp.csv", "reuters_xls")
     with pytest.raises(Exception, match="日期 2026-11-05 不對"):
         commit_batch(session, preview["batch_id"])
@@ -126,12 +127,15 @@ def test_a_price_series_that_is_mostly_negative_is_called_out(session, cfg, sett
 
 
 def test_official_price_series_from_reuters_are_daily(cfg):
-    """路透的「官價」是當天基準 + 當月升貼水，每天都變：設成日度序列，舊代碼留作別名。沒有序列再用「當月」那套歸併。"""
+    """路透的「官價」（TRDPRC_1）是當天基準 + 當月升貼水，每天都變：設成日度序列，舊代碼留作別名。
+    「當月」那套歸併只給同一個代碼下的升貼水字段（FUT_BASIS）用：一個月裡不變。"""
     for grade in ("ARAB_LIGHT", "ARAB_MEDIUM", "ARAB_HEAVY", "BASRAH_MEDIUM"):
         s = cfg.series[f"{grade}_OSP_ASIA_DAILY"]
         assert (s.frequency, s.within_period, s.lseg.period) == ("daily", False, None)
         assert f"{grade}_OSP_ASIA_PRICE" in s.aliases and f"{grade}_OSP_ASIA_PRICE" not in cfg.series
-    assert not [s.code for s in cfg.series.values() if s.lseg and s.lseg.period]
+    current = {s.code: s.lseg.field for s in cfg.series.values() if s.lseg and s.lseg.period}
+    grades = ("ARAB_LIGHT", "ARAB_MEDIUM", "ARAB_HEAVY", "BASRAH_MEDIUM")
+    assert current == {f"{g}_OSP_ASIA": "FUT_BASIS" for g in grades}
     assert cfg.indicators["CIF_CN_ARAB_LIGHT_DAILY"].formula == "ARAB_LIGHT_OSP_ASIA_DAILY + FRT_TD3C_BBL"
     assert cfg.indicators["CIF_CN_ARAB_LIGHT"].formula == "OUT_ARAB_LIGHT + FRT_TD3C_BBL"        # 結算口徑不動
 

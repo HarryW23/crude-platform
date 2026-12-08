@@ -228,3 +228,24 @@ def test_export_made_with_an_old_series_list_is_called_out(session, settings):
     assert cols["ARAB_LIGHT_OSP_ASIA_PRICE"] == "ARAB_LIGHT_OSP_ASIA_DAILY" and cols["ESPO_DIFF"] is None
     fresh = preview_file(session, settings, LSEG_CSV, "reuters_20261203.csv", "auto")
     assert not [w for w in fresh["warnings"] if "舊的序列清單" in w]
+
+
+def test_osp_differential_shares_ric_with_daily_outright(session, settings):
+    """官價的升貼水和折算價在路透上是同一個代碼的兩個字段：兩條序列共用 RIC，表頭寫 RIC 時認的是日度折算價那條；
+    升貼水每天一個數，歸到當月 1 日。數字是 2026-12 的官方價目表（沙輕對亞洲 −7.00）。"""
+    from crudelab.config import load_config
+
+    by_code = load_config(settings.config_dir).series
+    for code, ric in (("ARAB_LIGHT", "ARL"), ("ARAB_MEDIUM", "ARM"), ("ARAB_HEAVY", "ARH"), ("BASRAH_MEDIUM", "BSM")):
+        monthly, daily = by_code[f"{code}_OSP_ASIA"].lseg, by_code[f"{code}_OSP_ASIA_DAILY"].lseg
+        assert (monthly.ric, monthly.field, monthly.period) == (f"{ric}-OSP-A", "FUT_BASIS", "current")
+        assert monthly.alias is None
+        assert (daily.ric, daily.field, daily.alias) == (f"{ric}-OSP-A", "TRDPRC_1", f"{ric}-OSP-A")
+    assert session.get(Series, "ARAB_LIGHT_OSP_ASIA").external_ids["lseg_period"] == "current"
+    lines = ["Date,ARAB_LIGHT_OSP_ASIA,ARL-OSP-A", "2026-11-27,-5,80.1", "2026-12-01,-7,78.9", "2026-12-07,-7,78.47"]
+    p = preview_file(session, settings, "\n".join(lines).encode(), "r.csv", "reuters_xls")
+    commit_batch(session, p["batch_id"])
+    monthly = {d: v for d, (v, _) in used(session, "ARAB_LIGHT_OSP_ASIA").items()}
+    assert monthly == {"2026-11-01": -5.0, "2026-12-01": -7.0}
+    assert {d: v for d, (v, _) in used(session, "ARAB_LIGHT_OSP_ASIA_DAILY").items()} == {
+        "2026-11-27": 80.1, "2026-12-01": 78.9, "2026-12-07": 78.47}
