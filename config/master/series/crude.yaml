@@ -131,7 +131,10 @@ series:
   - {code: BASRAH_MEDIUM_OSP_ASIA_DAILY, name_zh: 巴士拉中質官價折算價（按當日基準）, commodity: BASRAH_MEDIUM, location: MEG, kind: spot,
      unit: USD/bbl, module: spread, provider: osp, aliases: ["BASRAH_MEDIUM_OSP_ASIA_PRICE"],
      lseg: {ric: "BSM-OSP-A", field: TRDPRC_1},
-     bad_days: [2026-08-12]}                 # 121.77，前後兩天 81.22、81.99；同一天沙特中質 83.18：錯價
+     # 2026-08-12：121.77，前後兩天 81.22、81.99；同一天沙特中質 83.18：錯價
+     # 2026-07-30、07-31：123.20、125.21，前一天 83.39、下一個交易日 71.75；同兩天沙特中質 89.00、88.57，
+     # 兩者的升貼水那兩天只差 7.45，折算價卻高出 34–37：錯價（連著兩天，單日跳動的檢查查不出來）
+     bad_days: [2026-07-30, 2026-07-31, 2026-08-12]}
 
 # 計價視角：現貨升貼水對應的不是「當天的 M1」，而是計價月份那個合約（見 schema.PricingView）。
 # 在公式裡和序列一樣使用；每天用哪個合約、合約到期後用結算價，追溯時都看得到。
