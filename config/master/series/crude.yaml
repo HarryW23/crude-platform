@@ -95,7 +95,9 @@ series:
   #   within_period: 只用於那個月，不沿用到下個月；日期不是 1 日的數據入庫時會被拒絕（防止按公布日錯開一個月）。
   #   升貼水從路透直接取：官價頁面（OSP/SA）上同一個代碼下有升貼水、基準價、折算價，升貼水在字段 FUT_BASIS 裡
   #   （2026-12-08 用 fields 命令查到：沙輕 −7、沙中 −8、沙重 −9.35、巴士拉中質 −8.8，和 12 月的官方價目表一致）。
-  #   路透每天給的是「當天所在裝船月」的升貼水（period: current），導入時歸到當月 1 日。巴士拉重質路透上沒有對應的代碼。
+  #   路透每天給的是「當天所在裝船月」的升貼水（period: current），導入時歸到當月 1 日。
+  #   伊拉克的在官價頁面 OSP/IQ 上：每個品種兩個代碼，-OSP- 是當月的（每月 1 日換數），-OSP1- 是最新公佈的
+  #   （公佈當天就換成下個月的）。這裡要當月的。巴士拉重質是 BASH-OSP-A（不是 BSH-，那個不存在）。
   - {code: ARAB_LIGHT_OSP_ASIA, name_zh: 沙特輕質官價（亞洲）, commodity: ARAB_LIGHT, location: MEG, kind: osp, unit: USD/bbl,
      frequency: monthly, within_period: true, module: spread, benchmark: "OMAN/DUBAI 均價", aliases: ["Arab Light OSP Asia", "沙輕OSP"],
      lseg: {ric: "ARL-OSP-A", field: FUT_BASIS, period: current}}
@@ -109,7 +111,8 @@ series:
      frequency: monthly, within_period: true, module: spread, benchmark: "OMAN/DUBAI 均價", aliases: ["Basrah Medium OSP Asia"],
      lseg: {ric: "BSM-OSP-A", field: FUT_BASIS, period: current}}
   - {code: BASRAH_HEAVY_OSP_ASIA, name_zh: 巴士拉重質官價（亞洲）, commodity: BASRAH_HEAVY, location: MEG, kind: osp, unit: USD/bbl,
-     frequency: monthly, within_period: true, module: spread, benchmark: "OMAN/DUBAI 均價", aliases: ["Basrah Heavy OSP Asia"]}
+     frequency: monthly, within_period: true, module: spread, benchmark: "OMAN/DUBAI 均價", aliases: ["Basrah Heavy OSP Asia"],
+     lseg: {ric: "BASH-OSP-A", field: FUT_BASIS, period: current}}
 
   # ---------- 官價按當日基準折算的價格（路透貢獻者，日度） ----------
   # 上面的升貼水是產油國公布的政策信號（相對阿曼 / 迪拜均價），路透上沒有，每月手動錄入。
