@@ -25,10 +25,7 @@ EKOFISK_DIFF         | | BFO-EKO
 
 # ---- 路透上只有 Platts / Argus / General Index 的版本，這個帳號沒權限（第二輪錯誤代碼 UserNotPermission）----
 # 要的話需要另外訂閱（待辦 #5）；開通後再跑 find 就能直接找到
-SG_VLSFO             | Singapore 0.5% fuel oil cargo; VLSFO Singapore          | ZNHSGSINVLSFOSPT LFO05FSGMc1
-NWE_DIESEL_10PPM     | diesel 10ppm cargoes CIF NWE                           | ULSD10-C-NWE AAVBG00 AATRO00
 NWE_JET              | jet fuel NWE CIF cargoes                               | GX0000015L1630P
-NWE_NAPHTHA          | naphtha NWE CIF cargoes; Naphtha CIF NWE                | NAF-C-NWE NAPCNWEAMc1 GX0000092L1630P
 PROPYLENE_CFR_CHINA  | propylene CFR China                                    |
 TUPI_CHINA_DIFF      | Tupi crude                                             | ATUPD00
 UPPER_ZAKUM_DIFF     | Upper Zakum vs Dubai                                   | DBDUZ03

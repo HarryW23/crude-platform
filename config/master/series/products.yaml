@@ -27,7 +27,10 @@ series:
   - {code: SG_HSFO_380, name_zh: 新加坡 380cst 高硫燃料油, commodity: HSFO, location: SINGAPORE, kind: spot, unit: USD/t, module: refinery,
      aliases: ["Singapore 380cst", "Sing HSFO 380", "新加坡高硫380"], lseg: {ric: "FO380-SIN", field: SETTLE}}
   - {code: SG_VLSFO, name_zh: 新加坡 0.5% 低硫燃料油, commodity: VLSFO, location: SINGAPORE, kind: spot, unit: USD/t, module: refinery,
-     aliases: ["Singapore VLSFO", "Sing Marine 0.5%", "新加坡低硫"]}
+     aliases: ["Singapore VLSFO", "Sing Marine 0.5%", "新加坡低硫"],
+     # 2026-12-08 探測：835.5 美元/噸，近 120 天 85 個點。Platts 的貨物評估價和掉期都沒有數據
+     lseg: {ric: "ZNHSGSINVLSFOSPT", field: TRDPRC_1,
+            proxy: "ZeroNorth 的新加坡船加油交付價，不是貨物現貨評估價：含加油費用，水平比貨物價高一些"}}
   - {code: JAPAN_NAPHTHA, name_zh: 日本到岸石腦油, commodity: NAPHTHA, location: JAPAN, kind: spot, unit: USD/t, module: refinery,
      aliases: ["Naphtha C+F Japan", "Japan Naphtha", "MOPJ", "日本石腦油"], lseg: {ric: "NAF-1H-TYO", field: SETTLE}}
 
@@ -38,13 +41,17 @@ series:
      # 2026-08-05 是 1059.3（前後 924.3、925.3）。兩天 RBOB 和新加坡 92 都沒有類似變化
      bad_days: [2026-07-16, 2026-08-05]}
   - {code: NWE_DIESEL_10PPM, name_zh: 西北歐 10ppm 柴油, commodity: GASOIL, location: NWE, kind: spot, unit: USD/t, module: refinery,
-     aliases: ["NWE Diesel 10ppm", "ULSD NWE"]}
+     aliases: ["NWE Diesel 10ppm", "ULSD NWE"],
+     # 2026-12-08 探測：1033.5 美元/噸，近 120 天 84 個點。路透自己的評估價；Platts（AAVBG00）沒有權限
+     lseg: {ric: "ULSD10-C-NWE", field: MID_PRICE}}
   - {code: NWE_JET, name_zh: 西北歐航煤, commodity: JET, location: NWE, kind: spot, unit: USD/t, module: refinery,
      aliases: ["NWE Jet", "Jet CIF NWE", "航空煤油：國際市場：FOB價：西北歐（日）"],
      notes: 隆眾的西北歐航煤 FOB 價（美元/噸），2003 年起，從鋼聯數據終端導出,
      bad_days: [2013-08-02]}                 # 813.5，前後兩天 984.2、977.26；同一天鹿特丹航煤 992：錯價
   - {code: NWE_NAPHTHA, name_zh: 西北歐石腦油, commodity: NAPHTHA, location: NWE, kind: spot, unit: USD/t, module: refinery,
-     aliases: ["NWE Naphtha", "Naphtha CIF NWE"]}
+     aliases: ["NWE Naphtha", "Naphtha CIF NWE"],
+     # 2026-12-08 探測：730 美元/噸，近 120 天 85 個點；同一天 NYMEX 的西北歐石腦油期貨 M1（UNc1）是 729.5，對得上
+     lseg: {ric: "NAF-C-NWE", field: TRDPRC_1}}
   - {code: RDAM_HSFO_35, name_zh: 鹿特丹 3.5% 燃料油, commodity: HSFO, location: NWE, kind: spot, unit: USD/t, module: refinery,
      aliases: ["Rotterdam 3.5% Barges", "Rdam HSFO"],
      lseg: {ric: "UXc1", field: SETTLE, proxy: "NYMEX 歐洲 3.5% 燃料油駁船（Platts）期貨 M1，不是現貨評估價"}}
