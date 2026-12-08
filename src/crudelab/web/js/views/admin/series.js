@@ -21,14 +21,15 @@ export async function render(main) {
     <div class="row" style="margin-bottom:10px"><input id="q" placeholder="搜尋代碼或名稱" size="24" aria-label="搜尋">
       <select id="mod" aria-label="模組"><option value="">全部模組</option>${Object.entries(MODULES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select>
       <label><input type="checkbox" id="only"> 只看有數據的</label>
+      <label><input type="checkbox" id="empty"> 只看缺數據的（${rows.filter((s) => !s.n).length}）</label>
       <label><input type="checkbox" id="stale"> 只看斷更的${fresh.problems ? `（${fresh.problems}）` : ""}</label></div>
     ${fresh.problems ? `<div class="msg warn">有 ${fresh.problems} 條序列超過期限沒有更新，或最新的值已經連續很多天沒變（沿用舊值）。判斷規則在 config/freshness.yaml，滑鼠停在標籤上可以看具體原因。</div>` : ""}
     <div id="detail"></div><div class="scroll"><table id="tbl"></table></div></div>`;
   const $ = (id) => main.querySelector("#" + id);
 
   const draw = () => {
-    const q = $("q").value.toLowerCase(), mod = $("mod").value, only = $("only").checked, stale = $("stale").checked;
-    const list = rows.filter((s) => (!q || (s.code + s.name_zh).toLowerCase().includes(q)) && (!mod || s.module === mod) && (!only || s.n)
+    const q = $("q").value.toLowerCase(), mod = $("mod").value, only = $("only").checked, empty = $("empty").checked, stale = $("stale").checked;
+    const list = rows.filter((s) => (!q || (s.code + s.name_zh).toLowerCase().includes(q)) && (!mod || s.module === mod) && (!only || s.n) && (!empty || !s.n)
       && (!stale || ["stale", "never"].includes(health[s.code]?.status)));
     $("tbl").innerHTML = `<tr><th>代碼</th><th>名稱</th><th>模組</th><th>類型</th><th>頻率</th><th>單位</th><th class="n">數據點</th><th>最新日期</th><th class="n">最新值</th><th>來源</th><th>更新狀態</th></tr>` +
       list.map((s) => `<tr class="click" data-code="${s.code}"><td class="mono">${s.code}</td><td>${esc(s.name_zh)}${s.proxy ? ` <span class="tag warn" title="${esc("用替代數據：" + s.proxy)}">替代</span>` : ""}</td><td class="nw">${MODULES[s.module]}</td>
@@ -63,6 +64,9 @@ export async function render(main) {
     });
   };
 
-  ["q", "mod", "only", "stale"].forEach((id) => $(id).addEventListener("input", draw));
+  // 「只看有數據的」和「只看缺數據的」互斥：勾一個，另一個自動取消
+  $("only").addEventListener("input", () => { if ($("only").checked) $("empty").checked = false; });
+  $("empty").addEventListener("input", () => { if ($("empty").checked) $("only").checked = false; });
+  ["q", "mod", "only", "empty", "stale"].forEach((id) => $(id).addEventListener("input", draw));
   draw();
 }
