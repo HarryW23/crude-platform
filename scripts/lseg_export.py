@@ -412,6 +412,38 @@ def probe() -> int:
     return 0
 
 
+def fields(rics: list[str], out: Path, days: int) -> int:
+    """列出一個 RIC 的歷史數據裡有哪些字段、各自最近的值。用來找「同一個代碼下的另一個數」：
+    例如官價的頁面上同時有升貼水、基準價、折算價，導出時預設只取其中一個。不寫歷史數據，只寫每個字段最近幾天的值。"""
+    require_proxy()
+    client = Client(app_key())
+    end, start = date.today(), date.today() - timedelta(days=days)
+    rows = [["RIC", "字段", "有值的天數", "最後日期", "最後值", "再往前兩個值"]]
+    try:
+        for ric in rics:
+            try:
+                frame = fetch(client, ric, start, end)
+            except Fail as exc:
+                rows.append([ric, "", "0", "", "", str(exc)])
+                continue
+            finally:
+                time.sleep(PAUSE_SECONDS)
+            if frame is None or not len(frame):
+                rows.append([ric, "", "0", "", "", "這段時間沒有數據"])
+                continue
+            for name in dict.fromkeys(columns_of(frame)):
+                col = frame.iloc[:, columns_of(frame).index(name)].dropna()
+                last = col.index[-1] if len(col) else None
+                rows.append([ric, name, str(len(col)), str(last)[:10] if last is not None else "",
+                             str(col.iloc[-1]) if len(col) else "", " / ".join(str(v) for v in col.iloc[-3:-1])])
+            print(f"{ric}: {len(set(columns_of(frame)))} 個字段")
+    finally:
+        client.close()
+    out.write_text("\n".join("\t".join(r) for r in rows) + "\n", encoding="utf-8")
+    print(f"已寫出 {out}：把這個文件交給負責平台的人")
+    return 0
+
+
 def export(days: int, out: Path, rics_path: Path) -> int:
     rics = read_rics(rics_path)
     require_proxy()
@@ -634,8 +666,14 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("query", nargs="+", help="搜索詞，可以給幾個（有空格的用引號括起來）")
     s.add_argument("--top", type=int, default=SEARCH_TOP, help=f"每個搜索詞最多列多少個（預設 {SEARCH_TOP}）")
     s.add_argument("--out", default=f"lseg_search_{date.today():%Y%m%d}.txt", help="結果文件名")
+    fl = sub.add_parser("fields", help="列出一個 RIC 有哪些字段和各自最近的值（不取歷史）")
+    fl.add_argument("ric", nargs="+", help="RIC，可以給幾個")
+    fl.add_argument("--days", type=int, default=45, help="看最近多少天（預設 45）")
+    fl.add_argument("--out", default=f"lseg_fields_{date.today():%Y%m%d}.txt", help="結果文件名")
     args = parser.parse_args(argv)
     try:
+        if args.command == "fields":
+            return fields(args.ric, Path(args.out), max(1, args.days))
         if args.command == "probe":
             return probe()
         if args.command == "search":

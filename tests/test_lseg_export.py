@@ -350,3 +350,17 @@ def test_monthly_contracts_are_stitched_month_by_month(monkeypatch):
     assert "BAWAMU6^2" in rics and "BAWAMQ6^2" in rics and "BAWAMN6^2" not in rics    # 9、8 月都沒有：停
     assert all(start.month == end.month for _, start, end in asked)     # 每次只要那一個月
     assert script.monthly_candidates("X{MY}", 2027, 1, date(2026, 12, 4)) == ["XF7", "XF7^2"]
+
+
+def test_fields_lists_every_column_of_a_ric(fake_lseg, tmp_path, capsys):
+    """同一個代碼下常常不止一個數（官價頁面上有升貼水、基準價、折算價）：列出全部字段和最近的值，不寫歷史。"""
+    script = load_script()
+    out = tmp_path / "fields.txt"
+    assert script.main(["fields", "LCOc1", "NODATA", "BADc1", "--out", str(out)]) == 0
+    rows = [line.split("\t") for line in out.read_text(encoding="utf-8").splitlines()]
+    assert rows[0][:5] == ["RIC", "字段", "有值的天數", "最後日期", "最後值"]
+    brent = {r[1]: r for r in rows if r[0] == "LCOc1"}
+    assert set(brent) == {"TRDPRC_1", "SETTLE", "EXPIR_DATE", "CRT_MNTH"}
+    assert brent["SETTLE"][2:5] == ["5", "2026-11-17", "84.0"] and brent["SETTLE"][5] == "82.0 / 83.0"
+    assert [r for r in rows if r[0] == "NODATA"][0][5] == "這段時間沒有數據"
+    assert KEY not in out.read_text(encoding="utf-8") and KEY not in capsys.readouterr().out      # 錯誤裡不帶 key
