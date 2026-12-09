@@ -35,7 +35,8 @@ repeats: {max_run: 5, kinds: [spot, diff], series: [],
           slow_max_run: 15,
           slow: [SD_GASOLINE_92, SD_DIESEL_0, SD_LPG, SD_PETCOKE, SD_GASOLINE_92_YULONG,
                  SD_BITUMEN_HAIYUN, SD_BITUMEN_HONGRUN, SD_BITUMEN_DONGHAI,
-                 URALS_DIFF, FORTIES_DIFF, ETHYLENE_CFR_NEA]}
+                 URALS_DIFF, FORTIES_DIFF, ETHYLENE_CFR_NEA,
+                 EKOFISK_DIFF, WCS_HARDISTY_DIFF]}   # 2026-12-09：十年裡工作日不變的佔 72%、53%
 # spikes     單日錯價提醒（導入預覽）。confirmed：核對過、確實是行情的日子，不再提醒
 spikes:
   # 錯的那些不寫在這裡，寫在序列配置的 bad_days（導入時跳過、已入庫的移除）

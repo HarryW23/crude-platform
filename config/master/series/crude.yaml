@@ -63,7 +63,9 @@ series:
      benchmark: DATED_BRENT, aliases: ["Forties Diff"], lseg: {ric: "BFO-FOT", field: TRDPRC_1}}
   - {code: EKOFISK_DIFF, name_zh: 埃科菲斯克升貼水, commodity: EKOFISK, location: NWE, kind: diff, unit: USD/bbl, module: spread,
      benchmark: DATED_BRENT, aliases: ["Ekofisk Diff"], lseg: {ric: "BFO-EKO", field: TRDPRC_1},
-     notes: 路透自己的評估（和福蒂斯 BFO-FOT 同一套）。2026-12-08 是 7.6，同一天福蒂斯 5.0。2026-11 查找時 11-20 是 20.25（福蒂斯 −0.70），歷史要導出來再核對}
+     notes: 路透自己的評估（和福蒂斯 BFO-FOT 同一套），2016-10 起。平時比福蒂斯高 0.3–1.5（各年平均），但更新比福蒂斯慢：
+       七成的工作日不變，最長 60 個交易日沒動。2026-10-15 至 11-30 一直掛著 20.25，福蒂斯 10-30 就從 19.45 掉到 2.10 了：
+       那一個月它是沒更新的舊價，不是行情（12-01 才改成 4.5）。看水平可以，和別的升貼水比日變化要小心}
   - {code: JOHAN_SVERDRUP_DIFF, name_zh: 約翰斯維德魯普升貼水, commodity: JOHAN_SVERDRUP, location: NWE, kind: diff, unit: USD/bbl, module: spread,
      benchmark: DATED_BRENT, aliases: ["Johan Sverdrup Diff", "JS Diff"]}
   - {code: CPC_DIFF, name_zh: CPC 升貼水, commodity: CPC, location: MED, kind: diff, unit: USD/bbl, module: spread,
@@ -91,7 +93,8 @@ series:
      lseg: {ric: "MXSWCSMc1", field: TRDPRC_1, proxy: "經紀商 Marex 的首月報價（不是普氏的現貨評估）"},
      notes: "Marex（經紀商）報的 WCS 哈迪斯蒂首月升貼水，在路透的加拿大原油目錄 0#CANADAOIL=MXS 裡（0#MXSWCS:）。
        2026-12-07 是 −24.6。Net Energy（WCCNEMc1，2015 年停更）、芝商所 WCS 指數期貨（只有 2017 年的老合約）、
-       ICE WCS 1a（只有 CFTC 持倉）都取不到價"}
+       ICE WCS 1a（只有 CFTC 持倉）都取不到價。
+       歷史 2017-01 起；各年平均和記憶裡的行情對得上（2018 年平均 −30、最低 −55，是那年管道運力不足的大貼水）"}
   - {code: TUPI_CHINA_DIFF, name_zh: Tupi 到中國升貼水（到岸）, commodity: TUPI, location: CHINA, kind: diff, unit: USD/bbl, module: spread,
      benchmark: BRENT, aliases: ["Tupi Diff", "Lula Diff"]}
 
