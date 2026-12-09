@@ -491,18 +491,59 @@ def fields(rics: list[str], out: Path, days: int) -> int:
     return 0
 
 
-def news(queries: list[str], out: Path, days: int, count: int, stories: int) -> int:
-    """列出新聞標題，用來看路透對一份報告（例如 IEA 月報，主題代碼 IEA/M）每期發了些什麼、幾點發的。
-    --stories N 另外把最新 N 篇正文稿（不是快訊）的全文也寫出來。輸出是授權內容：只交給負責平台的人，不要放進倉庫。"""
+ENGLISH = " AND Language:LEN"
+
+
+def english_only(rows: list[tuple[str, str, str, str]]) -> list[tuple[str, str, str, str]]:
+    """只留英文標題，同一條只留一次。路透同一篇稿有七八種語言的譯稿，還有撤稿通知；接口翻頁時同一條也會重複給。
+    查詢時已經要求只要英文（Language:LEN）；這裡再按字符篩一遍，查詢條件不起作用時也能擋掉大部分。"""
+    seen, out = set(), []
+    for row in rows:
+        title = row[2]
+        plain = title.replace("’", "'").replace("‘", "'").replace("“", '"').replace("”", '"').replace("–", "-")
+        if not plain.isascii() or (row[0], title) in seen:
+            continue
+        seen.add((row[0], title))
+        out.append(row)
+    return out
+
+
+def main_stories(rows: list[tuple[str, str, str, str]], n: int) -> list[tuple[str, str, str, str]]:
+    """每個發佈日挑一篇正文稿：有「UPDATE n-」的取最新一版（rows 是新的在前），沒有就取當天最新的一篇。
+    快訊（全大寫的一句話）沒有正文，不取。"""
+    by_day: dict[str, tuple[str, str, str, str]] = {}
+    for row in rows:
+        if not row[3] or not row[2] or row[2].isupper():
+            continue
+        day, best = row[0][:10], by_day.get(row[0][:10])
+        if best is None or (row[2].startswith("UPDATE") and not best[2].startswith("UPDATE")):
+            by_day[day] = row
+    return [by_day[d] for d in sorted(by_day, reverse=True)][:n]
+
+
+def news(queries: list[str], out: Path, days: int, count: int, stories: int, all_languages: bool = False) -> int:
+    """列出新聞標題，用來看路透對一份報告（例如 IEA 月報，主題代碼 IEA/M）每期發了些什麼、幾點發的。時間是 UTC。
+    預設只要英文、去掉重複。--stories N 另外把最近 N 個發佈日的主稿全文也寫出來。
+    輸出是授權內容：只交給負責平台的人，不要放進倉庫。"""
     require_proxy()
     client = Client(app_key())
     start = date.today() - timedelta(days=days)
-    lines = ["搜索詞\t時間\t來源\t標題\t稿件編號"]
+    lines = ["搜索詞\t時間（UTC）\t來源\t標題\t稿件編號"]
     bodies: list[str] = []
     try:
         for query in queries:
             try:
-                rows = client.headlines(query, count, start)
+                if all_languages:
+                    rows = client.headlines(query, count, start)
+                else:
+                    try:
+                        rows = client.headlines(query + ENGLISH, count, start)
+                    except Fail:
+                        rows = []
+                    if not rows:                     # 語言條件這個接口不認：不帶條件再取，靠下面按字符篩
+                        time.sleep(PAUSE_SECONDS)
+                        rows = client.headlines(query, count, start)
+                    rows = english_only(rows)
             except Fail as exc:
                 lines.append(f"{query}\t\t\t{exc}\t")
                 print(f"✗ {exc}")
@@ -511,9 +552,7 @@ def news(queries: list[str], out: Path, days: int, count: int, stories: int) -> 
                 time.sleep(PAUSE_SECONDS)
             print(f"{query}: {len(rows)} 條標題" + (f"（{rows[-1][0][:10]} … {rows[0][0][:10]}）" if rows else ""))
             lines += [f"{query}\t{when}\t{source}\t{title}\t{story_id}" for when, source, title, story_id in rows]
-            # 快訊（全大寫的一句話）沒有正文；正文稿的標題是正常大小寫
-            full = [r for r in rows if r[3] and r[2] and not r[2].isupper()][:stories]
-            for when, _, title, story_id in full:
+            for when, _, title, story_id in main_stories(rows, stories):
                 try:
                     bodies.append(f"\n===== {when}  {title}\n{client.story(story_id).strip()}")
                 except Fail as exc:
@@ -757,12 +796,14 @@ def main(argv: list[str] | None = None) -> int:
     nw.add_argument("query", nargs="+", help="搜索詞或主題代碼，可以給幾個（有空格的用引號括起來）")
     nw.add_argument("--days", type=int, default=100, help="看最近多少天（預設 100）")
     nw.add_argument("--count", type=int, default=100, help="每個搜索詞最多多少條標題（預設 100）")
-    nw.add_argument("--stories", type=int, default=0, help="另外取最新幾篇正文稿的全文（預設 0：只要標題）")
+    nw.add_argument("--stories", type=int, default=0, help="另外取最近幾個發佈日的主稿全文（預設 0：只要標題）")
+    nw.add_argument("--all-languages", action="store_true", help="各種語言的譯稿和重複的都列出來（預設只要英文、去重）")
     nw.add_argument("--out", default=f"lseg_news_{date.today():%Y%m%d}.txt", help="結果文件名")
     args = parser.parse_args(argv)
     try:
         if args.command == "news":
-            return news(args.query, Path(args.out), max(1, args.days), max(1, args.count), max(0, args.stories))
+            return news(args.query, Path(args.out), max(1, args.days), max(1, args.count), max(0, args.stories),
+                        args.all_languages)
         if args.command == "fields":
             return fields(args.ric, Path(args.out), max(1, args.days))
         if args.command == "probe":

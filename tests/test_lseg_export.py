@@ -366,30 +366,40 @@ def test_fields_lists_every_column_of_a_ric(fake_lseg, tmp_path, capsys):
     assert KEY not in out.read_text(encoding="utf-8") and KEY not in capsys.readouterr().out      # 錯誤裡不帶 key
 
 
-def test_news_lists_headlines_and_optionally_story_text(fake_lseg, tmp_path, capsys):
-    """看一份報告（例如 IEA 月報）路透每期發了些什麼：標題全列出來；
-    --stories 只取正文稿（快訊是全大寫的一句話，沒有正文）。"""
+def test_news_keeps_english_headlines_once_and_picks_the_main_story(fake_lseg, tmp_path, capsys):
+    """路透同一篇稿有七八種語言的譯稿、撤稿通知，接口翻頁時還會重複給（2026-12-09 真實導出裡 9 月那批快訊重複了 7 遍）：
+    預設只留英文、去重；--stories 每個發佈日只取一篇主稿（有 UPDATE 的取最新一版），快訊沒有正文不取。"""
     data = sys.modules["lseg.data"]
+    asked = []
 
     def get_headlines(query, count, start):
-        if query == "NOPE":
+        asked.append(query)
+        if query.startswith("NOPE"):
             raise RuntimeError(f"(NEWS.UserNotPermission.70112, no permission) key {KEY}")
-        stamps = pd.to_datetime(["2026-11-13 11:31:08", "2026-11-13 09:00:00", "2026-11-13 09:00:00"])
-        return pd.DataFrame({"headline": ["World oil market is returning to surplus, IEA says",
-                                          "IEA SEES OIL MARKET IN 1.7 MILLION BPD SUPPLY SURPLUS IN Q4 2026",
-                                          "World oil market is returning to surplus, IEA says"],
-                             "storyId": ["urn:a", "urn:b", "urn:c"], "sourceCode": ["NS:RTRS"] * 3},
-                            index=pd.Index(stamps, name="versionCreated"))
+        rows = [("2026-11-13 15:33:58", "敬告客戶-以下稿子現予以撤銷-國際能源署：緊急儲備石油釋放", "urn:zh"),
+                ("2026-11-13 14:08:46", "Die Entnahmen aus den IEA-Notvorräten werden im Februar anziehen", "urn:de"),
+                ("2026-11-13 14:08:11", "Oil releases from IEA emergency stocks to pick up, agency says", "urn:e2"),
+                ("2026-11-13 11:31:08", "UPDATE 4-World oil market is returning to surplus, IEA says", "urn:u4"),
+                ("2026-11-13 09:00:00", "IEA SEES OIL MARKET IN 1.7 MILLION BPD SUPPLY SURPLUS IN Q4 2026", "urn:al"),
+                ("2026-11-13 09:00:00", "World oil market is returning to surplus, IEA says", "urn:e1"),
+                ("2026-10-14 08:00:00", "Diesel shortages could persist well into 2027, IEA says", "urn:oc"),
+                ("2026-10-14 08:00:00", "Diesel shortages could persist well into 2027, IEA says", "urn:oc")]
+        return pd.DataFrame({"headline": [r[1] for r in rows], "storyId": [r[2] for r in rows],
+                             "sourceCode": ["NS:RTRS"] * len(rows)},
+                            index=pd.Index(pd.to_datetime([r[0] for r in rows]), name="versionCreated"))
 
     data.news = types.SimpleNamespace(get_headlines=get_headlines, Format=types.SimpleNamespace(TEXT="text"),
                                       get_story=lambda story_id, format: f"body of {story_id}\nline 2")
     script = load_script()
     out = tmp_path / "news.txt"
-    assert script.main(["news", "IEA/M", "NOPE", "--stories", "1", "--out", str(out)]) == 0
+    assert script.main(["news", "IEA/M", "NOPE", "--stories", "2", "--out", str(out)]) == 0
+    assert asked[0] == "IEA/M AND Language:LEN"                         # 先讓路透只給英文的
     text = out.read_text(encoding="utf-8")
     rows = [line.split("\t") for line in text.splitlines() if line.startswith("IEA/M\t")]
-    assert [r[1] for r in rows] == ["2026-11-13 11:31:08", "2026-11-13 09:00:00", "2026-11-13 09:00:00"]
-    assert rows[1][3].startswith("IEA SEES OIL MARKET") and rows[1][4] == "urn:b" and rows[0][2] == "NS:RTRS"
-    assert "body of urn:a\nline 2" in text and "body of urn:b" not in text and "body of urn:c" not in text
+    assert [r[4] for r in rows] == ["urn:e2", "urn:u4", "urn:al", "urn:e1", "urn:oc"]     # 譯稿、撤稿、重複的都不要
+    assert rows[2][3].startswith("IEA SEES OIL MARKET") and rows[0][2] == "NS:RTRS"
+    assert text.count("body of ") == 2 and "body of urn:u4\nline 2" in text and "body of urn:oc" in text
     assert "70112" in [line for line in text.splitlines() if line.startswith("NOPE\t")][0]
     assert KEY not in text and KEY not in capsys.readouterr().out
+    assert script.main(["news", "IEA/M", "--all-languages", "--out", str(out)]) == 0
+    assert out.read_text(encoding="utf-8").count("IEA/M\t") == 8 and asked[-1] == "IEA/M"
