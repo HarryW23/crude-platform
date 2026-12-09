@@ -223,6 +223,53 @@ class Client:
                 out.append((ric, str(row.get("DocumentTitle") or "").strip()))
         return out
 
+    def headlines(self, query: str, count: int, start: date) -> list[tuple[str, str, str, str]]:
+        """按搜索詞或新聞主題代碼（例如 IEA/M）取新聞標題，回傳 [(時間, 來源, 標題, 稿件編號)]，新的在前。"""
+        news = getattr(self.lib, "news", None)
+        try:
+            if news is not None and hasattr(news, "get_headlines"):
+                frame = news.get_headlines(query, count=count, start=f"{start:%Y-%m-%d}T00:00:00")
+            elif hasattr(self.lib, "get_news_headlines"):                    # 舊版 eikon 庫
+                frame = self.lib.get_news_headlines(query, count=count, date_from=f"{start:%Y-%m-%d}T00:00:00")
+            else:
+                raise Fail("這個版本的庫沒有取新聞的接口")
+        except Fail:
+            raise
+        except Exception as exc:
+            raise Fail(f"取新聞「{query}」失敗：{explain_error(_redact(exc, self.key))}") from None
+        out = []
+        if frame is None or not len(frame):
+            return out
+        columns = {str(c).lower(): c for c in frame.columns}
+
+        def cell(row, *names: str) -> str:
+            for name in names:
+                if name.lower() in columns:
+                    value = row[columns[name.lower()]]
+                    return "" if value is None or str(value) == "nan" else " ".join(str(value).split())
+            return ""
+
+        for when, row in frame.iterrows():
+            stamp = cell(row, "versionCreated") or str(when)
+            out.append((stamp[:19], cell(row, "sourceCode"), cell(row, "headline", "text"), cell(row, "storyId")))
+        return out
+
+    def story(self, story_id: str) -> str:
+        """一篇稿子的正文（純文字）。"""
+        news = getattr(self.lib, "news", None)
+        try:
+            if news is not None and hasattr(news, "get_story"):
+                text = news.get_story(story_id, format=getattr(getattr(news, "Format", None), "TEXT", "text"))
+            elif hasattr(self.lib, "get_news_story"):
+                text = self.lib.get_news_story(story_id)
+            else:
+                raise Fail("這個版本的庫沒有取新聞的接口")
+        except Fail:
+            raise
+        except Exception as exc:
+            raise Fail(f"取稿件 {story_id} 失敗：{explain_error(_redact(exc, self.key))}") from None
+        return str(text or "")
+
     def chain(self, ric: str) -> list[str]:
         """展開鏈（0#…）成員 RIC。舊版 eikon 庫、展開失敗或超時都回傳空。
         庫是在後台線程裡用推送方式展開的：鏈不存在時錯誤在那個線程裡拋出（會打印一大段 traceback），
@@ -441,6 +488,42 @@ def fields(rics: list[str], out: Path, days: int) -> int:
         client.close()
     out.write_text("\n".join("\t".join(r) for r in rows) + "\n", encoding="utf-8")
     print(f"已寫出 {out}：把這個文件交給負責平台的人")
+    return 0
+
+
+def news(queries: list[str], out: Path, days: int, count: int, stories: int) -> int:
+    """列出新聞標題，用來看路透對一份報告（例如 IEA 月報，主題代碼 IEA/M）每期發了些什麼、幾點發的。
+    --stories N 另外把最新 N 篇正文稿（不是快訊）的全文也寫出來。輸出是授權內容：只交給負責平台的人，不要放進倉庫。"""
+    require_proxy()
+    client = Client(app_key())
+    start = date.today() - timedelta(days=days)
+    lines = ["搜索詞\t時間\t來源\t標題\t稿件編號"]
+    bodies: list[str] = []
+    try:
+        for query in queries:
+            try:
+                rows = client.headlines(query, count, start)
+            except Fail as exc:
+                lines.append(f"{query}\t\t\t{exc}\t")
+                print(f"✗ {exc}")
+                continue
+            finally:
+                time.sleep(PAUSE_SECONDS)
+            print(f"{query}: {len(rows)} 條標題" + (f"（{rows[-1][0][:10]} … {rows[0][0][:10]}）" if rows else ""))
+            lines += [f"{query}\t{when}\t{source}\t{title}\t{story_id}" for when, source, title, story_id in rows]
+            # 快訊（全大寫的一句話）沒有正文；正文稿的標題是正常大小寫
+            full = [r for r in rows if r[3] and r[2] and not r[2].isupper()][:stories]
+            for when, _, title, story_id in full:
+                try:
+                    bodies.append(f"\n===== {when}  {title}\n{client.story(story_id).strip()}")
+                except Fail as exc:
+                    bodies.append(f"\n===== {when}  {title}\n{exc}")
+                finally:
+                    time.sleep(PAUSE_SECONDS)
+    finally:
+        client.close()
+    out.write_text("\n".join(lines + bodies) + "\n", encoding="utf-8")
+    print(f"已寫出 {out}：把這個文件發給負責平台的人（路透的授權內容，不要放進倉庫）")
     return 0
 
 
@@ -670,8 +753,16 @@ def main(argv: list[str] | None = None) -> int:
     fl.add_argument("ric", nargs="+", help="RIC，可以給幾個")
     fl.add_argument("--days", type=int, default=45, help="看最近多少天（預設 45）")
     fl.add_argument("--out", default=f"lseg_fields_{date.today():%Y%m%d}.txt", help="結果文件名")
+    nw = sub.add_parser("news", help="列出新聞標題（搜索詞或主題代碼，例如 IEA/M），看一份報告每期發了些什麼")
+    nw.add_argument("query", nargs="+", help="搜索詞或主題代碼，可以給幾個（有空格的用引號括起來）")
+    nw.add_argument("--days", type=int, default=100, help="看最近多少天（預設 100）")
+    nw.add_argument("--count", type=int, default=100, help="每個搜索詞最多多少條標題（預設 100）")
+    nw.add_argument("--stories", type=int, default=0, help="另外取最新幾篇正文稿的全文（預設 0：只要標題）")
+    nw.add_argument("--out", default=f"lseg_news_{date.today():%Y%m%d}.txt", help="結果文件名")
     args = parser.parse_args(argv)
     try:
+        if args.command == "news":
+            return news(args.query, Path(args.out), max(1, args.days), max(1, args.count), max(0, args.stories))
         if args.command == "fields":
             return fields(args.ric, Path(args.out), max(1, args.days))
         if args.command == "probe":

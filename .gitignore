@@ -9,6 +9,8 @@ data/
 reuters_*.csv
 lseg_find_*.txt
 lseg_search_*.txt
+lseg_fields_*.txt
+lseg_news_*.txt
 # 鋼聯數據終端導出的表（文件名是「指標名 + 日期 + 13 位數字」）：同樣是授權數據
 *_1[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9].xlsx
 

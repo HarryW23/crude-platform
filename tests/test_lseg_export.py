@@ -364,3 +364,32 @@ def test_fields_lists_every_column_of_a_ric(fake_lseg, tmp_path, capsys):
     assert brent["SETTLE"][2:5] == ["5", "2026-11-17", "84.0"] and brent["SETTLE"][5] == "82.0 / 83.0"
     assert [r for r in rows if r[0] == "NODATA"][0][5] == "這段時間沒有數據"
     assert KEY not in out.read_text(encoding="utf-8") and KEY not in capsys.readouterr().out      # 錯誤裡不帶 key
+
+
+def test_news_lists_headlines_and_optionally_story_text(fake_lseg, tmp_path, capsys):
+    """看一份報告（例如 IEA 月報）路透每期發了些什麼：標題全列出來；
+    --stories 只取正文稿（快訊是全大寫的一句話，沒有正文）。"""
+    data = sys.modules["lseg.data"]
+
+    def get_headlines(query, count, start):
+        if query == "NOPE":
+            raise RuntimeError(f"(NEWS.UserNotPermission.70112, no permission) key {KEY}")
+        stamps = pd.to_datetime(["2026-11-13 11:31:08", "2026-11-13 09:00:00", "2026-11-13 09:00:00"])
+        return pd.DataFrame({"headline": ["World oil market is returning to surplus, IEA says",
+                                          "IEA SEES OIL MARKET IN 1.7 MILLION BPD SUPPLY SURPLUS IN Q4 2026",
+                                          "World oil market is returning to surplus, IEA says"],
+                             "storyId": ["urn:a", "urn:b", "urn:c"], "sourceCode": ["NS:RTRS"] * 3},
+                            index=pd.Index(stamps, name="versionCreated"))
+
+    data.news = types.SimpleNamespace(get_headlines=get_headlines, Format=types.SimpleNamespace(TEXT="text"),
+                                      get_story=lambda story_id, format: f"body of {story_id}\nline 2")
+    script = load_script()
+    out = tmp_path / "news.txt"
+    assert script.main(["news", "IEA/M", "NOPE", "--stories", "1", "--out", str(out)]) == 0
+    text = out.read_text(encoding="utf-8")
+    rows = [line.split("\t") for line in text.splitlines() if line.startswith("IEA/M\t")]
+    assert [r[1] for r in rows] == ["2026-11-13 11:31:08", "2026-11-13 09:00:00", "2026-11-13 09:00:00"]
+    assert rows[1][3].startswith("IEA SEES OIL MARKET") and rows[1][4] == "urn:b" and rows[0][2] == "NS:RTRS"
+    assert "body of urn:a\nline 2" in text and "body of urn:b" not in text and "body of urn:c" not in text
+    assert "70112" in [line for line in text.splitlines() if line.startswith("NOPE\t")][0]
+    assert KEY not in text and KEY not in capsys.readouterr().out
