@@ -11,13 +11,13 @@
 | EIA（美國能源信息署）公開數據 | 27 | 接口自動取數：後台「數據源」頁點「立即取數」，或 `crudelab pull eia` | `EIA_API_KEY`，在 eia.gov/opendata 免費申請 | 已接通（2026-11-25 用真實密鑰核對過全部序列號） |
 | 國際交易所期貨結算價（ICE、NYMEX、DME / IFAD） | 36 | 路透終端導出 Excel 後在後台導入 | 路透 / LSEG 訂閱；之後可接 LSEG API（`LSEG_*`） | Excel 導入可用；API 預留 |
 | 國內交易所期貨結算價（INE、上期所、大商所、鄭商所） | 19 | 路透或 Wind 導出 Excel 後導入 | 路透 / Wind 等任一行情訂閱 | Excel 導入可用 |
-| 報價機構的現貨評估價（Platts、Argus 等） | 43 | 路透終端導出 Excel 後導入 | 路透訂閱 **加** 對應報價機構的授權 | Excel 導入可用 |
+| 報價機構的現貨評估價（Platts、Argus 等） | 42 | 路透終端導出 Excel 後導入 | 路透訂閱 **加** 對應報價機構的授權 | Excel 導入可用 |
 | 產油國官方售價（沙特、伊拉克等） | 9 | 按當日基準折算的價格（*_OSP_ASIA_DAILY，日度）從路透導出；升貼水每月公佈一次，手動錄入或隨 Excel 導入 | 公開信息；按當日基準折算的價格在路透（貢獻者 RIC） | 折算價導出腳本可用；升貼水手動 / Excel |
 | 油輪運價（波羅的海交易所 TD 航線） | 12 | 路透終端導出 Excel 後導入 | 路透訂閱（含波羅的海交易所數據） | Excel 導入可用 |
 | 匯率 | 1 | 路透導出 Excel 後導入 | 任一行情訂閱 | Excel 導入可用 |
 | 美元指數、美債收益率 | 4 | `scripts/lseg_export.py` 從路透導出後導入 | 路透 / LSEG 訂閱 | 導出腳本可用 |
 | 國內現貨價（隆眾、卓創、金聯創等） | 15 | 資訊商網站或終端導出 Excel 後導入 | 國內資訊商訂閱；之後可接其 API（`CN_VENDOR_API_KEY`） | Excel 導入可用；API 預留 |
-| 鋼聯數據終端（隆眾的全套，路透上沒有轉發的部分） | 83 | 終端導出 Excel 原樣導入，數據源選「鋼聯數據（Excel 導出）」，見 README 的「鋼聯數據」一節 | 鋼聯數據終端帳號 | Excel 導入可用 |
+| 鋼聯數據終端（隆眾的全套，路透上沒有轉發的部分） | 84 | 終端導出 Excel 原樣導入，數據源選「鋼聯數據（Excel 導出）」，見 README 的「鋼聯數據」一節 | 鋼聯數據終端帳號 | Excel 導入可用 |
 | 機構月報（IEA、OPEC） | 30 | 從月報的表格整理成 Excel 後導入 | IEA 月報需訂閱；OPEC 月報公開 | Excel 導入可用 |
 | 煉廠檢修（諮詢機構） | 1 | 從諮詢機構的報告整理成 Excel 後導入 | IIR、Platts、Energy Aspects 等任一家的訂閱 | Excel 導入可用 |
 | Kpler 船舶跟蹤（原油出口、進口、浮倉） | 18 | Kpler 網頁終端把流量、庫存圖下載成 Excel，原樣導入（數據源選「Kpler（終端下載）」） | Kpler 終端訂閱；開通 API 後改為接口自動取（`KPLER_API_TOKEN`，接口已預留） | Excel 導入可用 |
@@ -175,7 +175,6 @@
 | `PX_CFR_CHINA` | PX CFR 中國 | USD/t | 日 | 煉廠 6 |
 | `BENZENE_FOB_KOREA` | 純苯 FOB 韓國 | USD/t | 日 | （目前沒有指標用到） |
 | `ETHYLENE_CFR_NEA` | 乙烯 CFR 東北亞 | USD/t | 日 | 煉廠 1 |
-| `PROPYLENE_CFR_CHINA` | 丙烯 CFR 中國 | USD/t | 日 | （目前沒有指標用到） |
 
 ### 產油國官方售價（沙特、伊拉克等）
 
@@ -314,6 +313,7 @@ WS 點折成 美元/桶 還需要 Worldscale 每年的基準費率，見下面�
 | `RDAM_JET` | 鹿特丹航煤 | USD/t | 日 | （目前沒有指標用到） |
 | `LZ_SD_GM_ACTUAL` | 隆眾山東地煉成品油實際毛利（月） | CNY/t | 月（只對當期生效：日期記適用期間的 1 日，例如官價記裝船月） | （目前沒有指標用到） |
 | `CN_TEAPOT_CRUDE_USE` | 傳統獨立煉廠原油實際消費量 | wt | 月（只對當期生效：日期記適用期間的 1 日，例如官價記裝船月） | （目前沒有指標用到） |
+| `PROPYLENE_CFR_CHINA` | 丙烯 CFR 中國 | USD/t | 日 | （目前沒有指標用到） |
 | `ESPO_DES_SD` | ESPO 山東到岸價 | USD/bbl | 日 | 煉廠 1、地域價差 2 |
 | `ESPO_DES_SD_DIFF` | ESPO 山東到岸升貼水 | USD/bbl | 日 | 地域價差 1 |
 | `ESPO_DES_SD_CNY` | ESPO 山東到岸價（人民幣） | CNY/t | 日 | 煉廠 2、地域價差 1 |

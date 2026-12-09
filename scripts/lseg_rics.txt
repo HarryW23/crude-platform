@@ -136,10 +136,9 @@ PTA_CN                   CTAoi1           SETTLE
 MEG_CN                   DEGoi1           SETTLE
 MEREY_DES_SD_CNY         LNZI-COSH-MARI   TRDPRC_1
 
-# 下面 6 條可能在路透上，但還不知道 RIC（現貨評估價通常要另外訂閱 Platts / Argus）：
+# 下面 5 條可能在路透上，但還不知道 RIC（現貨評估價通常要另外訂閱 Platts / Argus）：
 # CN_MAJOR_REFINERY_UTIL ?    中國主營煉廠開工率
 # UPPER_ZAKUM_DIFF       ?    上扎庫姆升貼水
 # JOHAN_SVERDRUP_DIFF    ?    約翰斯維德魯普升貼水
 # TUPI_CHINA_DIFF        ?    Tupi 到中國升貼水（到岸）
 # NWE_JET                ?    西北歐航煤
-# PROPYLENE_CFR_CHINA    ?    丙烯 CFR 中國
