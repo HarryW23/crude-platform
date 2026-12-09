@@ -137,7 +137,7 @@ def test_official_price_series_from_reuters_are_daily(cfg):
         assert (s.frequency, s.within_period, s.lseg.period) == ("daily", False, None)
         assert f"{grade}_OSP_ASIA_PRICE" in s.aliases and f"{grade}_OSP_ASIA_PRICE" not in cfg.series
     current = {s.code: s.lseg.field for s in cfg.series.values() if s.lseg and s.lseg.period}
-    grades = ("ARAB_LIGHT", "ARAB_MEDIUM", "ARAB_HEAVY", "BASRAH_MEDIUM", "BASRAH_HEAVY")
+    grades = ("ARAB_LIGHT", "ARAB_MEDIUM", "ARAB_HEAVY", "BASRAH_MEDIUM", "BASRAH_HEAVY", "UPPER_ZAKUM")
     assert cfg.series["BASRAH_HEAVY_OSP_ASIA"].lseg.ric == "BASH-OSP-A"
     assert current == {f"{g}_OSP_ASIA": "FUT_BASIS" for g in grades}
     assert cfg.indicators["CIF_CN_ARAB_LIGHT_DAILY"].formula == "ARAB_LIGHT_OSP_ASIA_DAILY + FRT_TD3C_BBL"

@@ -117,6 +117,12 @@ series:
   - {code: ARAB_HEAVY_OSP_ASIA, name_zh: 沙特重質官價（亞洲）, commodity: ARAB_HEAVY, location: MEG, kind: osp, unit: USD/bbl,
      frequency: monthly, within_period: true, module: spread, benchmark: "OMAN/DUBAI 均價", aliases: ["Arab Heavy OSP Asia", "沙重OSP"],
      lseg: {ric: "ARH-OSP-A", field: FUT_BASIS, period: current}}
+  # 上扎庫姆官價（2026-12-09 接上，歷史還沒核對）：路透的 UZK-OSP。12-09 折算價 80.95、升貼水字段 −4.0，兩者相加 84.95，
+  # 和同一頁上沙特各油種的基準價 84.96 一致：升貼水對的是阿曼/迪拜均價。路透的走勢圖上 2026-10 中旬以前折算價一個月一個台階、
+  # 之後才每天變，口徑中途可能改過：歷史導出來核對之前，不要拿它算指標。它不是現貨升貼水（UPPER_ZAKUM_DIFF 仍然缺數據）。
+  - {code: UPPER_ZAKUM_OSP_ASIA, name_zh: 上扎庫姆官價（亞洲）, commodity: UPPER_ZAKUM, location: MEG, kind: osp, unit: USD/bbl,
+     frequency: monthly, within_period: true, module: spread, benchmark: "OMAN/DUBAI 均價", aliases: ["Upper Zakum OSP Asia"],
+     lseg: {ric: "UZK-OSP", field: FUT_BASIS, period: current}}
   - {code: BASRAH_MEDIUM_OSP_ASIA, name_zh: 巴士拉中質官價（亞洲）, commodity: BASRAH_MEDIUM, location: MEG, kind: osp, unit: USD/bbl,
      frequency: monthly, within_period: true, module: spread, benchmark: "OMAN/DUBAI 均價", aliases: ["Basrah Medium OSP Asia"],
      lseg: {ric: "BSM-OSP-A", field: FUT_BASIS, period: current}}
@@ -141,6 +147,9 @@ series:
   - {code: ARAB_HEAVY_OSP_ASIA_DAILY, name_zh: 沙特重質官價折算價（按當日基準）, commodity: ARAB_HEAVY, location: MEG, kind: spot,
      unit: USD/bbl, module: spread, provider: osp, aliases: ["ARAB_HEAVY_OSP_ASIA_PRICE"],
      lseg: {ric: "ARH-OSP-A", field: TRDPRC_1}}
+  - {code: UPPER_ZAKUM_OSP_ASIA_DAILY, name_zh: 上扎庫姆官價折算價（按當日基準）, commodity: UPPER_ZAKUM, location: MEG, kind: spot,
+     unit: USD/bbl, module: spread, provider: osp, aliases: [],
+     lseg: {ric: "UZK-OSP", field: TRDPRC_1}}
   - {code: BASRAH_MEDIUM_OSP_ASIA_DAILY, name_zh: 巴士拉中質官價折算價（按當日基準）, commodity: BASRAH_MEDIUM, location: MEG, kind: spot,
      unit: USD/bbl, module: spread, provider: osp, aliases: ["BASRAH_MEDIUM_OSP_ASIA_PRICE"],
      lseg: {ric: "BSM-OSP-A", field: TRDPRC_1},
