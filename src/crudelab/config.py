@@ -323,6 +323,14 @@ def _load_sections(ld: _Loader, cfg: Config) -> None:
         unknown = [c for c in job.notify or [] if c not in channel_codes]
         if unknown:
             ld.errors.append(f"schedule.yaml 的任務 {job.code}：notify 裡有不存在的通知渠道：{'、'.join(unknown)}")
+    alert_codes: set[str] = set()
+    for alert in cfg.jin10.flash_alerts:
+        if alert.code in alert_codes:
+            ld.errors.append(f"jin10.yaml 的快訊提醒 {alert.code} 重複了")
+        alert_codes.add(alert.code)
+        unknown = [c for c in alert.notify or [] if c not in channel_codes]
+        if unknown:
+            ld.errors.append(f"jin10.yaml 的快訊提醒 {alert.code}：notify 裡有不存在的通知渠道：{'、'.join(unknown)}")
     calendars_doc = ld.section(CalendarsFile, "calendars.yaml")
     if calendars_doc:
         cfg.calendar_defs = ld.keyed(calendars_doc.calendars, "交易日曆")

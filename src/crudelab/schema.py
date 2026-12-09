@@ -959,6 +959,14 @@ class CalendarRule(Strict):
     note: str | None = None
 
 
+class FlashAlert(Strict):
+    """快訊提醒：快訊裡同時出現 all 裡的每個詞，就通過通知渠道發給運維（例如機構月報發佈）。"""
+    code: str = Field(pattern=r"^[A-Z][A-Z0-9_]*$")
+    name_zh: str
+    all: list[str] = Field(min_length=1)    # 要同時出現的詞（簡體，不分大小寫）
+    notify: list[str] | None = None         # 發到哪些渠道（notifications.yaml 的 code）；不寫 = 所有預設渠道
+
+
 class Jin10Settings(Strict):
     """金十數據（MCP）的設定。token 不在這裡：用 crudelab secret set JIN10_TOKEN 保存。"""
     url: str = Field(default="https://mcp.jin10.com/mcp", pattern=r"^https://")
@@ -967,6 +975,7 @@ class Jin10Settings(Strict):
     calendar_rules: list[CalendarRule] = []
     flash_keywords: list[str] = []
     flash_pages: int = Field(default=3, ge=1, le=10)
+    flash_alerts: list[FlashAlert] = []
     term_overrides: dict[str, str] = {}      # 繁→簡逐字轉不出來的用詞（例如 日圓 → 日元），見 zh.py
 
 

@@ -288,6 +288,12 @@ def flash_hits(cfg: Config, text: str) -> list[str]:
     return [k for k in cfg.jin10.flash_keywords if k.lower() in low]
 
 
+def flash_alerts(cfg: Config, text: str) -> list[str]:
+    """快訊觸發了哪些提醒（jin10.yaml 的 flash_alerts）：規則裡的詞要全部出現。"""
+    low = text.lower()
+    return [a.code for a in cfg.jin10.flash_alerts if all(w.lower() in low for w in a.all)]
+
+
 def flash_id(item: dict, when: datetime, text: str) -> str:
     """快訊的唯一標識。金十的 list_flash 每條只有 content / time / url：有 id 用 id，否則用 url（每條快訊一個詳情頁），
     都沒有才用時間 + 內容的摘要（內容被對方改過會被當成新的一條）。"""
@@ -299,12 +305,14 @@ def flash_id(item: dict, when: datetime, text: str) -> str:
 
 
 def sync_flash(session: Session, cfg: Config, jin: Jin10) -> dict:
-    """同步最新快訊，只收錄命中關鍵詞的。從最新一頁往後翻，遇到已經收錄過的就停（最多 flash_pages 頁）。"""
+    """同步最新快訊，只收錄命中關鍵詞的。從最新一頁往後翻，遇到已經收錄過的就停（最多 flash_pages 頁）。
+    觸發提醒規則的也收錄，並在回傳的 alerts 裡列出來（{規則代碼: [[北京時間, 內容], …]}，舊的在前），
+    由定時任務發通知。"""
     from .models import NewsFlash
     keywords = [k.lower() for k in cfg.jin10.flash_keywords]
     known = set(session.scalars(select(NewsFlash.ext_id).where(NewsFlash.source == SOURCE)))   # 以前收錄過的
     seen_now: set[str] = set()                                     # 這一輪看過的（同一條可能出現在相鄰兩頁）
-    stats = {"seen": 0, "kept": 0, "pages": 0}
+    stats: dict = {"seen": 0, "kept": 0, "pages": 0, "alerts": {}}
     cursor, new_rows = None, []
     for _ in range(cfg.jin10.flash_pages):
         content = jin.call("list_flash", **({"cursor": cursor} if cursor else {}))
@@ -324,9 +332,13 @@ def sync_flash(session: Session, cfg: Config, jin: Jin10) -> dict:
             if ext_id in seen_now:
                 continue
             seen_now.add(ext_id)
-            hit = flash_hits(cfg, text)
-            if not hit or not keywords:
+            hit = flash_hits(cfg, text) if keywords else []
+            alerts = flash_alerts(cfg, text)
+            if not hit and not alerts:
                 continue
+            for code in alerts:
+                stamp = (when + timedelta(hours=8)).strftime("%m-%d %H:%M")
+                stats["alerts"].setdefault(code, []).append([stamp, text[:600]])
             new_rows.append(NewsFlash(source=SOURCE, ext_id=ext_id, time=when, content=text[:4000],
                                       url=_http_url(item.get("url")), keywords=hit,
                                       important=bool(item.get("important") or (str(item.get("star") or "").isdigit()
@@ -337,6 +349,8 @@ def sync_flash(session: Session, cfg: Config, jin: Jin10) -> dict:
             break
     session.add_all(new_rows)
     stats["kept"] = len(new_rows)
+    for rows in stats["alerts"].values():
+        rows.sort()
     return stats
 
 

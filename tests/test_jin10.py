@@ -237,6 +237,34 @@ def test_flash_extract_to_drafts(session, cfg, sites, monkeypatch):
     assert front.post("/api/flashes/999/extract").status_code == 404
 
 
+def test_flash_alert_rule_notifies_operators_with_the_flash_text(session, cfg, settings, monkeypatch):
+    """機構月報發佈（jin10.yaml 的 flash_alerts）：規則裡的詞全部出現才算；命中的快訊不含原油關鍵詞也收錄，
+    同一輪命中的合成一條通知，原文發給運維。"""
+    items = [{"id": 1, "time": "2026-12-10 17:00:30", "content": "IEA月报：预计2026年全球需求将减少270万桶/日"},
+             {"id": 2, "time": "2026-12-10 17:00:05", "content": "IEA月报：四季度供应过剩170万桶/日"},
+             {"id": 3, "time": "2026-12-10 16:00:00", "content": "IEA署长：将在必要时释放应急储备"},   # 沒有「月报」
+             {"id": 4, "time": "2026-12-10 15:00:00", "content": "日本央行维持利率不变"}]
+    server = FakeServer({"list_flash": lambda a: {"data": {"items": items, "has_more": False}}})
+    assert [a.code for a in cfg.jin10.flash_alerts] == ["IEA_OMR"]
+    assert jin10.flash_alerts(cfg, "iea月报：下调需求预测") == ["IEA_OMR"] and jin10.flash_alerts(cfg, "OPEC月报") == []
+    stats = jin10.sync_flash(session, cfg, jin10.Jin10(cfg, client_for(server)))
+    session.commit()
+    assert stats["kept"] == 2                                # 第 3 條沒有原油關鍵詞也不是月報；第 1、2 條靠規則收錄
+    assert stats["alerts"] == {"IEA_OMR": [["12-10 17:00", items[1]["content"]], ["12-10 17:00", items[0]["content"]]]}
+
+    sent = []
+    from crudelab import notifications
+    monkeypatch.setattr(notifications, "send",
+                        lambda cfg, title, body, **kw: sent.append((title, body, kw)) or {"WECOM": "ok"})
+    monkeypatch.setattr(jobs, "_jin10", lambda session, cfg, sync: {**stats, "seen": 4})
+    status, message, _ = jobs._news(session, cfg, settings, jobs.find_job(cfg, "SYNC_JIN10_FLASH"))
+    assert status == "ok" and "IEA 月報 2 條已通知（1/1 個渠道成功）" in message
+    (title, body, kw), = sent
+    assert title == "IEA 月報：金十快訊 2 條" and kw["event"] == "news" and kw["channels"] is None
+    assert body.splitlines() == ["12-10 17:00  IEA月报：四季度供应过剩170万桶/日",
+                                 "12-10 17:00  IEA月报：预计2026年全球需求将减少270万桶/日"]
+
+
 def test_flash_job_skips_without_token(session, cfg, settings):
     result = jobs.run_now(cfg, settings, "SYNC_JIN10_FLASH")
     assert result["status"] == "skipped" and "JIN10_TOKEN" in result["message"]

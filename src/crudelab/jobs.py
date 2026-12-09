@@ -251,7 +251,29 @@ def _news(session: Session, cfg: Config, settings: Settings, job: JobDef) -> Res
         return stats
     if not stats["kept"]:
         return "skipped", f"看了 {stats['seen']} 條快訊，沒有新的原油相關內容", stats
-    return "ok", f"看了 {stats['seen']} 條快訊，收錄原油相關的 {stats['kept']} 條", stats
+    message = f"看了 {stats['seen']} 條快訊，收錄原油相關的 {stats['kept']} 條"
+    if stats.get("alerts"):
+        session.commit()                 # 通知另開連接寫記錄：先把這一輪收錄的提交，免得 SQLite 上互相等鎖
+        message += "；" + _flash_alerts(cfg, job, stats["alerts"])
+    return "ok", message, stats
+
+
+def _flash_alerts(cfg: Config, job: JobDef, alerts: dict[str, list[list[str]]]) -> str:
+    """快訊觸發了提醒規則（例如 IEA 月報發佈）：把這一輪命中的快訊原文發給運維。"""
+    from . import notifications
+    rules = {a.code: a for a in cfg.jin10.flash_alerts}
+    sent = []
+    for code, rows in alerts.items():
+        rule = rules.get(code)
+        if rule is None:
+            continue
+        body = "\n".join(f"{stamp}  {text}" for stamp, text in rows)
+        results = notifications.send(cfg, f"{rule.name_zh}：金十快訊 {len(rows)} 條", body, event="news",
+                                     job_code=job.code, channels=rule.notify)
+        ok = sum(1 for r in results.values() if r == "ok")
+        sent.append(f"{rule.name_zh} {len(rows)} 條已通知（{ok}/{len(results)} 個渠道成功）" if results
+                    else f"{rule.name_zh} {len(rows)} 條（沒有可用的通知渠道）")
+    return "，".join(sent)
 
 
 ACTIONS = {"pull": _pull, "import_folder": _import_folder, "report": _report, "check_freshness": _check_freshness,
