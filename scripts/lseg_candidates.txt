@@ -21,7 +21,6 @@
 CN_MAJOR_REFINERY_UTIL | LongZhong China Main Refinery Capacity Utilization Rate; LongZhong China Refinery Operating Rate |
 
 # ---- 量級可疑，先不用：在 Workspace 裡人工確認含義後再決定（升貼水一般在 ±3 美元，這條是 20 多）----
-EKOFISK_DIFF         | | BFO-EKO
 
 # ---- 路透上只有 Platts / Argus / General Index 的版本，這個帳號沒權限（第二輪錯誤代碼 UserNotPermission）----
 # 要的話需要另外訂閱（待辦 #5）；開通後再跑 find 就能直接找到

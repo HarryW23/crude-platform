@@ -62,7 +62,8 @@ series:
   - {code: FORTIES_DIFF, name_zh: 福蒂斯升貼水, commodity: FORTIES, location: NWE, kind: diff, unit: USD/bbl, module: spread,
      benchmark: DATED_BRENT, aliases: ["Forties Diff"], lseg: {ric: "BFO-FOT", field: TRDPRC_1}}
   - {code: EKOFISK_DIFF, name_zh: 埃科菲斯克升貼水, commodity: EKOFISK, location: NWE, kind: diff, unit: USD/bbl, module: spread,
-     benchmark: DATED_BRENT, aliases: ["Ekofisk Diff"]}
+     benchmark: DATED_BRENT, aliases: ["Ekofisk Diff"], lseg: {ric: "BFO-EKO", field: TRDPRC_1},
+     notes: 路透自己的評估（和福蒂斯 BFO-FOT 同一套）。2026-12-08 是 7.6，同一天福蒂斯 5.0。2026-11 查找時 11-20 是 20.25（福蒂斯 −0.70），歷史要導出來再核對}
   - {code: JOHAN_SVERDRUP_DIFF, name_zh: 約翰斯維德魯普升貼水, commodity: JOHAN_SVERDRUP, location: NWE, kind: diff, unit: USD/bbl, module: spread,
      benchmark: DATED_BRENT, aliases: ["Johan Sverdrup Diff", "JS Diff"]}
   - {code: CPC_DIFF, name_zh: CPC 升貼水, commodity: CPC, location: MED, kind: diff, unit: USD/bbl, module: spread,

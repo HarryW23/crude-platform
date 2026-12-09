@@ -62,6 +62,7 @@ BRENT_DUBAI_EFS          DUB-EFS-1M       MID_PRICE
 ESPO_FOB                 LNZI-CORU-ESPO   TRDPRC_1
 URALS_DIFF               BFO-URL-NWE      TRDPRC_1   # 替代：西北歐 FOB 對 Dated Brent 的升貼水，不是波羅的海（普里莫爾斯克）
 FORTIES_DIFF             BFO-FOT          TRDPRC_1
+EKOFISK_DIFF             BFO-EKO          TRDPRC_1
 CPC_DIFF                 BFO-CPC          TRDPRC_1
 BONNY_LIGHT_DIFF         BFO-BON          TRDPRC_1
 WTI_MIDLAND_DIFF         WTIMIDUSDFMc1    MID_PRICE   # 替代：米德蘭對 WTI 的掉期升貼水（月度連續 1），不是現貨升貼水
@@ -134,10 +135,9 @@ PTA_CN                   CTAoi1           SETTLE
 MEG_CN                   DEGoi1           SETTLE
 MEREY_DES_SD_CNY         LNZI-COSH-MARI   TRDPRC_1
 
-# 下面 8 條可能在路透上，但還不知道 RIC（現貨評估價通常要另外訂閱 Platts / Argus）：
+# 下面 7 條可能在路透上，但還不知道 RIC（現貨評估價通常要另外訂閱 Platts / Argus）：
 # CN_MAJOR_REFINERY_UTIL ?    中國主營煉廠開工率
 # UPPER_ZAKUM_DIFF       ?    上扎庫姆升貼水
-# EKOFISK_DIFF           ?    埃科菲斯克升貼水
 # JOHAN_SVERDRUP_DIFF    ?    約翰斯維德魯普升貼水
 # WCS_HARDISTY_DIFF      ?    WCS（哈迪斯蒂）升貼水
 # TUPI_CHINA_DIFF        ?    Tupi 到中國升貼水（到岸）
