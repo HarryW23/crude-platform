@@ -117,17 +117,6 @@ series:
   - {code: ARAB_HEAVY_OSP_ASIA, name_zh: 沙特重質官價（亞洲）, commodity: ARAB_HEAVY, location: MEG, kind: osp, unit: USD/bbl,
      frequency: monthly, within_period: true, module: spread, benchmark: "OMAN/DUBAI 均價", aliases: ["Arab Heavy OSP Asia", "沙重OSP"],
      lseg: {ric: "ARH-OSP-A", field: FUT_BASIS, period: current}}
-  # 上扎庫姆官價：路透的 UZK-OSP（2026-12-09 接上，導出歷史核對過）。它不是現貨升貼水（UPPER_ZAKUM_DIFF 仍然缺數據）。
-  # 路透上這條前後是兩種記法，交替出現：
-  #   記絕對價：一個月一個固定的價，沒有升貼水。2016-10 至 2020-02、2026-02 至 2026-10
-  #   記升貼水：升貼水一個月一個數，折算價 = 當日基準 + 升貼水，每天變。2020-03 至 2026-01、2026-11 起
-  # 所以折算價那條（_DAILY）全程是「上扎庫姆官價」的水平，可以看；但記絕對價的月份它整月不動，和記升貼水的月份不能比日變化。
-  # 升貼水那條：2020-03 起才有；2026-01-09 至 2026-07 路透填的是 0.0（那幾個月其實在記絕對價，0 是佔位，不是平水），
-  # 2026-08 至 10 沒有數。對的是哪個基準沒認出來：反推的基準價（折算價 − 升貼水）和阿曼、迪拜、Murban、Brent、
-  # 沙特官價的基準逐日比都對不上（各年標準差都在 1 美元上下），可能是某種月均價。弄清楚之前不要拿升貼水算指標。
-  - {code: UPPER_ZAKUM_OSP_ASIA, name_zh: 上扎庫姆官價（亞洲）, commodity: UPPER_ZAKUM, location: MEG, kind: osp, unit: USD/bbl,
-     frequency: monthly, within_period: true, module: spread, benchmark: "未確認", aliases: ["Upper Zakum OSP Asia"],
-     lseg: {ric: "UZK-OSP", field: FUT_BASIS, period: current}}
   - {code: BASRAH_MEDIUM_OSP_ASIA, name_zh: 巴士拉中質官價（亞洲）, commodity: BASRAH_MEDIUM, location: MEG, kind: osp, unit: USD/bbl,
      frequency: monthly, within_period: true, module: spread, benchmark: "OMAN/DUBAI 均價", aliases: ["Basrah Medium OSP Asia"],
      lseg: {ric: "BSM-OSP-A", field: FUT_BASIS, period: current}}
@@ -152,9 +141,6 @@ series:
   - {code: ARAB_HEAVY_OSP_ASIA_DAILY, name_zh: 沙特重質官價折算價（按當日基準）, commodity: ARAB_HEAVY, location: MEG, kind: spot,
      unit: USD/bbl, module: spread, provider: osp, aliases: ["ARAB_HEAVY_OSP_ASIA_PRICE"],
      lseg: {ric: "ARH-OSP-A", field: TRDPRC_1}}
-  - {code: UPPER_ZAKUM_OSP_ASIA_DAILY, name_zh: 上扎庫姆官價折算價（按當日基準）, commodity: UPPER_ZAKUM, location: MEG, kind: spot,
-     unit: USD/bbl, module: spread, provider: osp, aliases: [],
-     lseg: {ric: "UZK-OSP", field: TRDPRC_1}}
   - {code: BASRAH_MEDIUM_OSP_ASIA_DAILY, name_zh: 巴士拉中質官價折算價（按當日基準）, commodity: BASRAH_MEDIUM, location: MEG, kind: spot,
      unit: USD/bbl, module: spread, provider: osp, aliases: ["BASRAH_MEDIUM_OSP_ASIA_PRICE"],
      lseg: {ric: "BSM-OSP-A", field: TRDPRC_1},
