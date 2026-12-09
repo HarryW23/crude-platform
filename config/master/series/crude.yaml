@@ -87,7 +87,11 @@ series:
      # 2018–2019 月底幾天路透填了 0（同一天米德蘭也是 0，休斯頓正常），前後兩天都在 3–5 美元
      bad_days: [2018-10-31, 2018-11-30, 2019-01-31]}
   - {code: WCS_HARDISTY_DIFF, name_zh: WCS（哈迪斯蒂）升貼水, commodity: WCS, location: CANADA, kind: diff, unit: USD/bbl, module: spread,
-     benchmark: WTI, aliases: ["WCS Diff", "WCS Hardisty Diff"]}
+     benchmark: WTI, aliases: ["WCS Diff", "WCS Hardisty Diff"],
+     lseg: {ric: "MXSWCSMc1", field: TRDPRC_1, proxy: "經紀商 Marex 的首月報價（不是普氏的現貨評估）"},
+     notes: "Marex（經紀商）報的 WCS 哈迪斯蒂首月升貼水，在路透的加拿大原油目錄 0#CANADAOIL=MXS 裡（0#MXSWCS:）。
+       2026-12-07 是 −24.6。Net Energy（WCCNEMc1，2015 年停更）、芝商所 WCS 指數期貨（只有 2017 年的老合約）、
+       ICE WCS 1a（只有 CFTC 持倉）都取不到價"}
   - {code: TUPI_CHINA_DIFF, name_zh: Tupi 到中國升貼水（到岸）, commodity: TUPI, location: CHINA, kind: diff, unit: USD/bbl, module: spread,
      benchmark: BRENT, aliases: ["Tupi Diff", "Lula Diff"]}
 

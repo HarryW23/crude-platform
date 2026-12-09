@@ -29,4 +29,3 @@ PROPYLENE_CFR_CHINA  | propylene CFR China                                    |
 TUPI_CHINA_DIFF      | Tupi crude                                             | ATUPD00
 UPPER_ZAKUM_DIFF     | Upper Zakum vs Dubai                                   | DBDUZ03
 JOHAN_SVERDRUP_DIFF  | Johan Sverdrup vs Dated Brent                          | AJSWB00
-WCS_HARDISTY_DIFF    | WCS Hardisty vs WTI                                    | AAPPP00
