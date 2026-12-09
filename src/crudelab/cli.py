@@ -98,7 +98,7 @@ def cmd_check(_args) -> int:
     rules = cfg.jin10.calendar_rules
     issues = zh.traditional_issues({"config/jin10.yaml 快訊關鍵詞 flash_keywords": cfg.jin10.flash_keywords,
                                     "config/jin10.yaml 快訊提醒 flash_alerts": [w for a in cfg.jin10.flash_alerts
-                                                                             for w in a.all],
+                                                                             for w in [*a.all, *a.any]],
                                     "config/jin10.yaml 日曆規則 match": [r.match for r in rules],
                                     "config/jin10.yaml 日曆規則 require": [r.require for r in rules if r.require]},
                                    cfg.jin10.term_overrides)

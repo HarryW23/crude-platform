@@ -268,6 +268,8 @@ def calendar_view(session: Session, days_back: int = 7, days_ahead: int = 21, mi
 
 _TAG = re.compile(r"<[^>]+>")
 FLASH_KEEP_DAYS = 90
+# 通知裡一條快訊最多帶這麼多字（月報要點合成的一條長快訊約 700 字；通知正文上限 3000）
+ALERT_TEXT_MAX = 2500
 
 
 def flash_text(item: dict) -> str:
@@ -289,9 +291,20 @@ def flash_hits(cfg: Config, text: str) -> list[str]:
 
 
 def flash_alerts(cfg: Config, text: str) -> list[str]:
-    """快訊觸發了哪些提醒（jin10.yaml 的 flash_alerts）：規則裡的詞要全部出現。"""
+    """快訊觸發了哪些提醒（jin10.yaml 的 flash_alerts）：all 裡的詞要全部出現，any 裡的（有寫的話）至少出現一個。"""
     low = text.lower()
-    return [a.code for a in cfg.jin10.flash_alerts if all(w.lower() in low for w in a.all)]
+    return [a.code for a in cfg.jin10.flash_alerts
+            if all(w.lower() in low for w in a.all) and (not a.any or any(w.lower() in low for w in a.any))]
+
+
+def flash_headline(item: dict) -> str:
+    """快訊的標題（沒有就是空）。金十把機構月報的要點合成一條長快訊，標題和正文的叫法不一樣，提醒規則兩處都看。"""
+    data = item.get("data")
+    for src in (item, data if isinstance(data, dict) else {}):
+        value = src.get("title")
+        if isinstance(value, str) and value.strip():
+            return _TAG.sub("", value).strip()
+    return ""
 
 
 def flash_id(item: dict, when: datetime, text: str) -> str:
@@ -333,12 +346,13 @@ def sync_flash(session: Session, cfg: Config, jin: Jin10) -> dict:
                 continue
             seen_now.add(ext_id)
             hit = flash_hits(cfg, text) if keywords else []
-            alerts = flash_alerts(cfg, text)
+            title = flash_headline(item)
+            alerts = flash_alerts(cfg, f"{title}\n{text}")
             if not hit and not alerts:
                 continue
             for code in alerts:
                 stamp = (when + timedelta(hours=8)).strftime("%m-%d %H:%M")
-                stats["alerts"].setdefault(code, []).append([stamp, text[:600]])
+                stats["alerts"].setdefault(code, []).append([stamp, text[:ALERT_TEXT_MAX]])
             new_rows.append(NewsFlash(source=SOURCE, ext_id=ext_id, time=when, content=text[:4000],
                                       url=_http_url(item.get("url")), keywords=hit,
                                       important=bool(item.get("important") or (str(item.get("star") or "").isdigit()

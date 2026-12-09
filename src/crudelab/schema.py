@@ -960,10 +960,12 @@ class CalendarRule(Strict):
 
 
 class FlashAlert(Strict):
-    """快訊提醒：快訊裡同時出現 all 裡的每個詞，就通過通知渠道發給運維（例如機構月報發佈）。"""
+    """快訊提醒：快訊裡同時出現 all 裡的每個詞（寫了 any 的話，還要出現其中至少一個），
+    就通過通知渠道發給運維（例如機構月報發佈）。看的是快訊的標題和正文。"""
     code: str = Field(pattern=r"^[A-Z][A-Z0-9_]*$")
     name_zh: str
     all: list[str] = Field(min_length=1)    # 要同時出現的詞（簡體，不分大小寫）
+    any: list[str] = []                     # 幾種寫法裡出現一種就行（同一件事金十有不同的叫法）
     notify: list[str] | None = None         # 發到哪些渠道（notifications.yaml 的 code）；不寫 = 所有預設渠道
 
 

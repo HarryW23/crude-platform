@@ -247,6 +247,14 @@ def test_flash_alert_rule_notifies_operators_with_the_flash_text(session, cfg, s
     server = FakeServer({"list_flash": lambda a: {"data": {"items": items, "has_more": False}}})
     assert [a.code for a in cfg.jin10.flash_alerts] == ["IEA_OMR"]
     assert jin10.flash_alerts(cfg, "iea月报：下调需求预测") == ["IEA_OMR"] and jin10.flash_alerts(cfg, "OPEC月报") == []
+    assert jin10.flash_alerts(cfg, "IEA公布月度原油市场报告-2026年11月13日") == ["IEA_OMR"]       # 金十網頁版的標題
+    long = {"id": 9, "time": "2026-11-13 17:05:00", "title": "IEA公布月度原油市场报告-2026年11月13日",
+            "content": "预计2026年全球石油需求将下降270万桶/日，至1.023亿桶/日。" * 80}     # 正文沒寫「月报」
+    one = jin10.sync_flash(session, cfg, jin10.Jin10(cfg, client_for(FakeServer(
+        {"list_flash": lambda a: {"data": {"items": [long], "has_more": False}}}))))
+    session.commit()
+    (stamp, text), = one["alerts"]["IEA_OMR"]
+    assert stamp == "11-13 17:05" and len(text) == jin10.ALERT_TEXT_MAX and text.startswith("预计2026年")
     stats = jin10.sync_flash(session, cfg, jin10.Jin10(cfg, client_for(server)))
     session.commit()
     assert stats["kept"] == 2                                # 第 3 條沒有原油關鍵詞也不是月報；第 1、2 條靠規則收錄
