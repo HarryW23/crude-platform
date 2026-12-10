@@ -254,7 +254,12 @@ config/*.yaml → Config → 同步進數據庫（master.sync_to_db）
   他用的是**釘釘定製客戶端（專屬釘釘）**，要求「先實現消息打通，再嘗試做那些」。2026-12-10：釘釘渠道補了「加簽」
   （`NOTIFY_DINGTALK_SECRET`，帶後綴的群跟著地址的後綴走），拒收時說明原因（310000 安全設置、300001 地址、130101 太快）。
   打通還要他做：群裡加自定義機器人 → 地址和（可選）加簽密鑰用 `crudelab secret set` 存 → 後台「定時任務」頁點釘釘的「發送測試」。
-  沒驗證：專屬釘釘的機器人地址是不是 https、平台那台機器能不能連到它（地址是內網 http 的話現在會被拒，要他說了再放開）。
+  **2026-12-10 他在 Mac 上（平台目前跑在他本地 Mac，還沒上服務器）存了地址、發送測試成功，消息已打通。**搬服務器時密鑰要在服務器上重存。
+  路透那台機器（Windows，基本不關機）推送英文快訊和正文：`lseg_export.py` 加了 `watch-news`（`--test` 只發測試）、
+  `install-watch` / `uninstall-watch`（任務計劃程序，每 10 分鐘，pythonw 不彈窗）。沿用腳本原來的約定：App Key、釘釘地址、加簽密鑰都放
+  用戶環境變量（`LSEG_APP_KEY`、`NOTIFY_DINGTALK_WEBHOOK`、`NOTIFY_DINGTALK_SECRET`），不存文件。記錄只存「稿號 + 標題指紋」
+  （`~/.crudelab/lseg_news_seen.json`；路透的第一條快訊和正文常是同一個稿號），日誌 `~/.crudelab/lseg_news_watch.log`。
+  第一次運行只記錄不發。沒在 Windows 上實測過，schtasks 的命令是按文檔寫的。
   環境允許清單裡為此加了 `www.iea.org`、`iea.org`（沒用上）。
 - 西北歐柴油（`ULSD10-C-NWE`）、西北歐石腦油（`NAF-C-NWE`）、新加坡低硫燃料油（`ZNHSGSINVLSFOSPT`，船加油價，標了替代）2026-12-08 接上了：
   他在路透上搜、公用機上探測過量級和歷史。主營煉廠開工率的接替代碼、山東液化氣本省價格還在 `lseg_candidates.txt`。

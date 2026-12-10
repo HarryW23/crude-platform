@@ -1,5 +1,7 @@
 """LSEG 導出腳本：用假的 lseg.data 模擬 Workspace，驗證導出的 CSV 能被 crudelab 正確識別入庫，且不洩漏 App Key。"""
 import importlib.util
+import json
+import os
 import sys
 import types
 from datetime import date
@@ -403,3 +405,112 @@ def test_news_keeps_english_headlines_once_and_picks_the_main_story(fake_lseg, t
     assert KEY not in text and KEY not in capsys.readouterr().out
     assert script.main(["news", "IEA/M", "--all-languages", "--out", str(out)]) == 0
     assert out.read_text(encoding="utf-8").count("IEA/M\t") == 8 and asked[-1] == "IEA/M"
+
+
+class _Reply:
+    def __init__(self, payload):
+        self.payload = payload
+
+    def read(self):
+        return json.dumps(self.payload).encode()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def test_watch_news_pushes_new_flashes_and_stories_to_dingtalk(fake_lseg, tmp_path, monkeypatch, capsys):
+    """路透那台機器定時跑 watch-news：第一次只記下現有的稿號；之後沒發過的快訊合成一條，正文每篇一條帶全文；
+    發成功才記下，發失敗下次重發。記錄裡只有稿號。加簽和平台算出來的一樣。"""
+    from crudelab import notifications
+    script = load_script()
+    for name in ("WATCH_DIR", "WATCH_STATE", "WATCH_LOG"):
+        monkeypatch.setattr(script, name, tmp_path / getattr(script, name).name if name != "WATCH_DIR" else tmp_path)
+    secret = "SEC" + "fedcba9876543210" * 4                       # 假密鑰  # secret-scan: ok
+    hook = "https://oapi.dingtalk.com/robot/send?access_token=fake"
+    assert script.ding_url(hook, secret, 1796900000123) == notifications.dingtalk_signed(hook, secret, 1796900000123)
+    assert script.ding_url(hook, "", 1) == hook
+
+    rows = [("2026-11-13 09:00:00", "IEA SEES OIL MARKET IN 1.7 MILLION BPD SURPLUS IN Q4 2026", "urn:f1")]
+    stories = {}
+    data = sys.modules["lseg.data"]
+    asked = []
+
+    def get_headlines(query, count, start):
+        asked.append(query)
+        return pd.DataFrame({"headline": [r[1] for r in rows], "storyId": [r[2] for r in rows],
+                             "sourceCode": ["NS:RTRS"] * len(rows)},
+                            index=pd.Index(pd.to_datetime([r[0] for r in rows]), name="versionCreated"))
+
+    data.news = types.SimpleNamespace(get_headlines=get_headlines, Format=types.SimpleNamespace(TEXT="text"),
+                                      get_story=lambda story_id, format: stories[story_id])
+    sent, refuse = [], []
+
+    def urlopen(request, timeout=None):
+        if refuse:
+            return _Reply({"errcode": 310000, "errmsg": "keywords not in content"})
+        sent.append((request.full_url, json.loads(request.data.decode())["text"]["content"]))
+        return _Reply({"errcode": 0})
+    monkeypatch.setattr(script.urllib.request, "urlopen", urlopen)
+    monkeypatch.setenv("NOTIFY_DINGTALK_WEBHOOK", hook)
+    monkeypatch.setenv("NOTIFY_DINGTALK_SECRET", secret)
+
+    assert script.main(["watch-news"]) == 0 and sent == []                # 第一次：只記錄
+    assert asked == ["IEA/M AND Language:LEN"] and "第一次運行" in capsys.readouterr().out
+
+    rows[:0] = [("2026-12-11 11:31:08", "UPDATE 4-World oil market is returning to surplus, IEA says", "urn:s4"),
+                ("2026-12-11 09:00:00", "IEA SAYS 2026 WORLD OIL DEMAND TO DROP BY 2.7 MILLION BPD", "urn:f3"),
+                ("2026-12-11 09:00:00", "IEA SEES 2027 SUPPLY 3.8 MILLION BPD ABOVE DEMAND", "urn:f2"),
+                ("2026-12-11 09:00:00", "Die IEA sieht einen Überschuss", "urn:de")]
+    stories["urn:s4"] = "By Alex Lawler\nLONDON, Dec 11 - World oil demand is forecast to fall by 2.7 million bpd."
+    assert script.main(["watch-news"]) == 0
+    assert [url.split("&timestamp=")[0] for url, _ in sent] == [hook, hook] and "&sign=" in sent[0][0]
+    flash, story = sent[0][1], sent[1][1]
+    assert flash.splitlines() == ["【crudelab】IEA 月報：路透快訊 2 條",
+                                  "12-11 17:00  IEA SEES 2027 SUPPLY 3.8 MILLION BPD ABOVE DEMAND",
+                                  "12-11 17:00  IEA SAYS 2026 WORLD OIL DEMAND TO DROP BY 2.7 MILLION BPD"]
+    assert story.startswith("【crudelab】IEA 月報：路透正文（12-11 19:31）\nUPDATE 4-World oil")
+    assert "fall by 2.7 million bpd" in story and "Überschuss" not in flash + story
+    state = (tmp_path / "lseg_news_seen.json").read_text(encoding="utf-8")
+    assert "urn:s4" in state and "IEA SEES" not in state                   # 只記稿號
+
+    sent.clear()
+    assert script.main(["watch-news"]) == 0 and sent == []                # 發過的不再發
+
+    rows.insert(0, ("2026-12-11 09:00:00", "World oil market is returning to surplus, IEA says", "urn:f2"))
+    stories["urn:f2"] = "Body of the first story."                    # 和一條已發的快訊同一個稿號，晚一輪才到
+    assert script.main(["watch-news"]) == 0 and len(sent) == 1 and "Body of the first story." in sent[0][1]
+    sent.clear()
+
+    rows.insert(0, ("2026-12-11 14:08:11", "Oil releases from IEA emergency stocks to pick up, agency says", "urn:s5"))
+    stories["urn:s5"] = "x" * 30000
+    refuse.append(True)
+    assert script.main(["watch-news"]) == 1                                # 釘釘拒收：記失敗，不記稿號
+    log = (tmp_path / "lseg_news_watch.log").read_text(encoding="utf-8")
+    assert "安全設置沒通過" in log and secret not in log and "fake" not in log
+    refuse.clear()
+    assert script.main(["watch-news"]) == 0 and len(sent) == 1            # 下次重發
+    assert len(sent[0][1].encode()) <= script.DING_MAX_BYTES and sent[0][1].endswith("全文在 Workspace 裡看）")
+
+    assert script.main(["watch-news", "--test"]) == 0 and "測試通知" in sent[-1][1]
+    monkeypatch.delenv("NOTIFY_DINGTALK_WEBHOOK")
+    assert script.main(["watch-news", "--test"]) == 1 and "NOTIFY_DINGTALK_WEBHOOK" in capsys.readouterr().out
+    monkeypatch.delenv("LSEG_APP_KEY")
+    with pytest.raises(script.Fail, match="LSEG_APP_KEY"):
+        script.app_key(interactive=False)                                  # 定時運行時不能停下來等輸入
+
+
+def test_install_watch_builds_a_windows_scheduled_task(monkeypatch, capsys):
+    script = load_script()
+    calls = []
+    monkeypatch.setattr(script, "os", types.SimpleNamespace(name="nt", environ=os.environ))
+    done = types.SimpleNamespace(returncode=0, stdout="成功", stderr="")
+    monkeypatch.setattr(script.subprocess, "run", lambda args, **kw: calls.append(args) or done)
+    assert script.main(["install-watch"]) == 0
+    args = calls[0]
+    assert args[:8] == ["schtasks", "/Create", "/TN", "crudelab-lseg-news", "/SC", "MINUTE", "/MO", "10"]
+    assert args[8] == "/TR" and args[9].endswith('lseg_export.py" watch-news') and args[9].startswith('"')
+    assert script.main(["uninstall-watch"]) == 0
+    assert calls[1] == ["schtasks", "/Delete", "/TN", "crudelab-lseg-news", "/F"]

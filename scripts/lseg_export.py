@@ -16,9 +16,17 @@
                                                 結果寫進 lseg_find_日期.txt，發給負責平台的人寫進配置
     python lseg_export.py search "搜索詞"       只列出搜索到的 RIC 和標題（不取數），寫進 lseg_search_日期.txt；
                                                 find 找不到時用它看路透上這一類到底有哪些
+    python lseg_export.py watch-news --test     發一條測試消息到釘釘群，確認這台機器能發
+    python lseg_export.py watch-news            看路透新聞（預設 IEA 月報，主題代碼 IEA/M）有沒有新的快訊和正文，
+                                                有就發到釘釘群
+    python lseg_export.py install-watch         讓 Windows 每 10 分鐘自動跑一次 watch-news（任務計劃程序）；
+                                                uninstall-watch 刪掉
 
 App Key 的給法（不要寫進任何文件）：運行時會提示輸入（不顯示）；要定時運行時，設環境變量 LSEG_APP_KEY。
 腳本不會打印、不會保存 App Key；錯誤訊息裡如果出現了它，會被換成 ***。
+watch-news 發釘釘用的機器人地址和加簽密鑰同樣放在環境變量裡：NOTIFY_DINGTALK_WEBHOOK、
+NOTIFY_DINGTALK_SECRET（沒開加簽就不用）。
+Windows 上設用戶環境變量：開始菜單搜「編輯帳戶的環境變量」→ 新建。不要用 setx 命令（會留在命令歷史裡）。
 
 導出的 CSV：第一列是日期，之後每列一條序列，表頭就是 crudelab 的序列代碼，所以導入時會自動識別。
 把文件放進 crudelab 的 data/inbox/（十分鐘內自動導入），或在後台「數據導入」頁上傳，數據源選「路透（Excel 整理）」。
@@ -28,16 +36,24 @@ App Key 的給法（不要寫進任何文件）：運行時會提示輸入（不
 from __future__ import annotations
 
 import argparse
+import base64
 import csv
 import getpass
+import hashlib
+import hmac
+import json
 import os
 import re
 import socket
+import subprocess
 import sys
 import threading
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 import warnings
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -105,8 +121,10 @@ def _redact(text: object, key: str | None) -> str:
     return out.replace(key, "***") if key else out
 
 
-def app_key() -> str:
+def app_key(interactive: bool = True) -> str:
     key = os.environ.get("LSEG_APP_KEY", "").strip()
+    if not key and not interactive:
+        raise Fail("沒有設環境變量 LSEG_APP_KEY：定時運行時沒人輸入 App Key（設法見文件開頭的說明）")
     if not key:
         key = getpass.getpass("App Key（輸入不顯示）：").strip()
     if not key:
@@ -566,6 +584,181 @@ def news(queries: list[str], out: Path, days: int, count: int, stories: int, all
     return 0
 
 
+# ------------------------------ 新聞提醒（發到釘釘群） ------------------------------
+#
+# 每次運行：取最近兩天的新聞標題（只要英文、去重），沒發過的快訊（全大寫的一句話）合成一條消息，
+# 沒發過的正文稿（標題是正常大小寫，例如 UPDATE 4-…）每篇一條、帶全文。發成功了才記下稿號，發失敗下次重發。
+# 第一次運行只記下現有的稿號、不發，免得把以前的都發一遍。記錄只有稿號，不存內容。
+
+WATCH_TOPICS = {"IEA/M": "IEA 月報"}
+WATCH_TASK = "crudelab-lseg-news"
+WATCH_DIR = Path.home() / ".crudelab"
+WATCH_STATE = WATCH_DIR / "lseg_news_seen.json"
+WATCH_LOG = WATCH_DIR / "lseg_news_watch.log"
+WATCH_KEEP = 2000                             # 記住最近這麼多個稿號
+DING_PREFIX = "【crudelab】"                  # 釘釘機器人的安全設置用「自定義關鍵詞」時，關鍵詞設成 crudelab
+DING_MAX_BYTES = 15000                        # 釘釘一條文字消息的上限約 2 萬字節，留出餘量
+BEIJING = timezone(timedelta(hours=8))
+
+
+def ding_url(webhook: str, secret: str, now_ms: int | None = None) -> str:
+    """釘釘機器人的「加簽」：地址後面加 timestamp（毫秒）和 sign = base64(HMAC-SHA256(密鑰, "時間戳\\n密鑰"))。"""
+    if not secret:
+        return webhook
+    stamp = str(now_ms if now_ms is not None else int(time.time() * 1000))
+    digest = hmac.new(secret.encode(), f"{stamp}\n{secret}".encode(), hashlib.sha256).digest()
+    joiner = "&" if "?" in webhook else "?"
+    return f"{webhook}{joiner}timestamp={stamp}&sign={urllib.parse.quote_plus(base64.b64encode(digest).decode())}"
+
+
+def clip_bytes(text: str, limit: int = DING_MAX_BYTES) -> str:
+    if len(text.encode("utf-8")) <= limit:
+        return text
+    tail = "\n……（太長，後面省略；全文在 Workspace 裡看）"
+    room = limit - len(tail.encode("utf-8"))
+    return text.encode("utf-8")[:room].decode("utf-8", errors="ignore") + tail
+
+
+def ding_send(title: str, body: str) -> None:
+    """發一條文字消息到釘釘群。地址和加簽密鑰從環境變量讀；出錯時錯誤訊息裡不帶地址。"""
+    webhook = os.environ.get("NOTIFY_DINGTALK_WEBHOOK", "").strip()
+    secret = os.environ.get("NOTIFY_DINGTALK_SECRET", "").strip()
+    if not webhook:
+        raise Fail("沒有設環境變量 NOTIFY_DINGTALK_WEBHOOK（釘釘機器人的地址，設法見文件開頭的說明）")
+    if not webhook.startswith("https://"):
+        raise Fail("NOTIFY_DINGTALK_WEBHOOK 要以 https:// 開頭")
+    text = clip_bytes(f"{DING_PREFIX}{title}\n{body}")
+    data = json.dumps({"msgtype": "text", "text": {"content": text}}, ensure_ascii=False).encode("utf-8")
+    request = urllib.request.Request(ding_url(webhook, secret), data=data,
+                                     headers={"Content-Type": "application/json; charset=utf-8"})
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:
+            reply = json.loads(response.read().decode("utf-8") or "{}")
+    except urllib.error.HTTPError as exc:
+        raise Fail(f"釘釘回報 {exc.code}") from None
+    except (urllib.error.URLError, OSError, ValueError) as exc:
+        raise Fail(f"發不出去（{type(exc).__name__}）：這台機器連不上釘釘，或者地址不對") from None
+    code = reply.get("errcode", 0) if isinstance(reply, dict) else 0
+    if code not in (0, None):
+        why = str(reply.get("errmsg") or "")[:120]
+        hint = {310000: "安全設置沒通過（關鍵詞要設成 crudelab，或加簽密鑰不對）",
+                300001: "機器人地址不對", 130101: "發得太快（每分鐘最多 20 條）"}.get(code, "釘釘拒收")
+        raise Fail(f"{hint}（錯誤碼 {code}：{_redact(_redact(why, webhook), secret)}）")
+
+
+def watch_log(line: str) -> None:
+    try:
+        WATCH_DIR.mkdir(parents=True, exist_ok=True)
+        with WATCH_LOG.open("a", encoding="utf-8") as f:
+            f.write(f"{datetime.now():%Y-%m-%d %H:%M:%S}  {line}\n")
+    except OSError:
+        pass
+
+
+def beijing(stamp: str) -> str:
+    """接口給的時間是 UTC（2026-11-13 09:00:00）：換成北京時間的 月-日 時:分。"""
+    try:
+        when = datetime.strptime(stamp[:19], "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)  # noqa: UP017  路透那台機器可能是 Python 3.9
+    except ValueError:
+        return stamp[:16]
+    return when.astimezone(BEIJING).strftime("%m-%d %H:%M")
+
+
+def news_key(row: tuple[str, str, str, str]) -> str:
+    """記錄用的鍵：稿號 + 標題的指紋。路透的第一條快訊和當天的正文稿常常是同一個稿號
+    （2026-11-13：nS8N4340CK:1 既是「IEA SEES OIL MARKET IN 1.7 MILLION…」又是「World oil market is returning…」），
+    只記稿號的話，正文晚一輪到時會被當成發過了。"""
+    return f"{row[3]}#{hashlib.sha1(row[2].encode('utf-8')).hexdigest()[:10]}"
+
+
+def watch_news(queries: list[str], days: int, test: bool = False) -> int:
+    if test:
+        ding_send("測試通知", "這是路透那台機器上的 lseg_export.py 發出的測試消息。收到說明這台機器可以往群裡發。")
+        print("✓ 已發出測試消息，去群裡看看")
+        return 0
+    try:
+        state = json.loads(WATCH_STATE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        state = {}
+    first_run = not state.get("seen")
+    seen: list[str] = list(state.get("seen") or [])
+    known = set(seen)
+    require_proxy()
+    client = Client(app_key(interactive=False))
+    start = date.today() - timedelta(days=days)
+    sent_total, problems = 0, []
+    try:
+        for query in queries:
+            name = WATCH_TOPICS.get(query, query)
+            try:
+                rows = client.headlines(query + ENGLISH, 100, start)
+            except Fail:
+                rows = []
+            if not rows:
+                time.sleep(PAUSE_SECONDS)
+                rows = client.headlines(query, 100, start)
+            rows = [r for r in english_only(rows) if r[3] and r[2]]
+            fresh = [r for r in reversed(rows) if news_key(r) not in known]     # 舊的在前
+            if first_run:
+                seen += [news_key(r) for r in fresh]
+                known.update(news_key(r) for r in fresh)
+                print(f"{name}：第一次運行，記下現有的 {len(fresh)} 條，不發")
+                continue
+            flashes = [r for r in fresh if r[2].isupper()]
+            stories = [r for r in fresh if not r[2].isupper()]
+            try:
+                if flashes:
+                    body = "\n".join(f"{beijing(when)}  {title}" for when, _, title, _ in flashes)
+                    ding_send(f"{name}：路透快訊 {len(flashes)} 條", body)
+                    seen += [news_key(r) for r in flashes]
+                    known.update(news_key(r) for r in flashes)
+                    sent_total += 1
+                for row in stories:
+                    when, _, title, story_id = row
+                    time.sleep(PAUSE_SECONDS)
+                    text = client.story(story_id).strip()
+                    ding_send(f"{name}：路透正文（{beijing(when)}）", f"{title}\n\n{text}")
+                    seen.append(news_key(row))
+                    known.add(news_key(row))
+                    sent_total += 1
+            except Fail as exc:
+                problems.append(f"{name}：{exc}")
+            print(f"{name}：新快訊 {len(flashes)} 條、新正文 {len(stories)} 篇")
+    finally:
+        client.close()
+        WATCH_DIR.mkdir(parents=True, exist_ok=True)
+        WATCH_STATE.write_text(json.dumps({"seen": seen[-WATCH_KEEP:]}), encoding="utf-8")
+    if problems:
+        watch_log("失敗：" + "；".join(problems))
+        print("✗ " + "\n✗ ".join(problems))
+        return 1
+    watch_log(f"正常，發了 {sent_total} 條" + ("（第一次運行，只記錄）" if first_run else ""))
+    return 0
+
+
+def install_watch(remove: bool = False) -> int:
+    """在 Windows 的任務計劃程序裡建一個每 10 分鐘跑一次 watch-news 的任務（登錄著才跑：要用 Workspace 的數據通道）。"""
+    script = Path(__file__).resolve()
+    if os.name != "nt":
+        print("這不是 Windows。Mac / Linux 用 crontab -e 加一行：\n"
+              f"*/10 * * * * cd {script.parent} && {sys.executable} {script.name} watch-news")
+        return 0
+    if remove:
+        result = subprocess.run(["schtasks", "/Delete", "/TN", WATCH_TASK, "/F"], capture_output=True, text=True)
+        print(result.stdout.strip() or result.stderr.strip())
+        return result.returncode
+    exe = Path(sys.executable)
+    quiet = exe.with_name("pythonw.exe")                  # 不彈黑窗口
+    runner = quiet if quiet.exists() else exe
+    action = f'"{runner}" "{script}" watch-news'
+    result = subprocess.run(["schtasks", "/Create", "/TN", WATCH_TASK, "/SC", "MINUTE", "/MO", "10",
+                             "/TR", action, "/F"], capture_output=True, text=True)
+    print(result.stdout.strip() or result.stderr.strip())
+    if result.returncode == 0:
+        print(f"已建好任務「{WATCH_TASK}」：每 10 分鐘跑一次。運行記錄在 {WATCH_LOG}")
+    return result.returncode
+
+
 def export(days: int, out: Path, rics_path: Path) -> int:
     rics = read_rics(rics_path)
     require_proxy()
@@ -799,8 +992,18 @@ def main(argv: list[str] | None = None) -> int:
     nw.add_argument("--stories", type=int, default=0, help="另外取最近幾個發佈日的主稿全文（預設 0：只要標題）")
     nw.add_argument("--all-languages", action="store_true", help="各種語言的譯稿和重複的都列出來（預設只要英文、去重）")
     nw.add_argument("--out", default=f"lseg_news_{date.today():%Y%m%d}.txt", help="結果文件名")
+    wn = sub.add_parser("watch-news", help="看路透新聞有沒有新的快訊和正文，有就發到釘釘群（定時運行用）")
+    wn.add_argument("query", nargs="*", default=["IEA/M"], help="主題代碼或搜索詞（預設 IEA/M：IEA 月報）")
+    wn.add_argument("--days", type=int, default=2, help="看最近多少天（預設 2）")
+    wn.add_argument("--test", action="store_true", help="只發一條測試消息，確認這台機器能往群裡發")
+    sub.add_parser("install-watch", help="Windows：建一個每 10 分鐘跑一次 watch-news 的定時任務")
+    sub.add_parser("uninstall-watch", help="Windows：刪掉 install-watch 建的定時任務")
     args = parser.parse_args(argv)
     try:
+        if args.command == "watch-news":
+            return watch_news(args.query, max(1, args.days), args.test)
+        if args.command in ("install-watch", "uninstall-watch"):
+            return install_watch(remove=args.command == "uninstall-watch")
         if args.command == "news":
             return news(args.query, Path(args.out), max(1, args.days), max(1, args.count), max(0, args.stories),
                         args.all_languages)
