@@ -261,6 +261,10 @@ config/*.yaml → Config → 同步進數據庫（master.sync_to_db）
   （`~/.crudelab/lseg_news_seen.json`；路透的第一條快訊和正文常是同一個稿號），日誌 `~/.crudelab/lseg_news_watch.log`。
   第一次運行只記錄不發。沒在 Windows 上實測過，schtasks 的命令是按文檔寫的。
   環境允許清單裡為此加了 `www.iea.org`、`iea.org`（沒用上）。
+- **OPEC+ 可持續產能（2026-12-10 他同意填）**：沙特 12,110、伊拉克 4,870、科威特 2,880，來自 IEA 月報官網公開頁（每期報告頁，免費）下方的
+  OPEC+ 產量表（Sustainable Capacity 欄）。阿聯酋表裡沒有（已退出 OPEC+），還缺。表裡的「Implied Target」含自願減產和補償減產，
+  和 OPEC+ 新聞稿配額口徑不同，沒拿來當配額（要他定）。產能用 IEA、產量用 OPEC 月報二手來源，口徑不同（沙特 10 月 OPEC 919 萬 vs IEA 999 萬），
+  閒置產能會比 IEA 自己的大；平台產量一直統一用 OPEC 月報，沒混用。他打算每月把官網頁存成 HTML 給我，看了再決定怎麼自動讀。
 - 西北歐柴油（`ULSD10-C-NWE`）、西北歐石腦油（`NAF-C-NWE`）、新加坡低硫燃料油（`ZNHSGSINVLSFOSPT`，船加油價，標了替代）2026-12-08 接上了：
   他在路透上搜、公用機上探測過量級和歷史。主營煉廠開工率的接替代碼、山東液化氣本省價格還在 `lseg_candidates.txt`。
 - **沒有指標用到的序列不要建議刪**（2026-12-08 他的原話：「丙烯這種產物價格你都要刪麼，只是沒計入，又不是不重要」）：

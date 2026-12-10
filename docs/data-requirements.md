@@ -450,10 +450,7 @@ IEA / OPEC 的供需只用於和 EIA 口徑對照，不影響平衡表本身。O
 | `OPEC_QUOTA_KAZAKHSTAN` | 哈薩克斯坦配額 | kb/d |  |
 | `OPEC_QUOTA_ALGERIA` | 阿爾及利亞配額 | kb/d |  |
 | `OPEC_QUOTA_OMAN` | 阿曼配額 | kb/d |  |
-| `OPEC_CAPACITY_SAUDI` | 沙特可持續產能 | kb/d |  |
-| `OPEC_CAPACITY_IRAQ` | 伊拉克可持續產能 | kb/d |  |
 | `OPEC_CAPACITY_UAE` | 阿聯酋可持續產能 | kb/d |  |
-| `OPEC_CAPACITY_KUWAIT` | 科威特可持續產能 | kb/d |  |
 | `PROJ_PRICE_PER_STOCK` | 庫存對價格的敏感度 | USD/bbl/mb | 全球庫存每多累積 1 百萬桶，Brent 下跌多少美元/桶。推演按期限算累庫：過剩 1 百萬桶/日持續 30 天 = 累庫 30 百萬桶。 這是推演的核心假設，沒有預設值。推演頁會給出從歷史估計的值和它的可信度，可以在這裡採用，也可以自己填 |
 
 其中運費基準費率（`FLAT_*`）來自 Worldscale 協會的年度費率表，需要訂閱，每年 1 月 1 日更新一次，錄入時按年填生效日期。

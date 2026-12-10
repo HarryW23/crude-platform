@@ -2,6 +2,9 @@
 # 配額由 OPEC+ 部長級會議決定、經常調整：每次調整在後台參數頁按生效日期加一個版本（versions），
 # 歷史的超產 / 欠產才會按當時的配額算。自願減產（沙特等額外減的部分）是否算進配額，按你們的口徑統一。
 # 產能指「可持續產能」（90 天內能達到並維持的產量），常用 IEA / EIA 的估計；伊朗不受配額約束，只算產能。
+# 產能的來源：IEA 月報官網公開頁（每期的報告頁，不用訂閱）下方的「OPEC+ crude oil production」表，Sustainable Capacity 那一欄，
+# 百萬桶/日 × 1000。2026-11 那期起表裡沒有阿聯酋（已退出 OPEC+），阿聯酋的產能要另找來源。
+# 同一張表還有 IEA 算的「Implied Target」（含自願減產和補償減產），和 OPEC+ 新聞稿的配額表口徑不同，沒有拿來當配額。
 
 # 更新提醒：配額看每月的 OPEC+ 會議，產能半年看一次。看過沒有變化的，在後台參數頁點「沒有變化，確認」。
 - {key: OPEC_QUOTA_SAUDI, name_zh: 沙特配額, unit: kb/d, group: OPEC+ 配額,
@@ -30,11 +33,14 @@
 - {key: OPEC_IN_DEAL_UAE, name_zh: 阿聯酋在 OPEC+ 協議內（1 = 在，0 = 已退出）, group: OPEC+ 成員, verified: true,
    description: "2026-04-28 宣佈、2026-05-01 生效，同時退出 OPEC 和 OPEC+（合作宣言）",
    versions: [{valid_from: 1900-01-01, value: 1}, {valid_from: 2026-05-01, value: 0, note: 退出 OPEC 和 OPEC+}]}
-- {key: OPEC_CAPACITY_SAUDI, name_zh: 沙特可持續產能, unit: kb/d, group: OPEC+ 產能,
+- {key: OPEC_CAPACITY_SAUDI, name_zh: 沙特可持續產能, unit: kb/d, group: OPEC+ 產能, verified: true,
+   versions: [{valid_from: 1900-01-01, value: 12110, note: "IEA 月報 2026-11（官網公開頁的 OPEC+ 產量表）；更早的期間沿用這個數"}],
    review: {days: 180, why: "可持續產能：對照 IEA 月報或 EIA 的最新估計"}}
-- {key: OPEC_CAPACITY_IRAQ, name_zh: 伊拉克可持續產能, unit: kb/d, group: OPEC+ 產能,
+- {key: OPEC_CAPACITY_IRAQ, name_zh: 伊拉克可持續產能, unit: kb/d, group: OPEC+ 產能, verified: true,
+   versions: [{valid_from: 1900-01-01, value: 4870, note: "IEA 月報 2026-11（官網公開頁的 OPEC+ 產量表）；更早的期間沿用這個數"}],
    review: {days: 180, why: "可持續產能：對照 IEA 月報或 EIA 的最新估計"}}
 - {key: OPEC_CAPACITY_UAE, name_zh: 阿聯酋可持續產能, unit: kb/d, group: OPEC+ 產能,
    review: {days: 180, why: "可持續產能：對照 IEA 月報或 EIA 的最新估計"}}
-- {key: OPEC_CAPACITY_KUWAIT, name_zh: 科威特可持續產能, unit: kb/d, group: OPEC+ 產能,
+- {key: OPEC_CAPACITY_KUWAIT, name_zh: 科威特可持續產能, unit: kb/d, group: OPEC+ 產能, verified: true,
+   versions: [{valid_from: 1900-01-01, value: 2880, note: "IEA 月報 2026-11（官網公開頁的 OPEC+ 產量表）；更早的期間沿用這個數"}],
    review: {days: 180, why: "可持續產能：對照 IEA 月報或 EIA 的最新估計"}}
