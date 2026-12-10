@@ -23,7 +23,8 @@ notes: >-
   收率和加工費 2026-12 按隆眾周報倒推過：原來的收率只計 88%（剩下 12% 一分錢不算），隆眾的收入約等於產品均價 × 94–99%，
   所以補了丙烯、油漿兩項，合計 96%（乾氣自用和損失約 4% 不計價），加工費從 300 改成 200（隆眾三期的儲運 + 加工約 134–292）。
   和隆眾的差距從平均約 −970 縮到約 −490 元/噸（2025–26 年約 −210），剩下的主要是隆眾原料裡的折價油（周報裡原油成本比 Brent 平價低 50–365）。
-  丙烯用 CFR 中國價折人民幣含稅（未加關稅）頂替山東本地價；油漿用山東高硫非標渣油頂替，2022-04 起才有報價，之前按 0 收入算。
+  丙烯用 CFR 中國價折人民幣含稅（未加關稅）頂替山東本地價；油漿用山東高硫非標渣油頂替；渣油 2022-04 起才有報價，之前用山東瀝青（海韻）× 0.95 頂替
+  （重疊期渣油 ≈ 瀝青 × 0.80–0.97，2022 年 0.97；水平相關 0.84、周變化相關 0.61，比原油、燃料油期貨都貼近）。
   利潤的水平仍以隆眾的山東地煉綜合利潤為準（見 reference），用本模型看毛利拆解和變動歸因。
 feedstock:
   - {code: CRUDE, name_zh: 原油（按 Brent 估算）, price: CN_CRUDE_BRENT_CNY_T, share: 1.0}
@@ -34,7 +35,7 @@ products:
   - {code: PROPYLENE, name_zh: 丙烯,  price: PROPYLENE_CFR_CHINA * USDCNY * (1 + CN_VAT_RATE), yield: 0.04}
   - {code: PETCOKE,  name_zh: 石油焦, price: SD_PETCOKE,     yield: 0.07}
   - {code: ASPHALT,  name_zh: 瀝青,   price: SD_BITUMEN_HAIYUN, yield: 0.06}
-  - {code: SLURRY,   name_zh: 油漿（按高硫渣油）, price: SD_RESID_HS, yield: 0.04, zero_before_data: true}
+  - {code: SLURRY,   name_zh: 油漿（按高硫渣油）, price: "before_start(SD_RESID_HS, 0.95 * SD_BITUMEN_HAIYUN)", yield: 0.04}
 costs:
   - {code: OPEX, name_zh: 加工費, value: 200, description: 能耗、輔料、人工、折舊、儲運等。按隆眾周報倒推的校準值（三期 134–292），不是實際成本}
 tax:

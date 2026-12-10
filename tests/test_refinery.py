@@ -266,11 +266,11 @@ def test_yield_check_looks_at_the_period_the_new_value_covers(session):
     assert values == {date(1900, 1, 1): 0.30, date(2019, 1, 1): 0.31, date(2027, 1, 1): 0.25}
 
 
-def test_by_product_without_prices_yet_counts_as_zero_revenue(session, cfg):
-    """油漿（按高硫渣油）的報價 2022-04 才有：之前按 0 收入算，模型照樣出數；有報價之後照常計入，缺數照常沒有結果。"""
+def test_slurry_uses_bitumen_before_the_resid_price_starts(session, cfg):
+    """油漿按山東渣油算，渣油 2022-04 才有報價：之前用瀝青 × 0.95 頂替，模型照樣出數；
+    有報價之後照常用渣油，缺數照常沒有結果（不回頭用瀝青補）。"""
     from datetime import timedelta
     spec = cfg.refineries["CN_FUEL_SD"]
-    assert [p.code for p in spec.products if p.zero_before_data] == ["SLURRY"]
     later = DAY + timedelta(days=1)
     gap = DAY + timedelta(days=30)                                       # 超過 ffill_limit
     prices = {k: v for k, v in SD_PRICES.items() if k != "SD_RESID_HS"}
@@ -279,13 +279,13 @@ def test_by_product_without_prices_yet_counts_as_zero_revenue(session, cfg):
     session.commit()
     engine = IndicatorEngine(session, cfg)
     revenue = engine.compute(spec.revenue)
-    assert revenue[str(DAY)] == pytest.approx(SD_REVENUE - 0.04 * 3200)         # 還沒有報價：按 0
+    assert revenue[str(DAY)] == pytest.approx(SD_REVENUE - 0.04 * 3200 + 0.04 * 0.95 * 3600)   # 還沒有渣油報價
     assert revenue[str(later)] == pytest.approx(SD_REVENUE)
-    assert str(gap) not in revenue.index                                          # 有過報價之後的缺數不按 0 補
+    assert str(gap) not in revenue.index
 
     result = breakdown(engine, spec, DAY)
     slurry = next(p for p in result["products"] if p["code"] == "SLURRY")
-    assert (slurry["value"], slurry["price"]) == (0.0, 0.0)
+    assert slurry["price"] == pytest.approx(0.95 * 3600)
     assert sum(p["value"] for p in result["products"]) == pytest.approx(result["components"][0]["value"])
 
 
@@ -298,3 +298,8 @@ def test_before_start_formula():
     assert fx.evaluate("before_start(x, 0)", {"x": x}).tolist()[:2] == [0.0, 2.0]
     assert pd.isna(fx.evaluate("before_start(x, 0)", {"x": x}).iloc[2])           # 開始之後的缺數不補
     assert fx.evaluate("before_start(x, 0)", {"x": pd.Series([None] * 4, index=idx, dtype=float)}).tolist() == [0.0] * 4
+    y = pd.Series([10.0, 20.0, 30.0, 40.0], index=idx)
+    assert fx.evaluate("before_start(x, 0.5 * y)", {"x": x, "y": y}).tolist()[:2] == [5.0, 2.0]   # 之前用另一條頂替
+    unit = {"x": (("CNY", 1), ("t", -1)), "y": (("USD", 1), ("t", -1))}.__getitem__
+    with pytest.raises(fx.FormulaError, match="before_start 的兩個參數單位不同"):
+        fx.infer_unit("before_start(x, y)", unit)
