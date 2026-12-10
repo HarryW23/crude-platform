@@ -10,6 +10,7 @@
   crudelab backtest [--mode …]        回測方向信號和推演區間
   crudelab scheduler                  單獨運行調度器（serve 預設已包含）
   crudelab data-needs [--output 文件] 生成數據與接口需求清單
+  crudelab data-sources [--output 文件] 生成數據來源清單（從哪裡拿、拿什麼、多久一次）
   crudelab secret set 名稱            保存一個 API key（輸入不回顯；另有 list / unset）
   crudelab user add 名字 --role admin  建立帳號（另有 list / passwd / role / disable / enable / unlock）
   crudelab data-model --output docs/data-model.md   重新生成數據字典
@@ -946,6 +947,22 @@ def cmd_data_model(args) -> int:
     return 0
 
 
+def cmd_data_sources(args) -> int:
+    from .config import ConfigError, load_config
+    from .data_sources import render
+    try:
+        text = render(load_config(get_settings().config_dir))
+    except ConfigError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    if args.output:
+        Path(args.output).write_text(text, encoding="utf-8")
+        print(f"已寫入 {args.output}")
+    else:
+        print(text)
+    return 0
+
+
 def cmd_data_needs(args) -> int:
     from .config import ConfigError, load_config
     from .data_needs import render
@@ -1106,6 +1123,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("name", nargs="?")
     p.add_argument("value", nargs="?")
     p.set_defaults(func=cmd_local)
+    p = sub.add_parser("data-sources", help="生成數據來源清單：從哪裡拿、拿什麼、多久一次")
+    p.add_argument("--output")
+    p.set_defaults(func=cmd_data_sources)
+
     p = sub.add_parser("data-needs", help="生成數據與接口需求清單")
     p.add_argument("--output", help="寫入這個文件；不給就打印")
     p.set_defaults(func=cmd_data_needs)

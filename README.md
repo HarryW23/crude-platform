@@ -363,6 +363,8 @@ Windows 把 `.venv/bin/` 換成 `.venv\Scripts\`。
 
 ## 數據與接口
 
+**每條數據從哪裡拿、多久拿一次**（日程表、鋼聯四個模板的指標全名、Kpler 四張圖、IEA 和 OPEC 月報怎麼存）：[docs/data-sources.md](docs/data-sources.md)。由 `crudelab data-sources --output docs/data-sources.md` 從配置生成，加了序列後重新生成。
+
 系統需要哪些數據、從哪裡取得、需要什麼憑證、哪些要你確認授權，全部列在 [docs/data-requirements.md](docs/data-requirements.md)。
 這份清單由 `crudelab data-needs` 從配置生成。
 

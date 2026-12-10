@@ -205,3 +205,25 @@ def test_data_requirements_doc_is_current_and_complete(cfg):
     assert more == {"CFTC_WTI_MM_LONG": "cftc", "CAL_EIA_CRUDE_SURPRISE": "jin10", "MACRO_XAUUSD": "jin10",
                     "GLOBAL_REFINERY_OUTAGES": "consult", "CN_SD_TEAPOT_UTIL": "cn_vendor"}   # 自動取的不能歸到 Platts
     assert "OPEC_QUOTA_SAUDI" in text and "PROJ_PRICE_PER_STOCK" in text
+
+
+def test_data_sources_doc_is_current_and_places_every_series(cfg):
+    """數據來源清單（從哪裡拿、多久一次）跟著配置走：加了序列沒重新生成就不過。每條序列都歸到一個來源；
+    鋼聯的每條都列出終端裡的全名（簡體），四個模板按頻率分。"""
+    from crudelab import data_sources
+    text = data_sources.render(cfg)
+    committed = (PROJECT_ROOT / "docs" / "data-sources.md").read_text(encoding="utf-8")
+    assert committed == text, "配置變了：請運行 crudelab data-sources --output docs/data-sources.md"
+    channels = {code: data_sources.channel_of(s) for code, s in cfg.series.items()}
+    assert set(channels.values()) <= set(data_sources.CHANNELS)
+    expect = {"EIA_CRUDE_STOCKS": "eia", "CFTC_WTI_OI": "cftc", "MACRO_XAUUSD": "jin10", "BRENT_M1": "lseg",
+              "DATED_BRENT": "lseg", "ARAB_LIGHT_OSP_ASIA": "lseg", "WCS_HARDISTY_DIFF": "lseg", "ESPO_FOB": "lseg",
+              "ESPO_DES_SD_SPOT": "mysteel", "NWE_JET": "mysteel", "CN_CRUDE_IMPORTS": "mysteel",
+              "KPLER_EXP_SAUDI": "kpler", "CRUDE_PROD_SAUDI": "momr", "OPEC_WORLD_DEMAND": "momr",
+              "IEA_WORLD_DEMAND": "iea", "IEA_STK_OECD_TOTAL": "iea", "UPPER_ZAKUM_DIFF": "none"}
+    assert {code: channels[code] for code in expect} == expect
+    mysteel = [s for s in cfg.series.values() if channels[s.code] == "mysteel"]
+    assert all(data_sources.mysteel_name(s) and f"`{s.code}`" in text for s in mysteel)
+    assert "ESPO原油：中质：国际市场：现货DES价：山东（日）" in text              # 終端裡的寫法（簡體）
+    for title in ("模板 A：山東到岸原油（日度）", "模板 B：其他日度", "模板 C：周度", "模板 D：月度"):
+        assert title in text

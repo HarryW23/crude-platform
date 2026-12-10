@@ -332,6 +332,10 @@ config/*.yaml → Config → 同步進數據庫（master.sync_to_db）
   （我這裡驗不了）；9 個缺 OPEC 配額參數（`OPEC_OVER_*`）、2 個缺阿聯酋產能；4 個缺要另買的序列
   （全球煉廠停工量 2 個、上扎庫姆、Tupi）；1 個是 `IEA_VS_OPEC_PROD_UAE`（IEA 2026-05 起不報阿聯酋，要有 4 月以前的 OPEC 月報才有數）。
   有數的日度指標沒有一個最新日期落後超過 10 天。配額那 9 個現在有替代：`IEA_OVER_TARGET_*` 兩邊都用 IEA 的數，不用人手填配額。
+  **數據來源清單（2026-12-10，他說「怕數據多了之後有忘了的，特別是鋼聯，太亂了」）**：`docs/data-sources.md`，
+  由 `crudelab data-sources` 從配置生成（`data_sources.py`，測試核對是否過期）：日程表（每天 / 每周 / 每月做什麼）、
+  路透、鋼聯四個模板逐條列終端裡的全名（簡體）、Kpler 四張圖、OPEC 和 IEA 月報、自動取的、手填參數、還沒有來源的。
+  加了序列或改了定時任務要重新生成（和 data-requirements、data-model、lseg_rics 一樣）。
   **教訓：推送後要看一眼 GitHub 上的 CI。** 本地只跑 SQLite，PostgreSQL 那項只有 CI 跑。2026-12-10 我連著三次推送
   （49a60fb、2d7cdfd、bb325f1）CI 都是紅的而我不知道：`test_reports_can_be_uploaded_in_any_order` 裡拿字串和日期列比
   （`obs_date == "2026-09-01"`），SQLite 放行、PostgreSQL 報錯。另一個會話在 #55 裡順手修了。
