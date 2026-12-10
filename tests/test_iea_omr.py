@@ -1,5 +1,7 @@
 """IEA 月報官網頁（存成 HTML）：讀 OPEC+ 表，按報告期入庫；可持續產能變了就給參數加新版本。
 數字是 2026-11-13 那期的真實值；網頁是照真實頁面的結構拼的（表格前的標題、上標的註腳、表頭裡的 <br>）。"""
+from datetime import date
+
 import pytest
 from sqlalchemy import select
 
@@ -166,7 +168,7 @@ def test_reports_can_be_uploaded_in_any_order(session, settings):
     saudi = to_series(load_points(session, ["IEA_CRUDE_PROD_SAUDI"]), "IEA_CRUDE_PROD_SAUDI")
     assert saudi["2026-09-01"] == 8930 and saudi["2026-10-01"] == 9990       # 9 月取 11 月那期的，不是後傳的 10 月那期
     history = session.execute(select(ObservationVintage.vintage, ObservationVintage.value).where(
-        ObservationVintage.series_code == "IEA_CRUDE_PROD_SAUDI", ObservationVintage.obs_date == "2026-09-01")
+        ObservationVintage.series_code == "IEA_CRUDE_PROD_SAUDI", ObservationVintage.obs_date == date(2026, 9, 1))
         .order_by(ObservationVintage.vintage)).all()
     assert [(str(v), x) for v, x in history] == [("2026-10-14", 8300.0), ("2026-11-13", 8930.0)]   # 兩期都留著
     notes = [v.note for v in effective_versions(session, "OPEC_CAPACITY_SAUDI")]
