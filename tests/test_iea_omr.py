@@ -187,6 +187,29 @@ def test_pdf_reads_table_1_and_the_opec_plus_table(tmp_path):
     assert not [k for k in rows if k.startswith("iea:capacity:")]                   # PDF 的產能只有一位小數：不存
 
 
+def test_pdf_header_and_numbers_split_by_text_extraction_are_rejoined(tmp_path):
+    """2026-05-13 那期抽出來的樣子：表頭的季度被拆開（1Q 24）、數字的小數被拆開（25. 1）；OPEC+ 表裡還有阿聯酋
+    和 Total OPEC-9（阿聯酋 2026-05 退出之前）。"""
+    split = {"2023 2024 1Q25": "2023 2024 1Q 25", "Total OECD         45.8 46.2": "Total OECD 45.8 46. 2"}
+    table1 = TABLE1
+    for old, new in split.items():
+        table1 = [x.replace(old, new) for x in table1]
+    eight = "Total OPEC-8 14.24 15.81 1.57 -4.58 20.39 22.83 0.1"
+    opec_plus = [x.replace(eight, "UAE 2.11 2.45 0.34 -0.94 3.39 4.3 n/a") for x in OPEC_PLUS]
+    i = next(k for k, x in enumerate(opec_plus) if x.startswith("UAE"))
+    opec_plus.insert(i + 1, "Total OPEC-9 16.35 18.26 1.91 -5.52 23.78 27.1 0.0")
+    fix = {"Total OPEC 18.96 20.91 1. 95 28.91 0.1": "Total OPEC 21.07 23.36 2. 29 33.2 0.0",
+           "Total OPEC+ 33.00 34.53 1. 52 43.7 0.5": "Total OPEC+ 35.11 36.98 1.87 48.0 0.2"}
+    opec_plus = [fix.get(x, x) for x in opec_plus]
+    path = tmp_path / "omr.pdf"
+    path.write_bytes(omr_pdf(table1, opec_plus))
+    sheets = iea_omr.read_pdf(path)
+    assert sheets["IEA Table 1"][0][3] == "1Q25" and sheets["IEA Table 1"][1][2] == 104.0
+    rows = {r[0]: r[1:] for r in sheets["IEA OPEC+ 表"][1:]}
+    assert rows["iea:supply:UAE"] == [2110.0, 2450.0] and rows["iea:target:UAE"] == [None, 3390.0]
+    assert rows["iea:supply:Total OPEC-9"] == [16350.0, 18260.0] and "iea:supply:Total OPEC-8" not in rows
+
+
 @pytest.mark.parametrize("change, message", [
     (lambda t, o: ([x.replace("Total Demand1 103.0", "Total Demand1 113.0") for x in t], o), "2023 的 Total Demand"),
     (lambda t, o: ([x for x in t if not x.startswith("Total Supply")], o), "沒找到 Total Supply"),

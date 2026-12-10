@@ -291,8 +291,9 @@ def _table1(pages: list[str]) -> list[list]:
             continue
         where = f"第 {n} 頁的 Table 1"
         lines = [line.strip() for line in text.splitlines()]
-        header = next((line.split() for line in lines
-                       if len(line.split()) >= 8 and all(PERIOD.fullmatch(t) for t in line.split())), None)
+        # 抽字會把季度拆開（2026-05 那期的表頭是「1Q 24」）：先接回去
+        heads = (re.sub(r"\b([1-4]Q)\s+(\d{2})\b", r"\1\2", line).split() for line in lines)
+        header = next((h for h in heads if len(h) >= 8 and all(PERIOD.fullmatch(t) for t in h)), None)
         if header is None:
             raise IeaOmrError(f"{where}：找不到年度 / 季度的表頭（2025、1Q26 …）。這個文件沒有導入")
         found: dict[str, list[float | None]] = {}
