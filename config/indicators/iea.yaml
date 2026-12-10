@@ -166,4 +166,5 @@
 - {code: REF_SG_MODEL_MAVG, name_zh: 平台新加坡複雜型毛利（月均）, module: refinery, group: 煉油毛利對照（IEA）, unit: USD/bbl,
    formula: "month_avg(RM_SG_COMPLEX_MARGIN)", hidden: true}
 - {code: REF_SG_MODEL_VS_IEA, name_zh: 平台新加坡複雜型毛利 − IEA 新加坡中質含硫裂化, module: refinery, group: 煉油毛利對照（IEA）, unit: USD/bbl,
-   formula: "REF_SG_MODEL_MAVG - IEA_MARGIN_SGP_MS_CRK"}
+   formula: "REF_SG_MODEL_MAVG - IEA_MARGIN_SGP_MS_CRK",
+   notes: 2025-01 至 2026-02 穩定在 +2.5 ± 0.9；2026 年 3–7 月是 9–14，原因還沒找到（可能是產品報價口徑或 IEA 用的原油不只迪拜）}

@@ -133,7 +133,7 @@
 
 | 代碼 | 名稱 | 單位 | 頻率 | 用到它的指標 |
 |---|---|---|---|---|
-| `DUBAI_SWAP_M1` | 迪拜掉期 M1 | USD/bbl | 日 | 煉廠 9、地域價差 9 |
+| `DUBAI_SWAP_M1` | 迪拜掉期 M1 | USD/bbl | 日 | 煉廠 6、地域價差 9 |
 | `DUBAI_SWAP_M2` | 迪拜掉期 M2 | USD/bbl | 日 | 地域價差 1 |
 | `DUBAI_SWAP_M3` | 迪拜掉期 M3 | USD/bbl | 日 | 地域價差 1 |
 | `DUBAI_SWAP_M4` | 迪拜掉期 M4 | USD/bbl | 日 | （目前沒有指標用到） |
@@ -146,7 +146,7 @@
 | `DUBAI_SWAP_M11` | 迪拜掉期 M11 | USD/bbl | 日 | （目前沒有指標用到） |
 | `DUBAI_SWAP_M12` | 迪拜掉期 M12 | USD/bbl | 日 | 地域價差 3 |
 | `DATED_BRENT` | 即期布倫特 | USD/bbl | 日 | 煉廠 2、地域價差 8 |
-| `DUBAI_CASH` | 迪拜現貨 | USD/bbl | 日 | 煉廠 1、地域價差 7 |
+| `DUBAI_CASH` | 迪拜現貨 | USD/bbl | 日 | 煉廠 4、地域價差 7 |
 | `BRENT_DUBAI_EFS` | Brent-Dubai EFS | USD/bbl | 日 | （目前沒有指標用到） |
 | `URALS_DIFF` | 烏拉爾升貼水 | USD/bbl | 日 | 地域價差 2 |
 | `UPPER_ZAKUM_DIFF` | 上扎庫姆升貼水 | USD/bbl | 日 | 地域價差 1 |

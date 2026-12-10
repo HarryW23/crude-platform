@@ -4,9 +4,9 @@ name_zh: 新加坡簡單型（Dubai）
 kind: benchmark
 location: SINGAPORE
 unit: USD/bbl
-notes: 拔頂型（無二次加工）煉廠加工迪拜原油的毛利，不含加工費。收率按體積計。
+notes: 拔頂型（無二次加工）煉廠加工迪拜原油的毛利，不含加工費。收率按體積計。原料成本用迪拜現貨，原因見 sg_complex.yaml。
 feedstock:
-  - {code: DUBAI, name_zh: 迪拜原油, price: DUBAI_SWAP_M1, share: 1.0}
+  - {code: DUBAI, name_zh: 迪拜原油, price: DUBAI_CASH, share: 1.0}
 products:
   - {code: NAPHTHA,  name_zh: 石腦油,     price: SG_NAPHTHA,      yield: 0.10}
   - {code: GASOLINE, name_zh: 汽油,       price: SG_GASOLINE_92,  yield: 0.12}

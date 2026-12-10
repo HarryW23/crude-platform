@@ -13,9 +13,14 @@ name_zh: 新加坡複雜型（Dubai）
 kind: benchmark
 location: SINGAPORE
 unit: USD/bbl
-notes: 裂化型煉廠加工迪拜原油的毛利，不含加工費。收率按體積計。
+notes: >-
+  裂化型煉廠加工迪拜原油的毛利，不含加工費。收率按體積計。
+  原料成本用迪拜現貨（DUBAI_CASH），和產品一樣是現貨報價，口徑同西北歐模型（即期布倫特）和 IEA 的毛利指標：
+  算的是「現在買現貨來加工」的毛利。2026-12-10 以前用的是迪拜掉期（DUBAI_SWAP_M1，下個月均價的紙貨）：
+  現貨產品減遠期原油，平時只高 1 美元左右，2026 年 3 月現貨比掉期貴 25 美元時毛利虛高到 50 美元
+  （同月 IEA 的新加坡中質含硫裂化毛利是 11.5）。能用紙貨鎖定的利潤看新加坡裂解那組指標（仍對掉期）。
 feedstock:
-  - {code: DUBAI, name_zh: 迪拜原油, price: DUBAI_SWAP_M1, share: 1.0}
+  - {code: DUBAI, name_zh: 迪拜原油, price: DUBAI_CASH, share: 1.0}
 products:
   - {code: NAPHTHA,  name_zh: 石腦油,     price: SG_NAPHTHA,      yield: 0.07}
   - {code: GASOLINE, name_zh: 汽油,       price: SG_GASOLINE_92,  yield: 0.22}
