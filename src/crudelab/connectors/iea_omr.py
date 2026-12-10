@@ -423,32 +423,73 @@ CAPACITY_PARAMS = {"IEA_CAPACITY_SAUDI": "OPEC_CAPACITY_SAUDI", "IEA_CAPACITY_IR
 SAME = 0.5                                            # 千桶/日：差這麼一點算沒變（表裡是 0.01 百萬桶/日 = 10 千桶/日）
 
 
-def capacity_changes(session, observations) -> list[tuple[str, date, float | None, float]]:
-    """這一批裡的可持續產能和參數在那個月的值不一樣的：[(參數, 月份, 參數現在的值, IEA 的值)]。沒填過的參數也算。"""
-    from ..parameters import effective_versions
-    out = []
-    latest: dict[str, tuple[date, float]] = {}
+def date_from_filename(name: str) -> date | None:
+    """IEA 自己起的文件名裡的發佈日期（12AUG2026_OilMarketReport.pdf、11SEPT2025_…）：封面讀不出日期時用。"""
+    match = re.search(r"(?<!\d)(\d{1,2})[\s_-]*([A-Za-z]{3,9})[\s_-]*(20\d{2})(?!\d)", name)
+    if not match:
+        return None
+    month = next((n for m, n in MONTHS.items() if m.startswith(match.group(2).lower()[:3])), None)
+    try:
+        return date(int(match.group(3)), month, int(match.group(1))) if month else None
+    except ValueError:
+        return None
+
+
+def _capacity_points(session, observations=(),
+                     vintage: date | None = None) -> dict[str, dict[date, tuple[date, float]]]:
+    """四條可持續產能序列每個月該取的值和它出自哪一期報告：{序列: {月份: (報告期, 值)}}，取報告期最新的那一期。
+    observations 是還沒入庫的一批（預覽用）：它的報告期不比庫裡那個月最新的一期舊，才用它的。"""
+    from sqlalchemy import select
+
+    from ..models import ObservationVintage
+    newest: dict[str, dict[date, tuple[date, float]]] = {}
+    for row in session.scalars(select(ObservationVintage).where(ObservationVintage.series_code.in_(CAPACITY_PARAMS))):
+        months = newest.setdefault(row.series_code, {})
+        if row.obs_date not in months or row.vintage > months[row.obs_date][0]:
+            months[row.obs_date] = (row.vintage, row.value)
     for o in observations:
-        if o.series_code in CAPACITY_PARAMS and (o.series_code not in latest or o.obs_date > latest[o.series_code][0]):
-            latest[o.series_code] = (o.obs_date, float(o.value))
-    for code, (month, value) in sorted(latest.items()):
+        if o.series_code not in CAPACITY_PARAMS:
+            continue
+        issue = o.vintage or vintage or date.today()
+        months = newest.setdefault(o.series_code, {})
+        if o.obs_date not in months or issue >= months[o.obs_date][0]:
+            months[o.obs_date] = (issue, float(o.value))
+    return newest
+
+
+def capacity_plan(session, observations=(),
+                  vintage: date | None = None) -> list[tuple[str, date, float | None, float, date]]:
+    """參數要怎麼改才和 IEA 各月的可持續產能一致：[(參數, 從哪個月起, 現在的值, IEA 的值, 出自哪一期報告)]。
+
+    每次都把有數的月份從早到晚全部對一遍，不是只看這一批：所以結果和報告的上傳順序無關。
+    後補一期舊報告、它那個月的產能和當時生效的參數不一樣，就從那個月起加一個版本；
+    之後的月份接著對，已經按更新的報告設過的版本照舊生效，不會被舊報告的數蓋掉。
+    """
+    from ..parameters import effective_versions
+    plan = []
+    for code, months in sorted(_capacity_points(session, observations, vintage).items()):
         key = CAPACITY_PARAMS[code]
-        current = [v for v in effective_versions(session, key) if v.valid_from <= month]
-        now = current[-1].value if current else None
-        if now is None or abs(now - value) >= SAME:
-            out.append((key, month, now, value))
-    return out
+        versions = {v.valid_from: v.value for v in effective_versions(session, key)}
+        for month in sorted(months):
+            issue, value = months[month]
+            current = [versions[d] for d in sorted(versions) if d <= month]
+            now = current[-1] if current else None
+            if now is None or abs(now - value) >= SAME:
+                plan.append((key, month, now, value, issue))
+                versions[month] = value
+    return plan
 
 
-def apply_capacity(session, observations, vintage: date | None, actor: str) -> list[str]:
-    """把變了的可持續產能寫成參數的新版本（生效日 = 表裡最新的那個月），回傳給人看的說明。
+def apply_capacity(session, actor: str) -> list[str]:
+    """入庫之後，把參數改到和 IEA 各月的可持續產能一致（見 capacity_plan），回傳給人看的說明。
     撤銷這一批導入不會撤回參數：要在後台參數頁改。"""
     from ..parameters import set_value
+    session.flush()
     notes = []
-    for key, month, now, value in capacity_changes(session, observations):
+    for key, month, now, value, issue in capacity_plan(session):
         set_value(session, key, value, valid_from=month, actor=actor,
-                  note=f"IEA 月報 {vintage or ''}（官網公開頁 OPEC+ 表的 Sustainable Capacity）".replace("  ", " "))
+                  note=f"IEA 月報 {issue}（官網公開頁 OPEC+ 表的 Sustainable Capacity）")
         was = "沒有值" if now is None else f"{now:g}"
         notes.append(f"參數 {key}：從 {month:%Y-%m} 起由 {was} 改為 {value:g} 千桶/日"
-                     "（撤銷這批導入不會撤回，要在參數頁改）")
+                     f"（IEA {issue} 那期的可持續產能；撤銷這批導入不會撤回，要在參數頁改）")
     return notes

@@ -31,10 +31,11 @@ ROWS = [("Algeria", "0.98", "0.98", "-0.03", "1.01", "1.01", "0.03"),
         ("Total OPEC+", "35.71", "37.72", "", "", "44.05", "0.45")]
 
 
-def page(rows=ROWS, published="13 November 2026", caption="OPEC+ crude oil production"):
-    cells = ["Sep 2026<br>Supply", "Oct 2026<br>Supply", "Oct 2026<br>vs Target",
-             "Oct 2026<br>Implied Target<sup>1</sup>", "Sustainable Capacity<sup>2</sup>",
-             "Eff Spare Cap vs Oct<sup>3</sup>"]
+def page(rows=ROWS, published="13 November 2026", caption="OPEC+ crude oil production", months=("Sep", "Oct")):
+    first, last = months
+    cells = [f"{first} 2026<br>Supply", f"{last} 2026<br>Supply", f"{last} 2026<br>vs Target",
+             f"{last} 2026<br>Implied Target<sup>1</sup>", "Sustainable Capacity<sup>2</sup>",
+             f"Eff Spare Cap vs {last}<sup>3</sup>"]
     head = "<tr><th></th>" + "".join(f"<th><strong>{c}</strong></th>" for c in cells) + "</tr>"
     body = "".join("<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in rows)
     return ("<html><head><title>Oil Market Report - November 2026</title>"
@@ -113,6 +114,85 @@ def test_import_detects_the_page_and_updates_capacity_parameters_that_changed(se
     commit_batch(session, again["batch_id"])
     saudi = select(ParameterVersion).where(ParameterVersion.key == "OPEC_CAPACITY_SAUDI")
     assert len(session.scalars(saudi).all()) == 2
+
+
+def edition(published, months, saudi_supply=9.99, saudi_capacity=12.11):
+    """另一期報告頁：沙特最新一個月的產量、可持續產能換成別的數，各個合計跟著改（表要過得了自己的核對）。"""
+    d_supply, d_capacity = saudi_supply - 9.99, saudi_capacity - 12.11
+    totals = ("Saudi Arabia", "Total OPEC-8", "Total OPEC", "OPEC+ 18 in Nov 2022 deal<sup>5</sup>", "Total OPEC+")
+
+    def shift(text, delta):
+        return f"{float(text) + delta:.2f}" if text else text
+    rows = [r if r[0] not in totals else
+            (r[0], r[1], shift(r[2], d_supply), shift(r[3], d_supply), r[4], shift(r[5], d_capacity), r[6])
+            for r in ROWS]
+    return page(rows, published=published, months=months).encode()
+
+
+def test_reports_can_be_uploaded_in_any_order(session, settings):
+    """同類報告不用按發佈先後上傳：每個點的最新值取報告期最新的那一期，補導舊報告只進各期的歷史，並且說一聲；
+    產能參數每次都把各月從早到晚對一遍，後補的舊報告不會把之後月份已經設好的值帶歪。"""
+    from crudelab.ingest import load_points, to_series
+    from crudelab.models import ObservationVintage
+    from crudelab.parameters import effective_versions
+    # 9 月那期：8 月產能 12,000。10 月那期：9 月產量 8,300、產能 12,300。11 月那期：9 月產量改成 8,930，10 月產能 12,110
+    sep = edition("11 September 2026", ("Jul", "Aug"), saudi_capacity=12.0)
+    octo = edition("14 October 2026", ("Aug", "Sep"), saudi_supply=8.3, saudi_capacity=12.3)
+    nov = edition("13 November 2026", ("Sep", "Oct"))
+
+    def capacity_by_month():
+        versions = effective_versions(session, "OPEC_CAPACITY_SAUDI")
+        return {m: [v.value for v in versions if str(v.valid_from) <= f"2026-{m}-01"][-1]
+                for m in ("07", "08", "09", "10", "11")}
+
+    first = preview_file(session, settings, nov, "nov.html", "auto")                  # 先傳最新的一期
+    assert not [w for w in first["warnings"] if "比庫裡已有的舊" in w or "更新參數" in w]
+    commit_batch(session, first["batch_id"])
+
+    old = preview_file(session, settings, sep, "sep.html", "auto")                    # 再補最舊的一期
+    assert old["vintage"] == "2026-09-11"
+    assert [w for w in old["warnings"] if "更新參數" in w] == [
+        "入庫時會更新參數 OPEC_CAPACITY_SAUDI：從 2026-08 起由 12110 改為 12000 千桶/日（IEA 的可持續產能）",
+        "入庫時會更新參數 OPEC_CAPACITY_SAUDI：從 2026-10 起由 12000 改為 12110 千桶/日（IEA 的可持續產能）"]
+    commit_batch(session, old["batch_id"])
+    assert capacity_by_month() == {"07": 12110, "08": 12000, "09": 12000, "10": 12110, "11": 12110}
+
+    middle = preview_file(session, settings, octo, "oct.html", "auto")                # 最後補中間的一期
+    assert any("報告期 2026-10-14）比庫裡已有的舊（庫裡最新到 2026-11-13）" in w for w in middle["warnings"])
+    result = commit_batch(session, middle["batch_id"])
+    assert any("只記進各期的歷史，最新值不變" in w for w in result["warnings"])
+    assert capacity_by_month() == {"07": 12110, "08": 12000, "09": 12300, "10": 12110, "11": 12110}
+
+    saudi = to_series(load_points(session, ["IEA_CRUDE_PROD_SAUDI"]), "IEA_CRUDE_PROD_SAUDI")
+    assert saudi["2026-09-01"] == 8930 and saudi["2026-10-01"] == 9990       # 9 月取 11 月那期的，不是後傳的 10 月那期
+    history = session.execute(select(ObservationVintage.vintage, ObservationVintage.value).where(
+        ObservationVintage.series_code == "IEA_CRUDE_PROD_SAUDI", ObservationVintage.obs_date == "2026-09-01")
+        .order_by(ObservationVintage.vintage)).all()
+    assert [(str(v), x) for v, x in history] == [("2026-10-14", 8300.0), ("2026-11-13", 8930.0)]   # 兩期都留著
+    notes = [v.note for v in effective_versions(session, "OPEC_CAPACITY_SAUDI")]
+    assert notes[1:] == ["IEA 月報 2026-09-11（官網公開頁 OPEC+ 表的 Sustainable Capacity）",
+                         "IEA 月報 2026-10-14（官網公開頁 OPEC+ 表的 Sustainable Capacity）",
+                         "IEA 月報 2026-11-13（官網公開頁 OPEC+ 表的 Sustainable Capacity）"]     # 記的是出自哪一期
+
+
+def test_a_report_whose_date_cannot_be_read_is_not_imported_as_todays(session, settings):
+    """認不出是哪一期就不導：沒有報告期會當成今天發佈的，把更新的報告的數蓋掉。
+    頁面上沒有 Published 時看文件名（IEA 自己起的文件名帶日期），都沒有就請人填報告發佈日期。"""
+    from datetime import date
+    body = page(published="").encode()
+    with pytest.raises(ImportFlowError, match="認不出這份 IEA 月報是哪一期的"):
+        preview_file(session, settings, body, "Oil Market Report.html", "auto")
+    named = preview_file(session, settings, body, "13NOV2026_OilMarketReport.html", "auto")
+    assert named["vintage"] == "2026-11-13"
+    assert "報告期按文件名裡的日期記為 2026-11-13" in named["warnings"]
+    given = preview_file(session, settings, body, "Oil Market Report (2).html", "auto", vintage=date(2026, 11, 13))
+    assert given["vintage"] == "2026-11-13"
+    names = {"12AUG2026_OilMarketReport.pdf": date(2026, 8, 12), "11SEPT2025_OilMarketReport.pdf": date(2025, 9, 11),
+             "10JULY2026_OilMarketReport.pdf": date(2026, 7, 10), "17JUN2026__OilMarketReport.pdf": date(2026, 6, 17),
+             "13NOV20_OilMarketReport.pdf": None,                                    # 年份被截斷：不猜
+             "Oil_Market_Report_-_October_2026_-_IEA.html": None,                    # 只有月份沒有日子：不猜
+             "31FEB2026_OilMarketReport.pdf": None}
+    assert {n: iea_omr.date_from_filename(n) for n in names} == names
 
 
 # ------------------------------ 完整月報 PDF（發佈三個月後公開） ------------------------------
