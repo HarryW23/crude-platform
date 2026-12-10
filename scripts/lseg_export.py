@@ -19,7 +19,7 @@
     python lseg_export.py watch-news --test     發一條測試消息到釘釘群，確認這台機器能發
     python lseg_export.py watch-news            看路透新聞（預設 IEA 月報，主題代碼 IEA/M）有沒有新的快訊和正文，
                                                 有就發到釘釘群
-    python lseg_export.py install-watch         讓 Windows 每 10 分鐘自動跑一次 watch-news（任務計劃程序）；
+    python lseg_export.py install-watch         讓 Windows 在月報可能發佈的時段自動跑 watch-news（任務計劃程序）；
                                                 uninstall-watch 刪掉
 
 App Key 的給法（不要寫進任何文件）：運行時會提示輸入（不顯示）；要定時運行時，設環境變量 LSEG_APP_KEY。
@@ -586,6 +586,8 @@ def news(queries: list[str], out: Path, days: int, count: int, stories: int, all
 
 # ------------------------------ 新聞提醒（發到釘釘群） ------------------------------
 #
+# 只在月報可能發佈的時段查：每月 7–21 日的周一到周五、北京時間 15:30–23:30（2026 年各期在 10–17 日，
+# 快訊在 16:00 或 17:00 整點，最後一版正文一般晚上七八點前出完）。其他時候運行直接退出，不連 Workspace。
 # 每次運行：取最近兩天的新聞標題（只要英文、去重），沒發過的快訊（全大寫的一句話）合成一條消息，
 # 沒發過的正文稿（標題是正常大小寫，例如 UPDATE 4-…）每篇一條、帶全文。發成功了才記下稿號，發失敗下次重發。
 # 第一次運行只記下現有的稿號、不發，免得把以前的都發一遍。記錄只有稿號，不存內容。
@@ -599,6 +601,16 @@ WATCH_KEEP = 2000                             # 記住最近這麼多個稿號
 DING_PREFIX = "【crudelab】"                  # 釘釘機器人的安全設置用「自定義關鍵詞」時，關鍵詞設成 crudelab
 DING_MAX_BYTES = 15000                        # 釘釘一條文字消息的上限約 2 萬字節，留出餘量
 BEIJING = timezone(timedelta(hours=8))
+WATCH_DAYS = range(7, 22)                     # 每月幾號可能發佈
+WATCH_HOURS = ((15, 30), (23, 30))            # 北京時間，從…到…
+
+
+def in_watch_window(now: datetime | None = None) -> bool:
+    """現在是不是月報可能發佈的時段（按北京時間算，不管這台機器的時區設成什麼）。"""
+    local = (now or datetime.now(timezone.utc)).astimezone(BEIJING)  # noqa: UP017
+    minutes = local.hour * 60 + local.minute
+    (h1, m1), (h2, m2) = WATCH_HOURS
+    return local.day in WATCH_DAYS and local.weekday() < 5 and h1 * 60 + m1 <= minutes <= h2 * 60 + m2
 
 
 def ding_url(webhook: str, secret: str, now_ms: int | None = None) -> str:
@@ -671,7 +683,7 @@ def news_key(row: tuple[str, str, str, str]) -> str:
     return f"{row[3]}#{hashlib.sha1(row[2].encode('utf-8')).hexdigest()[:10]}"
 
 
-def watch_news(queries: list[str], days: int, test: bool = False) -> int:
+def watch_news(queries: list[str], days: int, test: bool = False, any_time: bool = False) -> int:
     if test:
         ding_send("測試通知", "這是路透那台機器上的 lseg_export.py 發出的測試消息。收到說明這台機器可以往群裡發。")
         print("✓ 已發出測試消息，去群裡看看")
@@ -683,6 +695,9 @@ def watch_news(queries: list[str], days: int, test: bool = False) -> int:
     first_run = not state.get("seen")
     seen: list[str] = list(state.get("seen") or [])
     known = set(seen)
+    if not first_run and not any_time and not in_watch_window():       # 第一次運行（只記錄）不管時段
+        print("不在月報可能發佈的時段（每月 7–21 日的工作日、北京時間 15:30–23:30），不查。要現在查加 --any-time")
+        return 0
     require_proxy()
     client = Client(app_key(interactive=False))
     start = date.today() - timedelta(days=days)
@@ -737,11 +752,12 @@ def watch_news(queries: list[str], days: int, test: bool = False) -> int:
 
 
 def install_watch(remove: bool = False) -> int:
-    """在 Windows 的任務計劃程序裡建一個每 10 分鐘跑一次 watch-news 的任務（登錄著才跑：要用 Workspace 的數據通道）。"""
+    """在 Windows 的任務計劃程序裡建一個任務：周一到周五 15:30 起每 10 分鐘跑一次 watch-news，跑到 23:30
+    （登錄著才跑：要用 Workspace 的數據通道）。日期（每月 7–21 日）由腳本自己判斷。15:30 是這台機器的本地時間。"""
     script = Path(__file__).resolve()
     if os.name != "nt":
-        print("這不是 Windows。Mac / Linux 用 crontab -e 加一行：\n"
-              f"*/10 * * * * cd {script.parent} && {sys.executable} {script.name} watch-news")
+        print("這不是 Windows。Mac / Linux 用 crontab -e 加一行（本機時區是北京時間時）：\n"
+              f"*/10 15-23 7-21 * 1-5 cd {script.parent} && {sys.executable} {script.name} watch-news")
         return 0
     if remove:
         result = subprocess.run(["schtasks", "/Delete", "/TN", WATCH_TASK, "/F"], capture_output=True, text=True)
@@ -751,11 +767,13 @@ def install_watch(remove: bool = False) -> int:
     quiet = exe.with_name("pythonw.exe")                  # 不彈黑窗口
     runner = quiet if quiet.exists() else exe
     action = f'"{runner}" "{script}" watch-news'
-    result = subprocess.run(["schtasks", "/Create", "/TN", WATCH_TASK, "/SC", "MINUTE", "/MO", "10",
-                             "/TR", action, "/F"], capture_output=True, text=True)
+    result = subprocess.run(["schtasks", "/Create", "/TN", WATCH_TASK, "/SC", "WEEKLY", "/D", "MON,TUE,WED,THU,FRI",
+                             "/ST", "15:30", "/RI", "10", "/DU", "08:00", "/TR", action, "/F"],
+                            capture_output=True, text=True)
     print(result.stdout.strip() or result.stderr.strip())
     if result.returncode == 0:
-        print(f"已建好任務「{WATCH_TASK}」：每 10 分鐘跑一次。運行記錄在 {WATCH_LOG}")
+        print(f"已建好任務「{WATCH_TASK}」：周一到周五 15:30–23:30 每 10 分鐘跑一次，"
+              f"每月 7–21 日之外腳本自己跳過。運行記錄在 {WATCH_LOG}")
     return result.returncode
 
 
@@ -996,12 +1014,13 @@ def main(argv: list[str] | None = None) -> int:
     wn.add_argument("query", nargs="*", default=["IEA/M"], help="主題代碼或搜索詞（預設 IEA/M：IEA 月報）")
     wn.add_argument("--days", type=int, default=2, help="看最近多少天（預設 2）")
     wn.add_argument("--test", action="store_true", help="只發一條測試消息，確認這台機器能往群裡發")
+    wn.add_argument("--any-time", action="store_true", help="不管是不是月報可能發佈的時段，現在就查")
     sub.add_parser("install-watch", help="Windows：建一個每 10 分鐘跑一次 watch-news 的定時任務")
     sub.add_parser("uninstall-watch", help="Windows：刪掉 install-watch 建的定時任務")
     args = parser.parse_args(argv)
     try:
         if args.command == "watch-news":
-            return watch_news(args.query, max(1, args.days), args.test)
+            return watch_news(args.query, max(1, args.days), args.test, args.any_time)
         if args.command in ("install-watch", "uninstall-watch"):
             return install_watch(remove=args.command == "uninstall-watch")
         if args.command == "news":

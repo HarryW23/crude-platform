@@ -256,7 +256,7 @@ config/*.yaml → Config → 同步進數據庫（master.sync_to_db）
   打通還要他做：群裡加自定義機器人 → 地址和（可選）加簽密鑰用 `crudelab secret set` 存 → 後台「定時任務」頁點釘釘的「發送測試」。
   **2026-12-10 他在 Mac 上（平台目前跑在他本地 Mac，還沒上服務器）存了地址、發送測試成功，消息已打通。**搬服務器時密鑰要在服務器上重存。
   路透那台機器（Windows，基本不關機）推送英文快訊和正文：`lseg_export.py` 加了 `watch-news`（`--test` 只發測試）、
-  `install-watch` / `uninstall-watch`（任務計劃程序，每 10 分鐘，pythonw 不彈窗）。沿用腳本原來的約定：App Key、釘釘地址、加簽密鑰都放
+  `install-watch` / `uninstall-watch`（任務計劃程序，pythonw 不彈窗）。他指出月報一個月才一次、不該天天查：改成只在每月 7–21 日的工作日、北京時間 15:30–23:30 每 10 分鐘查（腳本判斷日期，任務只在工作日 15:30 起跑 8 小時；第一次運行只記錄、不管時段；`--any-time` 手動跳過）。沿用腳本原來的約定：App Key、釘釘地址、加簽密鑰都放
   用戶環境變量（`LSEG_APP_KEY`、`NOTIFY_DINGTALK_WEBHOOK`、`NOTIFY_DINGTALK_SECRET`），不存文件。記錄只存「稿號 + 標題指紋」
   （`~/.crudelab/lseg_news_seen.json`；路透的第一條快訊和正文常是同一個稿號），日誌 `~/.crudelab/lseg_news_watch.log`。
   第一次運行只記錄不發。沒在 Windows 上實測過，schtasks 的命令是按文檔寫的。

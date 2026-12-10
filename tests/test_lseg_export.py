@@ -457,7 +457,8 @@ def test_watch_news_pushes_new_flashes_and_stories_to_dingtalk(fake_lseg, tmp_pa
     monkeypatch.setenv("NOTIFY_DINGTALK_WEBHOOK", hook)
     monkeypatch.setenv("NOTIFY_DINGTALK_SECRET", secret)
 
-    assert script.main(["watch-news"]) == 0 and sent == []                # 第一次：只記錄
+    monkeypatch.setattr(script, "in_watch_window", lambda now=None: False)
+    assert script.main(["watch-news"]) == 0 and sent == []                # 第一次：只記錄（不管時段）
     assert asked == ["IEA/M AND Language:LEN"] and "第一次運行" in capsys.readouterr().out
 
     rows[:0] = [("2026-12-11 11:31:08", "UPDATE 4-World oil market is returning to surplus, IEA says", "urn:s4"),
@@ -465,6 +466,8 @@ def test_watch_news_pushes_new_flashes_and_stories_to_dingtalk(fake_lseg, tmp_pa
                 ("2026-12-11 09:00:00", "IEA SEES 2027 SUPPLY 3.8 MILLION BPD ABOVE DEMAND", "urn:f2"),
                 ("2026-12-11 09:00:00", "Die IEA sieht einen Überschuss", "urn:de")]
     stories["urn:s4"] = "By Alex Lawler\nLONDON, Dec 11 - World oil demand is forecast to fall by 2.7 million bpd."
+    assert script.main(["watch-news"]) == 0 and sent == [] and len(asked) == 1     # 不在時段：不連、不查
+    monkeypatch.setattr(script, "in_watch_window", lambda now=None: True)
     assert script.main(["watch-news"]) == 0
     assert [url.split("&timestamp=")[0] for url, _ in sent] == [hook, hook] and "&sign=" in sent[0][0]
     flash, story = sent[0][1], sent[1][1]
@@ -510,7 +513,24 @@ def test_install_watch_builds_a_windows_scheduled_task(monkeypatch, capsys):
     monkeypatch.setattr(script.subprocess, "run", lambda args, **kw: calls.append(args) or done)
     assert script.main(["install-watch"]) == 0
     args = calls[0]
-    assert args[:8] == ["schtasks", "/Create", "/TN", "crudelab-lseg-news", "/SC", "MINUTE", "/MO", "10"]
-    assert args[8] == "/TR" and args[9].endswith('lseg_export.py" watch-news') and args[9].startswith('"')
+    assert args[:5] == ["schtasks", "/Create", "/TN", "crudelab-lseg-news", "/SC"]
+    assert args[5:15] == ["WEEKLY", "/D", "MON,TUE,WED,THU,FRI", "/ST", "15:30", "/RI", "10", "/DU", "08:00", "/TR"]
+    assert args[15].endswith('lseg_export.py" watch-news') and args[15].startswith('"') and args[16] == "/F"
     assert script.main(["uninstall-watch"]) == 0
     assert calls[1] == ["schtasks", "/Delete", "/TN", "crudelab-lseg-news", "/F"]
+
+
+def test_watch_window_is_mid_month_weekday_afternoons_beijing_time():
+    """IEA 月報 2026 年各期在 10–17 日的工作日，快訊北京時間 16:00 或 17:00：
+    只在每月 7–21 日工作日的 15:30–23:30 查。"""
+    from datetime import UTC, datetime
+    script = load_script()
+    at = lambda *a: datetime(*a, tzinfo=UTC)                                   # noqa: E731
+    assert script.in_watch_window(at(2026, 11, 13, 9, 0))                      # 11-13（周五）17:00 北京
+    assert script.in_watch_window(at(2026, 12, 11, 7, 30))                     # 15:30 北京：開始
+    assert not script.in_watch_window(at(2026, 12, 11, 7, 29))
+    assert script.in_watch_window(at(2026, 12, 11, 15, 30)) and not script.in_watch_window(at(2026, 12, 11, 15, 31))
+    assert not script.in_watch_window(at(2026, 12, 12, 9, 0))                  # 周六
+    assert not script.in_watch_window(at(2026, 12, 4, 9, 0))                   # 4 號：月初不查
+    assert not script.in_watch_window(at(2026, 12, 22, 9, 0))                  # 22 號
+    assert script.in_watch_window(at(2026, 12, 21, 15, 0))                     # 21 號（周一）23:00 北京
