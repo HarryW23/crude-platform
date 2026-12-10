@@ -7,6 +7,11 @@ from crudelab.ingest import Obs, write_observations
 from crudelab.refinery import breakdown
 
 DAY = date(2026, 9, 1)
+# 山東地煉模型用到的全部價格。丙烯是 CFR 中國（美元/噸），模型裡折成人民幣含稅價：900 × 5 × 1.13 = 5085
+SD_PRICES = {"BRENT_M1": 100, "USDCNY": 5, "SD_GASOLINE_92": 8200, "SD_DIESEL_0_BZ": 7000, "SD_LPG": 4800,
+             "PROPYLENE_CFR_CHINA": 900, "SD_PETCOKE": 2400, "SD_BITUMEN_HAIYUN": 3600, "SD_RESID_HS": 3200}
+SD_REVENUE = 0.30 * 8200 + 0.40 * 7000 + 0.05 * 4800 + 0.04 * 5085 + 0.07 * 2400 + 0.06 * 3600 + 0.04 * 3200
+SD_CT = 0.30 * 2109.76 + 0.40 * 1411.2
 
 
 def put(session, values: dict[str, float]):
@@ -24,23 +29,21 @@ def test_benchmark_margin_matches_hand_calculation(session, cfg):
 
 
 def test_china_fuel_margin_matches_hand_calculation(session, cfg):
-    put(session, {"BRENT_M1": 100, "USDCNY": 5, "SD_GASOLINE_92": 8200, "SD_DIESEL_0_BZ": 7000, "SD_LPG": 4800,
-                  "SD_PETCOKE": 2400, "SD_BITUMEN_HAIYUN": 3600})
+    put(session, SD_PRICES)
     engine = IndicatorEngine(session, cfg)
     spec = cfg.refineries["CN_FUEL_SD"]
 
     feed = 100 * 5 * 7.33 * 1.0 * 1.13 + 40                             # Brent 100 美元 × 匯率 5
-    revenue = 0.30 * 8200 + 0.37 * 7000 + 0.06 * 4800 + 0.07 * 2400 + 0.08 * 3600
-    consumption_tax = 0.30 * 2109.76 + 0.37 * 1411.2
+    revenue, consumption_tax = SD_REVENUE, SD_CT
     vat = (revenue - feed) / 1.13 * 0.13
     surcharge = (consumption_tax + vat) * 0.12
-    margin = revenue - feed - consumption_tax - vat - surcharge - 300
+    margin = revenue - feed - consumption_tax - vat - surcharge - 200
 
     result = breakdown(engine, spec, DAY)
     got = {c["label"]: c["value"] for c in result["components"]}
     assert got == pytest.approx({"產品總收入": revenue, "原料總成本": feed, "產品收入 − 原料成本": revenue - feed,
                                  "消費稅": consumption_tax, "增值稅": vat, "城建及教育附加": surcharge,
-                                 "加工費": 300, "毛利": margin})
+                                 "加工費": 200, "毛利": margin})
     signed = sum(c["sign"] * c["value"] for c in result["components"] if c["category"] not in ("subtotal", "total"))
     assert signed == pytest.approx(margin)                              # 拆解各項加總等於毛利
     gasoline = result["products"][0]
@@ -53,7 +56,8 @@ def test_model_reports_what_is_missing(session, cfg):
     engine = IndicatorEngine(session, cfg)
     summary = engine.summary(cfg.refineries["CN_FUEL_SD"].margin)
     assert summary["status"] == "missing_data"
-    assert summary["missing_series"] == ["SD_DIESEL_0_BZ", "SD_LPG", "SD_PETCOKE", "SD_BITUMEN_HAIYUN"]
+    assert summary["missing_series"] == ["SD_DIESEL_0_BZ", "SD_LPG", "PROPYLENE_CFR_CHINA", "SD_PETCOKE",
+                                         "SD_BITUMEN_HAIYUN", "SD_RESID_HS"]
     assert "RM_CN_FUEL_SD_Y_GASOLINE" in summary["unverified_parameters"]
     partial = breakdown(engine, cfg.refineries["CN_FUEL_SD"], DAY)
     assert partial["products"][0]["value"] == pytest.approx(0.30 * 8200) and partial["products"][1]["value"] is None
@@ -65,7 +69,7 @@ def test_yield_scenario_changes_margin(loaded, cfg):
     base = IndicatorEngine(loaded, cfg)
     day = base.compute(spec.margin).index[-1].date()
     shifted = IndicatorEngine(loaded, cfg, scenario=Scenario({"RM_CN_FUEL_SD_Y_GASOLINE": 0.32,
-                                                              "RM_CN_FUEL_SD_Y_DIESEL": 0.35}))
+                                                              "RM_CN_FUEL_SD_Y_DIESEL": 0.38}))
     b, s = breakdown(base, spec, day), breakdown(shifted, spec, day)
     price = {p["code"]: p["price"] for p in b["products"]}
     assert s["components"][0]["value"] - b["components"][0]["value"] == pytest.approx(
@@ -76,22 +80,21 @@ def test_yield_scenario_changes_margin(loaded, cfg):
 def test_yields_cannot_add_up_to_more_than_one_after_an_edit(session, cfg):
     """配置載入時查過收率之和；後台改參數、試算時也要查，否則產品比原料多、毛利虛高卻看不出來。"""
     from crudelab import parameters
-    with pytest.raises(parameters.ParameterError, match="收率之和是 1.100，超過 1"):
-        parameters.set_value(session, "RM_CN_FUEL_SD_Y_DIESEL", 0.59)           # 0.30 + 0.59 + 0.06 + 0.07 + 0.08
+    with pytest.raises(parameters.ParameterError, match="收率之和是 1.150，超過 1"):
+        parameters.set_value(session, "RM_CN_FUEL_SD_Y_DIESEL", 0.59)           # 0.30 + 0.59 + 其餘 0.26
     with pytest.raises(parameters.ParameterError, match="0 和 1 之間"):
         parameters.set_value(session, "RM_CN_FUEL_SD_Y_DIESEL", -0.1)
     parameters.set_value(session, "RM_CN_FUEL_SD_Y_GASOLINE", 0.20)            # 先調低一個
-    parameters.set_value(session, "RM_CN_FUEL_SD_Y_DIESEL", 0.47)              # 再調高另一個：合計 0.88
+    parameters.set_value(session, "RM_CN_FUEL_SD_Y_DIESEL", 0.47)              # 再調高另一個：合計 0.93
     parameters.set_value(session, "RM_CN_FUEL_SD_C_OPEX", 350)                 # 不是收率的參數不受影響
 
-    put(session, {"BRENT_M1": 100, "USDCNY": 5, "SD_GASOLINE_92": 8200, "SD_DIESEL_0_BZ": 7000, "SD_LPG": 4800,
-                  "SD_PETCOKE": 2400, "SD_BITUMEN_HAIYUN": 3600})
+    put(session, SD_PRICES)
     spec = cfg.refineries["CN_FUEL_SD"]
     assert breakdown(IndicatorEngine(session, cfg), spec, DAY)["problems"] == []
     over = IndicatorEngine(session, cfg, scenario=Scenario({"RM_CN_FUEL_SD_Y_LPG": 0.40,
                                                             "RM_CN_FUEL_SD_S_CRUDE": 0.9}))
     assert breakdown(over, spec, DAY)["problems"] == [
-        "產品收率之和是 1.220，超過 1：產品比原料還多，毛利虛高",
+        "產品收率之和是 1.280，超過 1：產品比原料還多，毛利虛高",
         "原料配比之和是 0.900，不等於 1：原料成本不是一噸（桶）原料的成本"]
 
 
@@ -103,8 +106,7 @@ def test_nwe_naphtha_uses_its_own_barrel_factor(session, cfg):
 def _two_days(session, later: dict[str, float]):
     """24 個交易日的數據：前 23 天都一樣，最後一天換成 later 裡的價格。回傳（第一天, 最後一天）。"""
     from datetime import timedelta
-    base = {"BRENT_M1": 100, "USDCNY": 5, "SD_GASOLINE_92": 8200, "SD_DIESEL_0_BZ": 7000, "SD_LPG": 4800,
-            "SD_PETCOKE": 2400, "SD_BITUMEN_HAIYUN": 3600}
+    base = SD_PRICES
     days = [DAY + timedelta(days=i) for i in range(24)]
     write_observations(session, [Obs(code, d, later.get(code, v) if d == days[-1] else v)
                                  for d in days for code, v in base.items()], "manual")
@@ -118,13 +120,12 @@ def test_margin_at_purchase_time_uses_the_crude_cost_of_a_month_ago(session, cfg
     assert spec.margin_lagged == "RM_CN_FUEL_SD_MARGIN_LAGGED" and cfg.refineries["SG_COMPLEX"].margin_lagged is None
     _first, last = _two_days(session, {"BRENT_M1": 120})                       # 最後一天原油大漲
     engine = IndicatorEngine(session, cfg)
-    revenue = 0.30 * 8200 + 0.37 * 7000 + 0.06 * 4800 + 0.07 * 2400 + 0.08 * 3600
-    consumption_tax = 0.30 * 2109.76 + 0.37 * 1411.2
+    revenue, consumption_tax = SD_REVENUE, SD_CT
 
     def margin(sc):
         feed = sc * 7.33 * 1.13 + 40
         vat = (revenue - feed) / 1.13 * 0.13
-        return revenue - feed - consumption_tax - vat - (consumption_tax + vat) * 0.12 - 300
+        return revenue - feed - consumption_tax - vat - (consumption_tax + vat) * 0.12 - 200
 
     assert engine.value_at(spec.margin, last) == pytest.approx(margin(600))           # 當天口徑：馬上吃到漲價
     assert engine.value_at(spec.margin_lagged, last) == pytest.approx(margin(500))    # 採購時點：加工的還是便宜油
@@ -138,7 +139,7 @@ def test_attribution_adds_up_to_the_margin_change(session, cfg):
     engine = IndicatorEngine(session, cfg)
     result = attribution(engine, spec, first, last)
     effects = {r["label"]: r["effect"] for r in result["rows"]}
-    assert effects["汽油"] == pytest.approx(0.30 * 300) and effects["柴油"] == pytest.approx(-0.37 * 100)
+    assert effects["汽油"] == pytest.approx(0.30 * 300) and effects["柴油"] == pytest.approx(-0.40 * 100)
     assert effects["原油（按 Brent 估算）"] == pytest.approx(-20 * 7.33 * 1.13)             # 成本漲 = 毛利跌
     assert effects["石油焦"] == 0 and effects["加工費"] == 0
     assert result["change"] == pytest.approx(engine.value_at(spec.margin, last) - engine.value_at(spec.margin, first))
@@ -164,8 +165,7 @@ def test_attribution_api(sites, session):
 def test_longzhong_profit_is_shown_next_to_the_model_but_feeds_no_signal(session, cfg):
     """隆眾的周度地煉利潤只作對照：有「平台 − 隆眾」的差，但不進任何方向信號。"""
     from datetime import timedelta
-    put(session, {"BRENT_M1": 100, "USDCNY": 5, "SD_GASOLINE_92": 8200, "SD_DIESEL_0_BZ": 7000, "SD_LPG": 4800,
-                  "SD_PETCOKE": 2400, "SD_BITUMEN_HAIYUN": 3600})
+    put(session, SD_PRICES)
     write_observations(session, [Obs("LZ_SD_TEAPOT_PROFIT", DAY - timedelta(days=2), -364.46)], "manual")  # 兩天前
     session.commit()
     engine = IndicatorEngine(session, cfg)
@@ -212,7 +212,8 @@ def test_breakdown_shows_the_prices_the_margin_actually_used(session, cfg):
     # 現貨周日也報；石油焦周五之後沒報；期貨周一才有
     obs = [Obs(code, d, v + i * 10) for code, v in spot.items() for i, d in enumerate((DAY, friday, sunday))]
     obs += [Obs("SD_PETCOKE", DAY, 2400), Obs("SD_PETCOKE", friday, 2450)]
-    obs += [Obs(code, d, v) for code, v in (("BRENT_M1", 100), ("USDCNY", 5), ("SD_BITUMEN_HAIYUN", 3600))
+    obs += [Obs(code, d, v) for code, v in (("BRENT_M1", 100), ("USDCNY", 5), ("SD_BITUMEN_HAIYUN", 3600),
+                                            ("PROPYLENE_CFR_CHINA", 900), ("SD_RESID_HS", 3200))
             for d in (DAY, friday, monday)]
     write_observations(session, obs, "manual")
     session.commit()
@@ -250,16 +251,50 @@ def test_yield_check_looks_at_the_period_the_new_value_covers(session):
     """補錄歷史版本時查的是那段歷史：新值只管到這個參數的下一個版本為止，期間別的產品換版本也要算進去。"""
     from crudelab import parameters
     set_value = parameters.set_value
-    # 現在：汽油 0.30、柴油 0.37、液化氣 0.06、石油焦 0.07、瀝青 0.08（合計 0.88）
+    # 現在：汽油 0.30、柴油 0.40、其餘（液化氣、丙烯、石油焦、瀝青、油漿）0.26，合計 0.96
     set_value(session, "RM_CN_FUEL_SD_Y_GASOLINE", 0.25, date(2027, 1, 1))       # 明年起汽油降到 0.25
-    set_value(session, "RM_CN_FUEL_SD_Y_DIESEL", 0.47, date(2027, 1, 1))         # 同一天柴油升到 0.47：合計 0.93，可以
-    with pytest.raises(parameters.ParameterError, match="收率之和是 1.030，超過 1"):
+    set_value(session, "RM_CN_FUEL_SD_Y_DIESEL", 0.47, date(2027, 1, 1))         # 同一天柴油升到 0.47：合計 0.98，可以
+    with pytest.raises(parameters.ParameterError, match="收率之和是 1.080，超過 1"):
         set_value(session, "RM_CN_FUEL_SD_Y_DIESEL", 0.52, date(2026, 6, 1))     # 2026-06 起就升：那時汽油還是 0.30
-    # 補一段早就過去的歷史（2020 年柴油 0.45）：只管到下一個版本（2027-01-01）之前，期間合計 0.96，可以
-    set_value(session, "RM_CN_FUEL_SD_Y_DIESEL", 0.45, date(2020, 1, 1))
-    # 汽油補一段歷史 0.40：2020 年柴油是 0.45，合計 1.06，那段歷史裡超了
-    with pytest.raises(parameters.ParameterError, match="收率之和（2020-01-01 起）是 1.060"):
-        set_value(session, "RM_CN_FUEL_SD_Y_GASOLINE", 0.40, date(2019, 1, 1))
-    set_value(session, "RM_CN_FUEL_SD_Y_GASOLINE", 0.34, date(2019, 1, 1))       # 0.34：2020 年起合計正好 1.00，可以
+    # 補一段早就過去的歷史（2020 年柴油 0.43）：只管到下一個版本（2027-01-01）之前，期間合計 0.99，可以
+    set_value(session, "RM_CN_FUEL_SD_Y_DIESEL", 0.43, date(2020, 1, 1))
+    # 汽油補一段歷史 0.33：2019 年合計 0.99 沒問題，但 2020 年柴油是 0.43，合計 1.02，那段歷史裡超了
+    with pytest.raises(parameters.ParameterError, match="收率之和（2020-01-01 起）是 1.020"):
+        set_value(session, "RM_CN_FUEL_SD_Y_GASOLINE", 0.33, date(2019, 1, 1))
+    set_value(session, "RM_CN_FUEL_SD_Y_GASOLINE", 0.31, date(2019, 1, 1))       # 0.31：2020 年起合計正好 1.00，可以
     values = {v.valid_from: v.value for v in parameters.effective_versions(session, "RM_CN_FUEL_SD_Y_GASOLINE")}
-    assert values == {date(1900, 1, 1): 0.30, date(2019, 1, 1): 0.34, date(2027, 1, 1): 0.25}
+    assert values == {date(1900, 1, 1): 0.30, date(2019, 1, 1): 0.31, date(2027, 1, 1): 0.25}
+
+
+def test_by_product_without_prices_yet_counts_as_zero_revenue(session, cfg):
+    """油漿（按高硫渣油）的報價 2022-04 才有：之前按 0 收入算，模型照樣出數；有報價之後照常計入，缺數照常沒有結果。"""
+    from datetime import timedelta
+    spec = cfg.refineries["CN_FUEL_SD"]
+    assert [p.code for p in spec.products if p.zero_before_data] == ["SLURRY"]
+    later = DAY + timedelta(days=1)
+    gap = DAY + timedelta(days=30)                                       # 超過 ffill_limit
+    prices = {k: v for k, v in SD_PRICES.items() if k != "SD_RESID_HS"}
+    write_observations(session, [Obs(code, d, v) for d in (DAY, later, gap) for code, v in prices.items()]
+                       + [Obs("SD_RESID_HS", later, 3200)], "manual")
+    session.commit()
+    engine = IndicatorEngine(session, cfg)
+    revenue = engine.compute(spec.revenue)
+    assert revenue[str(DAY)] == pytest.approx(SD_REVENUE - 0.04 * 3200)         # 還沒有報價：按 0
+    assert revenue[str(later)] == pytest.approx(SD_REVENUE)
+    assert str(gap) not in revenue.index                                          # 有過報價之後的缺數不按 0 補
+
+    result = breakdown(engine, spec, DAY)
+    slurry = next(p for p in result["products"] if p["code"] == "SLURRY")
+    assert (slurry["value"], slurry["price"]) == (0.0, 0.0)
+    assert sum(p["value"] for p in result["products"]) == pytest.approx(result["components"][0]["value"])
+
+
+def test_before_start_formula():
+    import pandas as pd
+
+    from crudelab import formula as fx
+    idx = pd.date_range("2026-01-01", periods=4)
+    x = pd.Series([None, 2.0, None, 4.0], index=idx)
+    assert fx.evaluate("before_start(x, 0)", {"x": x}).tolist()[:2] == [0.0, 2.0]
+    assert pd.isna(fx.evaluate("before_start(x, 0)", {"x": x}).iloc[2])           # 開始之後的缺數不補
+    assert fx.evaluate("before_start(x, 0)", {"x": pd.Series([None] * 4, index=idx, dtype=float)}).tolist() == [0.0] * 4

@@ -455,6 +455,9 @@ class ProductDef(Strict):
     price: str                     # 公式片段，單位必須等於模型的 unit
     yield_: float = Field(alias="yield", gt=0, le=1)
     consumption_tax: str | None = None   # 從量消費稅的參數 key（單位同模型 unit）
+    # 價格開始有數據之前，這個產品的收入按 0 算（模型照樣出數）；之後缺數照常沿用 ffill_limit 天、再缺就沒有結果。
+    # 給數據商晚幾年才開始報價的副產品用，模型的歷史不用跟着它縮短
+    zero_before_data: bool = False
 
 
 class CostDef(Strict):

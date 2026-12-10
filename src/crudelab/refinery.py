@@ -51,6 +51,7 @@ class Line:
     price_formula: str
     value_indicator: str           # 收率 × 價格 的指標代碼
     consumption_tax: str | None = None
+    zero_before_data: bool = False     # 價格開始有數據之前，這一項收入按 0 算
 
 
 @dataclass(frozen=True)
@@ -92,14 +93,16 @@ def compile_model(m: RefineryModelDef) -> tuple[list[ParameterDef], list[Indicat
     for p in m.products:
         weight = param(f"{prefix}_Y_{p.code}", f"{p.name_zh}收率", "1", p.yield_)
         value = indicator(f"REV_{p.code}", f"{p.name_zh}收入", f"{weight} * ({p.price})")
-        products.append(Line(p.code, p.name_zh, weight, p.price, value, p.consumption_tax))
+        products.append(Line(p.code, p.name_zh, weight, p.price, value, p.consumption_tax, p.zero_before_data))
     feeds = []
     for f in m.feedstock:
         weight = param(f"{prefix}_S_{f.code}", f"{f.name_zh}配比", "1", f.share)
         value = indicator(f"FEED_{f.code}", f"{f.name_zh}成本", f"{weight} * ({f.price})")
         feeds.append(Line(f.code, f.name_zh, weight, f.price, value))
 
-    revenue = indicator("REVENUE", "產品總收入", " + ".join(line.value_indicator for line in products))
+    revenue = indicator("REVENUE", "產品總收入",
+                        " + ".join(f"before_start({line.value_indicator}, 0)" if line.zero_before_data
+                                   else line.value_indicator for line in products))
     feed = indicator("FEED", "原料總成本", " + ".join(line.value_indicator for line in feeds))
     components = [Component("產品總收入", revenue, "indicator", +1, "revenue"),
                   Component("原料總成本", feed, "indicator", -1, "feed")]
@@ -169,15 +172,20 @@ def breakdown(engine: _Engine, spec: RefinerySpec, on: date) -> dict:
         return engine.value_asof(ref, day, tolerance)
 
     def lines(items: tuple[Line, ...], total: str) -> list[dict]:
-        base = used(total, on)[1] or on              # 合計那一項實際用的是哪一天的：明細按那一天再往下取
+        total_value, total_day = used(total, on)
+        base = total_day or on                       # 合計那一項實際用的是哪一天的：明細按那一天再往下取
         out = []
         for line in items:
             weight = engine.value_at(line.weight_param, base)
             value, day = used(line.value_indicator, base)
+            if value is None and line.zero_before_data and total_value is not None:
+                # 合計有數、這一項沒有：只能是價格還沒開始有數據的那段（之後缺數的話合計也不會有數），收入按 0 算
+                value, day = 0.0, None
             tax = engine.value_at(line.consumption_tax, base) if line.consumption_tax else None
             out.append({"code": line.code, "name_zh": line.name_zh, "weight_param": line.weight_param,
                         "weight": weight, "price_formula": line.price_formula, "value": value,
                         "price": value / weight if value is not None and weight else None,
+                        "zero_before_data": line.zero_before_data,
                         "indicator": line.value_indicator, "consumption_tax": tax,
                         "date": day.isoformat() if day else None})
         return out

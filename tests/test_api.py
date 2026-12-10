@@ -100,9 +100,9 @@ def test_refinery_api(loaded_client):
                     json={"parameters": {"RM_CN_FUEL_SD_C_OPEX": 400}, "shifts": {"SD_DIESEL_0_BZ": 100}})
     body = r.json()
     base, scenario = body["base"]["components"][-1]["value"], body["scenario"]["components"][-1]["value"]
-    # 柴油 +100：收入 +37；增值稅多 37/1.13×0.13，附加再多 12%；加工費 +100
-    extra_vat = 0.37 * 100 / 1.13 * 0.13
-    assert scenario - base == pytest.approx(0.37 * 100 - extra_vat * 1.12 - 100)
+    # 柴油 +100：收入 +40；增值稅多 40/1.13×0.13，附加再多 12%；加工費 200 → 400
+    extra_vat = 0.40 * 100 / 1.13 * 0.13
+    assert scenario - base == pytest.approx(0.40 * 100 - extra_vat * 1.12 - 200)
     assert client.get("/api/refineries/CN_FUEL_SD").json()["margin"]["last_value"] == pytest.approx(base)   # 沒有保存
     assert client.post("/api/refineries/CN_FUEL_SD/scenario", json={"parameters": {"NOPE": 1}}).status_code == 400
     assert client.post("/api/refineries/CN_INTEGRATED/scenario", json={}).status_code == 400
