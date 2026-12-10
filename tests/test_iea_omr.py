@@ -210,6 +210,34 @@ def test_pdf_header_and_numbers_split_by_text_extraction_are_rejoined(tmp_path):
     assert rows["iea:supply:Total OPEC-9"] == [16350.0, 18260.0] and "iea:supply:Total OPEC-8" not in rows
 
 
+def test_pdf_opec_plus_table_without_the_month_on_month_column(tmp_path):
+    """2026-01 以前的報告沒有環比那一列：產量、產量、比目標、目標、產能、閒置產能。數字是 2025-12-11 那期的。"""
+    old = ["Oct 2025 Nov 2025 Nov 2025 Nov 2025 Sustainable Eff Spare Cap",
+           "Supply Supply vs Target Implied Target1 Capacity2 vs Nov3",
+           "Algeria 0.96 0.96 -0.01 0.97 1.0 0.0", "Congo 0.27 0.27 -0.01 0.28 0.3 0.0",
+           "Equatorial Guinea 0.04 0.04 -0.03 0.07 0.1 0.0", "Gabon 0.24 0.24 0.07 0.18 0.2 0.0",
+           "Iraq 4.63 4.50 0.37 4.13 4.9 0.4", "Kuwait 2.60 2.56 -0.01 2.57 2.9 0.3",
+           "Nigeria 1.40 1.30 -0.20 1.50 1.4 0.1",
+           "Saudi Arabia 9.86 9.93 -0.14 10.06 12.1 2.2", "UAE 3.58 3.59 0.20 3.39 4.3 0.7",
+           "Total OPEC-9 23.57 23.39 0.25 23.14 27.1 3.7", "Iran4 3.50 3.50 3.8", "Libya4 1.16 1.24 1.3 0.0",
+           "Venezuela4 1.01 0.86 1.0 0.1", "Total OPEC 29.24 28.99 33.2 3.9", "Azerbaijan 0.46 0.46 -0.09 0.55 0.5 0.0",
+           "Kazakhstan 1.69 1.81 0.33 1.48 1.8 0.0", "Mexico5 1.42 1.42 1.5 0.1", "Oman 0.78 0.79 -0.02 0.81 0.8 0.0",
+           "Russia 9.24 9.03 -0.50 9.53 9.4", "Others6 0.78 0.76 -0.11 0.87 0.9 0.1",
+           "Total Non-OPEC 14.36 14.26 -0.39 13.24 14.8 0.2",
+           "OPEC+ 18 in Nov 2022 deal5 36.52 36.23 -0.14 36.38 40.4 3.9",
+           "Total OPEC+ 43.61 43.25 48.0 4.1", "1  Includes extra voluntary curbs.",
+           "OPEC+ Crude Oil Production (excluding condensates)", "(million barrels per day)"]
+    path = tmp_path / "omr.pdf"
+    path.write_bytes(omr_pdf(opec_plus=old))
+    grid = iea_omr.read_pdf(path)["IEA OPEC+ 表"]
+    rows = {r[0]: r[1:] for r in grid[1:]}
+    assert grid[0] == [None, "2025-10", "2025-11"]
+    assert rows["iea:supply:Saudi Arabia"] == [9860.0, 9930.0] and rows["iea:target:Saudi Arabia"] == [None, 10060.0]
+    assert rows["iea:target:Russia"] == [None, 9530.0]                    # 沒有閒置產能那一格的行
+    assert rows["iea:supply:Libya"] == [1160.0, 1240.0] and "iea:target:Libya" not in rows       # 1.3 是產能，不是目標
+    assert "iea:target:Total OPEC" not in rows and rows["iea:target:Total OPEC-9"] == [None, 23140.0]
+
+
 @pytest.mark.parametrize("change, message", [
     (lambda t, o: ([x.replace("Total Demand1 103.0", "Total Demand1 113.0") for x in t], o), "2023 的 Total Demand"),
     (lambda t, o: ([x for x in t if not x.startswith("Total Supply")], o), "沒找到 Total Supply"),

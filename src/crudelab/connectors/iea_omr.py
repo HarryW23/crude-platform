@@ -355,6 +355,9 @@ def _opec_plus_pdf(pages: list[str]) -> list[list] | None:
         months = [parse_date(f"{m} {y}") for m, y in MONTH_YEAR.findall(lines[start])[:2]]
         if months[0] is None or months[1] is None or months[0] >= months[1]:
             raise IeaOmrError(f"{where}：表頭裡的兩個月份認不出來。這個文件沒有導入")
+        # 2026-02 那期起多了一列環比（m-o-m change）：產量、產量、[環比、] 比目標、目標、產能、閒置產能
+        with_mom = "m-o-m" in "".join(lines[start:start + 2]).replace(" ", "").lower()
+        extra = 1 if with_mom else 0
         rows: dict[str, list[float | None]] = {}
         order: list[str] = []
         for line in lines[start + 1:]:
@@ -367,16 +370,17 @@ def _opec_plus_pdf(pages: list[str]) -> list[list] | None:
             name = _name(match.group(1))
             if len(values) < 3 or values[0] is None or values[1] is None or name in rows:
                 continue
-            if values[2] is not None and abs(values[1] - values[0] - values[2]) > 0.015:
+            if with_mom and values[2] is not None and abs(values[1] - values[0] - values[2]) > 0.0151:
                 raise IeaOmrError(f"{where}：「{name}」兩個月的產量差和表裡的環比對不上（{values[0]}、{values[1]}、"
                                   f"{values[2]}）。這個文件沒有導入")
             target = None
-            if len(values) >= 6 and values[3] is not None and values[4] is not None:
+            versus, goal = values[2 + extra:4 + extra] if len(values) >= 5 + extra else (None, None)
+            if versus is not None and goal is not None:     # 有目標的行至少還有產能一列；沒目標的行（伊朗等）數少
                 # 合計行的「vs Target」只算有目標的國家（不含墨西哥等）：合計行不這樣核對
                 single = not name.startswith("Total") and name != DEAL_NAME
-                if single and abs(values[1] - values[4] - values[3]) > 0.015:
+                if single and abs(values[1] - goal - versus) > 0.0151:
                     raise IeaOmrError(f"{where}：「{name}」的產量 − 目標和表裡的「vs Target」對不上。這個文件沒有導入")
-                target = values[4]
+                target = goal
             rows[name] = [None, values[0], values[1], target]
             order.append(name)
         if "Total OPEC+" not in rows or len(order) < 15:
