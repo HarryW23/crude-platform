@@ -3,6 +3,7 @@
 #   formula      可用 + - * / ** 與括號；名字可以是 序列代碼 / 參數 key / 其他指標代碼
 #                函數：lag(x, n) 滯後 n 期、ma(x, n) n 期均值、diff(x, n) n 期變化、abs(x)、
 #                      mtd(x) 當月 1 日到當天的平均（月底那天 = 整月均價）
+#                      month_avg(x) 自然月均值，記在當月 1 日（把日度的數折成月度；沒過完的月份不出結果）
 #                名字也可以是計價視角（config/master/series/crude.yaml 的 views）
 #   group        前台分組
 #   ffill_limit  輸入缺值時最多沿用幾天（處理各市場假期不一致），缺省 0 = 不沿用

@@ -24,6 +24,9 @@ FUNCTIONS: dict[str, Callable] = {
     "yoy": lambda x: x - analytics.year_ago(x),      # 同比變化：減去一年前同期的值
     "seasonal_avg": lambda x, n: analytics.seasonal_stats(x, int(n))["avg"],   # 前 n 年同期均值（n 年不齊則無值）
     "mtd": lambda x: _month_to_date_mean(x),         # 當月 1 日到當天的平均（月底那天 = 整月均價）
+    # month_avg(x)：自然月均值，記在當月 1 日（和月度序列同一個記法），用來把日度的數和月度的數放在一起比。
+    # 最後一個有數的月份可能還沒過完，不出結果。先單獨算成一個指標，再和月度序列組合（混頻率的公式不能用按期函數）
+    "month_avg": lambda x: _month_average(x),
     "per_day": lambda x: x / x.index.days_in_month,  # 月度總量 ÷ 當月天數 = 日均（萬噸/月 → 萬噸/日）；單位多一個 /d
     # gate(x, 開關)：開關不是 0 的日子取 x，開關是 0 的日子記 0（那天 x 沒有數也記 0）。
     # 用在「退出之後不再計入合計」：直接乘開關的話，退出之後這一項一旦沒有數，0 × 空值還是空值，整個合計都沒了
@@ -32,11 +35,12 @@ FUNCTIONS: dict[str, Callable] = {
     # 近月合約在 12 月下旬就換成 1 月的合約，從它算出來的基準費率會提前幾天跳到明年的，而現貨到 12 月 31 日還按今年的
     "hold_year_end": lambda x: _hold_year_end(x),
 }
-SERIES_ONLY = {"per_day", "gate", "hold_year_end"}       # 第一個參數必須是序列（要用到日期）
-WINDOW_FUNCTIONS = {"lag", "ma", "diff", "yoy", "seasonal_avg", "mtd", "hold_year_end"}    # 會用到更早日期的值
+SERIES_ONLY = {"per_day", "gate", "hold_year_end", "month_avg"}       # 第一個參數必須是序列（要用到日期）
+# 會用到別的日期的值（更早的；month_avg 還用到當月之後幾天的）
+WINDOW_FUNCTIONS = {"lag", "ma", "diff", "yoy", "seasonal_avg", "mtd", "hold_year_end", "month_avg"}
 # 每個函數的參數個數（最少, 最多），以及哪些位置必須是正整數常數（期數、年數）
 ARITY = {"lag": (2, 2), "ma": (2, 2), "diff": (1, 2), "abs": (1, 1), "yoy": (1, 1), "seasonal_avg": (2, 2),
-         "mtd": (1, 1), "per_day": (1, 1), "gate": (2, 2), "hold_year_end": (1, 1)}
+         "mtd": (1, 1), "per_day": (1, 1), "gate": (2, 2), "hold_year_end": (1, 1), "month_avg": (1, 1)}
 COUNT_ARGS = {"lag": {1}, "ma": {1}, "diff": {1}, "seasonal_avg": {1}}
 _BINOPS = {ast.Add: lambda a, b: a + b, ast.Sub: lambda a, b: a - b, ast.Mult: lambda a, b: a * b,
            ast.Div: lambda a, b: a / b, ast.Pow: lambda a, b: a ** b}
@@ -70,6 +74,16 @@ def _month_to_date_mean(x: pd.Series) -> pd.Series:
         return x
     months = x.index.to_period("M")
     return x.groupby(months).cumsum() / x.groupby(months).cumcount().add(1)
+
+
+def _month_average(x: pd.Series) -> pd.Series:
+    """每個自然月裡有值日子的平均，記在當月 1 日。最後一個有數的月份不出結果：它可能還沒過完，
+    半個月的均值和整月的數放在一起比會誤導（那個月真的過完了，也要等下個月有了數才出）。"""
+    x = x.dropna()
+    if x.empty:
+        return x
+    monthly = x.groupby(x.index.to_period("M")).mean().iloc[:-1]
+    return pd.Series(monthly.to_numpy(dtype=float), index=monthly.index.to_timestamp(), name=x.name)
 
 
 def _func(node: ast.Call) -> str:
@@ -147,6 +161,10 @@ def names_inside(formula: str, func: str) -> list[str]:
         if isinstance(node, ast.Call) and _func(node) == func and node.args:
             out += [n.id for n in ast.walk(node.args[0]) if isinstance(n, ast.Name) and id(n) not in function_nodes]
     return list(dict.fromkeys(out))
+
+
+def calls(formula: str, func: str) -> bool:
+    return any(isinstance(n, ast.Call) and _func(n) == func for n in ast.walk(parse(formula)))
 
 
 def uses_window(formula: str) -> bool:

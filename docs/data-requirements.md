@@ -2,7 +2,7 @@
 
 > 這份文檔由 `crudelab data-needs --output docs/data-requirements.md` 從 `config/` 生成。不要手改；改了配置後重新生成。
 
-系統目前定義了 **546 條序列**，供 235 個指標、5 個煉廠模型、3 張平衡表使用。下面按「從哪裡取得」分組。任何序列都可以用 Excel 導入或在後台手動錄入，接口只是省去人工。
+系統目前定義了 **546 條序列**，供 301 個指標、5 個煉廠模型、3 張平衡表使用。下面按「從哪裡取得」分組。任何序列都可以用 Excel 導入或在後台手動錄入，接口只是省去人工。
 
 ## 一覽
 
@@ -133,7 +133,7 @@
 
 | 代碼 | 名稱 | 單位 | 頻率 | 用到它的指標 |
 |---|---|---|---|---|
-| `DUBAI_SWAP_M1` | 迪拜掉期 M1 | USD/bbl | 日 | 煉廠 8、地域價差 9 |
+| `DUBAI_SWAP_M1` | 迪拜掉期 M1 | USD/bbl | 日 | 煉廠 9、地域價差 9 |
 | `DUBAI_SWAP_M2` | 迪拜掉期 M2 | USD/bbl | 日 | 地域價差 1 |
 | `DUBAI_SWAP_M3` | 迪拜掉期 M3 | USD/bbl | 日 | 地域價差 1 |
 | `DUBAI_SWAP_M4` | 迪拜掉期 M4 | USD/bbl | 日 | （目前沒有指標用到） |
@@ -145,7 +145,7 @@
 | `DUBAI_SWAP_M10` | 迪拜掉期 M10 | USD/bbl | 日 | （目前沒有指標用到） |
 | `DUBAI_SWAP_M11` | 迪拜掉期 M11 | USD/bbl | 日 | （目前沒有指標用到） |
 | `DUBAI_SWAP_M12` | 迪拜掉期 M12 | USD/bbl | 日 | 地域價差 3 |
-| `DATED_BRENT` | 即期布倫特 | USD/bbl | 日 | 地域價差 8、煉廠 1 |
+| `DATED_BRENT` | 即期布倫特 | USD/bbl | 日 | 煉廠 2、地域價差 8 |
 | `DUBAI_CASH` | 迪拜現貨 | USD/bbl | 日 | 煉廠 1、地域價差 7 |
 | `BRENT_DUBAI_EFS` | Brent-Dubai EFS | USD/bbl | 日 | （目前沒有指標用到） |
 | `URALS_DIFF` | 烏拉爾升貼水 | USD/bbl | 日 | 地域價差 2 |
@@ -160,18 +160,18 @@
 | `MARS_DIFF` | Mars 升貼水 | USD/bbl | 日 | 地域價差 2 |
 | `WCS_HARDISTY_DIFF` | WCS（哈迪斯蒂）升貼水 | USD/bbl | 日 | 地域價差 1 |
 | `TUPI_CHINA_DIFF` | Tupi 到中國升貼水（到岸） | USD/bbl | 日 | 地域價差 1 |
-| `SG_GASOLINE_92` | 新加坡 92# 汽油 | USD/bbl | 日 | 煉廠 3 |
-| `SG_GASOIL_10PPM` | 新加坡 10ppm 柴油 | USD/bbl | 日 | 煉廠 4 |
-| `SG_JET_KERO` | 新加坡航煤 | USD/bbl | 日 | 煉廠 4 |
-| `SG_NAPHTHA` | 新加坡石腦油 | USD/bbl | 日 | 煉廠 3 |
-| `SG_HSFO_380` | 新加坡 380cst 高硫燃料油 | USD/t | 日 | 煉廠 4 |
+| `SG_GASOLINE_92` | 新加坡 92# 汽油 | USD/bbl | 日 | 煉廠 4 |
+| `SG_GASOIL_10PPM` | 新加坡 10ppm 柴油 | USD/bbl | 日 | 煉廠 5 |
+| `SG_JET_KERO` | 新加坡航煤 | USD/bbl | 日 | 煉廠 5 |
+| `SG_NAPHTHA` | 新加坡石腦油 | USD/bbl | 日 | 煉廠 4 |
+| `SG_HSFO_380` | 新加坡 380cst 高硫燃料油 | USD/t | 日 | 煉廠 5 |
 | `SG_VLSFO` | 新加坡 0.5% 低硫燃料油 | USD/t | 日 | 煉廠 2 |
 | `JAPAN_NAPHTHA` | 日本到岸石腦油 | USD/t | 日 | 煉廠 2 |
-| `NWE_EUROBOB` | 西北歐 Eurobob 汽油 | USD/t | 日 | 煉廠 2 |
-| `NWE_DIESEL_10PPM` | 西北歐 10ppm 柴油 | USD/t | 日 | 煉廠 2 |
-| `NWE_JET` | 西北歐航煤 | USD/t | 日 | 煉廠 2 |
-| `NWE_NAPHTHA` | 西北歐石腦油 | USD/t | 日 | 煉廠 2 |
-| `RDAM_HSFO_35` | 鹿特丹 3.5% 燃料油 | USD/t | 日 | 煉廠 2 |
+| `NWE_EUROBOB` | 西北歐 Eurobob 汽油 | USD/t | 日 | 煉廠 3 |
+| `NWE_DIESEL_10PPM` | 西北歐 10ppm 柴油 | USD/t | 日 | 煉廠 3 |
+| `NWE_JET` | 西北歐航煤 | USD/t | 日 | 煉廠 3 |
+| `NWE_NAPHTHA` | 西北歐石腦油 | USD/t | 日 | 煉廠 3 |
+| `RDAM_HSFO_35` | 鹿特丹 3.5% 燃料油 | USD/t | 日 | 煉廠 3 |
 | `PX_CFR_CHINA` | PX CFR 中國 | USD/t | 日 | 煉廠 6 |
 | `BENZENE_FOB_KOREA` | 純苯 FOB 韓國 | USD/t | 日 | （目前沒有指標用到） |
 | `ETHYLENE_CFR_NEA` | 乙烯 CFR 東北亞 | USD/t | 日 | 煉廠 1 |
@@ -352,24 +352,24 @@ IEA / OPEC 的供需只用於和 EIA 口徑對照，不影響平衡表本身。O
 | `OPEC_WORLD_DEMAND` | 全球需求（OPEC） | mb/d | 季（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
 | `OPEC_NON_DOC_SUPPLY` | 非 DoC 液體供應 + DoC 天然氣液（OPEC） | mb/d | 季（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `OPEC_CALL_ON_DOC` | 對 OPEC+（DoC）原油的需求（OPEC） | mb/d | 季（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `CRUDE_PROD_SAUDI` | 沙特原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 5 |
-| `CRUDE_PROD_IRAQ` | 伊拉克原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 5 |
-| `CRUDE_PROD_UAE` | 阿聯酋原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 5 |
-| `CRUDE_PROD_KUWAIT` | 科威特原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 5 |
-| `CRUDE_PROD_IRAN` | 伊朗原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `CRUDE_PROD_RUSSIA` | 俄羅斯原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 2 |
+| `CRUDE_PROD_SAUDI` | 沙特原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 7 |
+| `CRUDE_PROD_IRAQ` | 伊拉克原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 7 |
+| `CRUDE_PROD_UAE` | 阿聯酋原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 6 |
+| `CRUDE_PROD_KUWAIT` | 科威特原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 7 |
+| `CRUDE_PROD_IRAN` | 伊朗原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 2 |
+| `CRUDE_PROD_RUSSIA` | 俄羅斯原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 4 |
 | `CRUDE_PROD_OPEC` | OPEC 原油產量合計（二手來源） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `CRUDE_PROD_ALGERIA` | 阿爾及利亞原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 2 |
 | `CRUDE_PROD_CONGO` | 剛果（布）原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `CRUDE_PROD_EQ_GUINEA` | 赤道幾內亞原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `CRUDE_PROD_GABON` | 加蓬原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `CRUDE_PROD_LIBYA` | 利比亞原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `CRUDE_PROD_NIGERIA` | 尼日利亞原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `CRUDE_PROD_VENEZUELA` | 委內瑞拉原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
+| `CRUDE_PROD_LIBYA` | 利比亞原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 2 |
+| `CRUDE_PROD_NIGERIA` | 尼日利亞原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 2 |
+| `CRUDE_PROD_VENEZUELA` | 委內瑞拉原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 2 |
 | `CRUDE_PROD_AZERBAIJAN` | 阿塞拜疆原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `CRUDE_PROD_BAHRAIN` | 巴林原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `CRUDE_PROD_BRUNEI` | 文萊原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `CRUDE_PROD_KAZAKHSTAN` | 哈薩克斯坦原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 2 |
+| `CRUDE_PROD_KAZAKHSTAN` | 哈薩克斯坦原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 4 |
 | `CRUDE_PROD_MALAYSIA` | 馬來西亞原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `CRUDE_PROD_MEXICO` | 墨西哥原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `CRUDE_PROD_OMAN` | 阿曼原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 2 |
@@ -377,48 +377,48 @@ IEA / OPEC 的供需只用於和 EIA 口徑對照，不影響平衡表本身。O
 | `CRUDE_PROD_SOUTH_SUDAN` | 南蘇丹原油產量 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `CRUDE_PROD_NON_OPEC_DOC` | OPEC+ 非歐佩克國家原油產量合計 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `CRUDE_PROD_DOC` | OPEC+ 原油產量合計 | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_CRUDE_PROD_ALGERIA` | 阿爾及利亞原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_CRUDE_PROD_CONGO` | 剛果（布）原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_CRUDE_PROD_EQ_GUINEA` | 赤道幾內亞原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_CRUDE_PROD_GABON` | 加蓬原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_CRUDE_PROD_IRAQ` | 伊拉克原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_CRUDE_PROD_KUWAIT` | 科威特原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_CRUDE_PROD_NIGERIA` | 尼日利亞原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_CRUDE_PROD_SAUDI` | 沙特原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_CRUDE_PROD_UAE` | 阿聯酋（2026-05 退出前的報告才有）原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
+| `IEA_CRUDE_PROD_ALGERIA` | 阿爾及利亞原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
+| `IEA_CRUDE_PROD_CONGO` | 剛果（布）原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
+| `IEA_CRUDE_PROD_EQ_GUINEA` | 赤道幾內亞原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
+| `IEA_CRUDE_PROD_GABON` | 加蓬原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
+| `IEA_CRUDE_PROD_IRAQ` | 伊拉克原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 3 |
+| `IEA_CRUDE_PROD_KUWAIT` | 科威特原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 3 |
+| `IEA_CRUDE_PROD_NIGERIA` | 尼日利亞原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 3 |
+| `IEA_CRUDE_PROD_SAUDI` | 沙特原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 3 |
+| `IEA_CRUDE_PROD_UAE` | 阿聯酋（2026-05 退出前的報告才有）原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 2 |
 | `IEA_CRUDE_PROD_OPEC8` | OPEC 有配額的成員國合計（OPEC-8）原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_CRUDE_PROD_OPEC9` | OPEC 有配額的成員國合計（含阿聯酋，2026-05 以前的報告）原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_CRUDE_PROD_IRAN` | 伊朗原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_CRUDE_PROD_LIBYA` | 利比亞原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_CRUDE_PROD_VENEZUELA` | 委內瑞拉原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
+| `IEA_CRUDE_PROD_IRAN` | 伊朗原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 2 |
+| `IEA_CRUDE_PROD_LIBYA` | 利比亞原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 2 |
+| `IEA_CRUDE_PROD_VENEZUELA` | 委內瑞拉原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 2 |
 | `IEA_CRUDE_PROD_OPEC` | OPEC 合計原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_CRUDE_PROD_AZERBAIJAN` | 阿塞拜疆原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_CRUDE_PROD_KAZAKHSTAN` | 哈薩克斯坦原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
+| `IEA_CRUDE_PROD_AZERBAIJAN` | 阿塞拜疆原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
+| `IEA_CRUDE_PROD_KAZAKHSTAN` | 哈薩克斯坦原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 3 |
 | `IEA_CRUDE_PROD_MEXICO` | 墨西哥原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_CRUDE_PROD_OMAN` | 阿曼原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_CRUDE_PROD_RUSSIA` | 俄羅斯原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
+| `IEA_CRUDE_PROD_OMAN` | 阿曼原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
+| `IEA_CRUDE_PROD_RUSSIA` | 俄羅斯原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 3 |
 | `IEA_CRUDE_PROD_OTHERS` | 其他合作國家（巴林、文萊、馬來西亞、蘇丹、南蘇丹）原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_CRUDE_PROD_NON_OPEC` | OPEC+ 裡的非 OPEC 國家合計原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_CRUDE_PROD_DEAL18` | 2022 年 11 月協議內的 18 國合計原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
+| `IEA_CRUDE_PROD_DEAL18` | 2022 年 11 月協議內的 18 國合計原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
 | `IEA_CRUDE_PROD_OPECPLUS` | OPEC+ 合計原油產量（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_TARGET_ALGERIA` | 阿爾及利亞Implied Target（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_TARGET_CONGO` | 剛果（布）Implied Target（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_TARGET_EQ_GUINEA` | 赤道幾內亞Implied Target（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_TARGET_GABON` | 加蓬Implied Target（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_TARGET_IRAQ` | 伊拉克Implied Target（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_TARGET_KUWAIT` | 科威特Implied Target（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_TARGET_NIGERIA` | 尼日利亞Implied Target（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_TARGET_SAUDI` | 沙特Implied Target（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_TARGET_UAE` | 阿聯酋（2026-05 退出前的報告才有）Implied Target（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
+| `IEA_TARGET_ALGERIA` | 阿爾及利亞Implied Target（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
+| `IEA_TARGET_CONGO` | 剛果（布）Implied Target（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
+| `IEA_TARGET_EQ_GUINEA` | 赤道幾內亞Implied Target（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
+| `IEA_TARGET_GABON` | 加蓬Implied Target（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
+| `IEA_TARGET_IRAQ` | 伊拉克Implied Target（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
+| `IEA_TARGET_KUWAIT` | 科威特Implied Target（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
+| `IEA_TARGET_NIGERIA` | 尼日利亞Implied Target（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
+| `IEA_TARGET_SAUDI` | 沙特Implied Target（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
+| `IEA_TARGET_UAE` | 阿聯酋（2026-05 退出前的報告才有）Implied Target（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
 | `IEA_TARGET_OPEC8` | OPEC 有配額的成員國合計（OPEC-8）Implied Target（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_TARGET_OPEC9` | OPEC 有配額的成員國合計（含阿聯酋，2026-05 以前的報告）Implied Target（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_TARGET_AZERBAIJAN` | 阿塞拜疆Implied Target（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_TARGET_KAZAKHSTAN` | 哈薩克斯坦Implied Target（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_TARGET_OMAN` | 阿曼Implied Target（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_TARGET_RUSSIA` | 俄羅斯Implied Target（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
+| `IEA_TARGET_AZERBAIJAN` | 阿塞拜疆Implied Target（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
+| `IEA_TARGET_KAZAKHSTAN` | 哈薩克斯坦Implied Target（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
+| `IEA_TARGET_OMAN` | 阿曼Implied Target（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
+| `IEA_TARGET_RUSSIA` | 俄羅斯Implied Target（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
 | `IEA_TARGET_OTHERS` | 其他合作國家（巴林、文萊、馬來西亞、蘇丹、南蘇丹）Implied Target（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_TARGET_NON_OPEC` | OPEC+ 裡的非 OPEC 國家合計Implied Target（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_TARGET_DEAL18` | 2022 年 11 月協議內的 18 國合計Implied Target（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
+| `IEA_TARGET_DEAL18` | 2022 年 11 月協議內的 18 國合計Implied Target（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
 | `IEA_CAPACITY_ALGERIA` | 阿爾及利亞可持續產能（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_CAPACITY_CONGO` | 剛果（布）可持續產能（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_CAPACITY_EQ_GUINEA` | 赤道幾內亞可持續產能（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
@@ -449,7 +449,7 @@ IEA / OPEC 的供需只用於和 EIA 口徑對照，不影響平衡表本身。O
 | `IEA_SUP_OECD_EUROPE` | OECD 歐洲石油供應（IEA） | mb/d | 季（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_DEM_OECD_ASIA` | OECD 亞洲大洋洲石油需求（IEA） | mb/d | 季（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_SUP_OECD_ASIA` | OECD 亞洲大洋洲石油供應（IEA） | mb/d | 季（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_DEM_OECD` | OECD 石油需求（IEA） | mb/d | 季（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
+| `IEA_DEM_OECD` | OECD 石油需求（IEA） | mb/d | 季（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
 | `IEA_SUP_OECD` | OECD 石油供應（IEA） | mb/d | 季（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_DEM_EURASIA` | 歐亞（前蘇聯）石油需求（IEA） | mb/d | 季（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_SUP_EURASIA` | 歐亞（前蘇聯）石油供應（IEA，不含 OPEC 成員） | mb/d | 季（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
@@ -519,28 +519,28 @@ IEA / OPEC 的供需只用於和 EIA 口徑對照，不影響平衡表本身。O
 | `IEA_DEM_KOREA` | 韓國石油需求（IEA） | mb/d | 季（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_DEM_MEXICO` | 墨西哥石油需求（IEA） | mb/d | 季（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_DEM_IRAN` | 伊朗石油需求（IEA） | mb/d | 季（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_PROD_US` | 美國石油產量（IEA，月度，含凝析油和 NGL） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_PROD_CANADA` | 加拿大石油產量（IEA，月度，含凝析油和 NGL） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
+| `IEA_PROD_US` | 美國石油產量（IEA，月度，含凝析油和 NGL） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 3 |
+| `IEA_PROD_CANADA` | 加拿大石油產量（IEA，月度，含凝析油和 NGL） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 3 |
 | `IEA_PROD_MEXICO` | 墨西哥石油產量（IEA，月度，含凝析油和 NGL） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_PROD_NORWAY` | 挪威石油產量（IEA，月度，含凝析油和 NGL） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
+| `IEA_PROD_NORWAY` | 挪威石油產量（IEA，月度，含凝析油和 NGL） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
 | `IEA_PROD_UK` | 英國石油產量（IEA，月度，含凝析油和 NGL） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_PROD_OECD` | OECD石油產量（IEA，月度，含凝析油和 NGL） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_PROD_RUSSIA` | 俄羅斯石油產量（IEA，月度，含凝析油和 NGL） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_PROD_KAZAKHSTAN` | 哈薩克斯坦石油產量（IEA，月度，含凝析油和 NGL） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_PROD_CHINA` | 中國石油產量（IEA，月度，含凝析油和 NGL） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_PROD_INDIA` | 印度石油產量（IEA，月度，含凝析油和 NGL） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_PROD_BRAZIL` | 巴西石油產量（IEA，月度，含凝析油和 NGL） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_PROD_ARGENTINA` | 阿根廷石油產量（IEA，月度，含凝析油和 NGL） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_PROD_GUYANA` | 圭亞那石油產量（IEA，月度，含凝析油和 NGL） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
+| `IEA_PROD_BRAZIL` | 巴西石油產量（IEA，月度，含凝析油和 NGL） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 3 |
+| `IEA_PROD_ARGENTINA` | 阿根廷石油產量（IEA，月度，含凝析油和 NGL） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 3 |
+| `IEA_PROD_GUYANA` | 圭亞那石油產量（IEA，月度，含凝析油和 NGL） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 3 |
 | `IEA_PROD_QATAR` | 卡塔爾石油產量（IEA，月度，含凝析油和 NGL） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_PROD_NONOECD` | 非 OECD（不含 OPEC 成員）石油產量（IEA，月度，含凝析油和 NGL） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_PROD_NON_OPEC` | 非 OPEC石油產量（IEA，月度，含凝析油和 NGL） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
+| `IEA_PROD_NON_OPEC` | 非 OPEC石油產量（IEA，月度，含凝析油和 NGL） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
 | `IEA_STK_AMERICAS_CRUDE` | OECD 美洲商業庫存：原油（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_STK_AMERICAS_GASOLINE` | OECD 美洲商業庫存：汽油（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_STK_AMERICAS_DISTILLATE` | OECD 美洲商業庫存：中間餾分油（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_STK_AMERICAS_RESID` | OECD 美洲商業庫存：燃料油（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_STK_AMERICAS_PRODUCTS` | OECD 美洲商業庫存：成品油合計（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_STK_AMERICAS_TOTAL` | OECD 美洲商業庫存：原油和成品油合計（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
+| `IEA_STK_AMERICAS_TOTAL` | OECD 美洲商業庫存：原油和成品油合計（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
 | `IEA_GSTK_AMERICAS_CRUDE` | OECD 美洲政府庫存：原油（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_GSTK_AMERICAS_PRODUCTS` | OECD 美洲政府庫存：成品油（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_STK_EUROPE_CRUDE` | OECD 歐洲商業庫存：原油（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
@@ -548,7 +548,7 @@ IEA / OPEC 的供需只用於和 EIA 口徑對照，不影響平衡表本身。O
 | `IEA_STK_EUROPE_DISTILLATE` | OECD 歐洲商業庫存：中間餾分油（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_STK_EUROPE_RESID` | OECD 歐洲商業庫存：燃料油（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_STK_EUROPE_PRODUCTS` | OECD 歐洲商業庫存：成品油合計（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_STK_EUROPE_TOTAL` | OECD 歐洲商業庫存：原油和成品油合計（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
+| `IEA_STK_EUROPE_TOTAL` | OECD 歐洲商業庫存：原油和成品油合計（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
 | `IEA_GSTK_EUROPE_CRUDE` | OECD 歐洲政府庫存：原油（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_GSTK_EUROPE_PRODUCTS` | OECD 歐洲政府庫存：成品油（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_STK_ASIA_CRUDE` | OECD 亞洲大洋洲商業庫存：原油（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
@@ -556,33 +556,33 @@ IEA / OPEC 的供需只用於和 EIA 口徑對照，不影響平衡表本身。O
 | `IEA_STK_ASIA_DISTILLATE` | OECD 亞洲大洋洲商業庫存：中間餾分油（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_STK_ASIA_RESID` | OECD 亞洲大洋洲商業庫存：燃料油（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_STK_ASIA_PRODUCTS` | OECD 亞洲大洋洲商業庫存：成品油合計（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_STK_ASIA_TOTAL` | OECD 亞洲大洋洲商業庫存：原油和成品油合計（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
+| `IEA_STK_ASIA_TOTAL` | OECD 亞洲大洋洲商業庫存：原油和成品油合計（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
 | `IEA_GSTK_ASIA_CRUDE` | OECD 亞洲大洋洲政府庫存：原油（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_GSTK_ASIA_PRODUCTS` | OECD 亞洲大洋洲政府庫存：成品油（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_STK_OECD_CRUDE` | OECD商業庫存：原油（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_STK_OECD_GASOLINE` | OECD商業庫存：汽油（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_STK_OECD_DISTILLATE` | OECD商業庫存：中間餾分油（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
+| `IEA_STK_OECD_CRUDE` | OECD商業庫存：原油（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
+| `IEA_STK_OECD_GASOLINE` | OECD商業庫存：汽油（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
+| `IEA_STK_OECD_DISTILLATE` | OECD商業庫存：中間餾分油（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
 | `IEA_STK_OECD_RESID` | OECD商業庫存：燃料油（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_STK_OECD_PRODUCTS` | OECD商業庫存：成品油合計（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_STK_OECD_TOTAL` | OECD商業庫存：原油和成品油合計（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
+| `IEA_STK_OECD_PRODUCTS` | OECD商業庫存：成品油合計（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
+| `IEA_STK_OECD_TOTAL` | OECD商業庫存：原油和成品油合計（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 6 |
 | `IEA_GSTK_OECD_CRUDE` | OECD政府庫存：原油（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_GSTK_OECD_PRODUCTS` | OECD政府庫存：成品油（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_GSTK_OECD_TOTAL` | OECD 政府庫存合計（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_RUNS_OECD_AMERICAS` | OECD 美洲煉廠原油加工量（IEA，含未來幾個月的預估） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_RUNS_OECD_EUROPE` | OECD 歐洲煉廠原油加工量（IEA，含未來幾個月的預估） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_RUNS_OECD_ASIA` | OECD 亞洲大洋洲煉廠原油加工量（IEA，含未來幾個月的預估） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_RUNS_OECD` | OECD煉廠原油加工量（IEA，含未來幾個月的預估） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
+| `IEA_GSTK_OECD_TOTAL` | OECD 政府庫存合計（IEA） | mb | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 3 |
+| `IEA_RUNS_OECD_AMERICAS` | OECD 美洲煉廠原油加工量（IEA，含未來幾個月的預估） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 煉廠 1 |
+| `IEA_RUNS_OECD_EUROPE` | OECD 歐洲煉廠原油加工量（IEA，含未來幾個月的預估） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 煉廠 1 |
+| `IEA_RUNS_OECD_ASIA` | OECD 亞洲大洋洲煉廠原油加工量（IEA，含未來幾個月的預估） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 煉廠 1 |
+| `IEA_RUNS_OECD` | OECD煉廠原油加工量（IEA，含未來幾個月的預估） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 煉廠 1 |
 | `IEA_RUNS_EURASIA` | 歐亞（前蘇聯）煉廠原油加工量（IEA，含未來幾個月的預估） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_RUNS_NONOECD_EUROPE` | 非 OECD 歐洲煉廠原油加工量（IEA，含未來幾個月的預估） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_RUNS_CHINA` | 中國煉廠原油加工量（IEA，含未來幾個月的預估） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_RUNS_OTHER_ASIA` | 亞洲其他煉廠原油加工量（IEA，含未來幾個月的預估） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
+| `IEA_RUNS_CHINA` | 中國煉廠原油加工量（IEA，含未來幾個月的預估） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 煉廠 1 |
+| `IEA_RUNS_OTHER_ASIA` | 亞洲其他煉廠原油加工量（IEA，含未來幾個月的預估） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 煉廠 1 |
 | `IEA_RUNS_LATAM` | 拉丁美洲煉廠原油加工量（IEA，含未來幾個月的預估） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_RUNS_MIDEAST` | 中東煉廠原油加工量（IEA，含未來幾個月的預估） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
+| `IEA_RUNS_MIDEAST` | 中東煉廠原油加工量（IEA，含未來幾個月的預估） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 煉廠 1 |
 | `IEA_RUNS_AFRICA` | 非洲煉廠原油加工量（IEA，含未來幾個月的預估） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_RUNS_NONOECD` | 非 OECD煉廠原油加工量（IEA，含未來幾個月的預估） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_RUNS_WORLD` | 全球煉廠原油加工量（IEA，含未來幾個月的預估） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
+| `IEA_RUNS_NONOECD` | 非 OECD煉廠原油加工量（IEA，含未來幾個月的預估） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 煉廠 1 |
+| `IEA_RUNS_WORLD` | 全球煉廠原油加工量（IEA，含未來幾個月的預估） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 煉廠 1 |
 | `IEA_MARGIN_NWE_LS_HSK` | IEA 煉油毛利指標：西北歐 輕質低硫簡單型 | USD/bbl | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_MARGIN_NWE_LS_CRK` | IEA 煉油毛利指標：西北歐 輕質低硫裂化 | USD/bbl | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
+| `IEA_MARGIN_NWE_LS_CRK` | IEA 煉油毛利指標：西北歐 輕質低硫裂化 | USD/bbl | 月（按報告期保存：補錄歷史報告時填發佈日期） | 煉廠 1 |
 | `IEA_MARGIN_NWE_LS_CRK_PC` | IEA 煉油毛利指標：西北歐 輕質低硫裂化 + 石化 | USD/bbl | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_MARGIN_NWE_MS_CRK` | IEA 煉油毛利指標：西北歐 中質含硫裂化 | USD/bbl | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_MARGIN_NWE_MS_CRK_PC` | IEA 煉油毛利指標：西北歐 中質含硫裂化 + 石化 | USD/bbl | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
@@ -596,22 +596,22 @@ IEA / OPEC 的供需只用於和 EIA 口徑對照，不影響平衡表本身。O
 | `IEA_MARGIN_USMW_HS_COK` | IEA 煉油毛利指標：美國中西部 重質含硫焦化 | USD/bbl | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_MARGIN_SGP_LS_CRK` | IEA 煉油毛利指標：新加坡 輕質低硫裂化 | USD/bbl | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_MARGIN_SGP_LS_CRK_PC` | IEA 煉油毛利指標：新加坡 輕質低硫裂化 + 石化 | USD/bbl | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_MARGIN_SGP_MS_CRK` | IEA 煉油毛利指標：新加坡 中質含硫裂化 | USD/bbl | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
+| `IEA_MARGIN_SGP_MS_CRK` | IEA 煉油毛利指標：新加坡 中質含硫裂化 | USD/bbl | 月（按報告期保存：補錄歷史報告時填發佈日期） | 煉廠 1 |
 | `IEA_MARGIN_SGP_MS_CRK_PC` | IEA 煉油毛利指標：新加坡 中質含硫裂化 + 石化 | USD/bbl | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_RU_EXP_EU` | 俄羅斯石油出口：歐盟（IEA） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_RU_EXP_UKUS` | 俄羅斯石油出口：英美（IEA） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_RU_EXP_TURKIYE` | 俄羅斯石油出口：土耳其（IEA） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_RU_EXP_CHINA` | 俄羅斯石油出口：中國（IEA） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_RU_EXP_INDIA` | 俄羅斯石油出口：印度（IEA） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
+| `IEA_RU_EXP_CHINA` | 俄羅斯石油出口：中國（IEA） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 3 |
+| `IEA_RU_EXP_INDIA` | 俄羅斯石油出口：印度（IEA） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 3 |
 | `IEA_RU_EXP_OECD_ASIA` | 俄羅斯石油出口：OECD 亞洲（IEA） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_RU_EXP_MIDEAST` | 俄羅斯石油出口：中東（IEA） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_RU_EXP_AFRICA` | 俄羅斯石油出口：非洲（IEA） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_RU_EXP_LATAM` | 俄羅斯石油出口：拉丁美洲（IEA） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_RU_EXP_OTHER` | 俄羅斯石油出口：其他（IEA） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_RU_EXP_UNKNOWN` | 俄羅斯石油出口：去向不明（IEA） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_RU_EXP_TOTAL` | 俄羅斯石油出口：合計（IEA） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_RU_EXP_CRUDE` | 俄羅斯石油出口：原油（IEA） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
-| `IEA_RU_EXP_PRODUCTS` | 俄羅斯石油出口：成品油（IEA） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
+| `IEA_RU_EXP_TOTAL` | 俄羅斯石油出口：合計（IEA） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 2 |
+| `IEA_RU_EXP_CRUDE` | 俄羅斯石油出口：原油（IEA） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
+| `IEA_RU_EXP_PRODUCTS` | 俄羅斯石油出口：成品油（IEA） | mb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
 
 ### 煉廠檢修（諮詢機構）
 
