@@ -14,12 +14,16 @@
 """
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import logging
 import smtplib
 import ssl
+import time
 from datetime import timedelta
 from email.message import EmailMessage
-from urllib.parse import urlsplit
+from urllib.parse import quote_plus, urlsplit
 
 import httpx
 from sqlalchemy import select
@@ -48,6 +52,25 @@ def job_channels(cfg: Config, job: JobDef) -> list[str]:
     return [c.code for c in cfg.notifications.channels if c.default]
 
 
+def dingtalk_secret_name(channel: ChannelDef) -> str:
+    """釘釘「加簽」密鑰的名字，跟著地址的名字走：NOTIFY_DINGTALK_WEBHOOK_OPS → NOTIFY_DINGTALK_SECRET_OPS。"""
+    return credential_name(channel).replace("NOTIFY_DINGTALK_WEBHOOK", "NOTIFY_DINGTALK_SECRET", 1)
+
+
+def dingtalk_signed(url: str, secret: str, now_ms: int | None = None) -> str:
+    """釘釘機器人的「加簽」：地址後面加 timestamp（毫秒）和 sign = base64(HMAC-SHA256(密鑰, "時間戳\n密鑰"))。
+    簽名一小時內有效，所以每次發送時現算。"""
+    stamp = str(now_ms if now_ms is not None else int(time.time() * 1000))
+    digest = hmac.new(secret.encode(), f"{stamp}\n{secret}".encode(), hashlib.sha256).digest()
+    joiner = "&" if "?" in url else "?"
+    return f"{url}{joiner}timestamp={stamp}&sign={quote_plus(base64.b64encode(digest).decode())}"
+
+
+# 釘釘回 200 但拒收時的錯誤碼。310000 是安全設置沒通過（關鍵詞、加簽、IP 白名單三種之一，errmsg 會說是哪種）
+DINGTALK_ERRORS = {310000: "釘釘的安全設置沒通過", 300001: "釘釘說機器人地址（access_token）不對",
+                   130101: "發得太快，釘釘每個機器人每分鐘最多 20 條"}
+
+
 def is_configured(channel: ChannelDef) -> bool:
     return bool(credentials.get(credential_name(channel)))
 
@@ -72,6 +95,10 @@ def _send_webhook(channel: ChannelDef, title: str, body: str, extra: dict) -> st
     parts = urlsplit(url)
     if parts.scheme != "https" and parts.hostname not in ("127.0.0.1", "localhost"):
         return "地址必須以 https:// 開頭"
+    if channel.type == "dingtalk":
+        secret = credentials.get(dingtalk_secret_name(channel))
+        if secret:
+            url = dingtalk_signed(url, secret)
     try:
         response = httpx.post(url, json=_payload(channel.type, title, body, extra), timeout=TIMEOUT)
     except httpx.HTTPError as exc:
@@ -81,9 +108,14 @@ def _send_webhook(channel: ChannelDef, title: str, body: str, extra: dict) -> st
     try:    # 企業微信 / 釘釘 / 飛書：狀態碼 200 也可能是失敗，要看回覆裡的 errcode / code
         reply = response.json()
         code = reply.get("errcode", reply.get("code", 0)) if isinstance(reply, dict) else 0
+        why = str(reply.get("errmsg") or reply.get("msg") or "")[:120] if isinstance(reply, dict) else ""
     except ValueError:
-        code = 0
-    return "ok" if code in (0, None) else f"對方拒絕了這條消息（錯誤碼 {code}）"
+        code, why = 0, ""
+    if code in (0, None):
+        return "ok"
+    known = DINGTALK_ERRORS.get(code) if channel.type == "dingtalk" else None
+    detail = f"：{credentials.redact(why)}" if why else ""
+    return f"{known}（錯誤碼 {code}{detail}）" if known else f"對方拒絕了這條消息（錯誤碼 {code}{detail}）"
 
 
 def _send_email(channel: ChannelDef, title: str, body: str) -> str:

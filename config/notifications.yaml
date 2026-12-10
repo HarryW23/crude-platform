@@ -9,6 +9,8 @@
 #   地址和密碼不寫在這裡。群機器人的地址本身就是密鑰，用下面的命令保存（輸入不回顯）：
 #     crudelab secret set NOTIFY_WECOM_WEBHOOK       企業微信群機器人
 #     crudelab secret set NOTIFY_DINGTALK_WEBHOOK    釘釘群機器人（安全設置選「自定義關鍵詞」，關鍵詞填 crudelab）
+#     crudelab secret set NOTIFY_DINGTALK_SECRET     釘釘群機器人的安全設置選「加簽」時，再保存這個密鑰（SEC 開頭）
+#                                                    兩種安全設置可以同時開；專屬釘釘（定製客戶端）的機器人地址域名不同，照樣填
 #     crudelab secret set NOTIFY_FEISHU_WEBHOOK      飛書群機器人
 #     crudelab secret set NOTIFY_SLACK_WEBHOOK       Slack
 #     crudelab secret set NOTIFY_WEBHOOK_URL         自定義地址（收到一個 JSON）

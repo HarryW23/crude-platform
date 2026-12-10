@@ -34,6 +34,7 @@ KNOWN: dict[str, str] = {
     "DATABASE_URL": "數據庫連接串（用 PostgreSQL 時含密碼）",
     "NOTIFY_WECOM_WEBHOOK": "通知：企業微信群機器人的地址",
     "NOTIFY_DINGTALK_WEBHOOK": "通知：釘釘群機器人的地址",
+    "NOTIFY_DINGTALK_SECRET": "通知：釘釘群機器人「加簽」的密鑰（SEC 開頭；安全設置用加簽時才要）",
     "NOTIFY_FEISHU_WEBHOOK": "通知：飛書群機器人的地址",
     "NOTIFY_SLACK_WEBHOOK": "通知：Slack 的 incoming webhook 地址",
     "NOTIFY_WEBHOOK_URL": "通知：自定義接收地址",
@@ -47,7 +48,8 @@ KNOWN: dict[str, str] = {
 }
 # 同一種通知可以有好幾個群（#44）：這幾個名字可以加後綴，例如 NOTIFY_WECOM_WEBHOOK_TRADING，
 # 在 notifications.yaml 的渠道上用 credential 指定。後綴只能是大寫字母、數字（1–24 位），以免和別的名字混淆。
-VARIANT_BASES = ("NOTIFY_WECOM_WEBHOOK", "NOTIFY_DINGTALK_WEBHOOK", "NOTIFY_FEISHU_WEBHOOK", "NOTIFY_SLACK_WEBHOOK",
+VARIANT_BASES = ("NOTIFY_WECOM_WEBHOOK", "NOTIFY_DINGTALK_WEBHOOK", "NOTIFY_DINGTALK_SECRET", "NOTIFY_FEISHU_WEBHOOK",
+                 "NOTIFY_SLACK_WEBHOOK",
                  "NOTIFY_WEBHOOK_URL", "SMTP_PASSWORD")
 _VARIANT = re.compile(r"^(" + "|".join(VARIANT_BASES) + r")_([A-Z0-9]{1,24})$")
 MASK = "***"

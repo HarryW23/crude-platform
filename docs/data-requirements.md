@@ -502,6 +502,7 @@ IEA / OPEC 的供需只用於和 EIA 口徑對照，不影響平衡表本身。O
 | `DATABASE_URL` | 數據庫連接串（用 PostgreSQL 時含密碼） |
 | `NOTIFY_WECOM_WEBHOOK` | 通知：企業微信群機器人的地址 |
 | `NOTIFY_DINGTALK_WEBHOOK` | 通知：釘釘群機器人的地址 |
+| `NOTIFY_DINGTALK_SECRET` | 通知：釘釘群機器人「加簽」的密鑰（SEC 開頭；安全設置用加簽時才要） |
 | `NOTIFY_FEISHU_WEBHOOK` | 通知：飛書群機器人的地址 |
 | `NOTIFY_SLACK_WEBHOOK` | 通知：Slack 的 incoming webhook 地址 |
 | `NOTIFY_WEBHOOK_URL` | 通知：自定義接收地址 |

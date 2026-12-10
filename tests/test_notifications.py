@@ -332,3 +332,38 @@ def test_suffixed_notify_secrets_are_stored_listed_and_redacted(monkeypatch, cap
     assert main(["secret", "set", "EIA_API_KEY_EXTRA", "--stdin"]) == 1        # 只有通知類的可以加後綴
     with pytest.raises(KeyError):
         credentials.get("NOTIFY_WECOM_WEBHOOK_lower")
+
+
+def test_dingtalk_signed_robot_and_readable_rejections(cfg, session, monkeypatch, outbox):
+    """釘釘機器人的安全設置選「加簽」：保存了 NOTIFY_DINGTALK_SECRET 就在地址後面帶上時間戳和簽名（每次現算）。
+    沒保存就照舊只發（安全設置用「自定義關鍵詞」）。釘釘回 200 但拒收時，說清楚是哪種原因。"""
+    import base64
+    import hashlib
+    import hmac
+    from urllib.parse import parse_qs, urlsplit
+    secret = "SEC" + "0123456789abcdef" * 4                        # 假密鑰  # secret-scan: ok
+    url = notifications.dingtalk_signed("https://oapi.dingtalk.com/robot/send?access_token=abc", secret, 1796900000123)
+    query = parse_qs(urlsplit(url).query)
+    expected = base64.b64encode(hmac.new(secret.encode(), f"1796900000123\n{secret}".encode(),
+                                         hashlib.sha256).digest()).decode()
+    assert query["access_token"] == ["abc"] and query["timestamp"] == ["1796900000123"] and query["sign"] == [expected]
+    assert notifications.dingtalk_signed("https://ding.example.com/send", secret, 1).startswith(
+        "https://ding.example.com/send?timestamp=1&sign=")                # 專屬釘釘的地址可能不帶參數
+
+    channel = ChannelDef(code="DINGTALK", name_zh="釘釘群", type="dingtalk")
+    monkeypatch.setenv("NOTIFY_DINGTALK_WEBHOOK", "https://oapi.dingtalk.com/robot/send?access_token=abc")
+    assert notifications._send_webhook(channel, "t", "b", {}) == "ok"
+    assert "sign=" not in outbox[-1]["url"]                              # 沒有加簽密鑰：只發
+    monkeypatch.setenv("NOTIFY_DINGTALK_SECRET", secret)
+    assert notifications._send_webhook(channel, "t", "b", {}) == "ok"
+    assert "&timestamp=" in outbox[-1]["url"] and "&sign=" in outbox[-1]["url"]
+    assert outbox[-1]["json"]["text"]["content"].startswith("【crudelab】t")
+
+    ops = ChannelDef(code="OPS", name_zh="運維群", type="dingtalk", credential="NOTIFY_DINGTALK_WEBHOOK_OPS")
+    assert notifications.dingtalk_secret_name(ops) == "NOTIFY_DINGTALK_SECRET_OPS"   # 好幾個群：密鑰跟著後綴走
+
+    def rejecting(url, json=None, timeout=None):
+        return httpx.Response(200, json={"errcode": 310000, "errmsg": "sign not match"},
+                              request=httpx.Request("POST", url))
+    monkeypatch.setattr(httpx, "post", rejecting)
+    assert notifications._send_webhook(channel, "t", "b", {}) == "釘釘的安全設置沒通過（錯誤碼 310000：sign not match）"
