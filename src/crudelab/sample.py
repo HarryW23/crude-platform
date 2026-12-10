@@ -94,9 +94,11 @@ def write_sample_workbook(path: Path, days: int = 60, seed: int = 7, end: date =
 
     ws5 = wb.create_sheet("中國")           # 中國市場：國慶假期沒有數據
     ws5.append(["日期", "SC M1", "SC M3", "美元人民幣", "山東汽油92", "山東柴油0", "山東液化氣", "山東石油焦",
-                "上期所瀝青主力", "山東柴油濱州", "山東瀝青海韻"])
+                "上期所瀝青主力", "山東柴油濱州", "山東瀝青海韻", "丙烯CFR中國"])
     bitumen = random.Random(seed + 3)       # 另起一個隨機序列：加這一列不改動其他列的數
     spot = random.Random(seed + 4)          # 山東地煉模型用的柴油、瀝青現貨（同上）
+    # 山東地煉模型的丙烯（同上）。油漿（渣油）故意不給：模型在它有數之前用瀝青頂替
+    propylene = random.Random(seed + 6)
     for i, day in enumerate(dates):
         if date(2026, 10, 1) <= day <= date(2026, 10, 7):
             continue
@@ -105,7 +107,8 @@ def write_sample_workbook(path: Path, days: int = 60, seed: int = 7, end: date =
                     round(brent[i] * 105 + 900 + rng.gauss(0, 40)), round(brent[i] * 95 + 500 + rng.gauss(0, 40)),
                     round(4800 + rng.gauss(0, 60)), round(2400 + rng.gauss(0, 50)),
                     round(brent[i] * 45 + 400 + bitumen.gauss(0, 30)),
-                    round(brent[i] * 95 + 380 + spot.gauss(0, 40)), round(brent[i] * 45 + 430 + spot.gauss(0, 30))])
+                    round(brent[i] * 95 + 380 + spot.gauss(0, 40)), round(brent[i] * 45 + 430 + spot.gauss(0, 30)),
+                    round(850 + propylene.gauss(0, 10))])
 
     _balance_sheets(wb, rng, end)
     _back_months(wb, dates, curves)

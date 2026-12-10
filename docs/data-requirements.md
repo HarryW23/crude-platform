@@ -262,7 +262,7 @@ WS 點折成 美元/桶 還需要 Worldscale 每年的基準費率，見下面�
 | `SD_BITUMEN_HONGRUN` | 山東 70# 瀝青（弘潤） | CNY/t | 日 | （目前沒有指標用到） |
 | `SD_NAPHTHA_SR` | 山東直餾石腦油 | CNY/t | 日 | 煉廠 1 |
 | `SD_NAPHTHA_HT` | 山東加氫石腦油 | CNY/t | 日 | 煉廠 1 |
-| `SD_RESID_HS` | 山東高硫非標渣油 | CNY/t | 日 | 煉廠 1 |
+| `SD_RESID_HS` | 山東高硫非標渣油 | CNY/t | 日 | 煉廠 5 |
 | `SD_MTBE` | 山東 MTBE | CNY/t | 日 | 煉廠 1 |
 | `SD_BENZENE` | 山東純苯 | CNY/t | 日 | 煉廠 1 |
 | `FRT_ME_CN` | 中東→中國原油運費（隆眾） | USD/bbl | 日 | 地域價差 1 |
@@ -313,7 +313,7 @@ WS 點折成 美元/桶 還需要 Worldscale 每年的基準費率，見下面�
 | `RDAM_JET` | 鹿特丹航煤 | USD/t | 日 | （目前沒有指標用到） |
 | `LZ_SD_GM_ACTUAL` | 隆眾山東地煉成品油實際毛利（月） | CNY/t | 月（只對當期生效：日期記適用期間的 1 日，例如官價記裝船月） | （目前沒有指標用到） |
 | `CN_TEAPOT_CRUDE_USE` | 傳統獨立煉廠原油實際消費量 | wt | 月（只對當期生效：日期記適用期間的 1 日，例如官價記裝船月） | （目前沒有指標用到） |
-| `PROPYLENE_CFR_CHINA` | 丙烯 CFR 中國 | USD/t | 日 | （目前沒有指標用到） |
+| `PROPYLENE_CFR_CHINA` | 丙烯 CFR 中國 | USD/t | 日 | 煉廠 4 |
 | `ESPO_DES_SD` | ESPO 山東到岸價 | USD/bbl | 日 | 煉廠 1、地域價差 2 |
 | `ESPO_DES_SD_DIFF` | ESPO 山東到岸升貼水 | USD/bbl | 日 | 地域價差 1 |
 | `ESPO_DES_SD_CNY` | ESPO 山東到岸價（人民幣） | CNY/t | 日 | 煉廠 2、地域價差 1 |

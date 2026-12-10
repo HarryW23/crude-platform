@@ -510,7 +510,8 @@ class IndicatorEngine:
         # 只寫在 gate(x, 開關) 第一個參數裡的名字，沒有數也不算「缺輸入」：gate 的用處就是開關為 0 的日子不看 x
         # （例如已退出協議的成員，配額、產量從來沒填過）。它在那些日子記 0；開關不是 0 的日子照樣沒有結果。
         # 同一個名字在 gate 外面也用到時，空值照常傳下去，那幾天沒有結果，和原來一樣
-        gated = set(fx.names_inside(ind.formula, "gate"))
+        # before_start(x, v) 裡的名字同理：x 還沒有數的日子按 v 算，從來沒有數也一樣
+        gated = set(fx.names_inside(ind.formula, "gate")) | set(fx.names_inside(ind.formula, "before_start"))
         if any(values.empty for name, values in env.items() if name not in gated):
             result = _empty()
         else:

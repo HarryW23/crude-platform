@@ -450,7 +450,7 @@ def test_every_chat_tool_runs_on_real_data(loaded, cfg):
         result = chat._r(chat.TOOLS[name][0](ctx, **args))
         assert json.dumps(result, ensure_ascii=False, default=str)          # 結果能序列化給模型
     margin = chat._r(chat.tool_what_if(ctx, **calls["what_if"]))["compared"][0]["rows"][0]
-    assert margin["change"] == pytest.approx(-100)                           # 加工費 +100 → 毛利 −100
+    assert margin["change"] == pytest.approx(-200)                           # 加工費 200 → 400，毛利 −200
     assert chat.tool_get_refinery(ctx, "CN_FUEL_SD")["components"][-1]["label"] == "毛利"
     with pytest.raises(chat.ToolError, match="至少要給一項假設"):
         chat.tool_what_if(ctx)
