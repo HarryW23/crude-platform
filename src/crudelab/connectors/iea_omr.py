@@ -394,12 +394,26 @@ def _opec_plus_pdf(pages: list[str]) -> list[list] | None:
 
 def read_pdf(path: Path) -> dict[str, list[list]]:
     """{工作表名: 格子}：Table 1（全球需求、供應，分季度）和 OPEC+ 表（產量、目標）。"""
+    from . import iea_tables
     pages = _pdf_pages(path)
-    out = {TABLE1_SHEET: _table1(pages)}
+    table1 = _table1(pages)
+    out = {TABLE1_SHEET: table1}
     opec_plus = _opec_plus_pdf(pages)
     if opec_plus is not None:
         out[SHEET] = opec_plus
-    return out
+    try:
+        more = iea_tables.read_all(pages)              # 後面的統計表：有哪張讀哪張
+    except iea_tables.TableError as exc:
+        raise IeaOmrError(str(exc)) from None
+    # Table 1 的全球供應只到已經過去的季度；Table 1b（2026-05 那期起）有以後各季度的：補上
+    forecast = next((row for row in more.get("IEA Table 1b", [])[1:] if row[0] == "IEA_WORLD_SUPPLY_FC"), None)
+    if forecast is not None:
+        by_period = dict(zip(more["IEA Table 1b"][0][1:], forecast[1:], strict=True))
+        supply = table1[2]
+        for i, period in enumerate(table1[0][1:], 1):
+            if supply[i] is None and by_period.get(period) is not None:
+                supply[i] = by_period[period]
+    return {**out, **more}
 
 
 # ------------------------------ 可持續產能 → 參數 ------------------------------

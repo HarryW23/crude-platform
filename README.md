@@ -537,13 +537,29 @@ IEA 官網有人機驗證，平台不自己下載。IEA 的東西分兩種，都
 | 文件 | 什麼時候有 | 平台讀什麼 |
 |---|---|---|
 | 報告頁存成 HTML | 發佈當天（日期見官網 Oil Market Report 頁的 Release schedule） | OPEC+ 表：IEA 估計的各國產量、Implied Target、可持續產能 |
-| 完整月報 PDF（報告頁上的 Download PDF） | 發佈三個月後公開 | Table 1 的全球需求、全球供應（分季度）；OPEC+ 表的產量和 Implied Target |
+| 完整月報 PDF（報告頁上的 Download PDF） | 發佈三個月後公開 | Table 1 的全球需求、全球供應（分季度）；OPEC+ 表的產量和 Implied Target；後面的統計表（見下） |
 
 存 HTML：打開那一期的報告頁，等表格加載出來，右鍵「另存為」，保存類型選「網頁，僅 HTML」（存下來沒有那張表的話
 改選「網頁，全部」）。報告期取頁面上的 Published 日期（PDF 取第一頁的日期），補錄舊報告直接上傳，從早到晚依次導。
 
 全球需求、供應（`IEA_WORLD_DEMAND`、`IEA_WORLD_SUPPLY`，季度）只有 PDF 裡有，所以永遠比最新一期晚三個月；
-全球供應只有已經過去的季度有數（IEA 不預測 OPEC 的原油產量）。PDF 裡各國的產能只有一位小數，不存也不改參數。
+全球供應以後各季度的數來自 Table 1b（2026-05 那期起才有）。PDF 裡各國的產能只有一位小數，不存也不改參數。
+
+PDF 後面的統計表也一起讀（`connectors/iea_tables.py`，序列在 `config/master/series/iea_tables.yaml`，169 條，都按報告期保存）：
+
+| 表 | 內容 | 頻率 | 序列前綴 |
+|---|---|---|---|
+| Table 1 其餘各行 | 分地區的需求、供應，OPEC 原油和 NGL，庫存變化，對 OPEC 原油的需求 | 季度 | `IEA_DEM_` `IEA_SUP_` `IEA_STKCH_` `IEA_CALL_OPEC` |
+| Table 1b（2026-05 起） | OPEC+ 各國原油、非 OPEC+ 供應、全球供應，都含預測 | 季度 | `IEA_FC_CRUDE_` `IEA_SUP_…OPECPLUS` |
+| Table 2 | 12 個主要消費國的需求（中、美、印、日、韓等） | 季度 | `IEA_DEM_` |
+| Table 3 | 主要非 OPEC 產油國的石油產量 | 月度（每期 3 個月） | `IEA_PROD_` |
+| Table 4 | OECD 商業庫存（分地區、分原油和各成品油）和政府庫存 | 月度（每期 5 個月 + 前三年同月） | `IEA_STK_` `IEA_GSTK_` |
+| 正文的煉廠表 | 全球煉廠原油加工量（分地區，含未來幾個月的預估） | 月度 | `IEA_RUNS_` |
+| Table 15 | IEA 煉油毛利指標（西北歐、地中海、美灣、美國中西部、新加坡） | 月度（每期 6 個月） | `IEA_MARGIN_` |
+| Table 18 | 俄羅斯石油出口（分去向、分原油和成品油） | 月度（每期 14 個月） | `IEA_RU_EXP_` |
+
+月度的表每期只帶最近幾個月，歷史靠一期一期攢：所以舊報告值得從早導起。有合計的表都拿合計核對，對不上整個文件不導入；
+某一期沒有某張表（刪節版、舊報告）就跳過那張表。
 
 讀成三組序列（`config/master/series/iea_opec.yaml`，千桶/日，按報告期保存），只存不用：IEA 的產量和 OPEC 月報的
 二手來源口徑不同，分開存。合計和分項對不上就整個不導入。沙特、伊拉克、科威特、阿聯酋的可持續產能和參數

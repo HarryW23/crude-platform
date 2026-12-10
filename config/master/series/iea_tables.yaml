@@ -1,0 +1,344 @@
+# IEA 月報完整 PDF 後面的統計表（connectors/iea_tables.py）。這個文件是生成的，不要手改：
+# 要加減序列，改 connectors/iea_tables.py 裡各張表的登記，再照 series_yaml 的說明重新生成。
+# PDF 在發佈三個月後公開（報告頁上的 Download PDF），在後台導入頁上傳。全部按報告期保存：每期都會修訂。
+# 季度序列記在季度第一天；月度序列每期只帶最近幾個月，歷史靠一期一期攢。
+
+series:
+  - {code: IEA_DEM_OECD_AMERICAS, name_zh: "OECD 美洲石油需求（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_SUP_OECD_AMERICAS, name_zh: "OECD 美洲石油供應（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_DEM_OECD_EUROPE, name_zh: "OECD 歐洲石油需求（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_SUP_OECD_EUROPE, name_zh: "OECD 歐洲石油供應（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_DEM_OECD_ASIA, name_zh: "OECD 亞洲大洋洲石油需求（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_SUP_OECD_ASIA, name_zh: "OECD 亞洲大洋洲石油供應（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_DEM_OECD, name_zh: "OECD 石油需求（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_SUP_OECD, name_zh: "OECD 石油供應（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_DEM_EURASIA, name_zh: "歐亞（前蘇聯）石油需求（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_SUP_EURASIA, name_zh: "歐亞（前蘇聯）石油供應（IEA，不含 OPEC 成員）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_DEM_NONOECD_EUROPE, name_zh: "非 OECD 歐洲石油需求（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_SUP_NONOECD_EUROPE, name_zh: "非 OECD 歐洲石油供應（IEA，不含 OPEC 成員）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_SUP_CHINA, name_zh: "中國石油供應（IEA，不含 OPEC 成員）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_DEM_OTHER_ASIA, name_zh: "亞洲其他石油需求（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_SUP_OTHER_ASIA, name_zh: "亞洲其他石油供應（IEA，不含 OPEC 成員）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_DEM_LATAM, name_zh: "拉丁美洲石油需求（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_SUP_LATAM, name_zh: "拉丁美洲石油供應（IEA，不含 OPEC 成員）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_DEM_MIDEAST, name_zh: "中東石油需求（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_SUP_MIDEAST, name_zh: "中東石油供應（IEA，不含 OPEC 成員）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_DEM_AFRICA, name_zh: "非洲石油需求（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_SUP_AFRICA, name_zh: "非洲石油供應（IEA，不含 OPEC 成員）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_DEM_NONOECD, name_zh: "非 OECD 石油需求（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_SUP_NONOECD, name_zh: "非 OECD 石油供應（IEA，不含 OPEC 成員）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_SUP_PROCESSING_GAINS, name_zh: "煉廠加工增益（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_SUP_BIOFUELS, name_zh: "全球生物燃料產量（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_SUP_NON_OPEC, name_zh: "非 OPEC 石油供應（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_SUP_OPEC_CRUDE, name_zh: "OPEC 原油產量（IEA，季度）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_SUP_OPEC_NGL, name_zh: "OPEC NGL 產量（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_SUP_OPEC, name_zh: "OPEC 石油供應（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_STKCH_OECD_INDUSTRY, name_zh: "OECD 商業庫存變化（IEA，季度）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_STKCH_OECD_GOVT, name_zh: "OECD 政府庫存變化（IEA，季度）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_STKCH_OECD, name_zh: "OECD 庫存變化合計（IEA，季度）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_STKCH_FLOATING, name_zh: "浮倉和在途原油變化（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_STKCH_MISC, name_zh: "平衡項（IEA：未報告的庫存變化等）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_STKCH_TOTAL, name_zh: "全球庫存變化和平衡項（IEA：供應 − 需求）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_CALL_OPEC, name_zh: "對 OPEC 原油的需求（IEA：需求 − 非 OPEC 供應 − OPEC NGL）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_SUP_NON_OPECPLUS, name_zh: "非 OPEC+ 石油供應（IEA，含預測）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_FC_CRUDE_OPECPLUS, name_zh: "OPEC+ 原油產量合計（IEA，季度，含預測）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_SUP_OPECPLUS_NGL, name_zh: "OPEC+ NGL 和凝析油（IEA，含預測）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_SUP_OPECPLUS, name_zh: "OPEC+ 石油供應（IEA，含預測）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_WORLD_SUPPLY_FC, name_zh: "全球供應（IEA，含預測；Table 1b）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_CALL_OPECPLUS, name_zh: "對 OPEC+ 原油的需求（IEA，含預測）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_FC_CRUDE_ALGERIA, name_zh: "阿爾及利亞原油產量（IEA，季度，含預測）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_FC_CRUDE_AZERBAIJAN, name_zh: "阿塞拜疆原油產量（IEA，季度，含預測）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_FC_CRUDE_BAHRAIN, name_zh: "巴林原油產量（IEA，季度，含預測）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_FC_CRUDE_BRUNEI, name_zh: "文萊原油產量（IEA，季度，含預測）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_FC_CRUDE_CONGO, name_zh: "剛果（布）原油產量（IEA，季度，含預測）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_FC_CRUDE_EQ_GUINEA, name_zh: "赤道幾內亞原油產量（IEA，季度，含預測）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_FC_CRUDE_GABON, name_zh: "加蓬原油產量（IEA，季度，含預測）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_FC_CRUDE_IRAN, name_zh: "伊朗原油產量（IEA，季度，含預測）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_FC_CRUDE_IRAQ, name_zh: "伊拉克原油產量（IEA，季度，含預測）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_FC_CRUDE_KAZAKHSTAN, name_zh: "哈薩克斯坦原油產量（IEA，季度，含預測）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_FC_CRUDE_KUWAIT, name_zh: "科威特原油產量（IEA，季度，含預測）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_FC_CRUDE_LIBYA, name_zh: "利比亞原油產量（IEA，季度，含預測）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_FC_CRUDE_MALAYSIA, name_zh: "馬來西亞原油產量（IEA，季度，含預測）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_FC_CRUDE_MEXICO, name_zh: "墨西哥原油產量（IEA，季度，含預測）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_FC_CRUDE_NIGERIA, name_zh: "尼日利亞原油產量（IEA，季度，含預測）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_FC_CRUDE_OMAN, name_zh: "阿曼原油產量（IEA，季度，含預測）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_FC_CRUDE_RUSSIA, name_zh: "俄羅斯原油產量（IEA，季度，含預測）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_FC_CRUDE_SAUDI, name_zh: "沙特原油產量（IEA，季度，含預測）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_FC_CRUDE_SOUTH_SUDAN, name_zh: "南蘇丹原油產量（IEA，季度，含預測）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_FC_CRUDE_SUDAN, name_zh: "蘇丹原油產量（IEA，季度，含預測）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_FC_CRUDE_UAE, name_zh: "阿聯酋原油產量（IEA，季度，含預測）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_FC_CRUDE_VENEZUELA, name_zh: "委內瑞拉原油產量（IEA，季度，含預測）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_DEM_US, name_zh: "美國石油需求（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_DEM_EUROPE5, name_zh: "歐洲五國石油需求（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_DEM_CHINA, name_zh: "中國石油需求（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_DEM_JAPAN, name_zh: "日本石油需求（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_DEM_INDIA, name_zh: "印度石油需求（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_DEM_RUSSIA, name_zh: "俄羅斯石油需求（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_DEM_BRAZIL, name_zh: "巴西石油需求（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_DEM_SAUDI, name_zh: "沙特石油需求（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_DEM_CANADA, name_zh: "加拿大石油需求（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_DEM_KOREA, name_zh: "韓國石油需求（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_DEM_MEXICO, name_zh: "墨西哥石油需求（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_DEM_IRAN, name_zh: "伊朗石油需求（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: quarterly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_PROD_US, name_zh: "美國石油產量（IEA，月度，含凝析油和 NGL）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_PROD_CANADA, name_zh: "加拿大石油產量（IEA，月度，含凝析油和 NGL）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_PROD_MEXICO, name_zh: "墨西哥石油產量（IEA，月度，含凝析油和 NGL）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_PROD_NORWAY, name_zh: "挪威石油產量（IEA，月度，含凝析油和 NGL）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_PROD_UK, name_zh: "英國石油產量（IEA，月度，含凝析油和 NGL）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_PROD_OECD, name_zh: "OECD石油產量（IEA，月度，含凝析油和 NGL）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_PROD_RUSSIA, name_zh: "俄羅斯石油產量（IEA，月度，含凝析油和 NGL）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_PROD_KAZAKHSTAN, name_zh: "哈薩克斯坦石油產量（IEA，月度，含凝析油和 NGL）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_PROD_CHINA, name_zh: "中國石油產量（IEA，月度，含凝析油和 NGL）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_PROD_INDIA, name_zh: "印度石油產量（IEA，月度，含凝析油和 NGL）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_PROD_BRAZIL, name_zh: "巴西石油產量（IEA，月度，含凝析油和 NGL）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_PROD_ARGENTINA, name_zh: "阿根廷石油產量（IEA，月度，含凝析油和 NGL）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_PROD_GUYANA, name_zh: "圭亞那石油產量（IEA，月度，含凝析油和 NGL）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_PROD_QATAR, name_zh: "卡塔爾石油產量（IEA，月度，含凝析油和 NGL）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_PROD_NONOECD, name_zh: "非 OECD（不含 OPEC 成員）石油產量（IEA，月度，含凝析油和 NGL）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_PROD_NON_OPEC, name_zh: "非 OPEC石油產量（IEA，月度，含凝析油和 NGL）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_STK_AMERICAS_CRUDE, name_zh: "OECD 美洲商業庫存：原油（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: stock,
+     unit: mb, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_STK_AMERICAS_GASOLINE, name_zh: "OECD 美洲商業庫存：汽油（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: stock,
+     unit: mb, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_STK_AMERICAS_DISTILLATE, name_zh: "OECD 美洲商業庫存：中間餾分油（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: stock,
+     unit: mb, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_STK_AMERICAS_RESID, name_zh: "OECD 美洲商業庫存：燃料油（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: stock,
+     unit: mb, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_STK_AMERICAS_PRODUCTS, name_zh: "OECD 美洲商業庫存：成品油合計（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: stock,
+     unit: mb, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_STK_AMERICAS_TOTAL, name_zh: "OECD 美洲商業庫存：原油和成品油合計（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: stock,
+     unit: mb, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_GSTK_AMERICAS_CRUDE, name_zh: "OECD 美洲政府庫存：原油（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: stock,
+     unit: mb, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_GSTK_AMERICAS_PRODUCTS, name_zh: "OECD 美洲政府庫存：成品油（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: stock,
+     unit: mb, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_STK_EUROPE_CRUDE, name_zh: "OECD 歐洲商業庫存：原油（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: stock,
+     unit: mb, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_STK_EUROPE_GASOLINE, name_zh: "OECD 歐洲商業庫存：汽油（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: stock,
+     unit: mb, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_STK_EUROPE_DISTILLATE, name_zh: "OECD 歐洲商業庫存：中間餾分油（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: stock,
+     unit: mb, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_STK_EUROPE_RESID, name_zh: "OECD 歐洲商業庫存：燃料油（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: stock,
+     unit: mb, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_STK_EUROPE_PRODUCTS, name_zh: "OECD 歐洲商業庫存：成品油合計（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: stock,
+     unit: mb, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_STK_EUROPE_TOTAL, name_zh: "OECD 歐洲商業庫存：原油和成品油合計（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: stock,
+     unit: mb, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_GSTK_EUROPE_CRUDE, name_zh: "OECD 歐洲政府庫存：原油（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: stock,
+     unit: mb, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_GSTK_EUROPE_PRODUCTS, name_zh: "OECD 歐洲政府庫存：成品油（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: stock,
+     unit: mb, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_STK_ASIA_CRUDE, name_zh: "OECD 亞洲大洋洲商業庫存：原油（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: stock,
+     unit: mb, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_STK_ASIA_GASOLINE, name_zh: "OECD 亞洲大洋洲商業庫存：汽油（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: stock,
+     unit: mb, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_STK_ASIA_DISTILLATE, name_zh: "OECD 亞洲大洋洲商業庫存：中間餾分油（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: stock,
+     unit: mb, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_STK_ASIA_RESID, name_zh: "OECD 亞洲大洋洲商業庫存：燃料油（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: stock,
+     unit: mb, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_STK_ASIA_PRODUCTS, name_zh: "OECD 亞洲大洋洲商業庫存：成品油合計（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: stock,
+     unit: mb, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_STK_ASIA_TOTAL, name_zh: "OECD 亞洲大洋洲商業庫存：原油和成品油合計（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: stock,
+     unit: mb, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_GSTK_ASIA_CRUDE, name_zh: "OECD 亞洲大洋洲政府庫存：原油（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: stock,
+     unit: mb, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_GSTK_ASIA_PRODUCTS, name_zh: "OECD 亞洲大洋洲政府庫存：成品油（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: stock,
+     unit: mb, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_STK_OECD_CRUDE, name_zh: "OECD商業庫存：原油（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: stock,
+     unit: mb, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_STK_OECD_GASOLINE, name_zh: "OECD商業庫存：汽油（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: stock,
+     unit: mb, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_STK_OECD_DISTILLATE, name_zh: "OECD商業庫存：中間餾分油（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: stock,
+     unit: mb, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_STK_OECD_RESID, name_zh: "OECD商業庫存：燃料油（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: stock,
+     unit: mb, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_STK_OECD_PRODUCTS, name_zh: "OECD商業庫存：成品油合計（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: stock,
+     unit: mb, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_STK_OECD_TOTAL, name_zh: "OECD商業庫存：原油和成品油合計（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: stock,
+     unit: mb, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_GSTK_OECD_CRUDE, name_zh: "OECD政府庫存：原油（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: stock,
+     unit: mb, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_GSTK_OECD_PRODUCTS, name_zh: "OECD政府庫存：成品油（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: stock,
+     unit: mb, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_GSTK_OECD_TOTAL, name_zh: "OECD 政府庫存合計（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: stock,
+     unit: mb, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_RUNS_OECD_AMERICAS, name_zh: "OECD 美洲煉廠原油加工量（IEA，含未來幾個月的預估）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: refinery, provider: agency, vintaged: true}
+  - {code: IEA_RUNS_OECD_EUROPE, name_zh: "OECD 歐洲煉廠原油加工量（IEA，含未來幾個月的預估）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: refinery, provider: agency, vintaged: true}
+  - {code: IEA_RUNS_OECD_ASIA, name_zh: "OECD 亞洲大洋洲煉廠原油加工量（IEA，含未來幾個月的預估）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: refinery, provider: agency, vintaged: true}
+  - {code: IEA_RUNS_OECD, name_zh: "OECD煉廠原油加工量（IEA，含未來幾個月的預估）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: refinery, provider: agency, vintaged: true}
+  - {code: IEA_RUNS_EURASIA, name_zh: "歐亞（前蘇聯）煉廠原油加工量（IEA，含未來幾個月的預估）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: refinery, provider: agency, vintaged: true}
+  - {code: IEA_RUNS_NONOECD_EUROPE, name_zh: "非 OECD 歐洲煉廠原油加工量（IEA，含未來幾個月的預估）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: refinery, provider: agency, vintaged: true}
+  - {code: IEA_RUNS_CHINA, name_zh: "中國煉廠原油加工量（IEA，含未來幾個月的預估）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: refinery, provider: agency, vintaged: true}
+  - {code: IEA_RUNS_OTHER_ASIA, name_zh: "亞洲其他煉廠原油加工量（IEA，含未來幾個月的預估）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: refinery, provider: agency, vintaged: true}
+  - {code: IEA_RUNS_LATAM, name_zh: "拉丁美洲煉廠原油加工量（IEA，含未來幾個月的預估）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: refinery, provider: agency, vintaged: true}
+  - {code: IEA_RUNS_MIDEAST, name_zh: "中東煉廠原油加工量（IEA，含未來幾個月的預估）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: refinery, provider: agency, vintaged: true}
+  - {code: IEA_RUNS_AFRICA, name_zh: "非洲煉廠原油加工量（IEA，含未來幾個月的預估）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: refinery, provider: agency, vintaged: true}
+  - {code: IEA_RUNS_NONOECD, name_zh: "非 OECD煉廠原油加工量（IEA，含未來幾個月的預估）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: refinery, provider: agency, vintaged: true}
+  - {code: IEA_RUNS_WORLD, name_zh: "全球煉廠原油加工量（IEA，含未來幾個月的預估）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: refinery, provider: agency, vintaged: true}
+  - {code: IEA_MARGIN_NWE_LS_HSK, name_zh: "IEA 煉油毛利指標：西北歐 輕質低硫簡單型", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: diff,
+     unit: USD/bbl, frequency: monthly, module: refinery, provider: agency, vintaged: true}
+  - {code: IEA_MARGIN_NWE_LS_CRK, name_zh: "IEA 煉油毛利指標：西北歐 輕質低硫裂化", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: diff,
+     unit: USD/bbl, frequency: monthly, module: refinery, provider: agency, vintaged: true}
+  - {code: IEA_MARGIN_NWE_LS_CRK_PC, name_zh: "IEA 煉油毛利指標：西北歐 輕質低硫裂化 + 石化", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: diff,
+     unit: USD/bbl, frequency: monthly, module: refinery, provider: agency, vintaged: true}
+  - {code: IEA_MARGIN_NWE_MS_CRK, name_zh: "IEA 煉油毛利指標：西北歐 中質含硫裂化", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: diff,
+     unit: USD/bbl, frequency: monthly, module: refinery, provider: agency, vintaged: true}
+  - {code: IEA_MARGIN_NWE_MS_CRK_PC, name_zh: "IEA 煉油毛利指標：西北歐 中質含硫裂化 + 石化", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: diff,
+     unit: USD/bbl, frequency: monthly, module: refinery, provider: agency, vintaged: true}
+  - {code: IEA_MARGIN_MED_LS_HSK, name_zh: "IEA 煉油毛利指標：地中海 輕質低硫簡單型", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: diff,
+     unit: USD/bbl, frequency: monthly, module: refinery, provider: agency, vintaged: true}
+  - {code: IEA_MARGIN_MED_LS_CRK, name_zh: "IEA 煉油毛利指標：地中海 輕質低硫裂化", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: diff,
+     unit: USD/bbl, frequency: monthly, module: refinery, provider: agency, vintaged: true}
+  - {code: IEA_MARGIN_MED_MS_CRK, name_zh: "IEA 煉油毛利指標：地中海 中質含硫裂化", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: diff,
+     unit: USD/bbl, frequency: monthly, module: refinery, provider: agency, vintaged: true}
+  - {code: IEA_MARGIN_USGC_LS_CRK, name_zh: "IEA 煉油毛利指標：美灣 輕質低硫裂化", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: diff,
+     unit: USD/bbl, frequency: monthly, module: refinery, provider: agency, vintaged: true}
+  - {code: IEA_MARGIN_USGC_MS_CRK, name_zh: "IEA 煉油毛利指標：美灣 中質含硫裂化", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: diff,
+     unit: USD/bbl, frequency: monthly, module: refinery, provider: agency, vintaged: true}
+  - {code: IEA_MARGIN_USGC_HS_COK, name_zh: "IEA 煉油毛利指標：美灣 重質含硫焦化", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: diff,
+     unit: USD/bbl, frequency: monthly, module: refinery, provider: agency, vintaged: true}
+  - {code: IEA_MARGIN_USMW_LS_CRK, name_zh: "IEA 煉油毛利指標：美國中西部 輕質低硫裂化", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: diff,
+     unit: USD/bbl, frequency: monthly, module: refinery, provider: agency, vintaged: true}
+  - {code: IEA_MARGIN_USMW_HS_COK, name_zh: "IEA 煉油毛利指標：美國中西部 重質含硫焦化", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: diff,
+     unit: USD/bbl, frequency: monthly, module: refinery, provider: agency, vintaged: true}
+  - {code: IEA_MARGIN_SGP_LS_CRK, name_zh: "IEA 煉油毛利指標：新加坡 輕質低硫裂化", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: diff,
+     unit: USD/bbl, frequency: monthly, module: refinery, provider: agency, vintaged: true}
+  - {code: IEA_MARGIN_SGP_LS_CRK_PC, name_zh: "IEA 煉油毛利指標：新加坡 輕質低硫裂化 + 石化", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: diff,
+     unit: USD/bbl, frequency: monthly, module: refinery, provider: agency, vintaged: true}
+  - {code: IEA_MARGIN_SGP_MS_CRK, name_zh: "IEA 煉油毛利指標：新加坡 中質含硫裂化", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: diff,
+     unit: USD/bbl, frequency: monthly, module: refinery, provider: agency, vintaged: true}
+  - {code: IEA_MARGIN_SGP_MS_CRK_PC, name_zh: "IEA 煉油毛利指標：新加坡 中質含硫裂化 + 石化", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: diff,
+     unit: USD/bbl, frequency: monthly, module: refinery, provider: agency, vintaged: true}
+  - {code: IEA_RU_EXP_EU, name_zh: "俄羅斯石油出口：歐盟（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_RU_EXP_UKUS, name_zh: "俄羅斯石油出口：英美（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_RU_EXP_TURKIYE, name_zh: "俄羅斯石油出口：土耳其（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_RU_EXP_CHINA, name_zh: "俄羅斯石油出口：中國（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_RU_EXP_INDIA, name_zh: "俄羅斯石油出口：印度（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_RU_EXP_OECD_ASIA, name_zh: "俄羅斯石油出口：OECD 亞洲（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_RU_EXP_MIDEAST, name_zh: "俄羅斯石油出口：中東（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_RU_EXP_AFRICA, name_zh: "俄羅斯石油出口：非洲（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_RU_EXP_LATAM, name_zh: "俄羅斯石油出口：拉丁美洲（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_RU_EXP_OTHER, name_zh: "俄羅斯石油出口：其他（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_RU_EXP_UNKNOWN, name_zh: "俄羅斯石油出口：去向不明（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_RU_EXP_TOTAL, name_zh: "俄羅斯石油出口：合計（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_RU_EXP_CRUDE, name_zh: "俄羅斯石油出口：原油（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: balance, provider: agency, vintaged: true}
+  - {code: IEA_RU_EXP_PRODUCTS, name_zh: "俄羅斯石油出口：成品油（IEA）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: balance, provider: agency, vintaged: true}

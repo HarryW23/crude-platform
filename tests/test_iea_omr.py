@@ -162,10 +162,10 @@ OPEC_PLUS = [
     "OPEC+ Crude Oil Production (excluding condensates)", "(million barrels per day)"]
 
 
-def omr_pdf(table1=TABLE1, opec_plus=OPEC_PLUS):
+def omr_pdf(table1=TABLE1, opec_plus=OPEC_PLUS, extra=()):
     from test_momr import pdf
     cover = ["Oil Market Report", "12 August 2026", "World oil demand is forecast to decline by 1.6 mb/d in 2026."]
-    return pdf([cover, [*HEAD, *opec_plus], [*HEAD, *table1], [*HEAD, *TABLE1A]])
+    return pdf([cover, [*HEAD, *opec_plus], [*HEAD, *table1], [*HEAD, *TABLE1A], *[[*HEAD, *page] for page in extra]])
 
 
 def test_pdf_reads_table_1_and_the_opec_plus_table(tmp_path):
@@ -185,6 +185,27 @@ def test_pdf_reads_table_1_and_the_opec_plus_table(tmp_path):
     assert rows["iea:supply:Total OPEC"] == [18960.0, 20910.0]                     # 「1. 95」接回去才對得上
     assert rows["iea:supply:OPEC+ in Nov 2022 deal"] == [26910.0, 28060.0]          # 行名裡的「17」去掉
     assert not [k for k in rows if k.startswith("iea:capacity:")]                   # PDF 的產能只有一位小數：不存
+    detail = {r[0]: r[1:] for r in sheets["IEA Table 1 分項"][1:]}       # 其餘各行在另一張工作表裡，兩張都要在
+    assert detail["IEA_DEM_OECD"][sheets["IEA Table 1 分項"][0].index("2Q26") - 1] == 44.7
+    assert detail["IEA_SUP_OPEC_CRUDE"][-1] is None and "IEA_DEM_CHINA" not in detail   # 中國需求取 Table 2 的
+
+
+def test_pdf_world_supply_forecast_comes_from_table_1b(tmp_path):
+    """Table 1 的全球供應只到已經過去的季度；Table 1b（2026-05 那期起）有以後各季度的，補進同一條序列。"""
+    table1b = ["Table 1b: World Oil Production",
+               "1Q25 2Q25 3Q25 4Q25 2025 1Q26 2Q26 3Q26 4Q26 2026 1Q27 2Q27 3Q27 4Q27 2027", "NON-OECD SUPPLY",
+               "Total Non-OPEC+ 57.6 58.7 60.7 60.9 59.5 59.3 59.2 60.8 61.4 60.2 61.9 62.6 63.2 63.1 62.7",
+               "OPEC+ CRUDE", "Saudi Arabia 9.0 9.3 9.6 9.8 9.4 9.3 6.7 7.9 9.9 8.5 10.4 10.4 10.4 10.4 10.4",
+               "Total OPEC+ 45.8 46.7 47.5 47.2 46.8 44.3 37.3 40.5 45.2 41.8 47.4 47.7 47.7 47.7 47.6",
+               "Total Supply 103.5 105.4 108.2 108.1 106.3 103.6 96.5 101.3 106.6 102.0 109.2 110.3 110.8 110.8 110.3"]
+    path = tmp_path / "omr.pdf"
+    path.write_bytes(omr_pdf(extra=[table1b]))
+    sheets = iea_omr.read_pdf(path)
+    header, _, supply = sheets["IEA Table 1"]
+    assert supply[header.index("2Q26")] == 96.5 and supply[header.index("3Q26")] == 101.3      # 3Q26 起來自 Table 1b
+    assert supply[header.index("4Q27")] == 110.8 and supply[header.index("2027")] is None      # 年度列不補
+    saudi = next(r for r in sheets["IEA Table 1b"][1:] if r[0] == "IEA_FC_CRUDE_SAUDI")
+    assert saudi[sheets["IEA Table 1b"][0].index("2Q26")] == 6.7
 
 
 def test_pdf_header_and_numbers_split_by_text_extraction_are_rejoined(tmp_path):
