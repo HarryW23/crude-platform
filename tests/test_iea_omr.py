@@ -266,7 +266,9 @@ def test_pdf_reads_table_1_and_the_opec_plus_table(tmp_path):
     assert rows["iea:supply:Iran"] == [2300.0, 2630.0] and "iea:target:Iran" not in rows
     assert rows["iea:supply:Total OPEC"] == [18960.0, 20910.0]                     # 「1. 95」接回去才對得上
     assert rows["iea:supply:OPEC+ in Nov 2022 deal"] == [26910.0, 28060.0]          # 行名裡的「17」去掉
-    assert not [k for k in rows if k.startswith("iea:capacity:")]                   # PDF 的產能只有一位小數：不存
+    # 可持續產能：PDF 上只有一位小數，也讀（阿聯酋退出前的產能只有舊 PDF 裡有）。只讀有目標的國家，合計和伊朗等不讀
+    assert rows["iea:capacity:Saudi Arabia"] == [None, 12100.0] and rows["iea:capacity:Iraq"] == [None, 4900.0]
+    assert not [k for k in rows if k.startswith("iea:capacity:") and ("Total" in k or "Iran" in k or "deal" in k)]
     detail = {r[0]: r[1:] for r in sheets["IEA Table 1 分項"][1:]}       # 其餘各行在另一張工作表裡，兩張都要在
     assert detail["IEA_DEM_OECD"][sheets["IEA Table 1 分項"][0].index("2Q26") - 1] == 44.7
     assert detail["IEA_SUP_OPEC_CRUDE"][-1] is None and "IEA_DEM_CHINA" not in detail   # 中國需求取 Table 2 的
@@ -371,3 +373,25 @@ def test_pdf_import_fills_the_quarterly_iea_series_by_report_date(session, setti
     assert len(demand) == 12 and demand["2026-04-01"] == 99.3 and demand["2027-10-01"] == 106.7
     assert [str(d.date()) for d in supply.index][-1] == "2026-04-01" and supply["2026-04-01"] == 96.5
     assert preview_file(session, settings, REPORT, "momr.pdf", "auto")["source_code"] == "opec_momr"
+
+
+def test_pdf_capacity_never_overrides_the_page_of_the_same_edition(session, settings):
+    """同一期報告兩種文件都傳時，產能以報告頁 HTML 的兩位小數為準，先傳哪個都一樣；
+    PDF 的整百數和參數差不到半個刻度（12.11 印成 12.1）不算變化，不改參數。"""
+    from crudelab.ingest import load_points, to_series
+    from crudelab.parameters import effective_versions
+
+    def saudi():
+        return to_series(load_points(session, ["IEA_CAPACITY_SAUDI"]), "IEA_CAPACITY_SAUDI")["2026-07-01"]
+    html = page(published="12 August 2026", months=("Jun", "Jul")).encode()          # 沙特產能 12.11
+    first = preview_file(session, settings, omr_pdf(), "12AUG2026_OilMarketReport.pdf", "auto")     # PDF 上是 12.1
+    assert not [w for w in first["warnings"] if "更新參數" in w]
+    commit_batch(session, first["batch_id"])
+    assert saudi() == 12100.0
+    second = preview_file(session, settings, html, "aug.html", "auto")
+    commit_batch(session, second["batch_id"])
+    assert saudi() == 12110.0                                                        # HTML 更正同一期的數
+    again = preview_file(session, settings, omr_pdf(), "12AUG2026_OilMarketReport (1).pdf", "auto")
+    commit_batch(session, again["batch_id"])
+    assert saudi() == 12110.0                                                        # 再傳 PDF 不會蓋回去
+    assert [v.value for v in effective_versions(session, "OPEC_CAPACITY_SAUDI")] == [12110.0]

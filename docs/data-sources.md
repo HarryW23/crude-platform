@@ -216,7 +216,7 @@ IEA 官網（iea.org）的 Oil Market Report，同一期報告分兩次拿，都
 |---|---|---|
 | OPEC+ 各國原油產量（HTML 和 PDF） | 24 | 月 |
 | Implied Target（HTML 和 PDF） | 18 | 月 |
-| 可持續產能（只從 HTML） | 24 | 月 |
+| 可持續產能（HTML 兩位小數；PDF 一位小數，同一期以 HTML 為準） | 24 | 月 |
 | 全球需求、供應（PDF Table 1） | 3 | 季 |
 | 分地區、分國家需求（PDF Table 1、2） | 23 | 季 |
 | 分地區供應（PDF Table 1、1b） | 21 | 季 |

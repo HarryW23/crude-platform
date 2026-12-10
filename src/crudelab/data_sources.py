@@ -240,7 +240,8 @@ def render(cfg: Config) -> str:
     iea: dict[str, list[SeriesDef]] = defaultdict(list)
     labels = (("IEA_CRUDE_PROD_", "OPEC+ 各國原油產量（HTML 和 PDF）"),
               ("IEA_TARGET_", "Implied Target（HTML 和 PDF）"),
-              ("IEA_CAPACITY_", "可持續產能（只從 HTML）"), ("IEA_WORLD_", "全球需求、供應（PDF Table 1）"),
+              ("IEA_CAPACITY_", "可持續產能（HTML 兩位小數；PDF 一位小數，同一期以 HTML 為準）"),
+              ("IEA_WORLD_", "全球需求、供應（PDF Table 1）"),
               ("IEA_DEM_", "分地區、分國家需求（PDF Table 1、2）"), ("IEA_SUP_", "分地區供應（PDF Table 1、1b）"),
               ("IEA_STKCH_", "庫存變化（PDF Table 1）"), ("IEA_CALL_", "對 OPEC 原油的需求（PDF Table 1）"),
               ("IEA_FC_", "OPEC+ 各國產量預測（PDF Table 1b）"), ("IEA_PROD_", "非 OPEC 各國產量（PDF Table 3）"),

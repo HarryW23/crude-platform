@@ -381,12 +381,15 @@ def _opec_plus_pdf(pages: list[str]) -> list[list] | None:
                 if single and abs(values[1] - goal - versus) > 0.0151:
                     raise IeaOmrError(f"{where}：「{name}」的產量 − 目標和表裡的「vs Target」對不上。這個文件沒有導入")
                 target = goal
-            rows[name] = [None, values[0], values[1], target]
+            # 可持續產能：只讀有目標的國家（列的位置確定）。PDF 上只有一位小數，報告頁 HTML 是兩位；
+            # 同一期兩個都傳時以 HTML 的為準（見 drop_known_capacity）。阿聯酋退出前的產能只有這裡有
+            capacity = values[4 + extra] if single and target is not None and len(values) >= 5 + extra else None
+            rows[name] = [None, values[0], values[1], target, capacity]
             order.append(name)
         if "Total OPEC+" not in rows or len(order) < 15:
             raise IeaOmrError(f"{where}：只讀出 {len(order)} 行，表不完整。這個文件沒有導入")
         kinds: dict[int, tuple[str, date | None]] = {1: ("supply", months[0]), 2: ("supply", months[1]),
-                                                     3: ("target", months[1])}
+                                                     3: ("target", months[1]), 4: ("capacity", months[1])}
         _check(rows, kinds, order)
         return _grid(rows, order, kinds, months[1])
     return None
@@ -420,7 +423,8 @@ def read_pdf(path: Path) -> dict[str, list[list]]:
 
 CAPACITY_PARAMS = {"IEA_CAPACITY_SAUDI": "OPEC_CAPACITY_SAUDI", "IEA_CAPACITY_IRAQ": "OPEC_CAPACITY_IRAQ",
                    "IEA_CAPACITY_KUWAIT": "OPEC_CAPACITY_KUWAIT", "IEA_CAPACITY_UAE": "OPEC_CAPACITY_UAE"}
-SAME = 0.5                                            # 千桶/日：差這麼一點算沒變（表裡是 0.01 百萬桶/日 = 10 千桶/日）
+SAME = 0.5                # 千桶/日：差這麼一點算沒變（表裡是 0.01 百萬桶/日 = 10 千桶/日）
+PDF_STEP = 100.0          # 千桶/日：PDF 上的產能只印一位小數（百萬桶/日）
 
 
 def date_from_filename(name: str) -> date | None:
@@ -457,6 +461,17 @@ def _capacity_points(session, observations=(),
     return newest
 
 
+def drop_known_capacity(session, observations: list, vintage: date | None) -> list:
+    """PDF 裡的可持續產能只有一位小數：同一期的報告頁 HTML 已經導過（兩位小數）時，不拿 PDF 的去蓋。
+    反過來先傳 PDF 再傳 HTML，HTML 會更正同一期的數。所以兩種順序最後留下的都是 HTML 的。"""
+    from sqlalchemy import select
+
+    from ..models import ObservationVintage
+    known = set(session.execute(select(ObservationVintage.series_code, ObservationVintage.obs_date).where(
+        ObservationVintage.series_code.like("IEA_CAPACITY_%"), ObservationVintage.vintage == vintage)).all())
+    return [o for o in observations if (o.series_code, o.obs_date) not in known]
+
+
 def capacity_plan(session, observations=(),
                   vintage: date | None = None) -> list[tuple[str, date, float | None, float, date]]:
     """參數要怎麼改才和 IEA 各月的可持續產能一致：[(參數, 從哪個月起, 現在的值, IEA 的值, 出自哪一期報告)]。
@@ -474,7 +489,8 @@ def capacity_plan(session, observations=(),
             issue, value = months[month]
             current = [versions[d] for d in sorted(versions) if d <= month]
             now = current[-1] if current else None
-            if now is None or abs(now - value) >= SAME:
+            # 整百的數可能來自 PDF（只有一位小數，12.11 印成 12.1）：和現在的值差不到半個刻度就當成同一個數
+            if now is None or abs(now - value) >= (PDF_STEP / 2 if value % PDF_STEP == 0 else SAME):
                 plan.append((key, month, now, value, issue))
                 versions[month] = value
     return plan

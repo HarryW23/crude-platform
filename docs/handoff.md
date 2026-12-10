@@ -336,6 +336,11 @@ config/*.yaml → Config → 同步進數據庫（master.sync_to_db）
   由 `crudelab data-sources` 從配置生成（`data_sources.py`，測試核對是否過期）：日程表（每天 / 每周 / 每月做什麼）、
   路透、鋼聯四個模板逐條列終端裡的全名（簡體）、Kpler 四張圖、OPEC 和 IEA 月報、自動取的、手填參數、還沒有來源的。
   加了序列或改了定時任務要重新生成（和 data-requirements、data-model、lseg_rics 一樣）。
+  **PDF 的可持續產能也讀了（2026-12-10）**：他導完 17 期後問 `IEA_CAPACITY_UAE` 為什麼還缺數據。是我留的設計缺口：
+  阿聯酋只出現在 2026-05 以前的報告裡，那些只有 PDF，而我當時因為 PDF 只有一位小數沒讀產能，這條序列永遠填不上。
+  現在 `_opec_plus_pdf` 讀有目標的國家的產能；同一期的 HTML 已導過就不拿 PDF 的蓋（`drop_known_capacity`），
+  先 PDF 後 HTML 則由 HTML 更正；整百的數和參數差不到 50 不改參數（`PDF_STEP`）。17 期正序、倒序導入逐行比對零差異，
+  沙特、伊拉克、科威特的參數不變，`OPEC_CAPACITY_UAE` 得到 4300（2025-06 起），阿聯酋和海灣四國的閒置產能因此有數。
   **教訓：推送後要看一眼 GitHub 上的 CI。** 本地只跑 SQLite，PostgreSQL 那項只有 CI 跑。2026-12-10 我連著三次推送
   （49a60fb、2d7cdfd、bb325f1）CI 都是紅的而我不知道：`test_reports_can_be_uploaded_in_any_order` 裡拿字串和日期列比
   （`obs_date == "2026-09-01"`），SQLite 放行、PostgreSQL 報錯。另一個會話在 #55 裡順手修了。

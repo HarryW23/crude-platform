@@ -406,8 +406,9 @@ def preview_file(session: Session, settings: Settings, content: bytes, filename:
     if older:
         warnings.append(older)
     if source_code == "iea_omr":
-        from .connectors.iea_omr import capacity_plan
-        for key, month, now, value, _issue in capacity_plan(session, observations, vintage):
+        from .connectors.iea_omr import capacity_plan, drop_known_capacity
+        fresh = drop_known_capacity(session, observations, vintage) if stored.suffix.lower() == ".pdf" else observations
+        for key, month, now, value, _issue in capacity_plan(session, fresh, vintage):
             was = "沒有值" if now is None else f"{now:g}"
             warnings.append(f"入庫時會更新參數 {key}：從 {month:%Y-%m} 起由 {was} 改為 {value:g} 千桶/日"
                             "（IEA 的可持續產能）")
@@ -487,6 +488,9 @@ def commit_batch(session: Session, batch_id: int, mapping: dict[str, str | None]
     conflicts, conflict_rows = manual_conflicts(session, observations)
     replaced = _replace_manual(session, conflict_rows, sorted(set(replace_manual or [])), actor, written, undo)
     kept_manual = sum(c["count"] for c in conflicts) - replaced
+    if batch.source_code == "iea_omr" and str(batch.stored_path).lower().endswith(".pdf"):
+        from .connectors.iea_omr import drop_known_capacity
+        observations = drop_known_capacity(session, observations, batch.vintage)     # 同一期的 HTML 更準：不蓋
     stats = write_observations(session, observations, batch.source_code, batch_id=batch.id, actor=actor,
                                now=written, undo=undo)
     batch.undo = undo
