@@ -156,6 +156,8 @@ class Config:
         if name not in self.indicators:
             return "daily"
         found = [self.frequency_of(n) for n in fx.names(self.indicators[name].formula)]
+        if fx.calls(self.indicators[name].formula, "month_avg"):
+            found.append("monthly")                       # month_avg 的結果是月度的，不管輸入是什麼頻率
         return max(found, key=FREQUENCY_ORDER.index, default="daily")
 
     def dim(self, unit: str) -> Dim:

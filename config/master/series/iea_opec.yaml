@@ -54,7 +54,7 @@ series:
   - {code: IEA_CRUDE_PROD_NON_OPEC, name_zh: "OPEC+ 裡的非 OPEC 國家合計原油產量（IEA）", commodity: CRUDE_SUPPLY, location: DOC, kind: flow,
      unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:supply:Total Non-OPEC"]}
   - {code: IEA_CRUDE_PROD_DEAL18, name_zh: "2022 年 11 月協議內的 18 國合計原油產量（IEA）", commodity: CRUDE_SUPPLY, location: OPEC_PLUS, kind: flow,
-     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:supply:OPEC+ 18 in Nov 2022 deal"]}
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:supply:OPEC+ in Nov 2022 deal"]}
   - {code: IEA_CRUDE_PROD_OPECPLUS, name_zh: "OPEC+ 合計原油產量（IEA）", commodity: CRUDE_SUPPLY, location: OPEC_PLUS, kind: flow,
      unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:supply:Total OPEC+"]}
   # ---------- Implied Target（IEA） ----------
@@ -93,7 +93,7 @@ series:
   - {code: IEA_TARGET_NON_OPEC, name_zh: "OPEC+ 裡的非 OPEC 國家合計Implied Target（IEA）", commodity: CRUDE_SUPPLY, location: DOC, kind: flow,
      unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:target:Total Non-OPEC"]}
   - {code: IEA_TARGET_DEAL18, name_zh: "2022 年 11 月協議內的 18 國合計Implied Target（IEA）", commodity: CRUDE_SUPPLY, location: OPEC_PLUS, kind: flow,
-     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:target:OPEC+ 18 in Nov 2022 deal"]}
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:target:OPEC+ in Nov 2022 deal"]}
   # ---------- 可持續產能（IEA） ----------
   - {code: IEA_CAPACITY_ALGERIA, name_zh: "阿爾及利亞可持續產能（IEA）", commodity: CRUDE_SUPPLY, location: ALGERIA, kind: flow,
      unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:capacity:Algeria"]}
@@ -140,6 +140,6 @@ series:
   - {code: IEA_CAPACITY_NON_OPEC, name_zh: "OPEC+ 裡的非 OPEC 國家合計可持續產能（IEA）", commodity: CRUDE_SUPPLY, location: DOC, kind: flow,
      unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:capacity:Total Non-OPEC"]}
   - {code: IEA_CAPACITY_DEAL18, name_zh: "2022 年 11 月協議內的 18 國合計可持續產能（IEA）", commodity: CRUDE_SUPPLY, location: OPEC_PLUS, kind: flow,
-     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:capacity:OPEC+ 18 in Nov 2022 deal"]}
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:capacity:OPEC+ in Nov 2022 deal"]}
   - {code: IEA_CAPACITY_OPECPLUS, name_zh: "OPEC+ 合計可持續產能（IEA）", commodity: CRUDE_SUPPLY, location: OPEC_PLUS, kind: flow,
      unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:capacity:Total OPEC+"]}

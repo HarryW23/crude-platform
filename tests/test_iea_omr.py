@@ -31,10 +31,11 @@ ROWS = [("Algeria", "0.98", "0.98", "-0.03", "1.01", "1.01", "0.03"),
         ("Total OPEC+", "35.71", "37.72", "", "", "44.05", "0.45")]
 
 
-def page(rows=ROWS, published="13 November 2026", caption="OPEC+ crude oil production"):
-    cells = ["Sep 2026<br>Supply", "Oct 2026<br>Supply", "Oct 2026<br>vs Target",
-             "Oct 2026<br>Implied Target<sup>1</sup>", "Sustainable Capacity<sup>2</sup>",
-             "Eff Spare Cap vs Oct<sup>3</sup>"]
+def page(rows=ROWS, published="13 November 2026", caption="OPEC+ crude oil production", months=("Sep", "Oct")):
+    first, last = months
+    cells = [f"{first} 2026<br>Supply", f"{last} 2026<br>Supply", f"{last} 2026<br>vs Target",
+             f"{last} 2026<br>Implied Target<sup>1</sup>", "Sustainable Capacity<sup>2</sup>",
+             f"Eff Spare Cap vs {last}<sup>3</sup>"]
     head = "<tr><th></th>" + "".join(f"<th><strong>{c}</strong></th>" for c in cells) + "</tr>"
     body = "".join("<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in rows)
     return ("<html><head><title>Oil Market Report - November 2026</title>"
@@ -58,7 +59,7 @@ def test_reads_the_opec_plus_table_in_kbd_with_footnotes_dropped(tmp_path):
     assert rows["iea:supply:Total OPEC-8"] == [17540.0, 19550.0]                 # 「-8」不是註腳
     assert rows["iea:target:Saudi Arabia"] == [None, 10480.0] and "iea:target:Iran" not in rows
     assert rows["iea:capacity:Saudi Arabia"] == [None, 12110.0]                   # 產能記在最新的產量月
-    assert rows["iea:capacity:OPEC+ 18 in Nov 2022 deal"] == [None, 36380.0]
+    assert rows["iea:capacity:OPEC+ in Nov 2022 deal"] == [None, 36380.0]
     assert not any("vs Target" in k or "Spare" in k for k in rows)                 # 算出來的列不存
     assert len(grid) - 1 == 22 + 16 + 22
 
@@ -113,3 +114,258 @@ def test_import_detects_the_page_and_updates_capacity_parameters_that_changed(se
     commit_batch(session, again["batch_id"])
     saudi = select(ParameterVersion).where(ParameterVersion.key == "OPEC_CAPACITY_SAUDI")
     assert len(session.scalars(saudi).all()) == 2
+
+
+def edition(published, months, saudi_supply=9.99, saudi_capacity=12.11):
+    """另一期報告頁：沙特最新一個月的產量、可持續產能換成別的數，各個合計跟著改（表要過得了自己的核對）。"""
+    d_supply, d_capacity = saudi_supply - 9.99, saudi_capacity - 12.11
+    totals = ("Saudi Arabia", "Total OPEC-8", "Total OPEC", "OPEC+ 18 in Nov 2022 deal<sup>5</sup>", "Total OPEC+")
+
+    def shift(text, delta):
+        return f"{float(text) + delta:.2f}" if text else text
+    rows = [r if r[0] not in totals else
+            (r[0], r[1], shift(r[2], d_supply), shift(r[3], d_supply), r[4], shift(r[5], d_capacity), r[6])
+            for r in ROWS]
+    return page(rows, published=published, months=months).encode()
+
+
+def test_reports_can_be_uploaded_in_any_order(session, settings):
+    """同類報告不用按發佈先後上傳：每個點的最新值取報告期最新的那一期，補導舊報告只進各期的歷史，並且說一聲；
+    產能參數每次都把各月從早到晚對一遍，後補的舊報告不會把之後月份已經設好的值帶歪。"""
+    from crudelab.ingest import load_points, to_series
+    from crudelab.models import ObservationVintage
+    from crudelab.parameters import effective_versions
+    # 9 月那期：8 月產能 12,000。10 月那期：9 月產量 8,300、產能 12,300。11 月那期：9 月產量改成 8,930，10 月產能 12,110
+    sep = edition("11 September 2026", ("Jul", "Aug"), saudi_capacity=12.0)
+    octo = edition("14 October 2026", ("Aug", "Sep"), saudi_supply=8.3, saudi_capacity=12.3)
+    nov = edition("13 November 2026", ("Sep", "Oct"))
+
+    def capacity_by_month():
+        versions = effective_versions(session, "OPEC_CAPACITY_SAUDI")
+        return {m: [v.value for v in versions if str(v.valid_from) <= f"2026-{m}-01"][-1]
+                for m in ("07", "08", "09", "10", "11")}
+
+    first = preview_file(session, settings, nov, "nov.html", "auto")                  # 先傳最新的一期
+    assert not [w for w in first["warnings"] if "比庫裡已有的舊" in w or "更新參數" in w]
+    commit_batch(session, first["batch_id"])
+
+    old = preview_file(session, settings, sep, "sep.html", "auto")                    # 再補最舊的一期
+    assert old["vintage"] == "2026-09-11"
+    assert [w for w in old["warnings"] if "更新參數" in w] == [
+        "入庫時會更新參數 OPEC_CAPACITY_SAUDI：從 2026-08 起由 12110 改為 12000 千桶/日（IEA 的可持續產能）",
+        "入庫時會更新參數 OPEC_CAPACITY_SAUDI：從 2026-10 起由 12000 改為 12110 千桶/日（IEA 的可持續產能）"]
+    commit_batch(session, old["batch_id"])
+    assert capacity_by_month() == {"07": 12110, "08": 12000, "09": 12000, "10": 12110, "11": 12110}
+
+    middle = preview_file(session, settings, octo, "oct.html", "auto")                # 最後補中間的一期
+    assert any("報告期 2026-10-14）比庫裡已有的舊（庫裡最新到 2026-11-13）" in w for w in middle["warnings"])
+    result = commit_batch(session, middle["batch_id"])
+    assert any("只記進各期的歷史，最新值不變" in w for w in result["warnings"])
+    assert capacity_by_month() == {"07": 12110, "08": 12000, "09": 12300, "10": 12110, "11": 12110}
+
+    saudi = to_series(load_points(session, ["IEA_CRUDE_PROD_SAUDI"]), "IEA_CRUDE_PROD_SAUDI")
+    assert saudi["2026-09-01"] == 8930 and saudi["2026-10-01"] == 9990       # 9 月取 11 月那期的，不是後傳的 10 月那期
+    history = session.execute(select(ObservationVintage.vintage, ObservationVintage.value).where(
+        ObservationVintage.series_code == "IEA_CRUDE_PROD_SAUDI", ObservationVintage.obs_date == "2026-09-01")
+        .order_by(ObservationVintage.vintage)).all()
+    assert [(str(v), x) for v, x in history] == [("2026-10-14", 8300.0), ("2026-11-13", 8930.0)]   # 兩期都留著
+    notes = [v.note for v in effective_versions(session, "OPEC_CAPACITY_SAUDI")]
+    assert notes[1:] == ["IEA 月報 2026-09-11（官網公開頁 OPEC+ 表的 Sustainable Capacity）",
+                         "IEA 月報 2026-10-14（官網公開頁 OPEC+ 表的 Sustainable Capacity）",
+                         "IEA 月報 2026-11-13（官網公開頁 OPEC+ 表的 Sustainable Capacity）"]     # 記的是出自哪一期
+
+
+def test_a_report_whose_date_cannot_be_read_is_not_imported_as_todays(session, settings):
+    """認不出是哪一期就不導：沒有報告期會當成今天發佈的，把更新的報告的數蓋掉。
+    頁面上沒有 Published 時看文件名（IEA 自己起的文件名帶日期），都沒有就請人填報告發佈日期。"""
+    from datetime import date
+    body = page(published="").encode()
+    with pytest.raises(ImportFlowError, match="認不出這份 IEA 月報是哪一期的"):
+        preview_file(session, settings, body, "Oil Market Report.html", "auto")
+    named = preview_file(session, settings, body, "13NOV2026_OilMarketReport.html", "auto")
+    assert named["vintage"] == "2026-11-13"
+    assert "報告期按文件名裡的日期記為 2026-11-13" in named["warnings"]
+    given = preview_file(session, settings, body, "Oil Market Report (2).html", "auto", vintage=date(2026, 11, 13))
+    assert given["vintage"] == "2026-11-13"
+    names = {"12AUG2026_OilMarketReport.pdf": date(2026, 8, 12), "11SEPT2025_OilMarketReport.pdf": date(2025, 9, 11),
+             "10JULY2026_OilMarketReport.pdf": date(2026, 7, 10), "17JUN2026__OilMarketReport.pdf": date(2026, 6, 17),
+             "13NOV20_OilMarketReport.pdf": None,                                    # 年份被截斷：不猜
+             "Oil_Market_Report_-_October_2026_-_IEA.html": None,                    # 只有月份沒有日子：不猜
+             "31FEB2026_OilMarketReport.pdf": None}
+    assert {n: iea_omr.date_from_filename(n) for n in names} == names
+
+
+# ------------------------------ 完整月報 PDF（發佈三個月後公開） ------------------------------
+# 2026-08-12 那期抽出來的文字，數字是真實的（Table 1 只留核對要用的行）。抽字的毛病照原樣留著：
+# 行名後面貼著註腳編號（Total Demand1、Iran4）、負號和小數被拆開（「- 0.01」「1. 95」）、表頭的月份被拆開（Ju l 2026）。
+
+HEAD = ["Oil Market Report Tables", "PAGE | 66  12 AUGUST 2026", "IEA. All rights reserved."]
+PERIODS = "2023 2024 1Q25 2Q25 3Q25 4Q25 2025 1Q26 2Q26 3Q26 4Q26 2026 1Q27 2Q27 3Q27 4Q27 2027"
+TABLE1 = [
+    "Table 1: World Oil Supply and Demand", "WORLD OIL SUPPLY AND DEMAND", "(million barrels per day)", PERIODS,
+    "OECD DEMAND",
+    "Total OECD         45.8 46.2 45.6 46.0 46.8 46.4 46.2 46.0 44.7 46.1 46.4 45.8 46.0 45.5 46.6 46.3 46.1",
+    "NON-OECD DEMAND",
+    "China 16.7 16.7 16.8 16.5 17.2 17.4 17.0 17.1 15.0 16.3 17.6 16.5 17.3 16.6 17.0 17.3 17.0",
+    "Total Non-OECD         57.2 57.8 57.9 58.2 59.0 59.5 58.7 58.4 54.6 57.0 60.0 57.5 59.6 58.8 59.7 60.4 59.6",
+    "Total Demand1 103.0 104.0 103.5 104.2 105.9 105.8 104.8 104.4 99.3 103.1 106.4 103.3 105.6 104.3 106.2 106.7"
+    " 105.7",
+    "OECD SUPPLY",
+    "Total OECD2         31.2 32.1 32.3 32.6 33.6 33.9 33.1 33.4 33.6 33.7 33.9 33.7 33.9 34.0 34.1 34.3 34.1",
+    "NON-OECD SUPPLY",
+    "Total Non-OECD2 36.9 36.7 37.0 37.4 38.0 38.1 37.7 36.9 36.3 37.2 38.2 37.2 38.9 38.9 39.0 39.2 39.0",
+    "Total Non-OPEC 73.6 74.5 74.6 75.8 77.9 77.9 76.6 75.8 75.9 77.2 78.1 76.8 78.5 79.1 79.6 79.6 79.2",
+    "OPEC", "Crude 24.2 24.0 24.3 24.8 25.4 25.4 25.0 23.5 17.5",
+    "Total OPEC4 28.8 28.6 28.9 29.5 30.3 30.2 29.7 27.8 20.6",
+    "Total Supply 102.3 103.1 103.5 105.4 108.2 108.1 106.3 103.6 96.5",
+    "Memo items:", "1   Measured as deliveries from refineries and primary stocks."]
+TABLE1A = ["Table 1a: World Oil Supply and Demand: Changes from Last Month's Table 1",
+           "WORLD OIL SUPPLY AND DEMAND: CHANGES FROM LAST MONTH'S TABLE 1", "(million barrels per day)", PERIODS,
+           "Total Demand 0.2 0.3 0.4 0.3 0.3 0.3 0.3 0.2 0.2 -0.8 -0.3 -0.2 0.4 0.0 0.3 0.2 0.2",
+           "Total Supply 0.1 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.3"]
+OPEC_PLUS = [
+    "fell 70 kb/d to 1.4 mb/d. Net crude exports were 110 kb/d lower m -o-m at 890 kb/d.",
+    "Jun 2026 Jul 2026 m-o-m Ju l 2026 Jul 2026 Sustainable Eff Spare Cap",
+    "Supply Supply change vs T arget Implied Target1 Capacity2 vs Jul3",
+    "Algeria 0.98 0.97 - 0.01 -0.03 1.00 1.0 0.0", "Congo 0.27 0.29 0.02 0.02 0.28 0.3 0.0",
+    "Equatorial Guinea 0.04 0.04 0.00 -0.04 0.07 0.1 0.0", "Gabon 0.24 0.20 -0.03 0.03 0.18 0.2 0.0",
+    "Iraq 2.41 2.88 0.47 -1.50 4.38 4.9 n/a", "Kuwait 1.46 1.75 0.29 -0.90 2.64 2.9 n/a",
+    "Nigeria 1.51 1.44 -0.07 -0.06 1.50 1.4 0.0", "Saudi Arabia 7.34 8.24 0.90 -2.11 10.35 12.1 n/a",
+    "Total OPEC-8 14.24 15.81 1.57 -4.58 20.39 22.83 0.1", "Iran4 2.30 2.63 0.33 3.8", "Libya4 1.34 1.35 0.01 1.3 0.0",
+    "Venezuela4 1.08 1.12 0.04 1.0 0.0", "Total OPEC 18.96 20.91 1. 95 28.91 0.1",
+    "Azerbaijan 0.44 0.44 0.00 -0.11 0.55 0.4 0.0", "Kazakhstan 1.88 1.55 -0.33 -0.05 1.61 1.8 0.2",
+    "Mexico5 1.38 1.37 -0.01 1.5 0.1", "Oman 0.85 0.83 - 0.02 0.00 0.83 0.8 n/a",
+    "Russia 8.86 8.76 -0.10 -1.06 9.82 9.4",
+    "Others6 0.63 0.66 0.04 -0.20 0.87 0.9 n/a", "Total Non-OPEC 14.04 13.62 - 0.42 -1.43 13.68 14.8 0.4",
+    "OPEC+ 17 in Nov 2022 deal5 26.91 28.06 1.15 -6.02 34.08 36.1 0.3", "Total OPEC+ 33.00 34.53 1. 52 43.7 0.5",
+    "1  Includes extra voluntary curbs and compensation cutback volumes. 4  Iran, Libya, Venezuela exempt from cuts.",
+    "OPEC+ Crude Oil Production (excluding condensates)", "(million barrels per day)"]
+
+
+def omr_pdf(table1=TABLE1, opec_plus=OPEC_PLUS, extra=()):
+    from test_momr import pdf
+    cover = ["Oil Market Report", "12 August 2026", "World oil demand is forecast to decline by 1.6 mb/d in 2026."]
+    return pdf([cover, [*HEAD, *opec_plus], [*HEAD, *table1], [*HEAD, *TABLE1A], *[[*HEAD, *page] for page in extra]])
+
+
+def test_pdf_reads_table_1_and_the_opec_plus_table(tmp_path):
+    path = tmp_path / "12AUG2026_OilMarketReport.pdf"
+    path.write_bytes(omr_pdf())
+    assert iea_omr.is_omr_pdf(path)
+    sheets = iea_omr.read_pdf(path)
+    header, demand, supply = sheets["IEA Table 1"]
+    assert header[1:4] == ["2023", "2024", "1Q25"] and len(demand) == len(supply) == 18
+    assert demand[0] == "iea:table1:Total Demand" and demand[9] == 99.3 and demand[-2] == 106.7     # 2Q26、4Q27
+    assert supply[1:10] == [102.3, 103.1, 103.5, 105.4, 108.2, 108.1, 106.3, 103.6, 96.5]
+    assert supply[10:] == [None] * 8                              # IEA 不預測 OPEC 原油：以後的季度沒有全球供應
+    rows = {r[0]: r[1:] for r in sheets["IEA OPEC+ 表"][1:]}
+    assert sheets["IEA OPEC+ 表"][0] == [None, "2026-06", "2026-07"]
+    assert rows["iea:supply:Saudi Arabia"] == [7340.0, 8240.0] and rows["iea:target:Saudi Arabia"] == [None, 10350.0]
+    assert rows["iea:supply:Iran"] == [2300.0, 2630.0] and "iea:target:Iran" not in rows
+    assert rows["iea:supply:Total OPEC"] == [18960.0, 20910.0]                     # 「1. 95」接回去才對得上
+    assert rows["iea:supply:OPEC+ in Nov 2022 deal"] == [26910.0, 28060.0]          # 行名裡的「17」去掉
+    assert not [k for k in rows if k.startswith("iea:capacity:")]                   # PDF 的產能只有一位小數：不存
+    detail = {r[0]: r[1:] for r in sheets["IEA Table 1 分項"][1:]}       # 其餘各行在另一張工作表裡，兩張都要在
+    assert detail["IEA_DEM_OECD"][sheets["IEA Table 1 分項"][0].index("2Q26") - 1] == 44.7
+    assert detail["IEA_SUP_OPEC_CRUDE"][-1] is None and "IEA_DEM_CHINA" not in detail   # 中國需求取 Table 2 的
+
+
+def test_pdf_world_supply_forecast_comes_from_table_1b(tmp_path):
+    """Table 1 的全球供應只到已經過去的季度；Table 1b（2026-05 那期起）有以後各季度的，補進同一條序列。"""
+    table1b = ["Table 1b: World Oil Production",
+               "1Q25 2Q25 3Q25 4Q25 2025 1Q26 2Q26 3Q26 4Q26 2026 1Q27 2Q27 3Q27 4Q27 2027", "NON-OECD SUPPLY",
+               "Total Non-OPEC+ 57.6 58.7 60.7 60.9 59.5 59.3 59.2 60.8 61.4 60.2 61.9 62.6 63.2 63.1 62.7",
+               "OPEC+ CRUDE", "Saudi Arabia 9.0 9.3 9.6 9.8 9.4 9.3 6.7 7.9 9.9 8.5 10.4 10.4 10.4 10.4 10.4",
+               "Total OPEC+ 45.8 46.7 47.5 47.2 46.8 44.3 37.3 40.5 45.2 41.8 47.4 47.7 47.7 47.7 47.6",
+               "Total Supply 103.5 105.4 108.2 108.1 106.3 103.6 96.5 101.3 106.6 102.0 109.2 110.3 110.8 110.8 110.3"]
+    path = tmp_path / "omr.pdf"
+    path.write_bytes(omr_pdf(extra=[table1b]))
+    sheets = iea_omr.read_pdf(path)
+    header, _, supply = sheets["IEA Table 1"]
+    assert supply[header.index("2Q26")] == 96.5 and supply[header.index("3Q26")] == 101.3      # 3Q26 起來自 Table 1b
+    assert supply[header.index("4Q27")] == 110.8 and supply[header.index("2027")] is None      # 年度列不補
+    saudi = next(r for r in sheets["IEA Table 1b"][1:] if r[0] == "IEA_FC_CRUDE_SAUDI")
+    assert saudi[sheets["IEA Table 1b"][0].index("2Q26")] == 6.7
+
+
+def test_pdf_header_and_numbers_split_by_text_extraction_are_rejoined(tmp_path):
+    """2026-05-13 那期抽出來的樣子：表頭的季度被拆開（1Q 24）、數字的小數被拆開（25. 1）；OPEC+ 表裡還有阿聯酋
+    和 Total OPEC-9（阿聯酋 2026-05 退出之前）。"""
+    split = {"2023 2024 1Q25": "2023 2024 1Q 25", "Total OECD         45.8 46.2": "Total OECD 45.8 46. 2"}
+    table1 = TABLE1
+    for old, new in split.items():
+        table1 = [x.replace(old, new) for x in table1]
+    eight = "Total OPEC-8 14.24 15.81 1.57 -4.58 20.39 22.83 0.1"
+    opec_plus = [x.replace(eight, "UAE 2.11 2.45 0.34 -0.94 3.39 4.3 n/a") for x in OPEC_PLUS]
+    i = next(k for k, x in enumerate(opec_plus) if x.startswith("UAE"))
+    opec_plus.insert(i + 1, "Total OPEC-9 16.35 18.26 1.91 -5.52 23.78 27.1 0.0")
+    fix = {"Total OPEC 18.96 20.91 1. 95 28.91 0.1": "Total OPEC 21.07 23.36 2. 29 33.2 0.0",
+           "Total OPEC+ 33.00 34.53 1. 52 43.7 0.5": "Total OPEC+ 35.11 36.98 1.87 48.0 0.2"}
+    opec_plus = [fix.get(x, x) for x in opec_plus]
+    path = tmp_path / "omr.pdf"
+    path.write_bytes(omr_pdf(table1, opec_plus))
+    sheets = iea_omr.read_pdf(path)
+    assert sheets["IEA Table 1"][0][3] == "1Q25" and sheets["IEA Table 1"][1][2] == 104.0
+    rows = {r[0]: r[1:] for r in sheets["IEA OPEC+ 表"][1:]}
+    assert rows["iea:supply:UAE"] == [2110.0, 2450.0] and rows["iea:target:UAE"] == [None, 3390.0]
+    assert rows["iea:supply:Total OPEC-9"] == [16350.0, 18260.0] and "iea:supply:Total OPEC-8" not in rows
+
+
+def test_pdf_opec_plus_table_without_the_month_on_month_column(tmp_path):
+    """2026-01 以前的報告沒有環比那一列：產量、產量、比目標、目標、產能、閒置產能。數字是 2025-12-11 那期的。"""
+    old = ["Oct 2025 Nov 2025 Nov 2025 Nov 2025 Sustainable Eff Spare Cap",
+           "Supply Supply vs Target Implied Target1 Capacity2 vs Nov3",
+           "Algeria 0.96 0.96 -0.01 0.97 1.0 0.0", "Congo 0.27 0.27 -0.01 0.28 0.3 0.0",
+           "Equatorial Guinea 0.04 0.04 -0.03 0.07 0.1 0.0", "Gabon 0.24 0.24 0.07 0.18 0.2 0.0",
+           "Iraq 4.63 4.50 0.37 4.13 4.9 0.4", "Kuwait 2.60 2.56 -0.01 2.57 2.9 0.3",
+           "Nigeria 1.40 1.30 -0.20 1.50 1.4 0.1",
+           "Saudi Arabia 9.86 9.93 -0.14 10.06 12.1 2.2", "UAE 3.58 3.59 0.20 3.39 4.3 0.7",
+           "Total OPEC-9 23.57 23.39 0.25 23.14 27.1 3.7", "Iran4 3.50 3.50 3.8", "Libya4 1.16 1.24 1.3 0.0",
+           "Venezuela4 1.01 0.86 1.0 0.1", "Total OPEC 29.24 28.99 33.2 3.9", "Azerbaijan 0.46 0.46 -0.09 0.55 0.5 0.0",
+           "Kazakhstan 1.69 1.81 0.33 1.48 1.8 0.0", "Mexico5 1.42 1.42 1.5 0.1", "Oman 0.78 0.79 -0.02 0.81 0.8 0.0",
+           "Russia 9.24 9.03 -0.50 9.53 9.4", "Others6 0.78 0.76 -0.11 0.87 0.9 0.1",
+           "Total Non-OPEC 14.36 14.26 -0.39 13.24 14.8 0.2",
+           "OPEC+ 18 in Nov 2022 deal5 36.52 36.23 -0.14 36.38 40.4 3.9",
+           "Total OPEC+ 43.61 43.25 48.0 4.1", "1  Includes extra voluntary curbs.",
+           "OPEC+ Crude Oil Production (excluding condensates)", "(million barrels per day)"]
+    path = tmp_path / "omr.pdf"
+    path.write_bytes(omr_pdf(opec_plus=old))
+    grid = iea_omr.read_pdf(path)["IEA OPEC+ 表"]
+    rows = {r[0]: r[1:] for r in grid[1:]}
+    assert grid[0] == [None, "2025-10", "2025-11"]
+    assert rows["iea:supply:Saudi Arabia"] == [9860.0, 9930.0] and rows["iea:target:Saudi Arabia"] == [None, 10060.0]
+    assert rows["iea:target:Russia"] == [None, 9530.0]                    # 沒有閒置產能那一格的行
+    assert rows["iea:supply:Libya"] == [1160.0, 1240.0] and "iea:target:Libya" not in rows       # 1.3 是產能，不是目標
+    assert "iea:target:Total OPEC" not in rows and rows["iea:target:Total OPEC-9"] == [None, 23140.0]
+
+
+@pytest.mark.parametrize("change, message", [
+    (lambda t, o: ([x.replace("Total Demand1 103.0", "Total Demand1 113.0") for x in t], o), "2023 的 Total Demand"),
+    (lambda t, o: ([x for x in t if not x.startswith("Total Supply")], o), "沒找到 Total Supply"),
+    (lambda t, o: (t, [x.replace("Saudi Arabia 7.34 8.24 0.90", "Saudi Arabia 7.34 8.94 0.90") for x in o]),
+     "環比對不上"),
+    (lambda t, o: (t, [x.replace("Iraq 2.41 2.88 0.47 -1.50 4.38", "Iraq 2.41 2.88 0.47 -1.50 4.83") for x in o]),
+     "vs Target"),
+])
+def test_pdf_tables_are_checked_against_their_own_totals(tmp_path, change, message):
+    path = tmp_path / "omr.pdf"
+    path.write_bytes(omr_pdf(*change(TABLE1, OPEC_PLUS)))
+    with pytest.raises(iea_omr.IeaOmrError, match=message):
+        iea_omr.read_pdf(path)
+
+
+def test_pdf_import_fills_the_quarterly_iea_series_by_report_date(session, settings):
+    """上傳完整月報 PDF：認出是 IEA 的（不當成 OPEC 月報），報告期取第一頁的日期；IEA 的全球需求、供應按季度入庫，
+    年度列不讀；PDF 不改產能參數。OPEC 月報的 PDF 照舊當 OPEC 月報。"""
+    from test_momr import REPORT
+
+    from crudelab.ingest import load_points, to_series
+    preview = preview_file(session, settings, omr_pdf(), "12AUG2026_OilMarketReport.pdf", "auto")
+    assert preview["source_code"] == "iea_omr" and preview["vintage"] == "2026-08-12"
+    assert not [w for w in preview["warnings"] if "更新參數" in w]
+    commit_batch(session, preview["batch_id"])
+    demand = to_series(load_points(session, ["IEA_WORLD_DEMAND"]), "IEA_WORLD_DEMAND")
+    supply = to_series(load_points(session, ["IEA_WORLD_SUPPLY"]), "IEA_WORLD_SUPPLY")
+    assert len(demand) == 12 and demand["2026-04-01"] == 99.3 and demand["2027-10-01"] == 106.7
+    assert [str(d.date()) for d in supply.index][-1] == "2026-04-01" and supply["2026-04-01"] == 96.5
+    assert preview_file(session, settings, REPORT, "momr.pdf", "auto")["source_code"] == "opec_momr"

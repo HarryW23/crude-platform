@@ -67,7 +67,7 @@ def detect_source(stored: Path, content: bytes, filename: str, previews: list[Sh
     if any(KPLER_SHEET.match(p.name.strip()) for p in previews):
         return "kpler_xls"
     from .connectors import iea_omr
-    if iea_omr.is_omr_page(stored):
+    if iea_omr.is_omr_page(stored) or iea_omr.is_omr_pdf(stored):
         return iea_omr.SOURCE
     if stored.suffix.lower() == ".pdf" or {"貼上", "手填"} <= {p.name.strip() for p in previews}:
         return MOMR                                  # 月報 PDF，或者平台給的月報產量導入模板（工作表「貼上」「手填」）
@@ -90,7 +90,7 @@ def _check_source(chosen: str, detected: str | None) -> None:
         "kpler_xls": "這是 Kpler 終端下載的表，數據源要選「Kpler（終端下載）」",
         MOMR: "這是 OPEC 月報（PDF 或平台的月報產量導入模板），數據源要選「OPEC 月報（二手來源）」",
         REUTERS: "這是路透導出腳本寫的文件（表頭是「日期」加序列代碼），數據源要選「路透（Excel 整理）」",
-        "iea_omr": "這是 IEA 月報的官網頁，數據源要選「IEA 月報（官網公開頁）」",
+        "iea_omr": "這是 IEA 月報（官網頁或完整 PDF），數據源要選「IEA 月報（官網公開頁）」",
     }
     if detected is not None:
         raise ImportFlowError(wrong[detected])
@@ -157,6 +157,25 @@ def _duplicates(previews: list[SheetPreview], mapping: dict[str, str | None] | N
                 seen.setdefault(code, []).append(f"{sheet.name} {col.ref}")
     return [f"{code} 被多處對應：{'；'.join(refs)}（日期重疊時以後面的為準）"
             for code, refs in seen.items() if len(refs) > 1]
+
+
+def _older_report(session: Session, observations: list[Obs], vintage: date | None) -> str | None:
+    """這份報告比庫裡已有的舊時，預覽裡說一聲：按期保存的序列，每個點的最新值取報告期最新的那一期，
+    所以補導舊報告只進歷史、不改最新值，上傳順序不影響結果。"""
+    if vintage is None or not observations:
+        return None
+    from .models import ObservationVintage
+    codes = {o.series_code for o in observations}
+    newest: dict[tuple[str, date], date] = {}
+    for code, day, issue in session.execute(select(
+            ObservationVintage.series_code, ObservationVintage.obs_date, ObservationVintage.vintage).where(
+            ObservationVintage.series_code.in_(codes), ObservationVintage.vintage > vintage)):
+        newest[code, day] = max(issue, newest.get((code, day), issue))
+    hit = [newest[o.series_code, o.obs_date] for o in observations if (o.series_code, o.obs_date) in newest]
+    if not hit:
+        return None
+    return (f"這份報告（報告期 {vintage}）比庫裡已有的舊（庫裡最新到 {max(hit)}）："
+            f"{len(hit)} 個數據點已經有更新一期的數，入庫後只記進各期的歷史，最新值不變。上傳順序不影響結果")
 
 
 CONFLICT_POINTS = 20          # 預覽裡每條序列最多列出這麼多個不一樣的點（最近的）
@@ -352,6 +371,15 @@ def preview_file(session: Session, settings: Settings, content: bytes, filename:
         source_code = detected
     else:
         _check_source(source_code, detected)
+    if source_code == "iea_omr" and vintage is None:
+        # 認不出是哪一期就不能導：沒有報告期會被當成今天發佈的，把更新的報告的數蓋掉
+        from .connectors.iea_omr import date_from_filename
+        vintage = date_from_filename(filename)
+        if vintage is None:
+            raise ImportFlowError(
+                "認不出這份 IEA 月報是哪一期的（頁面上的 Published、PDF 第一頁和文件名裡都沒有日期）。"
+                "請在「報告發佈日期」裡填上這一期的發佈日再導入")
+        cover_note = f"報告期按文件名裡的日期記為 {vintage}"
     batch = ImportBatch(source_code=source_code, filename=filename, sha256=digest,
                         stored_path=str(stored), status="previewed", created_by=actor, vintage=vintage)
     session.add(batch)
@@ -374,9 +402,12 @@ def preview_file(session: Session, settings: Settings, content: bytes, filename:
         warnings.append(_conflict_warning(conflicts))
     if cover_note:
         warnings.append(cover_note)
+    older = _older_report(session, observations, vintage)
+    if older:
+        warnings.append(older)
     if source_code == "iea_omr":
-        from .connectors.iea_omr import capacity_changes
-        for key, month, now, value in capacity_changes(session, observations):
+        from .connectors.iea_omr import capacity_plan
+        for key, month, now, value, _issue in capacity_plan(session, observations, vintage):
             was = "沒有值" if now is None else f"{now:g}"
             warnings.append(f"入庫時會更新參數 {key}：從 {month:%Y-%m} 起由 {was} 改為 {value:g} 千桶/日"
                             "（IEA 的可持續產能）")
@@ -462,7 +493,7 @@ def commit_batch(session: Session, batch_id: int, mapping: dict[str, str | None]
     param_notes: list[str] = []
     if batch.source_code == "iea_omr":           # IEA 的可持續產能變了：給參數加新版本（見 connectors/iea_omr.py）
         from .connectors.iea_omr import apply_capacity
-        param_notes = apply_capacity(session, observations, batch.vintage, actor)
+        param_notes = apply_capacity(session, actor)
 
     learned = 0
     if learn:  # 把人工指定的對應記成別名，下次同樣表頭自動識別
@@ -499,6 +530,9 @@ def commit_batch(session: Session, batch_id: int, mapping: dict[str, str | None]
     session.add(AuditLog(actor=actor, action="import", entity="import_batch", entity_id=str(batch.id),
                          detail={"filename": batch.filename, **batch.stats}))
     warnings = _duplicates(previews, mapping) + param_notes
+    if stats.get("older_vintage"):
+        warnings.append(f"這份報告（報告期 {batch.vintage}）比庫裡已有的舊：{stats['older_vintage']} 個數據點"
+                        "已經有更新一期的數，這一批只記進各期的歷史，最新值不變")
     if kept_manual:
         left = [c for c in conflicts if c["series_code"] not in set(replace_manual or [])]
         warnings.append(f"{kept_manual} 個數據點繼續用手動錄入的數（{'、'.join(c['name_zh'] for c in left[:4])}"

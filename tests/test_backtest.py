@@ -226,7 +226,11 @@ def test_track_record_from_latest_run(session, cfg):
     sig = cfg.signals["SIG_BRENT_STRUCTURE"]
     results = {"start": "2024-01-01", "end": "2026-10-01", "neutral_band": 0.15,
                "signals": [{"code": sig.code, "input": sig.input, "direction": sig.direction, "by_horizon": by},
-                           {"code": "SIG_WTI_STRUCTURE", "input": "SOMETHING_ELSE", "direction": 1, "by_horizon": by}],
+                           {"code": "SIG_WTI_STRUCTURE", "input": "SOMETHING_ELSE", "direction": 1, "by_horizon": by},
+                           {"code": "SIG_SG_MARGIN", "input": "RM_SG_COMPLEX_MARGIN", "direction": 1, "by_horizon": by,
+                            "definition": "0123456789abcdef"},
+                           {"code": "SIG_US_321", "input": "CRK_US_321", "direction": 1, "by_horizon": by,
+                            "definition": backtest.definition_of(cfg, "SIG_US_321")}],
                "modules": [{"module": "spread", "by_horizon": by}], "overall": {"by_horizon": by}}
     session.add(BacktestRun(created_by="t", status="done", mode="observation", step=1, results=results,
                             created_at=dt(2026, 9, 1), finished_at=dt(2026, 9, 1)))
@@ -240,9 +244,27 @@ def test_track_record_from_latest_run(session, cfg):
     assert brent["W1"]["hit_rate"] == 0.6 and brent["W1"]["verdict_name"] == "有效"
     assert t["signals"]["SIG_WTI_STRUCTURE"]["M1"]["verdict"] == "changed"        # 回測之後改過輸入
     assert t["signals"]["SIG_DUBAI_STRUCTURE"]["M1"]["verdict"] == "none"         # 回測裡沒有
+    # 輸入的名字沒變，但它底下某個指標的公式改過（煉廠模型換了原料口徑）：舊結果也不算數
+    assert t["signals"]["SIG_SG_MARGIN"]["W1"]["verdict"] == "changed"
+    assert t["signals"]["SIG_US_321"]["W1"]["verdict"] == "effective"             # 指紋一樣：照常
+    assert any("新加坡複雜型毛利" in n and "要重新回測" in n for n in t["notes"])
     assert t["modules"]["spread"]["W1"]["verdict"] == "effective" and t["overall"]["M1"]["verdict"] == "reversed"
 
 
 def test_track_record_api(client, loaded):
     body = client.get("/api/signals/track-record").json()
     assert body["run"] is None and [h["code"] for h in body["horizons"]] == ["W1", "M1", "M3"]
+
+
+def test_signal_definition_fingerprint_follows_formulas_all_the_way_down(cfg):
+    """指紋跟著公式變：信號輸入底下任何一層指標的公式改了都不一樣；沒改就穩定；不同信號互不相同。"""
+    import copy
+    base = backtest.definition_of(cfg, "SIG_SG_MARGIN")
+    assert base == backtest.definition_of(cfg, "SIG_SG_MARGIN") and len(base) == 16
+    assert base != backtest.definition_of(cfg, "SIG_US_321")
+    changed = copy.deepcopy(cfg)
+    feed = changed.indicators["RM_SG_COMPLEX_FEED_DUBAI"]                  # 毛利 → 原料成本 → 這一項：隔了兩層
+    assert "DUBAI_CASH" in feed.formula                                    # 原料成本用迪拜現貨（和現貨產品價同口徑）
+    feed.formula = feed.formula.replace("DUBAI_CASH", "DUBAI_SWAP_M1")
+    assert backtest.definition_of(changed, "SIG_SG_MARGIN") != base
+    assert backtest.definition_of(changed, "SIG_US_321") == backtest.definition_of(cfg, "SIG_US_321")

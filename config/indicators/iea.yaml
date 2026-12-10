@@ -1,0 +1,170 @@
+# IEA 月報（Oil Market Report）數據做出來的指標。數據來自官網的報告頁和發佈三個月後公開的完整 PDF
+# （connectors/iea_omr.py、iea_tables.py），所以這裡的指標大多比當月晚三個月：看歷史、做對照合適，不是即時讀數。
+# 都是新指標，不參與方向信號和推演。字段說明見 spread.yaml，季節性函數見 balance.yaml。
+#   month_avg(x)  自然月均值，記在當月 1 日（最後一個還沒過完的月份不出結果）：把日度的數折成月度再和月度的數比
+
+# ---------- OECD 庫存（Table 4，月度，百萬桶） ----------
+# 對同期均值用三年：這張表的歷史現在只回到 2022 年 5 月（每期報告帶前三年同月的數）。攢夠五年後可以改成行業慣用的五年。
+- {code: IEA_OECD_STK, name_zh: OECD 商業庫存（原油 + 成品油）, module: balance, group: OECD 庫存（IEA）, unit: mb,
+   formula: "IEA_STK_OECD_TOTAL", notes: IEA Table 4 的 OECD 行業庫存合計，月末水平}
+- {code: IEA_OECD_STK_VS_3Y, name_zh: OECD 商業庫存 − 三年同月均值, module: balance, group: OECD 庫存（IEA）, unit: mb,
+   formula: "IEA_STK_OECD_TOTAL - seasonal_avg(IEA_STK_OECD_TOTAL, 3)", notes: 正 = 比過去三年同月寬鬆，負 = 偏緊}
+- {code: IEA_OECD_STK_YOY, name_zh: OECD 商業庫存同比, module: balance, group: OECD 庫存（IEA）, unit: mb,
+   formula: "yoy(IEA_STK_OECD_TOTAL)"}
+- {code: IEA_OECD_STK_CRUDE_VS_3Y, name_zh: OECD 原油商業庫存 − 三年同月均值, module: balance, group: OECD 庫存（IEA）, unit: mb,
+   formula: "IEA_STK_OECD_CRUDE - seasonal_avg(IEA_STK_OECD_CRUDE, 3)"}
+- {code: IEA_OECD_STK_PRODUCTS_VS_3Y, name_zh: OECD 成品油商業庫存 − 三年同月均值, module: balance, group: OECD 庫存（IEA）, unit: mb,
+   formula: "IEA_STK_OECD_PRODUCTS - seasonal_avg(IEA_STK_OECD_PRODUCTS, 3)"}
+- {code: IEA_OECD_STK_DISTILLATE_VS_3Y, name_zh: OECD 中間餾分油庫存 − 三年同月均值, module: balance, group: OECD 庫存（IEA）, unit: mb,
+   formula: "IEA_STK_OECD_DISTILLATE - seasonal_avg(IEA_STK_OECD_DISTILLATE, 3)"}
+- {code: IEA_OECD_STK_GASOLINE_VS_3Y, name_zh: OECD 汽油庫存 − 三年同月均值, module: balance, group: OECD 庫存（IEA）, unit: mb,
+   formula: "IEA_STK_OECD_GASOLINE - seasonal_avg(IEA_STK_OECD_GASOLINE, 3)"}
+- {code: IEA_OECD_STK_AMERICAS_VS_3Y, name_zh: OECD 美洲商業庫存 − 三年同月均值, module: balance, group: OECD 庫存（IEA）, unit: mb,
+   formula: "IEA_STK_AMERICAS_TOTAL - seasonal_avg(IEA_STK_AMERICAS_TOTAL, 3)"}
+- {code: IEA_OECD_STK_EUROPE_VS_3Y, name_zh: OECD 歐洲商業庫存 − 三年同月均值, module: balance, group: OECD 庫存（IEA）, unit: mb,
+   formula: "IEA_STK_EUROPE_TOTAL - seasonal_avg(IEA_STK_EUROPE_TOTAL, 3)"}
+- {code: IEA_OECD_STK_ASIA_VS_3Y, name_zh: OECD 亞洲大洋洲商業庫存 − 三年同月均值, module: balance, group: OECD 庫存（IEA）, unit: mb,
+   formula: "IEA_STK_ASIA_TOTAL - seasonal_avg(IEA_STK_ASIA_TOTAL, 3)"}
+- {code: IEA_OECD_STK_COVER, name_zh: OECD 商業庫存可用天數, module: balance, group: OECD 庫存（IEA）, unit: d,
+   formula: "IEA_STK_OECD_TOTAL / IEA_DEM_OECD", notes: 庫存 ÷ 當季 OECD 需求。IEA 自己報的可用天數除的是之後三個月的需求，和這個數會差一點}
+- {code: IEA_OECD_GSTK_YOY, name_zh: OECD 政府庫存同比, module: balance, group: OECD 庫存（IEA）, unit: mb,
+   formula: "yoy(IEA_GSTK_OECD_TOTAL)", notes: 負 = 這一年裡釋放了戰略儲備}
+- {code: IEA_OECD_STK_ALL, name_zh: OECD 庫存合計（商業 + 政府）, module: balance, group: OECD 庫存（IEA）, unit: mb,
+   formula: "IEA_STK_OECD_TOTAL + IEA_GSTK_OECD_TOTAL"}
+- {code: IEA_OECD_STK_ALL_YOY, name_zh: OECD 庫存合計同比（商業 + 政府）, module: balance, group: OECD 庫存（IEA）, unit: mb,
+   formula: "yoy(IEA_OECD_STK_ALL)", notes: 釋放戰略儲備會讓商業庫存看起來不降：兩個加在一起看才是 OECD 真正少了多少油}
+
+# ---------- OPEC+ 執行情況（IEA 口徑，月度，千桶/日） ----------
+# 產量 − Implied Target（IEA 算的實際目標，含自願減產和補償減產）。每期報告只給最新一個月的目標；
+# 產量取最新一期報告修訂後的數，所以和當期報告表裡印的「vs Target」會差一個修訂。
+# 和上面 OPEC_OVER_ 那組的區別：那組是 OPEC 二手來源的產量對人手填的配額，這組兩邊都是 IEA 的。
+- {code: IEA_OVER_TARGET_SAUDI, name_zh: 沙特產量 − IEA 目標, module: balance, group: OPEC+ 執行（IEA 口徑）, unit: kb/d,
+   formula: "IEA_CRUDE_PROD_SAUDI - IEA_TARGET_SAUDI", notes: 正 = 超產，負 = 欠產}
+- {code: IEA_OVER_TARGET_IRAQ, name_zh: 伊拉克產量 − IEA 目標, module: balance, group: OPEC+ 執行（IEA 口徑）, unit: kb/d,
+   formula: "IEA_CRUDE_PROD_IRAQ - IEA_TARGET_IRAQ"}
+- {code: IEA_OVER_TARGET_KUWAIT, name_zh: 科威特產量 − IEA 目標, module: balance, group: OPEC+ 執行（IEA 口徑）, unit: kb/d,
+   formula: "IEA_CRUDE_PROD_KUWAIT - IEA_TARGET_KUWAIT"}
+- {code: IEA_OVER_TARGET_UAE, name_zh: 阿聯酋產量 − IEA 目標, module: balance, group: OPEC+ 執行（IEA 口徑）, unit: kb/d,
+   formula: "IEA_CRUDE_PROD_UAE - IEA_TARGET_UAE", notes: 2026 年 5 月退出 OPEC+ 後 IEA 不再給目標，之後沒有數}
+- {code: IEA_OVER_TARGET_RUSSIA, name_zh: 俄羅斯產量 − IEA 目標, module: balance, group: OPEC+ 執行（IEA 口徑）, unit: kb/d,
+   formula: "IEA_CRUDE_PROD_RUSSIA - IEA_TARGET_RUSSIA"}
+- {code: IEA_OVER_TARGET_KAZAKHSTAN, name_zh: 哈薩克斯坦產量 − IEA 目標, module: balance, group: OPEC+ 執行（IEA 口徑）, unit: kb/d,
+   formula: "IEA_CRUDE_PROD_KAZAKHSTAN - IEA_TARGET_KAZAKHSTAN"}
+- {code: IEA_OVER_TARGET_NIGERIA, name_zh: 尼日利亞產量 − IEA 目標, module: balance, group: OPEC+ 執行（IEA 口徑）, unit: kb/d,
+   formula: "IEA_CRUDE_PROD_NIGERIA - IEA_TARGET_NIGERIA"}
+- {code: IEA_OVER_TARGET_ALGERIA, name_zh: 阿爾及利亞產量 − IEA 目標, module: balance, group: OPEC+ 執行（IEA 口徑）, unit: kb/d,
+   formula: "IEA_CRUDE_PROD_ALGERIA - IEA_TARGET_ALGERIA"}
+- {code: IEA_OVER_TARGET_OMAN, name_zh: 阿曼產量 − IEA 目標, module: balance, group: OPEC+ 執行（IEA 口徑）, unit: kb/d,
+   formula: "IEA_CRUDE_PROD_OMAN - IEA_TARGET_OMAN"}
+- {code: IEA_OVER_TARGET_AZERBAIJAN, name_zh: 阿塞拜疆產量 − IEA 目標, module: balance, group: OPEC+ 執行（IEA 口徑）, unit: kb/d,
+   formula: "IEA_CRUDE_PROD_AZERBAIJAN - IEA_TARGET_AZERBAIJAN"}
+- {code: IEA_OVER_TARGET_CONGO, name_zh: 剛果（布）產量 − IEA 目標, module: balance, group: OPEC+ 執行（IEA 口徑）, unit: kb/d,
+   formula: "IEA_CRUDE_PROD_CONGO - IEA_TARGET_CONGO"}
+- {code: IEA_OVER_TARGET_GABON, name_zh: 加蓬產量 − IEA 目標, module: balance, group: OPEC+ 執行（IEA 口徑）, unit: kb/d,
+   formula: "IEA_CRUDE_PROD_GABON - IEA_TARGET_GABON"}
+- {code: IEA_OVER_TARGET_EQ_GUINEA, name_zh: 赤道幾內亞產量 − IEA 目標, module: balance, group: OPEC+ 執行（IEA 口徑）, unit: kb/d,
+   formula: "IEA_CRUDE_PROD_EQ_GUINEA - IEA_TARGET_EQ_GUINEA"}
+- {code: IEA_OVER_TARGET_DEAL, name_zh: 協議內 18 國產量 − IEA 目標合計, module: balance, group: OPEC+ 執行（IEA 口徑）, unit: kb/d,
+   formula: "IEA_CRUDE_PROD_DEAL18 - IEA_TARGET_DEAL18", notes: IEA 表裡「OPEC+ 18 in Nov 2022 deal」那一行：有目標的成員合計}
+
+# ---------- 產量口徑差（IEA − OPEC 二手來源，月度，千桶/日） ----------
+# 同一國同一個月，兩家估計差多少。OPEC 月報的二手來源是幾家機構估計的平均，是考核配額用的口徑；IEA 用自己的估計。
+# 兩邊都取各自最新一期報告的數。差距突然拉大，多半是出口受阻、產量難估的月份（例如 2026 年霍爾木茲中斷期間的海灣國家）。
+- {code: IEA_VS_OPEC_PROD_SAUDI, name_zh: 沙特產量：IEA − OPEC 二手來源, module: balance, group: 產量口徑差（IEA − OPEC）, unit: kb/d,
+   formula: "IEA_CRUDE_PROD_SAUDI - CRUDE_PROD_SAUDI", notes: 正 = IEA 估得比 OPEC 二手來源高}
+- {code: IEA_VS_OPEC_PROD_IRAQ, name_zh: 伊拉克產量：IEA − OPEC 二手來源, module: balance, group: 產量口徑差（IEA − OPEC）, unit: kb/d,
+   formula: "IEA_CRUDE_PROD_IRAQ - CRUDE_PROD_IRAQ"}
+- {code: IEA_VS_OPEC_PROD_KUWAIT, name_zh: 科威特產量：IEA − OPEC 二手來源, module: balance, group: 產量口徑差（IEA − OPEC）, unit: kb/d,
+   formula: "IEA_CRUDE_PROD_KUWAIT - CRUDE_PROD_KUWAIT"}
+- {code: IEA_VS_OPEC_PROD_UAE, name_zh: 阿聯酋產量：IEA − OPEC 二手來源, module: balance, group: 產量口徑差（IEA − OPEC）, unit: kb/d,
+   formula: "IEA_CRUDE_PROD_UAE - CRUDE_PROD_UAE"}
+- {code: IEA_VS_OPEC_PROD_IRAN, name_zh: 伊朗產量：IEA − OPEC 二手來源, module: balance, group: 產量口徑差（IEA − OPEC）, unit: kb/d,
+   formula: "IEA_CRUDE_PROD_IRAN - CRUDE_PROD_IRAN"}
+- {code: IEA_VS_OPEC_PROD_RUSSIA, name_zh: 俄羅斯產量：IEA − OPEC 二手來源, module: balance, group: 產量口徑差（IEA − OPEC）, unit: kb/d,
+   formula: "IEA_CRUDE_PROD_RUSSIA - CRUDE_PROD_RUSSIA"}
+- {code: IEA_VS_OPEC_PROD_KAZAKHSTAN, name_zh: 哈薩克斯坦產量：IEA − OPEC 二手來源, module: balance, group: 產量口徑差（IEA − OPEC）, unit: kb/d,
+   formula: "IEA_CRUDE_PROD_KAZAKHSTAN - CRUDE_PROD_KAZAKHSTAN"}
+- {code: IEA_VS_OPEC_PROD_NIGERIA, name_zh: 尼日利亞產量：IEA − OPEC 二手來源, module: balance, group: 產量口徑差（IEA − OPEC）, unit: kb/d,
+   formula: "IEA_CRUDE_PROD_NIGERIA - CRUDE_PROD_NIGERIA"}
+- {code: IEA_VS_OPEC_PROD_LIBYA, name_zh: 利比亞產量：IEA − OPEC 二手來源, module: balance, group: 產量口徑差（IEA − OPEC）, unit: kb/d,
+   formula: "IEA_CRUDE_PROD_LIBYA - CRUDE_PROD_LIBYA"}
+- {code: IEA_VS_OPEC_PROD_VENEZUELA, name_zh: 委內瑞拉產量：IEA − OPEC 二手來源, module: balance, group: 產量口徑差（IEA − OPEC）, unit: kb/d,
+   formula: "IEA_CRUDE_PROD_VENEZUELA - CRUDE_PROD_VENEZUELA"}
+- {code: IEA_VS_OPEC_PROD_NINE, name_zh: 九個主要產油國合計：IEA − OPEC 二手來源, module: balance, group: 產量口徑差（IEA − OPEC）, unit: kb/d,
+   formula: "IEA_VS_OPEC_PROD_SAUDI + IEA_VS_OPEC_PROD_IRAQ + IEA_VS_OPEC_PROD_KUWAIT + IEA_VS_OPEC_PROD_IRAN + IEA_VS_OPEC_PROD_RUSSIA + IEA_VS_OPEC_PROD_KAZAKHSTAN + IEA_VS_OPEC_PROD_NIGERIA + IEA_VS_OPEC_PROD_LIBYA + IEA_VS_OPEC_PROD_VENEZUELA",
+   notes: 上面除阿聯酋以外的九國相加。不直接比兩家的「OPEC 合計」：阿聯酋退出後 IEA 的合計不含它，OPEC 月報的還含，差出來的三四百萬桶/日是成員不同，不是估計不同}
+
+# ---------- 全球煉廠原油加工量（IEA，月度，百萬桶/日） ----------
+# 平台沒有全球煉廠停工量的數據（要諮詢機構的訂閱）；加工量同比從另一面看煉廠活動。
+# 每期報告帶之後三四個月的預估：最新幾個月是 IEA 的預估，不是實際數，下一期會改。
+- {code: IEA_RUNS_WORLD_YOY, name_zh: 全球煉廠加工量同比, module: refinery, group: 全球煉廠加工量（IEA）, unit: mb/d,
+   formula: "yoy(IEA_RUNS_WORLD)", notes: 最新幾個月是 IEA 的預估}
+- {code: IEA_RUNS_OECD_YOY, name_zh: OECD煉廠加工量同比, module: refinery, group: 全球煉廠加工量（IEA）, unit: mb/d,
+   formula: "yoy(IEA_RUNS_OECD)"}
+- {code: IEA_RUNS_NONOECD_YOY, name_zh: 非 OECD煉廠加工量同比, module: refinery, group: 全球煉廠加工量（IEA）, unit: mb/d,
+   formula: "yoy(IEA_RUNS_NONOECD)"}
+- {code: IEA_RUNS_CHINA_YOY, name_zh: 中國煉廠加工量同比, module: refinery, group: 全球煉廠加工量（IEA）, unit: mb/d,
+   formula: "yoy(IEA_RUNS_CHINA)"}
+- {code: IEA_RUNS_OECD_AMERICAS_YOY, name_zh: OECD 美洲煉廠加工量同比, module: refinery, group: 全球煉廠加工量（IEA）, unit: mb/d,
+   formula: "yoy(IEA_RUNS_OECD_AMERICAS)"}
+- {code: IEA_RUNS_OECD_EUROPE_YOY, name_zh: OECD 歐洲煉廠加工量同比, module: refinery, group: 全球煉廠加工量（IEA）, unit: mb/d,
+   formula: "yoy(IEA_RUNS_OECD_EUROPE)"}
+- {code: IEA_RUNS_OECD_ASIA_YOY, name_zh: OECD 亞洲大洋洲煉廠加工量同比, module: refinery, group: 全球煉廠加工量（IEA）, unit: mb/d,
+   formula: "yoy(IEA_RUNS_OECD_ASIA)"}
+- {code: IEA_RUNS_MIDEAST_YOY, name_zh: 中東煉廠加工量同比, module: refinery, group: 全球煉廠加工量（IEA）, unit: mb/d,
+   formula: "yoy(IEA_RUNS_MIDEAST)"}
+- {code: IEA_RUNS_OTHER_ASIA_YOY, name_zh: 亞洲其他（含印度）煉廠加工量同比, module: refinery, group: 全球煉廠加工量（IEA）, unit: mb/d,
+   formula: "yoy(IEA_RUNS_OTHER_ASIA)"}
+
+# ---------- 俄羅斯石油出口（IEA Table 18，月度，百萬桶/日） ----------
+# 分去向的量是原油和成品油合計。各去向的水平直接看序列 IEA_RU_EXP_…。
+- {code: IEA_RU_EXP_TOTAL_YOY, name_zh: 俄羅斯石油出口同比, module: balance, group: 俄羅斯出口（IEA）, unit: mb/d,
+   formula: "yoy(IEA_RU_EXP_TOTAL)"}
+- {code: IEA_RU_EXP_CRUDE_YOY, name_zh: 俄羅斯原油出口同比, module: balance, group: 俄羅斯出口（IEA）, unit: mb/d,
+   formula: "yoy(IEA_RU_EXP_CRUDE)"}
+- {code: IEA_RU_EXP_PRODUCTS_YOY, name_zh: 俄羅斯成品油出口同比, module: balance, group: 俄羅斯出口（IEA）, unit: mb/d,
+   formula: "yoy(IEA_RU_EXP_PRODUCTS)"}
+- {code: IEA_RU_EXP_CHINA_INDIA, name_zh: 俄羅斯對中國和印度的出口, module: balance, group: 俄羅斯出口（IEA）, unit: mb/d,
+   formula: "IEA_RU_EXP_CHINA + IEA_RU_EXP_INDIA"}
+- {code: IEA_RU_EXP_CHINA_INDIA_SHARE, name_zh: 俄羅斯出口裡中國和印度的佔比, module: balance, group: 俄羅斯出口（IEA）, unit: pct,
+   formula: "(IEA_RU_EXP_CHINA + IEA_RU_EXP_INDIA) / IEA_RU_EXP_TOTAL * PCT_PER_ONE"}
+- {code: IEA_RU_EXP_CHINA_YOY, name_zh: 俄羅斯對中國出口同比, module: balance, group: 俄羅斯出口（IEA）, unit: mb/d,
+   formula: "yoy(IEA_RU_EXP_CHINA)"}
+- {code: IEA_RU_EXP_INDIA_YOY, name_zh: 俄羅斯對印度出口同比, module: balance, group: 俄羅斯出口（IEA）, unit: mb/d,
+   formula: "yoy(IEA_RU_EXP_INDIA)"}
+
+# ---------- 非 OPEC 供應增量（IEA Table 3，月度，百萬桶/日） ----------
+# 口徑是石油總產量（原油 + 凝析油 + NGL），比各國自己報的原油產量大。這張表每期只帶最近幾個月，
+# 歷史要一期一期攢：同比現在只有 2026 年 4 月以後的。
+- {code: IEA_PROD_US_YOY, name_zh: 美國石油產量同比, module: balance, group: 非 OPEC 供應（IEA）, unit: mb/d,
+   formula: "yoy(IEA_PROD_US)"}
+- {code: IEA_PROD_CANADA_YOY, name_zh: 加拿大石油產量同比, module: balance, group: 非 OPEC 供應（IEA）, unit: mb/d,
+   formula: "yoy(IEA_PROD_CANADA)"}
+- {code: IEA_PROD_BRAZIL_YOY, name_zh: 巴西石油產量同比, module: balance, group: 非 OPEC 供應（IEA）, unit: mb/d,
+   formula: "yoy(IEA_PROD_BRAZIL)"}
+- {code: IEA_PROD_GUYANA_YOY, name_zh: 圭亞那石油產量同比, module: balance, group: 非 OPEC 供應（IEA）, unit: mb/d,
+   formula: "yoy(IEA_PROD_GUYANA)"}
+- {code: IEA_PROD_ARGENTINA_YOY, name_zh: 阿根廷石油產量同比, module: balance, group: 非 OPEC 供應（IEA）, unit: mb/d,
+   formula: "yoy(IEA_PROD_ARGENTINA)"}
+- {code: IEA_PROD_NORWAY_YOY, name_zh: 挪威石油產量同比, module: balance, group: 非 OPEC 供應（IEA）, unit: mb/d,
+   formula: "yoy(IEA_PROD_NORWAY)"}
+- {code: IEA_PROD_AMERICAS5, name_zh: 美洲五國石油產量合計, module: balance, group: 非 OPEC 供應（IEA）, unit: mb/d,
+   formula: "IEA_PROD_US + IEA_PROD_CANADA + IEA_PROD_BRAZIL + IEA_PROD_GUYANA + IEA_PROD_ARGENTINA", notes: 美國、加拿大、巴西、圭亞那、阿根廷：這幾年非 OPEC 增量的主要來源}
+- {code: IEA_PROD_AMERICAS5_YOY, name_zh: 美洲五國石油產量同比, module: balance, group: 非 OPEC 供應（IEA）, unit: mb/d,
+   formula: "yoy(IEA_PROD_AMERICAS5)"}
+- {code: IEA_PROD_NON_OPEC_YOY, name_zh: 非 OPEC 石油產量同比, module: balance, group: 非 OPEC 供應（IEA）, unit: mb/d,
+   formula: "yoy(IEA_PROD_NON_OPEC)"}
+
+# ---------- 煉油毛利對照：平台的模型 − IEA 的毛利指標（Table 15，月度，美元/桶） ----------
+# 用來檢驗平台的煉廠模型：平台的日度毛利先折成月均，再減 IEA 同一地區、相近裝置的毛利指標。
+# 兩邊的收率、原料和成本口徑不一樣，水平本來就會差一截；要看的是差距穩不穩定：穩定說明模型的漲跌可信，
+# 忽大忽小說明收率或產品報價有問題。IEA 沒有新加坡簡單型的指標，SG_SIMPLE 沒有對照。
+- {code: REF_NWE_MODEL_MAVG, name_zh: 平台西北歐複雜型毛利（月均）, module: refinery, group: 煉油毛利對照（IEA）, unit: USD/bbl,
+   formula: "month_avg(RM_NWE_COMPLEX_MARGIN)", hidden: true}
+- {code: REF_NWE_MODEL_VS_IEA, name_zh: 平台西北歐複雜型毛利 − IEA 西北歐輕質低硫裂化, module: refinery, group: 煉油毛利對照（IEA）, unit: USD/bbl,
+   formula: "REF_NWE_MODEL_MAVG - IEA_MARGIN_NWE_LS_CRK", notes: 正 = 平台算得比 IEA 高}
+- {code: REF_SG_MODEL_MAVG, name_zh: 平台新加坡複雜型毛利（月均）, module: refinery, group: 煉油毛利對照（IEA）, unit: USD/bbl,
+   formula: "month_avg(RM_SG_COMPLEX_MARGIN)", hidden: true}
+- {code: REF_SG_MODEL_VS_IEA, name_zh: 平台新加坡複雜型毛利 − IEA 新加坡中質含硫裂化, module: refinery, group: 煉油毛利對照（IEA）, unit: USD/bbl,
+   formula: "REF_SG_MODEL_MAVG - IEA_MARGIN_SGP_MS_CRK",
+   notes: 2025-01 至 2026-02 穩定在 +2.5 ± 0.9；2026 年 3–7 月是 9–14，原因還沒找到（可能是產品報價口徑或 IEA 用的原油不只迪拜）}

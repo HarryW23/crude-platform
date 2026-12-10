@@ -20,7 +20,7 @@ def put(session, values: dict[str, float]):
 
 
 def test_benchmark_margin_matches_hand_calculation(session, cfg):
-    put(session, {"DUBAI_SWAP_M1": 70, "SG_NAPHTHA": 66, "SG_GASOLINE_92": 80, "SG_JET_KERO": 88,
+    put(session, {"DUBAI_CASH": 70, "SG_NAPHTHA": 66, "SG_GASOLINE_92": 80, "SG_JET_KERO": 88,
                   "SG_GASOIL_10PPM": 90, "SG_HSFO_380": 400})
     engine = IndicatorEngine(session, cfg)
     expected = 0.07 * 66 + 0.22 * 80 + 0.14 * 88 + 0.36 * 90 + 0.14 * 400 / 6.35 - 70

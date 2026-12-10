@@ -1,19 +1,23 @@
-"""IEA 月報（Oil Market Report）官網公開頁：讀頁面下方的「OPEC+ crude oil production」表。
+"""IEA 月報（Oil Market Report）：官網公開頁的 HTML，和發佈三個月後公開的完整 PDF。
 
-IEA 官網有人機驗證，平台抓不了；每期發佈後在瀏覽器裡打開那一期的報告頁（不用訂閱），
-右鍵「另存為」→「網頁，僅 HTML」，在後台導入頁上傳。表的樣子（2026-11 那期；表頭各列從左到右）：
+IEA 官網有人機驗證，平台抓不了，兩種文件都是人在瀏覽器裡存下來、在後台導入頁上傳：
+  HTML  每期的報告頁（不用訂閱，發佈當天就有）：右鍵「另存為」→「網頁，僅 HTML」。只有 OPEC+ 表
+  PDF   完整月報，發佈三個月後在同一個報告頁上公開（Download PDF）。有 Table 1（全球供需，分季度）和 OPEC+ 表
 
-    Sep 2026 Supply | Oct 2026 Supply | Oct 2026 vs Target | Oct 2026 Implied Target¹ | Sustainable Capacity² |
-    Eff Spare Cap vs Oct³
-    沙特那一行：8.93 | 9.99 | -0.48 | 10.48 | 12.11 | （空）
+OPEC+ 表（OPEC+ crude oil production，百萬桶/日，讀出來換成千桶/日）每一行一條序列，行名帶前綴分三組：
+    iea:supply:    兩個月的產量（IEA 自己的估計；和 OPEC 月報的「二手來源」口徑不同，分開存）
+    iea:target:    Implied Target：IEA 算的實際目標，含自願減產和補償減產（和 OPEC+ 新聞稿的配額表口徑不同）
+    iea:capacity:  Sustainable Capacity：90 天內能達到並維持的產能，記在表裡最新的那個月。只從 HTML 讀：
+                   PDF 裡各國的產能只有一位小數（12.1，HTML 是 12.11），精度不夠，不存也不拿來改參數
+「vs Target」「m-o-m change」「Eff Spare Cap」是前面幾列算出來的，不存；PDF 裡拿它們核對讀出來的數。
+各級合計要和分項對得上（各項四捨五入到 0.01，留誤差），對不上就整個不導入。
+「OPEC+ 18 in Nov 2022 deal」那一行的國家數各期不同（2026-08 是 17，2026-11 是 18），行名裡的數字去掉。
 
-單位百萬桶/日，讀出來換成千桶/日（和 OPEC 月報、平台的配額參數一致）。讀成一張表（行名帶前綴區分三組），每一行一條序列：
-    IEA 產量    兩個月的產量（IEA 自己的估計；和 OPEC 月報的「二手來源」口徑不同，分開存）
-    IEA 目標    Implied Target：IEA 算的實際目標，含自願減產和補償減產（和 OPEC+ 新聞稿的配額表口徑不同）
-    IEA 產能    Sustainable Capacity：90 天內能達到並維持的產能，記在表裡最新的那個月
-「vs Target」「Eff Spare Cap」是前面幾列算出來的，不存。
-報告期取頁面上的「Published 13 November 2026」。表的各級合計要和分項對得上（各項四捨五入到 0.01，留誤差），
-對不上就整個不導入：多半是頁面沒存全，或者 IEA 改了表的樣子。
+Table 1（World Oil Supply and Demand，百萬桶/日）只讀兩行：Total Demand、Total Supply，季度列記在季度第一天，
+年度列不讀。Total Supply 只有已經過去的季度有數（IEA 不預測 OPEC 的原油產量），後面的季度留空。
+核對：Total Demand = Total OECD + Total Non-OECD，Total Supply = Total Non-OPEC + Total OPEC（各差 0.15 以內）。
+
+報告期：HTML 取頁面上的「Published 13 November 2026」，PDF 取第一頁的日期。
 """
 from __future__ import annotations
 
@@ -30,6 +34,9 @@ MONTH_COLUMN = re.compile(r"^([A-Za-z]{3,9})\s+(\d{4})\s+(.*)$")
 FOOTNOTE = re.compile(r"\s+\d+$")                      # 註腳編號（前面有空格）：「Iran 4」；「Total OPEC-8」的 8 不是
 LABEL = {"supply": "iea:supply:", "target": "iea:target:", "capacity": "iea:capacity:"}
 SHEET = "IEA OPEC+ 表"
+TABLE1_SHEET = "IEA Table 1"
+DEAL_ROW = re.compile(r"^OPEC\+\s+\d+\s+in\s+Nov\s+2022\s+deal$", re.I)
+DEAL_NAME = "OPEC+ in Nov 2022 deal"                   # 行名裡的國家數各期不同，去掉
 MONTHS = {m: i for i, m in enumerate(("january", "february", "march", "april", "may", "june", "july", "august",
                                        "september", "october", "november", "december"), 1)}
 TOLERANCE = 0.065                                      # 百萬桶/日：最多七八項各差 0.005
@@ -197,23 +204,216 @@ def read_html(path: Path) -> dict[str, list[list]]:
     for row in body:
         if not row or not row[0].strip():
             continue
-        name = FOOTNOTE.sub("", row[0]).strip()
+        name = _name(row[0])
         values = [_number(cell) for cell in row]
         if name in rows:
             raise IeaOmrError(f"OPEC+ 表裡「{name}」出現了兩次，這個文件沒有導入")
         rows[name] = values
         order.append(name)
     _check(rows, kinds, order)
+    return {SHEET: _grid(rows, order, kinds, latest)}
+
+
+def _name(label: str) -> str:
+    name = FOOTNOTE.sub("", label).strip()
+    return DEAL_NAME if DEAL_ROW.match(name) else name
+
+
+def _grid(rows: dict[str, list[float | None]], order: list[str], kinds: dict[int, tuple[str, date | None]],
+          latest: date) -> list[list]:
     months = sorted({month or latest for _, month in kinds.values()})
     grid: list[list] = [[None, *[f"{m:%Y-%m}" for m in months]]]
     for kind in ("supply", "target", "capacity"):
         cols = {(month or latest): i for i, (k, month) in kinds.items() if k == kind}
+        if not cols:
+            continue
         for name in order:
             values = [rows[name][cols[m]] if m in cols and cols[m] < len(rows[name]) else None for m in months]
             if all(v is None for v in values):
                 continue
             grid.append([LABEL[kind] + name, *[None if v is None else round(v * 1000, 3) for v in values]])
-    return {SHEET: grid}
+    return grid
+
+
+# ------------------------------ 完整月報 PDF ------------------------------
+
+PDF_MARK = "IEA. All rights reserved"
+TABLE1_CAPTION = re.compile(r"^WORLD OIL SUPPLY AND DEMAND\s*$", re.M)
+PERIOD = re.compile(r"\d{4}|[1-4]Q\d{2}")
+NUM = re.compile(r"-?\d+(?:\.\d+)?")
+OPEC_PLUS_PDF = re.compile(r"OPEC\+\s+Crude\s+Oil\s+Production", re.I)
+MONTH_YEAR = re.compile(r"\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s*(\d{4})\b")
+TABLE1_TOLERANCE = 0.15
+# OPEC+ 表的一行：行名 + 數字。行名可能貼著一位註腳編號（Iran4）；
+# 「Total OPEC-8」「OPEC+ 17 in Nov 2022 deal」裡的數字是行名的一部分
+ROW_PDF = re.compile(r"^(OPEC\+\s+\d+\s+in\s+Nov\s+2022\s+deal|[A-Za-z][A-Za-z+\- ]*?(?:-\d)?)\d?\s+(-?\s*\d.*)$")
+
+
+def _pdf_pages(path: Path) -> list[str]:
+    from pypdf import PdfReader
+    from pypdf.errors import PdfReadError
+    try:
+        return [page.extract_text() or "" for page in PdfReader(path).pages]
+    except (PdfReadError, OSError, ValueError) as exc:
+        raise IeaOmrError(f"PDF 打不開：{exc}") from None
+
+
+def is_omr_pdf(path: Path) -> bool:
+    """IEA 月報的 PDF：前幾頁的頁眉寫著 Oil Market Report 和 IEA. All rights reserved。"""
+    if path.suffix.lower() != ".pdf":
+        return False
+    from pypdf import PdfReader
+    try:
+        head = " ".join((page.extract_text() or "") for page in PdfReader(path).pages[:4])
+    except Exception:                                  # 打不開的 PDF 不是這裡要管的：交給後面報錯
+        return False
+    return "Oil Market Report" in head and PDF_MARK in head
+
+
+def _numbers(text: str) -> list[float | None]:
+    """一行裡的數字。PDF 抽字會把負號、小數拆開（「- 0.01」「1. 95」）：先接回去；n/a 記成 None。"""
+    text = re.sub(r"(?<![\d.])-\s+(?=\d)", "-", text)
+    text = re.sub(r"(\d)\.\s+(\d)", r"\1.\2", text)
+    out: list[float | None] = []
+    for token in text.split():
+        if token.lower() == "n/a":
+            out.append(None)
+        elif NUM.fullmatch(token):
+            out.append(float(token))
+        else:
+            return []                                  # 夾著別的字：不是數據行
+    return out
+
+
+def _table1(pages: list[str]) -> list[list]:
+    for n, text in enumerate(pages, 1):
+        if not TABLE1_CAPTION.search(text) or "CHANGES FROM LAST MONTH" in text.upper():
+            continue
+        where = f"第 {n} 頁的 Table 1"
+        lines = [line.strip() for line in text.splitlines()]
+        # 抽字會把季度拆開（2026-05 那期的表頭是「1Q 24」）：先接回去
+        heads = (re.sub(r"\b([1-4]Q)\s+(\d{2})\b", r"\1\2", line).split() for line in lines)
+        header = next((h for h in heads if len(h) >= 8 and all(PERIOD.fullmatch(t) for t in h)), None)
+        if header is None:
+            raise IeaOmrError(f"{where}：找不到年度 / 季度的表頭（2025、1Q26 …）。這個文件沒有導入")
+        found: dict[str, list[float | None]] = {}
+        section = ""
+        for line in lines:
+            if line in ("OECD DEMAND", "NON-OECD DEMAND", "OECD SUPPLY", "NON-OECD SUPPLY", "OPEC"):
+                section = line
+                continue
+            match = re.match(r"^(Total (?:Demand|Supply|OECD|Non-OECD|Non-OPEC|OPEC))\d?\s+(.*)$", line)
+            if not match:
+                continue
+            values = _numbers(match.group(2))
+            if not values:
+                continue
+            key = match.group(1)
+            if key in ("Total OECD", "Total Non-OECD"):
+                key += " demand" if "DEMAND" in section else " supply"
+            found.setdefault(key, values)
+        for key in ("Total Demand", "Total Supply"):
+            if key not in found:
+                raise IeaOmrError(f"{where}：沒找到 {key} 這一行。這個文件沒有導入")
+        demand, supply = found["Total Demand"], found["Total Supply"]
+        if len(demand) != len(header):
+            raise IeaOmrError(f"{where}：Total Demand 有 {len(demand)} 個數，表頭有 {len(header)} 列，對不上。"
+                              "這個文件沒有導入")
+        if not 0 < len(supply) <= len(header):
+            raise IeaOmrError(f"{where}：Total Supply 有 {len(supply)} 個數，表頭有 {len(header)} 列，對不上。"
+                              "這個文件沒有導入")
+        for total, parts in (("Total Demand", ("Total OECD demand", "Total Non-OECD demand")),
+                             ("Total Supply", ("Total Non-OPEC", "Total OPEC"))):
+            if any(part not in found for part in parts):
+                raise IeaOmrError(f"{where}：沒找到 {'、'.join(parts)}，{total} 沒法核對。這個文件沒有導入")
+            for i, want in enumerate(found[total]):
+                got = [found[part][i] if i < len(found[part]) else None for part in parts]
+                if want is None or any(v is None for v in got):
+                    continue
+                if abs(want - sum(v for v in got if v is not None)) > TABLE1_TOLERANCE:
+                    raise IeaOmrError(f"{where}：{header[i]} 的 {total} 是 {want}，{' + '.join(parts)} 是 "
+                                      f"{sum(v for v in got if v is not None):.1f}，對不上。這個文件沒有導入")
+        pad: list[float | None] = [None] * (len(header) - len(supply))
+        return [[None, *header], ["iea:table1:Total Demand", *demand], ["iea:table1:Total Supply", *supply, *pad]]
+    raise IeaOmrError("這個 PDF 裡沒有找到 Table 1（WORLD OIL SUPPLY AND DEMAND）。要的是 IEA 月報的完整 PDF"
+                      "（報告頁上的 Download PDF，發佈三個月後公開）")
+
+
+def _opec_plus_pdf(pages: list[str]) -> list[list] | None:
+    """正文裡的 OPEC+ 表。每行前兩個數是兩個月的產量；數夠多的行（產量、產量、環比、比目標、目標、產能…）還有目標。
+    用表裡自己的列核對：後一個月 − 前一個月 = 環比，產量 − 目標 = 比目標。這一期沒有這張表回 None。"""
+    from .excel import parse_date
+    for n, text in enumerate(pages, 1):
+        if not OPEC_PLUS_PDF.search(text) or "Sustainable" not in text:
+            continue
+        where = f"第 {n} 頁的 OPEC+ 表"
+        lines = [line.strip() for line in text.splitlines()]
+        start = next((i for i, line in enumerate(lines)
+                      if "Sustainable" in line and len(MONTH_YEAR.findall(line)) >= 2), None)
+        if start is None:
+            raise IeaOmrError(f"{where}：找不到表頭（Jun 2026 Jul 2026 … Sustainable）。這個文件沒有導入")
+        months = [parse_date(f"{m} {y}") for m, y in MONTH_YEAR.findall(lines[start])[:2]]
+        if months[0] is None or months[1] is None or months[0] >= months[1]:
+            raise IeaOmrError(f"{where}：表頭裡的兩個月份認不出來。這個文件沒有導入")
+        # 2026-02 那期起多了一列環比（m-o-m change）：產量、產量、[環比、] 比目標、目標、產能、閒置產能
+        with_mom = "m-o-m" in "".join(lines[start:start + 2]).replace(" ", "").lower()
+        extra = 1 if with_mom else 0
+        rows: dict[str, list[float | None]] = {}
+        order: list[str] = []
+        for line in lines[start + 1:]:
+            match = ROW_PDF.match(line)
+            if not match:
+                if order and "Total OPEC+" in rows:
+                    break
+                continue
+            values = _numbers(match.group(2))
+            name = _name(match.group(1))
+            if len(values) < 3 or values[0] is None or values[1] is None or name in rows:
+                continue
+            if with_mom and values[2] is not None and abs(values[1] - values[0] - values[2]) > 0.0151:
+                raise IeaOmrError(f"{where}：「{name}」兩個月的產量差和表裡的環比對不上（{values[0]}、{values[1]}、"
+                                  f"{values[2]}）。這個文件沒有導入")
+            target = None
+            versus, goal = values[2 + extra:4 + extra] if len(values) >= 5 + extra else (None, None)
+            if versus is not None and goal is not None:     # 有目標的行至少還有產能一列；沒目標的行（伊朗等）數少
+                # 合計行的「vs Target」只算有目標的國家（不含墨西哥等）：合計行不這樣核對
+                single = not name.startswith("Total") and name != DEAL_NAME
+                if single and abs(values[1] - goal - versus) > 0.0151:
+                    raise IeaOmrError(f"{where}：「{name}」的產量 − 目標和表裡的「vs Target」對不上。這個文件沒有導入")
+                target = goal
+            rows[name] = [None, values[0], values[1], target]
+            order.append(name)
+        if "Total OPEC+" not in rows or len(order) < 15:
+            raise IeaOmrError(f"{where}：只讀出 {len(order)} 行，表不完整。這個文件沒有導入")
+        kinds: dict[int, tuple[str, date | None]] = {1: ("supply", months[0]), 2: ("supply", months[1]),
+                                                     3: ("target", months[1])}
+        _check(rows, kinds, order)
+        return _grid(rows, order, kinds, months[1])
+    return None
+
+
+def read_pdf(path: Path) -> dict[str, list[list]]:
+    """{工作表名: 格子}：Table 1（全球需求、供應，分季度）和 OPEC+ 表（產量、目標）。"""
+    from . import iea_tables
+    pages = _pdf_pages(path)
+    table1 = _table1(pages)
+    out = {TABLE1_SHEET: table1}
+    opec_plus = _opec_plus_pdf(pages)
+    if opec_plus is not None:
+        out[SHEET] = opec_plus
+    try:
+        more = iea_tables.read_all(pages)              # 後面的統計表：有哪張讀哪張
+    except iea_tables.TableError as exc:
+        raise IeaOmrError(str(exc)) from None
+    # Table 1 的全球供應只到已經過去的季度；Table 1b（2026-05 那期起）有以後各季度的：補上
+    forecast = next((row for row in more.get("IEA Table 1b", [])[1:] if row[0] == "IEA_WORLD_SUPPLY_FC"), None)
+    if forecast is not None:
+        by_period = dict(zip(more["IEA Table 1b"][0][1:], forecast[1:], strict=True))
+        supply = table1[2]
+        for i, period in enumerate(table1[0][1:], 1):
+            if supply[i] is None and by_period.get(period) is not None:
+                supply[i] = by_period[period]
+    return {**out, **more}
 
 
 # ------------------------------ 可持續產能 → 參數 ------------------------------
@@ -223,32 +423,73 @@ CAPACITY_PARAMS = {"IEA_CAPACITY_SAUDI": "OPEC_CAPACITY_SAUDI", "IEA_CAPACITY_IR
 SAME = 0.5                                            # 千桶/日：差這麼一點算沒變（表裡是 0.01 百萬桶/日 = 10 千桶/日）
 
 
-def capacity_changes(session, observations) -> list[tuple[str, date, float | None, float]]:
-    """這一批裡的可持續產能和參數在那個月的值不一樣的：[(參數, 月份, 參數現在的值, IEA 的值)]。沒填過的參數也算。"""
-    from ..parameters import effective_versions
-    out = []
-    latest: dict[str, tuple[date, float]] = {}
+def date_from_filename(name: str) -> date | None:
+    """IEA 自己起的文件名裡的發佈日期（12AUG2026_OilMarketReport.pdf、11SEPT2025_…）：封面讀不出日期時用。"""
+    match = re.search(r"(?<!\d)(\d{1,2})[\s_-]*([A-Za-z]{3,9})[\s_-]*(20\d{2})(?!\d)", name)
+    if not match:
+        return None
+    month = next((n for m, n in MONTHS.items() if m.startswith(match.group(2).lower()[:3])), None)
+    try:
+        return date(int(match.group(3)), month, int(match.group(1))) if month else None
+    except ValueError:
+        return None
+
+
+def _capacity_points(session, observations=(),
+                     vintage: date | None = None) -> dict[str, dict[date, tuple[date, float]]]:
+    """四條可持續產能序列每個月該取的值和它出自哪一期報告：{序列: {月份: (報告期, 值)}}，取報告期最新的那一期。
+    observations 是還沒入庫的一批（預覽用）：它的報告期不比庫裡那個月最新的一期舊，才用它的。"""
+    from sqlalchemy import select
+
+    from ..models import ObservationVintage
+    newest: dict[str, dict[date, tuple[date, float]]] = {}
+    for row in session.scalars(select(ObservationVintage).where(ObservationVintage.series_code.in_(CAPACITY_PARAMS))):
+        months = newest.setdefault(row.series_code, {})
+        if row.obs_date not in months or row.vintage > months[row.obs_date][0]:
+            months[row.obs_date] = (row.vintage, row.value)
     for o in observations:
-        if o.series_code in CAPACITY_PARAMS and (o.series_code not in latest or o.obs_date > latest[o.series_code][0]):
-            latest[o.series_code] = (o.obs_date, float(o.value))
-    for code, (month, value) in sorted(latest.items()):
+        if o.series_code not in CAPACITY_PARAMS:
+            continue
+        issue = o.vintage or vintage or date.today()
+        months = newest.setdefault(o.series_code, {})
+        if o.obs_date not in months or issue >= months[o.obs_date][0]:
+            months[o.obs_date] = (issue, float(o.value))
+    return newest
+
+
+def capacity_plan(session, observations=(),
+                  vintage: date | None = None) -> list[tuple[str, date, float | None, float, date]]:
+    """參數要怎麼改才和 IEA 各月的可持續產能一致：[(參數, 從哪個月起, 現在的值, IEA 的值, 出自哪一期報告)]。
+
+    每次都把有數的月份從早到晚全部對一遍，不是只看這一批：所以結果和報告的上傳順序無關。
+    後補一期舊報告、它那個月的產能和當時生效的參數不一樣，就從那個月起加一個版本；
+    之後的月份接著對，已經按更新的報告設過的版本照舊生效，不會被舊報告的數蓋掉。
+    """
+    from ..parameters import effective_versions
+    plan = []
+    for code, months in sorted(_capacity_points(session, observations, vintage).items()):
         key = CAPACITY_PARAMS[code]
-        current = [v for v in effective_versions(session, key) if v.valid_from <= month]
-        now = current[-1].value if current else None
-        if now is None or abs(now - value) >= SAME:
-            out.append((key, month, now, value))
-    return out
+        versions = {v.valid_from: v.value for v in effective_versions(session, key)}
+        for month in sorted(months):
+            issue, value = months[month]
+            current = [versions[d] for d in sorted(versions) if d <= month]
+            now = current[-1] if current else None
+            if now is None or abs(now - value) >= SAME:
+                plan.append((key, month, now, value, issue))
+                versions[month] = value
+    return plan
 
 
-def apply_capacity(session, observations, vintage: date | None, actor: str) -> list[str]:
-    """把變了的可持續產能寫成參數的新版本（生效日 = 表裡最新的那個月），回傳給人看的說明。
+def apply_capacity(session, actor: str) -> list[str]:
+    """入庫之後，把參數改到和 IEA 各月的可持續產能一致（見 capacity_plan），回傳給人看的說明。
     撤銷這一批導入不會撤回參數：要在後台參數頁改。"""
     from ..parameters import set_value
+    session.flush()
     notes = []
-    for key, month, now, value in capacity_changes(session, observations):
+    for key, month, now, value, issue in capacity_plan(session):
         set_value(session, key, value, valid_from=month, actor=actor,
-                  note=f"IEA 月報 {vintage or ''}（官網公開頁 OPEC+ 表的 Sustainable Capacity）".replace("  ", " "))
+                  note=f"IEA 月報 {issue}（官網公開頁 OPEC+ 表的 Sustainable Capacity）")
         was = "沒有值" if now is None else f"{now:g}"
         notes.append(f"參數 {key}：從 {month:%Y-%m} 起由 {was} 改為 {value:g} 千桶/日"
-                     "（撤銷這批導入不會撤回，要在參數頁改）")
+                     f"（IEA {issue} 那期的可持續產能；撤銷這批導入不會撤回，要在參數頁改）")
     return notes

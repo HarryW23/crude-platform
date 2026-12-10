@@ -29,6 +29,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import logging
 import math
 import threading
@@ -42,6 +43,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from . import analytics, credentials, db, fair_value, projection, signals, stats_models
+from . import formula as fx
 from .config import Config
 from .indicators import IndicatorEngine
 from .models import BacktestRun, Observation, iso_utc, utcnow
@@ -619,6 +621,30 @@ def _scores(session: Session, cfg: Config, engine: IndicatorEngine, mode: str, d
     return scores, vol, fits, exact
 
 
+def definition_of(cfg: Config, code: str) -> str:
+    """一個信號「是怎麼算的」的指紋：它的輸入，以及輸入用到的每一個指標的公式（一層層展開到序列和參數為止）。
+
+    回測結果裡記下它；之後哪個公式改了（例如煉廠模型換了原料的計價口徑），指紋就不一樣，
+    推演頁會標「定義已改」，不再拿舊結果當這個信號的歷史表現。參數的值改了不算：參數帶生效日期，回測本來就按當時的值算。
+    """
+    s = cfg.signals[code]
+    fv = cfg.fair_values.get(s.input) if s.source == "fair_value" else None
+    roots = [fv.target, *(f.input for f in fv.factors)] if fv else [s.input]
+    formulas: dict[str, str] = {}
+
+    def visit(name: str) -> None:
+        if name in formulas or name not in cfg.indicators:
+            return
+        formulas[name] = cfg.indicators[name].formula
+        for child in fx.names(formulas[name]):
+            visit(child)
+
+    for root in roots:
+        visit(root)
+    text = "|".join([s.source, *roots]) + "\n" + "\n".join(f"{c}={f}" for c, f in sorted(formulas.items()))
+    return hashlib.sha1(text.encode("utf-8")).hexdigest()[:16]
+
+
 def _signal_rows(cfg: Config, engine: IndicatorEngine, mode: str, scores: dict[str, pd.Series], exact: set,
                  by_horizon) -> list[dict[str, Any]]:
     """每個信號一行：各期限的表現，是否近似（用到修訂過的月度數據），以及輸入有沒有明顯趨勢。"""
@@ -630,6 +656,7 @@ def _signal_rows(cfg: Config, engine: IndicatorEngine, mode: str, scores: dict[s
         row: dict[str, Any] = {
             "code": code, "name_zh": s.name_zh, "module": s.module, "input": s.input, "source": s.source,
             "input_name": fv.name_zh if fv else cfg.name_of(s.input), "direction": s.direction,
+            "definition": definition_of(cfg, code),
             "approx": mode == "observation" and code not in exact
             and any(cfg.frequency_of(i) in coarse for i in approx_inputs),
             "vintage_exact": code in exact,
@@ -870,7 +897,9 @@ def track_record(session: Session, cfg: Config, now: datetime | None = None) -> 
     changed = []
     for code, s in cfg.signals.items():
         old = past.get(code)
-        if old is not None and (old.get("input") != s.input or old.get("direction") != s.direction):
+        # definition：輸入底下哪個指標的公式改過也算（舊版本的回測沒記指紋，只能比輸入和方向）
+        if old is not None and (old.get("input") != s.input or old.get("direction") != s.direction
+                                or old.get("definition") not in (None, definition_of(cfg, code))):
             changed.append(s.name_zh)
             out["signals"][code] = {h: _compact(None, "changed") for h in codes}
             continue

@@ -69,9 +69,9 @@ series:
 
   # ---------- 其他機構（月報，Excel 導入；用來和 EIA 的口徑對照） ----------
   - {code: IEA_WORLD_DEMAND, vintaged: true, name_zh: 全球需求（IEA）, commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow, unit: mb/d,
-     frequency: quarterly, module: balance, aliases: ["IEA World Demand", "IEA全球需求"]}
+     frequency: quarterly, module: balance, aliases: ["IEA World Demand", "IEA全球需求", "iea:table1:Total Demand"]}
   - {code: IEA_WORLD_SUPPLY, vintaged: true, name_zh: 全球供應（IEA）, commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow, unit: mb/d,
-     frequency: quarterly, module: balance, aliases: ["IEA World Supply", "IEA全球供應"]}
+     frequency: quarterly, module: balance, aliases: ["IEA World Supply", "IEA全球供應", "iea:table1:Total Supply"]}
   # OPEC 月報附錄表 11-1（World oil demand and production balance）：月報 PDF 導入時一起讀出（connectors/momr.py）。
   # 季度，含預測；每期月報都會修訂，按報告期保存。月報現在發的是「對 DoC（OPEC+）原油的需求」= (a) − (b)，
   # 不再單列「對 OPEC 原油的需求」。

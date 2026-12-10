@@ -66,6 +66,9 @@ def write_sample_workbook(path: Path, days: int = 60, seed: int = 7, end: date =
         ("ICE Gasoil M1", "LGOc1"): [round((v + 22 + rng.gauss(0, 1)) * 7.45, 2) for v in brent],
         ("我自己的備註列", ""): [round(rng.uniform(0, 1), 2) for _ in brent],
     }
+    cash = random.Random(seed + 5)          # 另起一個隨機序列：加這一列不改動其他列的數
+    # 迪拜現貨：新加坡煉廠模型的原料成本（現貨產品價對現貨原油）。平時比掉期高幾毛錢
+    cols[("迪拜現貨", "")] = [round(v + 0.6 + cash.gauss(0, 0.3), 2) for v in curves["Dubai"][1]]
     wb = Workbook()
     ws = wb.active
     ws.title = "期貨"
@@ -94,7 +97,8 @@ def write_sample_workbook(path: Path, days: int = 60, seed: int = 7, end: date =
                 "上期所瀝青主力", "山東柴油濱州", "山東瀝青海韻", "丙烯CFR中國"])
     bitumen = random.Random(seed + 3)       # 另起一個隨機序列：加這一列不改動其他列的數
     spot = random.Random(seed + 4)          # 山東地煉模型用的柴油、瀝青現貨（同上）
-    propylene = random.Random(seed + 5)     # 山東地煉模型的丙烯（同上）。油漿（渣油）故意不給：模型在它有數之前按 0 算
+    # 山東地煉模型的丙烯（同上）。油漿（渣油）故意不給：模型在它有數之前用瀝青頂替
+    propylene = random.Random(seed + 6)
     for i, day in enumerate(dates):
         if date(2026, 10, 1) <= day <= date(2026, 10, 7):
             continue
