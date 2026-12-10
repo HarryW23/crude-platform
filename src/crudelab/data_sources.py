@@ -85,7 +85,7 @@ def render(cfg: Config) -> str:
     w("## 日程表：什麼時候要做什麼\n")
     w("| 多久一次 | 做什麼 | 從哪裡 | 明細 |")
     w("|---|---|---|---|")
-    g = defaultdict(int)
+    g: dict[str, int] = defaultdict(int)
     for s in by["mysteel"]:
         g[_mysteel_group(s)] += 1
     w(f"| 每個工作日 | 運行導出腳本，把 CSV 導入平台 | 路透（LSEG Workspace） | [路透](#路透)，{n['lseg']} 條 |")
