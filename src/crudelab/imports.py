@@ -67,7 +67,7 @@ def detect_source(stored: Path, content: bytes, filename: str, previews: list[Sh
     if any(KPLER_SHEET.match(p.name.strip()) for p in previews):
         return "kpler_xls"
     from .connectors import iea_omr
-    if iea_omr.is_omr_page(stored):
+    if iea_omr.is_omr_page(stored) or iea_omr.is_omr_pdf(stored):
         return iea_omr.SOURCE
     if stored.suffix.lower() == ".pdf" or {"貼上", "手填"} <= {p.name.strip() for p in previews}:
         return MOMR                                  # 月報 PDF，或者平台給的月報產量導入模板（工作表「貼上」「手填」）
@@ -90,7 +90,7 @@ def _check_source(chosen: str, detected: str | None) -> None:
         "kpler_xls": "這是 Kpler 終端下載的表，數據源要選「Kpler（終端下載）」",
         MOMR: "這是 OPEC 月報（PDF 或平台的月報產量導入模板），數據源要選「OPEC 月報（二手來源）」",
         REUTERS: "這是路透導出腳本寫的文件（表頭是「日期」加序列代碼），數據源要選「路透（Excel 整理）」",
-        "iea_omr": "這是 IEA 月報的官網頁，數據源要選「IEA 月報（官網公開頁）」",
+        "iea_omr": "這是 IEA 月報（官網頁或完整 PDF），數據源要選「IEA 月報（官網公開頁）」",
     }
     if detected is not None:
         raise ImportFlowError(wrong[detected])

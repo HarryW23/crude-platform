@@ -250,7 +250,10 @@ def read_grids(path: Path) -> tuple[dict[str, list[list]], dict[str, str]]:
         return {"CSV": rows[:MAX_ROWS]}, truncated
     if suffix == ".xls":
         return _read_xls(path)
-    if suffix == ".pdf":                         # 只支援 OPEC 月報的產量表（connectors/momr.py）
+    if suffix == ".pdf":                         # OPEC 月報（connectors/momr.py）或 IEA 月報（connectors/iea_omr.py）
+        from .iea_omr import is_omr_pdf, read_pdf
+        if is_omr_pdf(path):
+            return read_pdf(path), truncated
         from .momr import read_momr
         return read_momr(path), truncated
     if suffix in (".html", ".htm"):              # 只支援 IEA 月報官網頁的 OPEC+ 表（connectors/iea_omr.py）

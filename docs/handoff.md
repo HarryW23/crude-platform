@@ -269,6 +269,14 @@ config/*.yaml → Config → 同步進數據庫（master.sync_to_db）
   他說「具體怎麼用後邊再想」）；四國可持續產能和參數不同時給參數加新版本（生效日 = 表裡最新的產量月），預覽先說。
   注意：網頁裡註腳是 `<sup>`（Iran<sup>4</sup>），「Total OPEC-8」的 8 不是註腳；只有一個月份的組要和產量放在同一張表裡，
   否則通用解析器說「至少要有兩個日期」。他發的那份 HTML 是「Data product」頁，裡面也有這張表，用的是同一套解析。
+  **完整月報 PDF（2026-12-10）**：IEA 發佈三個月後把完整 PDF 免費公開（報告頁上的 Download PDF；他發了 2026-08-12 那期）。
+  `iea_omr.read_pdf` 讀 Table 1 的 Total Demand / Total Supply（季度 → `IEA_WORLD_DEMAND` / `IEA_WORLD_SUPPLY`，一直空著的兩條；
+  供應只到已過去的季度）和正文裡的 OPEC+ 表（產量、目標；產能只有一位小數，不存不改參數）。用表裡自己的列核對
+  （需求 = OECD + 非 OECD，供應 = 非 OPEC + OPEC，產量差 = 環比，產量 − 目標 = vs Target；合計行的 vs Target 只算有目標的國家，不核對）。
+  `.pdf` 先看是不是 IEA（前 4 頁有 Oil Market Report 和 IEA. All rights reserved），不是才當 OPEC 月報。
+  OPEC+ 表「OPEC+ 17/18 in Nov 2022 deal」的國家數各期不同，行名歸一成 `OPEC+ in Nov 2022 deal`。
+  只用 8 月一期驗證過；他會把能下載的舊 PDF 和 9–11 月的 HTML 都發來，要逐期跑一遍（舊報告有阿聯酋和 OPEC-9），
+  確認後再告訴他按從早到晚的順序導。臨時庫裡 8 月這期導入後 `CMP_IEA_BALANCE` 和 Table 1 的「Total Stock Ch. & Misc」一致。
 - 西北歐柴油（`ULSD10-C-NWE`）、西北歐石腦油（`NAF-C-NWE`）、新加坡低硫燃料油（`ZNHSGSINVLSFOSPT`，船加油價，標了替代）2026-12-08 接上了：
   他在路透上搜、公用機上探測過量級和歷史。主營煉廠開工率的接替代碼、山東液化氣本省價格還在 `lseg_candidates.txt`。
 - **沒有指標用到的序列不要建議刪**（2026-12-08 他的原話：「丙烯這種產物價格你都要刪麼，只是沒計入，又不是不重要」）：
