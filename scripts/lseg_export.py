@@ -19,7 +19,7 @@
     python lseg_export.py watch-news --test     發一條測試消息到釘釘群，確認這台機器能發
     python lseg_export.py watch-news            看路透新聞（預設 IEA 月報，主題代碼 IEA/M）有沒有新的快訊和正文，
                                                 有就發到釘釘群
-    python lseg_export.py install-watch         讓 Windows 在月報可能發佈的時段自動跑 watch-news（任務計劃程序）；
+    python lseg_export.py install-watch         讓 Windows 在 IEA 月報發佈日自動跑 watch-news（任務計劃程序）；
                                                 uninstall-watch 刪掉
 
 App Key 的給法（不要寫進任何文件）：運行時會提示輸入（不顯示）；要定時運行時，設環境變量 LSEG_APP_KEY。
@@ -586,8 +586,9 @@ def news(queries: list[str], out: Path, days: int, count: int, stories: int, all
 
 # ------------------------------ 新聞提醒（發到釘釘群） ------------------------------
 #
-# 只在月報可能發佈的時段查：每月 7–21 日的周一到周五、北京時間 15:30–23:30（2026 年各期在 10–17 日，
-# 快訊在 16:00 或 17:00 整點，最後一版正文一般晚上七八點前出完）。其他時候運行直接退出，不連 Workspace。
+# 只在月報發佈日查：IEA 官網公佈的發佈日（IEA_RELEASES），北京時間 15:30–23:30。月報在巴黎時間 10:00 發，
+# 即北京時間 17:00（冬令時）或 16:00（夏令時），最後一版正文一般晚上七八點前出完。其他時候運行直接退出，不連 Workspace。
+# 清單用完了（年底沒來得及登記明年的）就退回「每月 7–21 日的工作日」；用完前 45 天發一次釘釘提醒去官網抄明年的。
 # 每次運行：取最近兩天的新聞標題（只要英文、去重），沒發過的快訊（全大寫的一句話）合成一條消息，
 # 沒發過的正文稿（標題是正常大小寫，例如 UPDATE 4-…）每篇一條、帶全文。發成功了才記下稿號，發失敗下次重發。
 # 第一次運行只記下現有的稿號、不發，免得把以前的都發一遍。記錄只有稿號，不存內容。
@@ -601,16 +602,37 @@ WATCH_KEEP = 2000                             # 記住最近這麼多個稿號
 DING_PREFIX = "【crudelab】"                  # 釘釘機器人的安全設置用「自定義關鍵詞」時，關鍵詞設成 crudelab
 DING_MAX_BYTES = 15000                        # 釘釘一條文字消息的上限約 2 萬字節，留出餘量
 BEIJING = timezone(timedelta(hours=8))
-WATCH_DAYS = range(7, 22)                     # 每月幾號可能發佈
 WATCH_HOURS = ((15, 30), (23, 30))            # 北京時間，從…到…
+# IEA 月報的發佈日（巴黎時間 10:00）。來源：IEA 官網 Oil Market Report 頁的 Release schedule，2026-12-10 抄的。
+# 每年年底去同一個地方抄明年的，加在後面。
+IEA_RELEASES = tuple(date.fromisoformat(d) for d in (
+    "2026-11-13", "2026-12-11",
+    "2027-01-20", "2027-02-12", "2027-03-16", "2027-04-14", "2027-05-13", "2027-06-15",
+    "2027-07-16", "2027-08-12", "2027-09-15", "2027-10-13", "2027-11-16", "2027-12-15"))
+FALLBACK_DAYS = range(7, 22)                  # 清單用完時：每月 7–21 日的工作日（往年各期都在這個範圍）
+REMIND_DAYS = 45                              # 清單最後一期前多少天提醒去抄明年的
 
 
 def in_watch_window(now: datetime | None = None) -> bool:
-    """現在是不是月報可能發佈的時段（按北京時間算，不管這台機器的時區設成什麼）。"""
+    """現在是不是月報發佈日的下午到晚上（按北京時間算，不管這台機器的時區設成什麼）。"""
     local = (now or datetime.now(timezone.utc)).astimezone(BEIJING)  # noqa: UP017
     minutes = local.hour * 60 + local.minute
     (h1, m1), (h2, m2) = WATCH_HOURS
-    return local.day in WATCH_DAYS and local.weekday() < 5 and h1 * 60 + m1 <= minutes <= h2 * 60 + m2
+    if not h1 * 60 + m1 <= minutes <= h2 * 60 + m2:
+        return False
+    today = local.date()
+    if today <= IEA_RELEASES[-1]:
+        return today in IEA_RELEASES
+    return today.day in FALLBACK_DAYS and today.weekday() < 5
+
+
+def release_reminder(today: date, reminded: str | None) -> str | None:
+    """清單快用完時該發的提醒（同一份清單只提醒一次）；不用提醒回 None。"""
+    last = IEA_RELEASES[-1]
+    if (last - today).days > REMIND_DAYS or reminded == last.isoformat():
+        return None
+    return (f"腳本裡登記的 IEA 月報發佈日只到 {last}。去 IEA 官網 Oil Market Report 頁的 Release schedule "
+            f"抄下一年的日期，交給負責平台的人加進 lseg_export.py。沒登記之前，{last} 以後改按每月 7–21 日的工作日查。")
 
 
 def ding_url(webhook: str, secret: str, now_ms: int | None = None) -> str:
@@ -695,8 +717,18 @@ def watch_news(queries: list[str], days: int, test: bool = False, any_time: bool
     first_run = not state.get("seen")
     seen: list[str] = list(state.get("seen") or [])
     known = set(seen)
+    reminder = release_reminder(datetime.now(BEIJING).date(), state.get("reminded"))
+    if reminder:
+        try:
+            ding_send("IEA 月報發佈日要更新了", reminder)
+            state["reminded"] = IEA_RELEASES[-1].isoformat()
+            WATCH_DIR.mkdir(parents=True, exist_ok=True)
+            WATCH_STATE.write_text(json.dumps({"seen": seen[-WATCH_KEEP:], "reminded": state["reminded"]}),
+                                   encoding="utf-8")
+        except Fail as exc:
+            watch_log(f"提醒更新發佈日沒發出去：{exc}")
     if not first_run and not any_time and not in_watch_window():       # 第一次運行（只記錄）不管時段
-        print("不在月報可能發佈的時段（每月 7–21 日的工作日、北京時間 15:30–23:30），不查。要現在查加 --any-time")
+        print("今天不是 IEA 月報發佈日（或不在北京時間 15:30–23:30），不查。要現在查加 --any-time")
         return 0
     require_proxy()
     client = Client(app_key(interactive=False))
@@ -742,7 +774,8 @@ def watch_news(queries: list[str], days: int, test: bool = False, any_time: bool
     finally:
         client.close()
         WATCH_DIR.mkdir(parents=True, exist_ok=True)
-        WATCH_STATE.write_text(json.dumps({"seen": seen[-WATCH_KEEP:]}), encoding="utf-8")
+        WATCH_STATE.write_text(json.dumps({"seen": seen[-WATCH_KEEP:], "reminded": state.get("reminded")}),
+                               encoding="utf-8")
     if problems:
         watch_log("失敗：" + "；".join(problems))
         print("✗ " + "\n✗ ".join(problems))
@@ -753,11 +786,11 @@ def watch_news(queries: list[str], days: int, test: bool = False, any_time: bool
 
 def install_watch(remove: bool = False) -> int:
     """在 Windows 的任務計劃程序裡建一個任務：周一到周五 15:30 起每 10 分鐘跑一次 watch-news，跑到 23:30
-    （登錄著才跑：要用 Workspace 的數據通道）。日期（每月 7–21 日）由腳本自己判斷。15:30 是這台機器的本地時間。"""
+    （登錄著才跑：要用 Workspace 的數據通道）。是不是發佈日由腳本自己判斷。15:30 是這台機器的本地時間。"""
     script = Path(__file__).resolve()
     if os.name != "nt":
         print("這不是 Windows。Mac / Linux 用 crontab -e 加一行（本機時區是北京時間時）：\n"
-              f"*/10 15-23 7-21 * 1-5 cd {script.parent} && {sys.executable} {script.name} watch-news")
+              f"*/10 15-23 * * 1-5 cd {script.parent} && {sys.executable} {script.name} watch-news")
         return 0
     if remove:
         result = subprocess.run(["schtasks", "/Delete", "/TN", WATCH_TASK, "/F"], capture_output=True, text=True)
@@ -773,7 +806,7 @@ def install_watch(remove: bool = False) -> int:
     print(result.stdout.strip() or result.stderr.strip())
     if result.returncode == 0:
         print(f"已建好任務「{WATCH_TASK}」：周一到周五 15:30–23:30 每 10 分鐘跑一次，"
-              f"每月 7–21 日之外腳本自己跳過。運行記錄在 {WATCH_LOG}")
+              f"不是 IEA 月報發佈日腳本自己跳過。運行記錄在 {WATCH_LOG}")
     return result.returncode
 
 
@@ -1014,7 +1047,7 @@ def main(argv: list[str] | None = None) -> int:
     wn.add_argument("query", nargs="*", default=["IEA/M"], help="主題代碼或搜索詞（預設 IEA/M：IEA 月報）")
     wn.add_argument("--days", type=int, default=2, help="看最近多少天（預設 2）")
     wn.add_argument("--test", action="store_true", help="只發一條測試消息，確認這台機器能往群裡發")
-    wn.add_argument("--any-time", action="store_true", help="不管是不是月報可能發佈的時段，現在就查")
+    wn.add_argument("--any-time", action="store_true", help="不管今天是不是月報發佈日，現在就查")
     sub.add_parser("install-watch", help="Windows：建一個每 10 分鐘跑一次 watch-news 的定時任務")
     sub.add_parser("uninstall-watch", help="Windows：刪掉 install-watch 建的定時任務")
     args = parser.parse_args(argv)
