@@ -6,6 +6,8 @@
    notes: 鋼聯數據終端（含隆眾資訊）導出的 Excel 原樣導入。隆眾的數據路透上只轉發一部分，兩邊都有時以這裡的為準}
 - {code: opec_momr,    name: OPEC 月報（二手來源）, kind: excel, status: active,   priority: 30,
    notes: OPEC+ 分國原油產量，用後台導入頁的模板每月導入一次}
+- {code: iea_omr,      name: IEA 月報（官網公開頁）, kind: excel, status: active, priority: 32,
+   notes: 每期報告頁存成 HTML 上傳：讀 OPEC+ 表（IEA 估計的產量、Implied Target、可持續產能），見 connectors/iea_omr.py}
 - {code: kpler_xls,    name: Kpler（終端下載）, kind: excel, status: active,   priority: 26,
    notes: 原油海運流量和庫存；Kpler 網頁終端下載的 Excel 原樣導入}
 - {code: excel_other,  name: 其他 Excel 導入,    kind: excel,  status: active,   priority: 50}

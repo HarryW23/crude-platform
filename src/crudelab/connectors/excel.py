@@ -253,6 +253,9 @@ def read_grids(path: Path) -> tuple[dict[str, list[list]], dict[str, str]]:
     if suffix == ".pdf":                         # 只支援 OPEC 月報的產量表（connectors/momr.py）
         from .momr import read_momr
         return read_momr(path), truncated
+    if suffix in (".html", ".htm"):              # 只支援 IEA 月報官網頁的 OPEC+ 表（connectors/iea_omr.py）
+        from .iea_omr import read_html
+        return read_html(path), truncated
     raise ValueError(f"不支援的文件類型：{suffix or '（無副檔名）'}")
 
 

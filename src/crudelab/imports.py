@@ -66,6 +66,9 @@ def detect_source(stored: Path, content: bytes, filename: str, previews: list[Sh
         return mysteel.SOURCE
     if any(KPLER_SHEET.match(p.name.strip()) for p in previews):
         return "kpler_xls"
+    from .connectors import iea_omr
+    if iea_omr.is_omr_page(stored):
+        return iea_omr.SOURCE
     if stored.suffix.lower() == ".pdf" or {"貼上", "手填"} <= {p.name.strip() for p in previews}:
         return MOMR                                  # 月報 PDF，或者平台給的月報產量導入模板（工作表「貼上」「手填」）
     if is_lseg_export(content, filename):
@@ -87,6 +90,7 @@ def _check_source(chosen: str, detected: str | None) -> None:
         "kpler_xls": "這是 Kpler 終端下載的表，數據源要選「Kpler（終端下載）」",
         MOMR: "這是 OPEC 月報（PDF 或平台的月報產量導入模板），數據源要選「OPEC 月報（二手來源）」",
         REUTERS: "這是路透導出腳本寫的文件（表頭是「日期」加序列代碼），數據源要選「路透（Excel 整理）」",
+        "iea_omr": "這是 IEA 月報的官網頁，數據源要選「IEA 月報（官網公開頁）」",
     }
     if detected is not None:
         raise ImportFlowError(wrong[detected])
@@ -328,6 +332,11 @@ def preview_file(session: Session, settings: Settings, content: bytes, filename:
         vintage = publication_date(stored)
         if vintage is not None:
             cover_note = f"報告期按月報封面上的發佈日期記為 {vintage}（補錄舊月報也不用另填）"
+    if vintage is None and stored.suffix.lower() in (".html", ".htm"):   # IEA 月報頁：報告期取頁面上的 Published
+        from .connectors.iea_omr import publication_date as iea_published
+        vintage = iea_published(stored)
+        if vintage is not None:
+            cover_note = f"報告期按頁面上的發佈日期（Published）記為 {vintage}（補錄舊報告也不用另填）"
     if vintage is not None and vintage > date.today():
         raise ImportFlowError(f"報告期 {vintage} 晚於今天：期號是報告的發佈日期")
     detected = detect_source(stored, content, filename, previews)
@@ -365,6 +374,12 @@ def preview_file(session: Session, settings: Settings, content: bytes, filename:
         warnings.append(_conflict_warning(conflicts))
     if cover_note:
         warnings.append(cover_note)
+    if source_code == "iea_omr":
+        from .connectors.iea_omr import capacity_changes
+        for key, month, now, value in capacity_changes(session, observations):
+            was = "沒有值" if now is None else f"{now:g}"
+            warnings.append(f"入庫時會更新參數 {key}：從 {month:%Y-%m} 起由 {was} 改為 {value:g} 千桶/日"
+                            "（IEA 的可持續產能）")
     if detected == REUTERS:
         warnings += _stale_export(session, content)
     if earlier:
@@ -444,6 +459,10 @@ def commit_batch(session: Session, batch_id: int, mapping: dict[str, str | None]
     stats = write_observations(session, observations, batch.source_code, batch_id=batch.id, actor=actor,
                                now=written, undo=undo)
     batch.undo = undo
+    param_notes: list[str] = []
+    if batch.source_code == "iea_omr":           # IEA 的可持續產能變了：給參數加新版本（見 connectors/iea_omr.py）
+        from .connectors.iea_omr import apply_capacity
+        param_notes = apply_capacity(session, observations, batch.vintage, actor)
 
     learned = 0
     if learn:  # 把人工指定的對應記成別名，下次同樣表頭自動識別
@@ -479,7 +498,7 @@ def commit_batch(session: Session, batch_id: int, mapping: dict[str, str | None]
                                      "points": replaced}))
     session.add(AuditLog(actor=actor, action="import", entity="import_batch", entity_id=str(batch.id),
                          detail={"filename": batch.filename, **batch.stats}))
-    warnings = _duplicates(previews, mapping)
+    warnings = _duplicates(previews, mapping) + param_notes
     if kept_manual:
         left = [c for c in conflicts if c["series_code"] not in set(replace_manual or [])]
         warnings.append(f"{kept_manual} 個數據點繼續用手動錄入的數（{'、'.join(c['name_zh'] for c in left[:4])}"

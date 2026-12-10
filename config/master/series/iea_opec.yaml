@@ -1,0 +1,145 @@
+# IEA 月報官網公開頁的「OPEC+ crude oil production」表（connectors/iea_omr.py）。
+# 每期發佈後把那一期的報告頁存成 HTML（右鍵「另存為」→「網頁，僅 HTML」），在後台導入頁上傳；報告期取頁面上的 Published 日期。
+# 單位千桶/日（表裡是百萬桶/日，導入時乘 1000）。按報告期保存：每期都會修訂前一個月。
+# 三組，只存不用（2026-12-10 他說「具體怎麼用後邊再想」）：
+#   IEA_CRUDE_PROD_*  IEA 估計的產量。和 OPEC 月報的二手來源（CRUDE_PROD_*）口徑不同：2026-10 沙特 IEA 999 萬、OPEC 919 萬
+#   IEA_TARGET_*      Implied Target：IEA 算的實際目標，含自願減產和補償減產；和 OPEC+ 新聞稿的配額表口徑不同
+#   IEA_CAPACITY_*    可持續產能。沙特、伊拉克、科威特、阿聯酋這四條導入時和參數 OPEC_CAPACITY_* 比，不一樣就給參數加新版本
+# 別名就是表裡的寫法加前綴（iea:supply: 等），和 OPEC 月報的國名別名分開。阿聯酋、OPEC-9 兩行只在 2026-05 以前的報告裡有。
+
+series:
+  # ---------- 原油產量（IEA） ----------
+  - {code: IEA_CRUDE_PROD_ALGERIA, name_zh: "阿爾及利亞原油產量（IEA）", commodity: CRUDE_SUPPLY, location: ALGERIA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:supply:Algeria"]}
+  - {code: IEA_CRUDE_PROD_CONGO, name_zh: "剛果（布）原油產量（IEA）", commodity: CRUDE_SUPPLY, location: CONGO, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:supply:Congo"]}
+  - {code: IEA_CRUDE_PROD_EQ_GUINEA, name_zh: "赤道幾內亞原油產量（IEA）", commodity: CRUDE_SUPPLY, location: EQ_GUINEA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:supply:Equatorial Guinea"]}
+  - {code: IEA_CRUDE_PROD_GABON, name_zh: "加蓬原油產量（IEA）", commodity: CRUDE_SUPPLY, location: GABON, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:supply:Gabon"]}
+  - {code: IEA_CRUDE_PROD_IRAQ, name_zh: "伊拉克原油產量（IEA）", commodity: CRUDE_SUPPLY, location: IRAQ, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:supply:Iraq"]}
+  - {code: IEA_CRUDE_PROD_KUWAIT, name_zh: "科威特原油產量（IEA）", commodity: CRUDE_SUPPLY, location: KUWAIT, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:supply:Kuwait"]}
+  - {code: IEA_CRUDE_PROD_NIGERIA, name_zh: "尼日利亞原油產量（IEA）", commodity: CRUDE_SUPPLY, location: NIGERIA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:supply:Nigeria"]}
+  - {code: IEA_CRUDE_PROD_SAUDI, name_zh: "沙特原油產量（IEA）", commodity: CRUDE_SUPPLY, location: SAUDI, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:supply:Saudi Arabia"]}
+  - {code: IEA_CRUDE_PROD_UAE, name_zh: "阿聯酋（2026-05 退出前的報告才有）原油產量（IEA）", commodity: CRUDE_SUPPLY, location: UAE, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:supply:UAE"]}
+  - {code: IEA_CRUDE_PROD_OPEC8, name_zh: "OPEC 有配額的成員國合計（OPEC-8）原油產量（IEA）", commodity: CRUDE_SUPPLY, location: OPEC, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:supply:Total OPEC-8"]}
+  - {code: IEA_CRUDE_PROD_OPEC9, name_zh: "OPEC 有配額的成員國合計（含阿聯酋，2026-05 以前的報告）原油產量（IEA）", commodity: CRUDE_SUPPLY, location: OPEC, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:supply:Total OPEC-9"]}
+  - {code: IEA_CRUDE_PROD_IRAN, name_zh: "伊朗原油產量（IEA）", commodity: CRUDE_SUPPLY, location: IRAN, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:supply:Iran"]}
+  - {code: IEA_CRUDE_PROD_LIBYA, name_zh: "利比亞原油產量（IEA）", commodity: CRUDE_SUPPLY, location: LIBYA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:supply:Libya"]}
+  - {code: IEA_CRUDE_PROD_VENEZUELA, name_zh: "委內瑞拉原油產量（IEA）", commodity: CRUDE_SUPPLY, location: VENEZUELA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:supply:Venezuela"]}
+  - {code: IEA_CRUDE_PROD_OPEC, name_zh: "OPEC 合計原油產量（IEA）", commodity: CRUDE_SUPPLY, location: OPEC, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:supply:Total OPEC"]}
+  - {code: IEA_CRUDE_PROD_AZERBAIJAN, name_zh: "阿塞拜疆原油產量（IEA）", commodity: CRUDE_SUPPLY, location: AZERBAIJAN, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:supply:Azerbaijan"]}
+  - {code: IEA_CRUDE_PROD_KAZAKHSTAN, name_zh: "哈薩克斯坦原油產量（IEA）", commodity: CRUDE_SUPPLY, location: KAZAKHSTAN, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:supply:Kazakhstan"]}
+  - {code: IEA_CRUDE_PROD_MEXICO, name_zh: "墨西哥原油產量（IEA）", commodity: CRUDE_SUPPLY, location: MEXICO, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:supply:Mexico"]}
+  - {code: IEA_CRUDE_PROD_OMAN, name_zh: "阿曼原油產量（IEA）", commodity: CRUDE_SUPPLY, location: OMAN, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:supply:Oman"]}
+  - {code: IEA_CRUDE_PROD_RUSSIA, name_zh: "俄羅斯原油產量（IEA）", commodity: CRUDE_SUPPLY, location: RUSSIA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:supply:Russia"]}
+  - {code: IEA_CRUDE_PROD_OTHERS, name_zh: "其他合作國家（巴林、文萊、馬來西亞、蘇丹、南蘇丹）原油產量（IEA）", commodity: CRUDE_SUPPLY, location: DOC, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:supply:Others"]}
+  - {code: IEA_CRUDE_PROD_NON_OPEC, name_zh: "OPEC+ 裡的非 OPEC 國家合計原油產量（IEA）", commodity: CRUDE_SUPPLY, location: DOC, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:supply:Total Non-OPEC"]}
+  - {code: IEA_CRUDE_PROD_DEAL18, name_zh: "2022 年 11 月協議內的 18 國合計原油產量（IEA）", commodity: CRUDE_SUPPLY, location: OPEC_PLUS, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:supply:OPEC+ 18 in Nov 2022 deal"]}
+  - {code: IEA_CRUDE_PROD_OPECPLUS, name_zh: "OPEC+ 合計原油產量（IEA）", commodity: CRUDE_SUPPLY, location: OPEC_PLUS, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:supply:Total OPEC+"]}
+  # ---------- Implied Target（IEA） ----------
+  - {code: IEA_TARGET_ALGERIA, name_zh: "阿爾及利亞Implied Target（IEA）", commodity: CRUDE_SUPPLY, location: ALGERIA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:target:Algeria"]}
+  - {code: IEA_TARGET_CONGO, name_zh: "剛果（布）Implied Target（IEA）", commodity: CRUDE_SUPPLY, location: CONGO, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:target:Congo"]}
+  - {code: IEA_TARGET_EQ_GUINEA, name_zh: "赤道幾內亞Implied Target（IEA）", commodity: CRUDE_SUPPLY, location: EQ_GUINEA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:target:Equatorial Guinea"]}
+  - {code: IEA_TARGET_GABON, name_zh: "加蓬Implied Target（IEA）", commodity: CRUDE_SUPPLY, location: GABON, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:target:Gabon"]}
+  - {code: IEA_TARGET_IRAQ, name_zh: "伊拉克Implied Target（IEA）", commodity: CRUDE_SUPPLY, location: IRAQ, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:target:Iraq"]}
+  - {code: IEA_TARGET_KUWAIT, name_zh: "科威特Implied Target（IEA）", commodity: CRUDE_SUPPLY, location: KUWAIT, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:target:Kuwait"]}
+  - {code: IEA_TARGET_NIGERIA, name_zh: "尼日利亞Implied Target（IEA）", commodity: CRUDE_SUPPLY, location: NIGERIA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:target:Nigeria"]}
+  - {code: IEA_TARGET_SAUDI, name_zh: "沙特Implied Target（IEA）", commodity: CRUDE_SUPPLY, location: SAUDI, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:target:Saudi Arabia"]}
+  - {code: IEA_TARGET_UAE, name_zh: "阿聯酋（2026-05 退出前的報告才有）Implied Target（IEA）", commodity: CRUDE_SUPPLY, location: UAE, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:target:UAE"]}
+  - {code: IEA_TARGET_OPEC8, name_zh: "OPEC 有配額的成員國合計（OPEC-8）Implied Target（IEA）", commodity: CRUDE_SUPPLY, location: OPEC, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:target:Total OPEC-8"]}
+  - {code: IEA_TARGET_OPEC9, name_zh: "OPEC 有配額的成員國合計（含阿聯酋，2026-05 以前的報告）Implied Target（IEA）", commodity: CRUDE_SUPPLY, location: OPEC, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:target:Total OPEC-9"]}
+  - {code: IEA_TARGET_AZERBAIJAN, name_zh: "阿塞拜疆Implied Target（IEA）", commodity: CRUDE_SUPPLY, location: AZERBAIJAN, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:target:Azerbaijan"]}
+  - {code: IEA_TARGET_KAZAKHSTAN, name_zh: "哈薩克斯坦Implied Target（IEA）", commodity: CRUDE_SUPPLY, location: KAZAKHSTAN, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:target:Kazakhstan"]}
+  - {code: IEA_TARGET_OMAN, name_zh: "阿曼Implied Target（IEA）", commodity: CRUDE_SUPPLY, location: OMAN, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:target:Oman"]}
+  - {code: IEA_TARGET_RUSSIA, name_zh: "俄羅斯Implied Target（IEA）", commodity: CRUDE_SUPPLY, location: RUSSIA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:target:Russia"]}
+  - {code: IEA_TARGET_OTHERS, name_zh: "其他合作國家（巴林、文萊、馬來西亞、蘇丹、南蘇丹）Implied Target（IEA）", commodity: CRUDE_SUPPLY, location: DOC, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:target:Others"]}
+  - {code: IEA_TARGET_NON_OPEC, name_zh: "OPEC+ 裡的非 OPEC 國家合計Implied Target（IEA）", commodity: CRUDE_SUPPLY, location: DOC, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:target:Total Non-OPEC"]}
+  - {code: IEA_TARGET_DEAL18, name_zh: "2022 年 11 月協議內的 18 國合計Implied Target（IEA）", commodity: CRUDE_SUPPLY, location: OPEC_PLUS, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:target:OPEC+ 18 in Nov 2022 deal"]}
+  # ---------- 可持續產能（IEA） ----------
+  - {code: IEA_CAPACITY_ALGERIA, name_zh: "阿爾及利亞可持續產能（IEA）", commodity: CRUDE_SUPPLY, location: ALGERIA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:capacity:Algeria"]}
+  - {code: IEA_CAPACITY_CONGO, name_zh: "剛果（布）可持續產能（IEA）", commodity: CRUDE_SUPPLY, location: CONGO, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:capacity:Congo"]}
+  - {code: IEA_CAPACITY_EQ_GUINEA, name_zh: "赤道幾內亞可持續產能（IEA）", commodity: CRUDE_SUPPLY, location: EQ_GUINEA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:capacity:Equatorial Guinea"]}
+  - {code: IEA_CAPACITY_GABON, name_zh: "加蓬可持續產能（IEA）", commodity: CRUDE_SUPPLY, location: GABON, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:capacity:Gabon"]}
+  - {code: IEA_CAPACITY_IRAQ, name_zh: "伊拉克可持續產能（IEA）", commodity: CRUDE_SUPPLY, location: IRAQ, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:capacity:Iraq"]}
+  - {code: IEA_CAPACITY_KUWAIT, name_zh: "科威特可持續產能（IEA）", commodity: CRUDE_SUPPLY, location: KUWAIT, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:capacity:Kuwait"]}
+  - {code: IEA_CAPACITY_NIGERIA, name_zh: "尼日利亞可持續產能（IEA）", commodity: CRUDE_SUPPLY, location: NIGERIA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:capacity:Nigeria"]}
+  - {code: IEA_CAPACITY_SAUDI, name_zh: "沙特可持續產能（IEA）", commodity: CRUDE_SUPPLY, location: SAUDI, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:capacity:Saudi Arabia"]}
+  - {code: IEA_CAPACITY_UAE, name_zh: "阿聯酋（2026-05 退出前的報告才有）可持續產能（IEA）", commodity: CRUDE_SUPPLY, location: UAE, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:capacity:UAE"]}
+  - {code: IEA_CAPACITY_OPEC8, name_zh: "OPEC 有配額的成員國合計（OPEC-8）可持續產能（IEA）", commodity: CRUDE_SUPPLY, location: OPEC, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:capacity:Total OPEC-8"]}
+  - {code: IEA_CAPACITY_OPEC9, name_zh: "OPEC 有配額的成員國合計（含阿聯酋，2026-05 以前的報告）可持續產能（IEA）", commodity: CRUDE_SUPPLY, location: OPEC, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:capacity:Total OPEC-9"]}
+  - {code: IEA_CAPACITY_IRAN, name_zh: "伊朗可持續產能（IEA）", commodity: CRUDE_SUPPLY, location: IRAN, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:capacity:Iran"]}
+  - {code: IEA_CAPACITY_LIBYA, name_zh: "利比亞可持續產能（IEA）", commodity: CRUDE_SUPPLY, location: LIBYA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:capacity:Libya"]}
+  - {code: IEA_CAPACITY_VENEZUELA, name_zh: "委內瑞拉可持續產能（IEA）", commodity: CRUDE_SUPPLY, location: VENEZUELA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:capacity:Venezuela"]}
+  - {code: IEA_CAPACITY_OPEC, name_zh: "OPEC 合計可持續產能（IEA）", commodity: CRUDE_SUPPLY, location: OPEC, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:capacity:Total OPEC"]}
+  - {code: IEA_CAPACITY_AZERBAIJAN, name_zh: "阿塞拜疆可持續產能（IEA）", commodity: CRUDE_SUPPLY, location: AZERBAIJAN, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:capacity:Azerbaijan"]}
+  - {code: IEA_CAPACITY_KAZAKHSTAN, name_zh: "哈薩克斯坦可持續產能（IEA）", commodity: CRUDE_SUPPLY, location: KAZAKHSTAN, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:capacity:Kazakhstan"]}
+  - {code: IEA_CAPACITY_MEXICO, name_zh: "墨西哥可持續產能（IEA）", commodity: CRUDE_SUPPLY, location: MEXICO, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:capacity:Mexico"]}
+  - {code: IEA_CAPACITY_OMAN, name_zh: "阿曼可持續產能（IEA）", commodity: CRUDE_SUPPLY, location: OMAN, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:capacity:Oman"]}
+  - {code: IEA_CAPACITY_RUSSIA, name_zh: "俄羅斯可持續產能（IEA）", commodity: CRUDE_SUPPLY, location: RUSSIA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:capacity:Russia"]}
+  - {code: IEA_CAPACITY_OTHERS, name_zh: "其他合作國家（巴林、文萊、馬來西亞、蘇丹、南蘇丹）可持續產能（IEA）", commodity: CRUDE_SUPPLY, location: DOC, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:capacity:Others"]}
+  - {code: IEA_CAPACITY_NON_OPEC, name_zh: "OPEC+ 裡的非 OPEC 國家合計可持續產能（IEA）", commodity: CRUDE_SUPPLY, location: DOC, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:capacity:Total Non-OPEC"]}
+  - {code: IEA_CAPACITY_DEAL18, name_zh: "2022 年 11 月協議內的 18 國合計可持續產能（IEA）", commodity: CRUDE_SUPPLY, location: OPEC_PLUS, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:capacity:OPEC+ 18 in Nov 2022 deal"]}
+  - {code: IEA_CAPACITY_OPECPLUS, name_zh: "OPEC+ 合計可持續產能（IEA）", commodity: CRUDE_SUPPLY, location: OPEC_PLUS, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:capacity:Total OPEC+"]}
