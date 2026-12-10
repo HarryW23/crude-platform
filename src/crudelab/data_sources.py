@@ -193,7 +193,7 @@ def render(cfg: Config) -> str:
       "還沒結束的這個月、這一周平台不讀。\n")
     w("| 下載 | 在終端裡怎麼選 | 拿到什麼 |")
     w("|---|---|---|")
-    kp = {"EXP": [], "IMP": [], "STK": []}
+    kp: dict[str, list[SeriesDef]] = {"EXP": [], "IMP": [], "STK": []}
     for s in by["kpler"]:
         kp["EXP" if "_EXP_" in s.code else "IMP" if "_IMP_" in s.code else "STK"].append(s)
     listed = lambda rows: "、".join(s.name_zh for s in rows)  # noqa: E731
