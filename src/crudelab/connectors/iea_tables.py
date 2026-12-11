@@ -193,6 +193,7 @@ RUSSIA_HEADER = re.compile(
     r"Total\nCrude\nProducts$",
     re.M,
 )
+PAGE_DATE = re.compile(rf"(?i)page\s*\|\s*\d+\s+\d{{1,2}}\s+({_MON})[a-z]*\s+(20\d\d)")
 RUSSIA_ROW = re.compile(rf"^({_MON})[a-z]*\s+(20\d\d)\s+(.*)$")
 
 
@@ -222,6 +223,16 @@ def read_russia(pages: list[str]) -> dict[str, dict[str, float]] | None:
                 if value is not None and code in SERIES:
                     found[code][period] = value
         if any(found.values()):
+            latest = max(period for points in found.values() for period in points)
+            issued = PAGE_DATE.search(text)
+            if issued:
+                # 這張表到發佈月的前一個月為止。對不上就是月份標籤印錯了：2025-03 那期整張表的標籤早了一個月
+                # （最後一行寫 Jan 2025，數字其實是 2 月的，和正文、和之後各期都對得上）。這一期的這張表不讀，
+                # 那幾個月的數之後的報告裡還有
+                year, month = int(issued.group(2)), MONTHS.index(issued.group(1)[:3].lower()) + 1
+                expected = f"{year - (month == 1)}-{(month - 2) % 12 + 1:02d}"
+                if latest != expected:
+                    return None
             return {code: points for code, points in found.items() if points}
     return None
 

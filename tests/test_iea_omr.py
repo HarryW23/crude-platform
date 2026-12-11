@@ -455,14 +455,20 @@ def test_pdf_opec_plus_table_2023_layout_where_mexico_has_a_target_but_no_gap():
         iea_omr._opec_plus_pdf(_old_opec_plus(header, broken))                    # 各列都在的行對不上：照舊拒收
 
 
-def test_an_older_report_whose_history_was_later_revised_is_not_held(session, settings):
-    """補導舊月報不被「舊日子和庫裡差太多」攔住：那一項是防下載時選錯篩選條件的。月報各期之間歷史大改是真的修訂，
-    每一期各存各的。"""
+def test_older_reports_are_only_held_for_monthly_tables(session, settings):
+    """補導舊月報：季度表（供需平衡、分國需求）不被「舊日子和庫裡差太多」攔住，各期之間歷史大改是真的修訂，每一期各存各的。
+    月度表照樣查：2025-03 那期俄羅斯出口表的月份標籤印早了一個月，就是這一項攔下來的。"""
     from crudelab.imports import _hold_items
     from crudelab.ingest import Obs, write_observations
-    months = [date(2021, m, 1) for m in range(1, 13)]
-    write_observations(session, [Obs("IEA_DEM_SAUDI", d, 3.6, vintage=date(2025, 1, 15)) for d in months], "iea_omr")
+    quarters = [date(y, m, 1) for y in (2020, 2021, 2022) for m in (1, 4, 7, 10)]
+    months = [date(2024, m, 1) for m in range(1, 13)]
+    write_observations(session, [Obs("IEA_DEM_SAUDI", d, 3.6, vintage=date(2025, 1, 15)) for d in quarters] +
+                       [Obs("IEA_RU_EXP_EU", d, 0.4, vintage=date(2025, 1, 15)) for d in months], "iea_omr")
     session.commit()
-    older = [Obs("IEA_DEM_SAUDI", d, 3.0, vintage=date(2023, 1, 18)) for d in months]          # 差 17%
-    assert _hold_items(session, "iea_omr", older, [], settings.data_dir / "x.pdf", False)[0] == []
-    assert any("普遍相差" in w for w in _hold_items(session, "manual", older, [], settings.data_dir / "x.xlsx", False)[0])  # noqa: E501
+    path = settings.data_dir / "x.pdf"
+    revised = [Obs("IEA_DEM_SAUDI", d, 3.0, vintage=date(2023, 1, 18)) for d in quarters]          # 差 17%
+    assert _hold_items(session, "iea_omr", revised, [], path, False)[0] == []
+    assert any("普遍相差" in w for w in _hold_items(session, "manual", revised, [], path, False)[0])
+    shifted = [Obs("IEA_RU_EXP_EU", d, 0.3, vintage=date(2025, 3, 13)) for d in months]
+    held = _hold_items(session, "iea_omr", shifted, [], path, False)[0]
+    assert any("IEA_RU_EXP_EU" in w and "普遍相差" in w for w in held)

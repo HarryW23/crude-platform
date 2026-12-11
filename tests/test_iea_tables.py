@@ -196,3 +196,14 @@ def test_russian_exports_table_printed_in_the_supply_chapter_before_it_became_ta
     assert found["IEA_RU_EXP_INDIA"] == {"2024-07": 1.9, "2024-08": 1.7} and found["IEA_RU_EXP_TOTAL"]["2024-08"] == 7.0
     swapped = [*head[:3], "India", "China", *head[5:]]
     assert read_russia(["\n".join([*swapped, *rows])]) is None
+
+
+def test_russian_exports_table_whose_month_labels_do_not_end_the_month_before_the_report_is_skipped():
+    """2025-03 那期的 Table 18 月份標籤整體印早了一個月（最後一行寫 Jan 2025，數字其實是 2 月的）。
+    這張表到發佈月的前一個月為止：最後一行不是那個月，就不讀這一期的這張表。"""
+    march = "PAGE | 82  13 MARCH 2025\n" + RUSSIA.replace("Mar 2026", "Dec 2024").replace("Apr 2026", "Jan 2025")
+    assert T.read_russia([march]) is None
+    right = "PAGE | 82  13 MARCH 2025\n" + RUSSIA.replace("Mar 2026", "Jan 2025").replace("Apr 2026", "Feb 2025")
+    assert T.read_russia([right])["IEA_RU_EXP_TOTAL"] == {"2025-01": 7.1, "2025-02": 7.3}
+    january = "PAGE | 78  15 JANUARY 2025\n" + RUSSIA.replace("Mar 2026", "Nov 2024").replace("Apr 2026", "Dec 2024")
+    assert set(T.read_russia([january])["IEA_RU_EXP_TOTAL"]) == {"2024-11", "2024-12"}            # 跨年

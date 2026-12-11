@@ -285,11 +285,14 @@ def _hold_items(session: Session, source_code: str, observations: list[Obs], pre
     回傳（要先核對的問題, 只是說明的提醒）。"""
     hold = _other_source_hold(session, source_code, observations)
     hold += scale_warnings(session, observations)
-    if source_code != "iea_omr":
-        # IEA 月報不做「舊日子和庫裡差太多」這一項：那是防下載時選錯篩選條件的（Kpler 等）。月報是整張發佈的表，
-        # 讀的時候已經用表裡的合計核對過；不同期之間歷史大改是真的修訂（沙特需求改過口徑、安哥拉退出 OPEC 後
-        # 非洲供應的歸類變了），每一期各存各的，補導舊報告不該被攔
-        hold += consistency_warnings(session, observations)
+    checked = observations
+    if source_code == "iea_omr":
+        # IEA 月報的季度表（供需平衡、分國需求）不做「舊日子和庫裡差太多」這一項：各期之間歷史大改是真的修訂
+        # （沙特需求改過口徑、安哥拉退出 OPEC 後非洲供應的歸類變了），每一期各存各的，補導舊報告不該被攔。
+        # 月度表照樣查：2025-03 那期的俄羅斯出口表月份標籤整體印早了一個月，就是這一項攔下來的
+        monthly = set(session.scalars(select(Series.code).where(Series.frequency == "monthly")))
+        checked = [o for o in observations if o.series_code in monthly]
+    hold += consistency_warnings(session, checked)
     notes: list[str] = []
     if mysteel_file:
         from .connectors import mysteel
