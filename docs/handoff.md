@@ -376,6 +376,11 @@ config/*.yaml → Config → 同步進數據庫（master.sync_to_db）
   2023-11 那期：阿塞拜疆的首字母被抽到上一行（「A」「zerbaijan 0.49 …」），三行未識別；`_rejoin` 接回去，其餘 PDF 逐格比對無變化。
   2022-08 那期他下到的是更正版（Corrigendum）：Table 1 那一頁是圖片，抽不出文字，原來整份拒收。現在 `Table1Missing`
   時別的表照常導入，預覽裡說明這一期沒有全球需求、供應；一張表都讀不出來才拒收。那期的 Table 15 已經是新口徑（17 項都有）。
+  2022-08 的 Table 1 他要我直接讀圖（「平台不能讀圖片你還不能讀麼」）：pdftoppm 把那頁渲染成 220dpi、切三塊讀，抄成和 PDF 抽字
+  一樣的文本，過 `_table1`、`read_table` 的核對，另做 12 項加總和「年 = 四季平均」、和 Table 1b 文字頁對 Total Demand，全過；
+  寫成 xlsx（工作表名和格子同 `read_pdf` 的輸出，文件名帶 11AUG2022 讓平台自己認報告期），他上傳時數據源手選 IEA 月報。
+  以後某頁是圖片照這個辦法做。2022-02 那期：第 19 頁正文提到 OPEC+ production、旁邊有張帶 Sustainable 的閒置產能小表，
+  被當成 OPEC+ 表、報「找不到表頭」；改成這種頁跳過往後找。
   **教訓：推送後要看一眼 GitHub 上的 CI。** 本地只跑 SQLite，PostgreSQL 那項只有 CI 跑。2026-12-10 我連著三次推送
   （49a60fb、2d7cdfd、bb325f1）CI 都是紅的而我不知道：`test_reports_can_be_uploaded_in_any_order` 裡拿字串和日期列比
   （`obs_date == "2026-09-01"`），SQLite 放行、PostgreSQL 報錯。另一個會話在 #55 裡順手修了。

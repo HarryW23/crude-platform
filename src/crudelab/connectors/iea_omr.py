@@ -365,7 +365,9 @@ def _opec_plus_pdf(pages: list[str]) -> list[list] | None:
         start = next((i for i, line in enumerate(lines)
                       if "Sustainable" in line and len(MONTH_YEAR.findall(line)) >= 2), None)
         if start is None:
-            raise IeaOmrError(f"{where}：找不到表頭（Jun 2026 Jul 2026 … Sustainable）。這個文件沒有導入")
+            # 這一頁只是提到了 OPEC+ 產量、另有一張帶 Sustainable 的小表（2022-02 那期第 19 頁的閒置產能表）：
+            # 不是要找的那張，往後翻
+            continue
         months = [parse_date(f"{m} {y}") for m, y in MONTH_YEAR.findall(lines[start])[:2]]
         if months[0] is None or months[1] is None or months[0] >= months[1]:
             raise IeaOmrError(f"{where}：表頭裡的兩個月份認不出來。這個文件沒有導入")

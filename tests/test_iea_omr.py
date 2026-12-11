@@ -541,3 +541,13 @@ def test_pdf_whose_table_1_page_is_a_picture_still_imports_the_other_tables(sess
     assert "IEA OPEC+ 表" in sheets and "IEA Table 1" not in sheets
     with pytest.raises(ImportFlowError, match="沒有找到 Table 1"):
         preview_file(session, settings, omr_pdf(table1=picture, opec_plus=["no table here"]), "x.pdf", "iea_omr")
+
+
+def test_pdf_page_that_only_mentions_opec_plus_production_is_passed_over():
+    """2022-02 那期：正文有一頁提到 OPEC+ crude oil production，旁邊還有一張帶 Sustainable 的閒置產能小表，
+    不是要找的那張表。原來在這一頁就報「找不到表頭」、整份拒收；現在往後翻，真正的表在後面。"""
+    decoy = "\n".join(["OPEC+ crude oil production from all 23-members of OPEC+ rose 90 kb/d in January",
+                       "Sustainable Short-Order 90-Day", "(mb/d) Capacity Spare Spare", "Saudi 12.2 1.2 2.1"])
+    real = "\n".join([*HEAD, *OPEC_PLUS])
+    assert iea_omr._opec_plus_pdf([decoy, real]) == iea_omr._opec_plus_pdf([real])
+    assert iea_omr._opec_plus_pdf([decoy]) is None
