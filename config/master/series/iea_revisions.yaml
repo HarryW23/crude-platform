@@ -1,0 +1,18 @@
+# IEA 月報的修訂：這一期報告比上一期把數改了多少。由平台按庫裡各期報告的記錄算出來（iea_revisions.py），
+# 每次導入 IEA 月報後全部重算，不是從哪個文件讀的。一個月一個數，記在報告發佈那個月的 1 日。
+# 「當年」是報告發佈的那一年；中間缺了報告（前後兩期隔了 45 天以上）的月份不算。
+
+series:
+  - {code: IEA_REV_DEMAND_CY, name_zh: "IEA 對當年全球需求的修訂（本期 − 上期）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: balance, provider: agency, notes: 當年各季度修訂的平均。正 = 上修}
+  - {code: IEA_REV_DEMAND_NY, name_zh: "IEA 對下一年全球需求的修訂（本期 − 上期）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: balance, provider: agency}
+  - {code: IEA_REV_SUPPLY_CY, name_zh: "IEA 對當年全球供應的修訂（本期 − 上期）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: balance, provider: agency, notes: 只算兩期都有數的季度（2026-05 以前的報告不預測 OPEC 產量，未來季度沒有全球供應）}
+  - {code: IEA_REV_NONOPEC_CY, name_zh: "IEA 對當年非 OPEC 供應的修訂（本期 − 上期）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: balance, provider: agency,
+     notes: 成員國退出 OPEC、產量改歸非 OPEC 的那一期不算（2024-01 安哥拉、2026-06 阿聯酋）：那是改歸類，不是修訂}
+  - {code: IEA_REV_BALANCE_CY, name_zh: "IEA 對當年供需平衡的修訂（本期 − 上期）", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: flow,
+     unit: mb/d, frequency: monthly, module: balance, provider: agency, notes: 供應的修訂 − 需求的修訂，只算兩邊都有數的季度。正 = 比上期看得更寬鬆}
+  - {code: IEA_REV_OECD_STOCKS, name_zh: "IEA 對上月 OECD 商業庫存初值的修訂", commodity: GLOBAL_FUNDAMENTAL, location: GLOBAL, kind: stock,
+     unit: mb, frequency: monthly, module: balance, provider: agency, notes: 上一期報告裡最新那個月的庫存，這一期改了多少。正 = 實際比初值多}

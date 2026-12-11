@@ -381,6 +381,11 @@ config/*.yaml → Config → 同步進數據庫（master.sync_to_db）
   寫成 xlsx（工作表名和格子同 `read_pdf` 的輸出，文件名帶 11AUG2022 讓平台自己認報告期），他上傳時數據源手選 IEA 月報。
   以後某頁是圖片照這個辦法做。2022-02 那期：第 19 頁正文提到 OPEC+ production、旁邊有張帶 Sustainable 的閒置產能小表，
   被當成 OPEC+ 表、報「找不到表頭」；改成這種頁跳過往後找。
+  **IEA 的修訂（2026-12-11，他補完 2022-01 以來的報告後說「做出來看看，不然白導入這麼多年的數據」）**：`iea_revisions.py`
+  從 observation_vintage 算「這一期 − 上一期」：當年 / 下一年需求、當年供應、非 OPEC、平衡、上月 OECD 庫存初值，
+  存成 6 條普通序列 `IEA_REV_*`（來源仍記 iea_omr，記在發佈月的 1 日），每次導入 IEA 月報後 `refresh` 全部重算；
+  9 個指標在 `iea.yaml` 的「IEA 的修訂」組，不進信號。隔了 45 天以上（缺期）不算。非 OPEC 那條跳過改歸類的兩期（2024-01 安哥拉、2026-06 阿聯酋，`RECLASSIFIED`）。
+  他庫裡要等下一次導入 IEA 文件才會算出來（今天 17:00 的 12 月報 HTML 就行）。還沒評估它對油價有沒有預測力，要他庫裡的完整序列。
   **教訓：推送後要看一眼 GitHub 上的 CI。** 本地只跑 SQLite，PostgreSQL 那項只有 CI 跑。2026-12-10 我連著三次推送
   （49a60fb、2d7cdfd、bb325f1）CI 都是紅的而我不知道：`test_reports_can_be_uploaded_in_any_order` 裡拿字串和日期列比
   （`obs_date == "2026-09-01"`），SQLite 放行、PostgreSQL 報錯。另一個會話在 #55 裡順手修了。

@@ -9,7 +9,8 @@ from crudelab.indicators import IndicatorEngine
 from crudelab.ingest import Obs, write_observations
 
 GROUPS = {"OECD 庫存（IEA）": 14, "OPEC+ 執行（IEA 口徑）": 14, "產量口徑差（IEA − OPEC）": 11,
-          "全球煉廠加工量（IEA）": 9, "俄羅斯出口（IEA）": 7, "非 OPEC 供應（IEA）": 9, "煉油毛利對照（IEA）": 4}
+          "全球煉廠加工量（IEA）": 9, "俄羅斯出口（IEA）": 7, "非 OPEC 供應（IEA）": 9, "煉油毛利對照（IEA）": 4,
+          "IEA 的修訂": 9}
 
 
 def value(engine, code, day):

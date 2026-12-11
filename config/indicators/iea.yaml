@@ -168,3 +168,26 @@
 - {code: REF_SG_MODEL_VS_IEA, name_zh: 平台新加坡複雜型毛利 − IEA 新加坡中質含硫裂化, module: refinery, group: 煉油毛利對照（IEA）, unit: USD/bbl,
    formula: "REF_SG_MODEL_MAVG - IEA_MARGIN_SGP_MS_CRK",
    notes: 2025-01 至 2026-02 穩定在 +2.5 ± 0.9；2026 年 3–7 月是 9–14，原因還沒找到（可能是產品報價口徑或 IEA 用的原油不只迪拜）}
+
+# ---------- IEA 的修訂：這一期報告比上一期把數改了多少（月度） ----------
+# 由平台按庫裡各期報告算出來（iea_revisions.py，序列 IEA_REV_…），記在報告發佈的那個月。
+# 每期報告真正的新信息不是水平，是它把上個月的看法改了多少：連續上修需求、下修庫存 = 比 IEA 原先以為的緊。
+# 這些都來自完整 PDF，所以也晚三個月；中間缺了哪一期報告，那個月和下個月就沒有數。
+- {code: IEA_REVISION_DEMAND, name_zh: IEA 對當年全球需求的修訂, module: balance, group: IEA 的修訂, unit: mb/d,
+   formula: "IEA_REV_DEMAND_CY", notes: 本期報告 − 上期報告，當年各季度的平均。正 = 上修}
+- {code: IEA_REVISION_DEMAND_3M, name_zh: IEA 對當年全球需求的修訂（近三期累計）, module: balance, group: IEA 的修訂, unit: mb/d,
+   formula: "ma(IEA_REV_DEMAND_CY, 3) * 3", notes: 單看一期容易是噪音，連著三期同方向才算 IEA 在改看法}
+- {code: IEA_REVISION_DEMAND_NEXT, name_zh: IEA 對下一年全球需求的修訂, module: balance, group: IEA 的修訂, unit: mb/d,
+   formula: "IEA_REV_DEMAND_NY"}
+- {code: IEA_REVISION_SUPPLY, name_zh: IEA 對當年全球供應的修訂, module: balance, group: IEA 的修訂, unit: mb/d,
+   formula: "IEA_REV_SUPPLY_CY", notes: 只算兩期都有數的季度}
+- {code: IEA_REVISION_NONOPEC, name_zh: IEA 對當年非 OPEC 供應的修訂, module: balance, group: IEA 的修訂, unit: mb/d,
+   formula: "IEA_REV_NONOPEC_CY", notes: 成員國退出 OPEC 改歸類的那一期（2024-01、2026-06）不算}
+- {code: IEA_REVISION_BALANCE, name_zh: IEA 對當年供需平衡的修訂, module: balance, group: IEA 的修訂, unit: mb/d,
+   formula: "IEA_REV_BALANCE_CY", notes: 供應的修訂 − 需求的修訂。正 = 比上期看得更寬鬆，負 = 更緊}
+- {code: IEA_REVISION_BALANCE_3M, name_zh: IEA 對當年供需平衡的修訂（近三期累計）, module: balance, group: IEA 的修訂, unit: mb/d,
+   formula: "ma(IEA_REV_BALANCE_CY, 3) * 3"}
+- {code: IEA_REVISION_STOCKS, name_zh: IEA 對上月 OECD 庫存初值的修訂, module: balance, group: IEA 的修訂, unit: mb,
+   formula: "IEA_REV_OECD_STOCKS", notes: 上一期報告裡最新那個月的庫存，這一期改了多少。正 = 實際比初值多（更寬鬆）}
+- {code: IEA_REVISION_STOCKS_3M, name_zh: IEA 對 OECD 庫存初值的修訂（近三期累計）, module: balance, group: IEA 的修訂, unit: mb,
+   formula: "ma(IEA_REV_OECD_STOCKS, 3) * 3"}

@@ -2,7 +2,7 @@
 
 > 這份文檔由 `crudelab data-needs --output docs/data-requirements.md` 從 `config/` 生成。不要手改；改了配置後重新生成。
 
-系統目前定義了 **551 條序列**，供 301 個指標、5 個煉廠模型、3 張平衡表使用。下面按「從哪裡取得」分組。任何序列都可以用 Excel 導入或在後台手動錄入，接口只是省去人工。
+系統目前定義了 **557 條序列**，供 310 個指標、5 個煉廠模型、3 張平衡表使用。下面按「從哪裡取得」分組。任何序列都可以用 Excel 導入或在後台手動錄入，接口只是省去人工。
 
 ## 一覽
 
@@ -18,7 +18,7 @@
 | 美元指數、美債收益率 | 4 | `scripts/lseg_export.py` 從路透導出後導入 | 路透 / LSEG 訂閱 | 導出腳本可用 |
 | 國內現貨價（隆眾、卓創、金聯創等） | 15 | 資訊商網站或終端導出 Excel 後導入 | 國內資訊商訂閱；之後可接其 API（`CN_VENDOR_API_KEY`） | Excel 導入可用；API 預留 |
 | 鋼聯數據終端（隆眾的全套，路透上沒有轉發的部分） | 84 | 終端導出 Excel 原樣導入，數據源選「鋼聯數據（Excel 導出）」，見 README 的「鋼聯數據」一節 | 鋼聯數據終端帳號 | Excel 導入可用 |
-| 機構月報（IEA、OPEC） | 270 | 從月報的表格整理成 Excel 後導入 | IEA 月報需訂閱；OPEC 月報公開 | Excel 導入可用 |
+| 機構月報（IEA、OPEC） | 276 | 從月報的表格整理成 Excel 後導入 | IEA 月報需訂閱；OPEC 月報公開 | Excel 導入可用 |
 | 煉廠檢修（諮詢機構） | 1 | 從諮詢機構的報告整理成 Excel 後導入 | IIR、Platts、Energy Aspects 等任一家的訂閱 | Excel 導入可用 |
 | Kpler 船舶跟蹤（原油出口、進口、浮倉） | 18 | Kpler 網頁終端把流量、庫存圖下載成 Excel，原樣導入（數據源選「Kpler（終端下載）」） | Kpler 終端訂閱；開通 API 後改為接口自動取（`KPLER_API_TOKEN`，接口已預留） | Excel 導入可用 |
 | CFTC / ICE 持倉報告 | 3 | 定時任務自動取（CFTC 公開接口；ICE 由路透導出） | CFTC 不需要；ICE 見路透 | CFTC 接口已接通 |
@@ -448,6 +448,12 @@ IEA / OPEC 的供需只用於和 EIA 口徑對照，不影響平衡表本身。O
 | `IEA_CAPACITY_NON_OPEC` | OPEC+ 裡的非 OPEC 國家合計可持續產能（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_CAPACITY_DEAL18` | 2022 年 11 月協議內的 18 國合計可持續產能（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_CAPACITY_OPECPLUS` | OPEC+ 合計可持續產能（IEA） | kb/d | 月（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
+| `IEA_REV_DEMAND_CY` | IEA 對當年全球需求的修訂（本期 − 上期） | mb/d | 月 | 供需 2 |
+| `IEA_REV_DEMAND_NY` | IEA 對下一年全球需求的修訂（本期 − 上期） | mb/d | 月 | 供需 1 |
+| `IEA_REV_SUPPLY_CY` | IEA 對當年全球供應的修訂（本期 − 上期） | mb/d | 月 | 供需 1 |
+| `IEA_REV_NONOPEC_CY` | IEA 對當年非 OPEC 供應的修訂（本期 − 上期） | mb/d | 月 | 供需 1 |
+| `IEA_REV_BALANCE_CY` | IEA 對當年供需平衡的修訂（本期 − 上期） | mb/d | 月 | 供需 2 |
+| `IEA_REV_OECD_STOCKS` | IEA 對上月 OECD 商業庫存初值的修訂 | mb | 月 | 供需 2 |
 | `IEA_DEM_OECD_AMERICAS` | OECD 美洲石油需求（IEA） | mb/d | 季（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_SUP_OECD_AMERICAS` | OECD 美洲石油供應（IEA） | mb/d | 季（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |
 | `IEA_DEM_OECD_EUROPE` | OECD 歐洲石油需求（IEA） | mb/d | 季（按報告期保存：補錄歷史報告時填發佈日期） | （目前沒有指標用到） |

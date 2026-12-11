@@ -247,7 +247,8 @@ def render(cfg: Config) -> str:
               ("IEA_FC_", "OPEC+ 各國產量預測（PDF Table 1b）"), ("IEA_PROD_", "非 OPEC 各國產量（PDF Table 3）"),
               ("IEA_STK_", "OECD 商業庫存（PDF Table 4）"), ("IEA_GSTK_", "OECD 政府庫存（PDF Table 4）"),
               ("IEA_RUNS_", "煉廠原油加工量（PDF 正文的表）"), ("IEA_MARGIN_", "煉油毛利指標（PDF Table 15）"),
-              ("IEA_RU_EXP_", "俄羅斯石油出口（PDF Table 18）"))
+              ("IEA_RU_EXP_", "俄羅斯石油出口（PDF Table 18）"),
+              ("IEA_REV_", "各期之間的修訂（平台按庫裡各期報告算出來的，不用另外導）"))
     for s in by["iea"]:
         iea[next((label for prefix, label in labels if s.code.startswith(prefix)), "其他")].append(s)
     w("| 內容 | 條數 | 頻率 |")

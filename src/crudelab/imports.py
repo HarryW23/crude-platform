@@ -513,6 +513,8 @@ def commit_batch(session: Session, batch_id: int, mapping: dict[str, str | None]
     if batch.source_code == "iea_omr":           # IEA 的可持續產能變了：給參數加新版本（見 connectors/iea_omr.py）
         from .connectors.iea_omr import apply_capacity
         param_notes = apply_capacity(session, actor)
+        from . import iea_revisions
+        iea_revisions.refresh(session, actor)             # 各期之間的修訂：每次導入後全部重算，和上傳順序無關
 
     learned = 0
     if learn:  # 把人工指定的對應記成別名，下次同樣表頭自動識別
