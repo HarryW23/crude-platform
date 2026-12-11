@@ -95,3 +95,18 @@ def test_american_dates_with_a_time_tail_are_refused_too(tmp_path):
         excel.parse_workbook(path, lambda label: None)
     assert excel.parse_date("2026-12-05T00:00:00Z") == date(2026, 12, 5)
     assert excel.parse_date("2026-12-05 08:30:00+08:00") == date(2026, 12, 5)
+
+
+def test_scheduled_pulls_go_through_the_same_screen_as_file_imports(session, cfg, settings, monkeypatch):
+    """#36：自動取數（EIA / CFTC / 金十）也不收正好是 0 的價格。"""
+    from crudelab import jobs
+
+    class Fake:
+        def fetch(self, *a):
+            return [Obs("BRENT_M1", date(2026, 12, 9), 0.0), Obs("BRENT_M1", date(2026, 12, 10), 71.5)]
+    monkeypatch.setattr(jobs, "get_connector", lambda code: Fake())
+    result = jobs.run_now(cfg, settings, "PULL_JIN10_QUOTES")
+    assert result["status"] == "ok"
+    session.expire_all()
+    df = load_points(session, ["BRENT_M1"])
+    assert list(zip(df["obs_date"], df["value"], strict=True)) == [(date(2026, 12, 10), 71.5)]

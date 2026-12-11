@@ -500,12 +500,13 @@ def commit_batch(session: Session, batch_id: int, mapping: dict[str, str | None]
     from .ingest import utcnow
     written = utcnow()
     undo: dict = {"written_at": written.isoformat()}       # 撤銷時找「這一批覆蓋掉的舊值」：修訂記錄裡同一時刻被取代的
-    conflicts, conflict_rows = manual_conflicts(session, observations)
-    replaced = _replace_manual(session, conflict_rows, sorted(set(replace_manual or [])), actor, written, undo)
-    kept_manual = sum(c["count"] for c in conflicts) - replaced
+    # 先去掉不會寫的行，再處理手填的：反過來的話，選了「改用文件裡的」會先把手填的刪掉，文件裡那行隨後又被丟掉
     if batch.source_code == "iea_omr" and str(batch.stored_path).lower().endswith(".pdf"):
         from .connectors.iea_omr import drop_known_capacity
         observations = drop_known_capacity(session, observations, batch.vintage)     # 同一期的 HTML 更準：不蓋
+    conflicts, conflict_rows = manual_conflicts(session, observations)
+    replaced = _replace_manual(session, conflict_rows, sorted(set(replace_manual or [])), actor, written, undo)
+    kept_manual = sum(c["count"] for c in conflicts) - replaced
     stats = write_observations(session, observations, batch.source_code, batch_id=batch.id, actor=actor,
                                now=written, undo=undo)
     batch.undo = undo

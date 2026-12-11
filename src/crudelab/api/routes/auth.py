@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -15,14 +15,15 @@ router = APIRouter(tags=["auth"])
 admin_router = APIRouter(tags=["users"])
 
 
+# 長度上限：登錄不用先登錄就能調用，密碼越長 scrypt 算得越久，不設上限的話一個請求就能佔住 CPU
 class Login(BaseModel):
-    username: str
-    password: str
+    username: str = Field(max_length=128)
+    password: str = Field(max_length=1024)
 
 
 class PasswordChange(BaseModel):
-    current_password: str
-    new_password: str
+    current_password: str = Field(max_length=1024)
+    new_password: str = Field(max_length=1024)
 
 
 class NewUser(BaseModel):

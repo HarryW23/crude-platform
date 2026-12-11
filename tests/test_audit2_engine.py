@@ -98,3 +98,22 @@ def test_a_parameter_version_that_starts_in_the_future_is_not_the_latest_value(s
     session.commit()
     summary = IndicatorEngine(session, cfg).summary(code)
     assert summary["last_value"] == pytest.approx(now) and summary["forecast_until"] == future.isoformat()
+
+
+def test_stock_cover_reports_the_missing_period_by_month(session, cfg, monkeypatch):
+    """#40 和已知的小毛病：OECD 庫存可用天數 = 月度庫存 ÷ 季度需求，一個月一個數。需求有預測、庫存還沒出時，
+    提示要說「哪個月還不能算」，不是「4 季度還不全」。"""
+    v = date(2026, 11, 12)
+    points = [Obs("IEA_STK_OECD_TOTAL", date(2026, m, 1), 2750.0 + m, vintage=v) for m in (7, 8, 9)]
+    points += [Obs("IEA_DEM_OECD", date(2026, m, 1), 45.0, vintage=v) for m in (7, 10)]
+    points += [Obs("IEA_DEM_OECD", date(2027, 1, 1), 45.5, vintage=v)]
+    write_observations(session, points, "iea_omr")
+    session.commit()
+    monkeypatch.setattr(IndicatorEngine, "_today", lambda self: date(2026, 11, 20))
+    engine = IndicatorEngine(session, cfg)
+    assert [str(d.date()) for d in engine.compute("IEA_OECD_STK_COVER").index] == ["2026-07-01", "2026-08-01",
+                                                                                 "2026-09-01"]
+    info = engine.estimate_info("IEA_OECD_STK_COVER")
+    assert info["frequency"] == "monthly" and info["pending"]["period"] == "2026-11-01"
+    assert "季度" not in info["pending"]["text"] and "2026 年 11 月" in info["pending"]["text"]
+    assert [m["code"] for m in info["pending"]["missing"]] == ["IEA_STK_OECD_TOTAL"]

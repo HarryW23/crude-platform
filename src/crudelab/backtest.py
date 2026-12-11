@@ -666,7 +666,9 @@ def _signal_rows(cfg: Config, engine: IndicatorEngine, mode: str, scores: dict[s
         else:                                       # 輸入有沒有明顯趨勢：最近一個評估日、回看期內斜率的 t 值
             frame = signals.rolling_scores(engine.values(s.input), s.lookback_days, s.min_points, s.direction,
                                            s.detrend)
-            trend = frame["trend_t"].dropna()
+            # 只看到最後一個評估日為止：帶預測期的輸入（STEO 往後一兩年）不把未來的預測算進「有沒有趨勢」
+            trend = frame["trend_t"][frame.index <= scores[code].index.max()].dropna() if len(scores[code]) else \
+                frame["trend_t"].dropna()
             row.update(detrend=s.detrend, trend_t=float(trend.iloc[-1]) if len(trend) else None,
                        trending_share=float((trend.abs() > 2).mean()) if len(trend) else None)
         rows.append(row)

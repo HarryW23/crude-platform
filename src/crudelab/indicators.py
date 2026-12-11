@@ -251,6 +251,10 @@ class IndicatorEngine:
         if not leaves or any(self.cfg.series[c].frequency not in PERIODIC for c in leaves):
             return None                    # 輸入裡有日度、周度序列（例如官價 + 日度價格）：結果是按天的，沒有「缺一期」
         frequency = self.cfg.frequency_of(code)
+        if frequency == "quarterly" and any(self.cfg.series[c].frequency == "monthly" for c in leaves):
+            # 月度 ÷ 季度（OECD 庫存可用天數）：結果是一個月一個數，「缺哪一期」按月看。按季度看的話，
+            # 提示會是「4 季度還不全」，季度中間那個月的暫估也對不上期間
+            frequency = "monthly"
         freq = "Q" if frequency == "quarterly" else "M"
         official = self.compute(code)
         est_engine = self.estimating()
@@ -721,7 +725,10 @@ class IndicatorEngine:
                 "contract": contracts.contract_label(target), "curve": view.curve}
         front = contracts.front_ordinal(contracts.roll_of(self.cfg.curves[view.curve]), on)
         n = target - front + 1
-        if n >= 1:
+        if n >= 1 and f"{view.curve}_M{n}" not in self.cfg.series:
+            node["note"] = (f"計價月份 {contracts.contract_label(target)} 是曲線上的 M{n}，"
+                            f"但 {view.curve} 沒有配這麼遠的月份")       # months_ahead 設得比曲線深：說明，不報錯
+        elif n >= 1:
             # 計價視角是用曲線的原始價格算的（情境對曲線月份的調整不經過它），下面也顯示原始值
             node["children"] = [self._trace_series(f"{view.curve}_M{n}", on, 0, adjust=False)]
             node["note"] = f"計價月份 {contracts.contract_label(target)}，當天是曲線上的 M{n}"

@@ -58,7 +58,7 @@ _LINE = re.compile(r"^([A-Z][A-Z0-9_]*)=(.*)$")
 # 不認識的密鑰也盡量遮：網址參數裡的 key / token、Bearer 令牌、常見的 sk- 開頭的密鑰
 _PATTERNS = (
     (re.compile(r"(?i)\b(api[_-]?key|access[_-]?token|token|apikey|password|secret)=([^&\s\"'<>]+)"), r"\1=" + MASK),
-    (re.compile(r"(?i)\b(bearer)\s+[A-Za-z0-9._\-]{8,}"), r"\1 " + MASK),
+    (re.compile(r"(?i)\b(bearer)\s+[A-Za-z0-9._\-+/=~]{8,}"), r"\1 " + MASK),     # 含 Base64 的 + / =：整個令牌都遮
     (re.compile(r"\bsk-[A-Za-z0-9_\-]{16,}"), MASK),
     (re.compile(r"(?i)(://[^:/\s@]+):([^@/\s]+)@"), r"\1:" + MASK + "@"),      # 連接串裡的 用戶:密碼@
 )
@@ -188,7 +188,7 @@ def unset_secret(name: str) -> bool:
 def _known_values() -> list[str]:
     try:
         from_file = _read_file()
-    except CredentialError:
+    except (CredentialError, OSError, UnicodeError):       # 密鑰文件讀不了（權限、編碼壞了）：不能讓每一行日誌都報錯
         from_file = {}
     values = set()
     extra = {n for n in (*os.environ, *from_file) if _VARIANT.match(n)}

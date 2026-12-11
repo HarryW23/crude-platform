@@ -28,9 +28,13 @@ def months(cfg: Config, code: str) -> list[tuple[int, str]]:
     return [(n, f"{curve.code}_M{n}") for n in sorted(curve.months)]
 
 
-def _value_on(values: pd.Series, day: pd.Timestamp) -> float | None:
+def _value_on(values: pd.Series, day: pd.Timestamp, roll=None) -> float | None:
+    """當天的值；沒有就往前借幾天。中間換過月的不借：換月前這個月序是另一張合約，借來的價會貼上新合約的名字。"""
     past = values[(values.index <= day) & (values.index >= day - TOLERANCE)]
-    return float(past.iloc[-1]) if len(past) else None
+    for ts in reversed(past.index):
+        if roll is None or contracts.rolls_between(roll, ts.date(), day.date()) == 0:
+            return float(past[ts])
+    return None
 
 
 def shape(points: list[dict]) -> dict:
@@ -72,8 +76,8 @@ def snapshot(engine: IndicatorEngine, cfg: Config, code: str) -> dict:
             continue
         day = front.index[-1 - back]
         labels = {c["month"]: c["contract"] for c in contracts.contracts_on(cfg, code, day.date())}
-        points = [{"month": n, "series": series, "contract": labels[n], "value": _value_on(values[series], day)}
-                  for n, series in columns]
+        points = [{"month": n, "series": series, "contract": labels[n],
+                   "value": _value_on(values[series], day, curve.roll)} for n, series in columns]
         rolls = (contracts.rolls_between(curve.roll, day.date(), front.index[-1].date())
                  if curve.roll is not None else None)
         out["snapshots"].append({"label": label, "date": day.date().isoformat(), "points": points,

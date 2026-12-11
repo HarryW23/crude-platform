@@ -109,3 +109,29 @@ def test_serve_urls_and_port_check_handle_ipv6():
     from crudelab import cli
     assert cli._site_url("::1", 8000) == "http://[::1]:8000" and cli._site_url("127.0.0.1", 8000) == "http://127.0.0.1:8000"
     assert cli._port_in_use("::1", 1) is False
+
+
+def test_a_view_is_not_scored_on_the_due_day_before_that_days_close_arrives(session, cfg):
+    """#35：到期日當天的收盤價還沒導入時先等，不拿前一天的價評分；有了當天（或更晚）的價格才評。"""
+    from datetime import date
+
+    import pandas as pd
+
+    from crudelab import journal
+    from crudelab.ingest import Obs, write_observations
+    made = date(2026, 6, 1)
+    days = list(pd.bdate_range(end="2026-06-01", periods=200).date)
+    write_observations(session, [Obs("BRENT_M1", d, 80 + (0.3 if i % 2 else -0.3)) for i, d in enumerate(days)],
+                       "manual")
+    session.commit()
+    view = journal.create(session, cfg, horizon="M1", direction=1, today=made)
+    session.commit()
+    due = view.target_date
+    upto = [d for d in pd.bdate_range(made, due).date if made < d < due]
+    write_observations(session, [Obs("BRENT_M1", d, 90.0) for d in upto], "manual")
+    session.commit()
+    assert journal.overview(session, cfg, today=due)["views"][0]["status"] == "waiting"
+    write_observations(session, [Obs("BRENT_M1", due, 70.0)], "manual")
+    session.commit()
+    row = journal.overview(session, cfg, today=due)["views"][0]
+    assert row["status"] == "scored" and row["end_price"] == 70.0 and row["hit"] is False

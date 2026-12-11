@@ -411,7 +411,7 @@ def close_on(jin: Jin10, code: str, day: date) -> tuple[float, datetime] | None:
     """某品種某個紐約交易日的收盤價和那根 K 線的時間（UTC）。那天沒有交易（假期）回傳 None。"""
     stamp = close_stamp(day)
     data = jin.call("get_kline", code=code, time=stamp, count=3)
-    payload = data.get("data", data) if isinstance(data, dict) else {}
+    payload = (data.get("data") or data) if isinstance(data, dict) else {}      # "data": null 時不能拿 None 往下取
     bars = []
     for b in payload.get("klines") or []:
         if isinstance(b, dict):
@@ -477,6 +477,9 @@ def backfill_closes(session: Session, cfg: Config, jin: Jin10, days: int, now: d
         obs.sort(key=lambda o: o.obs_date)
         row = {"series": s.code, "code": code, "days": len(trade_days), "closes": len(obs), "no_trading": missing,
                "earliest": obs[0].obs_date if obs else None, "stopped_at": stopped_at, "written": 0, "corrected": 0}
+        if obs:
+            from .import_checks import screen
+            obs, _ = screen(session, obs, SOURCE)             # 價格正好是 0、bad_days 等不入庫（和文件導入同一道篩）
         if obs:
             stats = write_observations(session, obs, SOURCE, actor="jin10")
             row["written"], row["corrected"] = stats["inserted"], stats["updated"]   # 更正 = 舊版本寫過不同的值

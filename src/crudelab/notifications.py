@@ -139,8 +139,9 @@ def _send_email(channel: ChannelDef, title: str, body: str) -> str:
             server = smtplib.SMTP_SSL(host, channel.smtp_port, timeout=TIMEOUT, context=context)
         else:
             server = smtplib.SMTP(host, channel.smtp_port, timeout=TIMEOUT)
-            server.starttls(context=context)
-        with server:
+        with server:                                     # starttls 失敗時連接也要關掉
+            if channel.smtp_security != "ssl":
+                server.starttls(context=context)
             server.login(user, password)
             server.send_message(message)
     except smtplib.SMTPAuthenticationError:

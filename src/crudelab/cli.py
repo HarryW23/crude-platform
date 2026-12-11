@@ -298,7 +298,11 @@ def cmd_pull(args) -> int:
     from .ingest import write_observations
     from .models import Series
     _init()
-    conn = get_connector(args.source)
+    try:
+        conn = get_connector(args.source)
+    except KeyError:
+        print(f"沒有名為 {args.source} 的取數接口", file=sys.stderr)
+        return 1
     with db.session_scope() as session:
         try:
             observations = conn.fetch(list(session.scalars(select(Series).where(Series.active))), None, None)
@@ -310,6 +314,8 @@ def cmd_pull(args) -> int:
             detail = str(exc) if isinstance(exc, ConnectorError) else f"未預期的錯誤（{type(exc).__name__}）"
             print(f"取數失敗：{detail}", file=sys.stderr)
             return 1
+        from .import_checks import screen
+        observations, _ = screen(session, observations, args.source)       # 和文件導入同一道篩（見 jobs._pull）
         stats = write_observations(session, observations, args.source)
     print(f"{args.source}：新增 {stats['inserted']}，更新 {stats['updated']}，未變 {stats['unchanged']}")
     return 0

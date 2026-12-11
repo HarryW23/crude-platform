@@ -64,6 +64,10 @@ def _pull(session: Session, cfg: Config, settings: Settings, job: JobDef) -> Res
         return "skipped", str(exc), {}
     except ConnectorError as exc:
         raise JobError(str(exc)) from None
+    # 自動取的數和文件導入過同一道篩：價格正好是 0、bad_days、data_from 之前的不入庫，rescale 照樣換算。
+    # 不篩的話，配置裡標過的錯價每次取數都會被寫回來
+    from .import_checks import screen
+    observations, _ = screen(session, observations, _source(job))
     stats = write_observations(session, observations, _source(job), actor=ACTOR)
     session.add(AuditLog(actor=ACTOR, action="pull", entity="data_source", entity_id=job.source, detail=stats))
     return "ok", f"新增 {stats['inserted']}，更新 {stats['updated']}，未變 {stats['unchanged']}", stats
@@ -114,7 +118,11 @@ def _import_folder(session: Session, cfg: Config, settings: Settings, job: JobDe
             entry["error"] = f"未預期的錯誤（{type(exc).__name__}），詳情見服務器日誌"
             failed += 1
             target = folder / "failed"
-        shutil.move(str(path), str(target / f"{stamp}_{path.name}"))
+        try:
+            shutil.move(str(path), str(target / f"{stamp}_{path.name}"))
+        except OSError as exc:        # 文件被拿走了、沒權限：記在這個文件上，同一批其餘的照常導入
+            entry["move_error"] = f"文件沒能移到 {target.name}/（{type(exc).__name__}）"
+            log.warning("收件夾任務 %s：%s 沒能移到 %s/（%s）", job.code, path.name, target.name, type(exc).__name__)
         files.append(entry)
     done = [f for f in files if "error" not in f]
     message = (f"導入 {len(done)} 個文件，新增 {sum(f['inserted'] for f in done)}，"

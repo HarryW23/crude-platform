@@ -86,6 +86,13 @@ export async function render(main) {
   const reload = () => render(main);
 
   $("e-add").addEventListener("click", async () => {
+    // 機率、溢價填了但不是數字（「30%」「+5 USD」）：說清楚，不能悄悄存成空的
+    for (const [id, name] of [["e-prob", "機率"], ["e-premium", "風險溢價"]]) {
+      if ($(id).value.trim() !== "" && number($(id).value) === null) {
+        $("e-msg").innerHTML = errorBox(new Error(`${name}只填數字（例如 30、5），不要帶 % 或單位`));
+        return;
+      }
+    }
     try {
       await api("/events", { json: { title: $("e-title").value, category: $("e-category").value, status: $("e-status").value,
         bias: Number($("e-bias").value), location_code: $("e-location").value || null, started_on: $("e-start").value || null,
