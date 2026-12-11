@@ -155,7 +155,10 @@ class IndicatorEngine:
     def _shifted(self, name: str, values: pd.Series) -> pd.Series:
         """套用情境裡針對 name 的加減。"""
         out = values + self.scenario.shifts.get(name, 0.0)
-        periodic = self.cfg.has(name) and self.cfg.frequency_of(name) in PERIODIC
+        # 按期間折算只用於「一個期間一個數」的：frequency_of 取的是依賴裡最粗的頻率，每天都有值、只是引用了
+        # 月度官價的指標（例如 OUT_ARAB_LIGHT）也會被說成月度，按月折算會把區間外的日子也改掉
+        periodic = (self.cfg.has(name) and self.cfg.frequency_of(name) in PERIODIC
+                    and bool((values.index.day == 1).all()))
         for r in self.scenario.ranged:
             if r.target != name or not len(out):
                 continue
@@ -518,6 +521,10 @@ class IndicatorEngine:
             index = pd.DatetimeIndex([])
             for name in dynamic or env:
                 index = index.union(env[name].index)
+            if fx.calls(ind.formula, "month_avg") and len(index):
+                # month_avg 的結果記在每月 1 日：1 日是周末、假期時交易日裡沒有這一天，同一條公式裡的參數
+                # （例如桶噸比）對不上，那個月就沒有結果。把每月 1 日補進對齊用的日期裡
+                index = index.union(index.to_period("M").to_timestamp().unique())
             aligned = {}
             for name, values in env.items():
                 if name in self._step:
@@ -578,7 +585,8 @@ class IndicatorEngine:
         every = self.compute(code)
         # 「最新值」只看已經發生的期間；日期在今天之後的值是預測，不算最新（as_of 視圖以 as_of 那天為今天）
         today = pd.Timestamp(self._today())
-        values = every[every.index <= today] if not every.empty and code not in self._step else every
+        # 只由參數算出來的指標（例如消費稅）也一樣：生效日期在未來的那一版還沒生效，不是現在的值
+        values = every[every.index <= today] if not every.empty else every
         missing_series, missing_params = self.missing_series(code), self.missing_parameters(code)
         if len(every):
             status = "ok"

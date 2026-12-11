@@ -40,6 +40,11 @@ _EPOCH = datetime(2000, 1, 1)
 _last_prune: datetime | None = None
 
 
+# 往前、往後最多找這麼多天。同時指定「每月幾號」和「星期幾」時，兩次之間可以隔好幾個月
+# （每月 1 日且是工作日：2025 年 2 月、3 月的 1 日都是周六）
+SEARCH_DAYS = 400
+
+
 def _utc(local: datetime) -> datetime:
     return local.astimezone(UTC).replace(tzinfo=None)
 
@@ -60,9 +65,10 @@ def due_slot(job: JobDef, now: datetime, tz: ZoneInfo) -> datetime | None:
         step = job.every_minutes * 60
         return _EPOCH + timedelta(seconds=int((now - _EPOCH).total_seconds()) // step * step)
     local_now = now.replace(tzinfo=UTC).astimezone(tz)
-    for back in range(0, 63):
+    for back in range(0, SEARCH_DAYS):
         day = (local_now - timedelta(days=back)).date()
-        if _matches(job, day) and _at(job, day, tz) <= local_now:
+        # 換成 UTC 再比：同一個時區的兩個時間直接比，Python 比的是牆上時間，夏令時切換那天會差一個小時
+        if _matches(job, day) and _utc(_at(job, day, tz)) <= now:
             return _utc(_at(job, day, tz))
     return None
 
@@ -74,9 +80,9 @@ def next_slot(job: JobDef, now: datetime, tz: ZoneInfo) -> datetime | None:
         assert slot is not None
         return slot + timedelta(minutes=job.every_minutes)
     local_now = now.replace(tzinfo=UTC).astimezone(tz)
-    for ahead in range(0, 63):
+    for ahead in range(0, SEARCH_DAYS):
         day = (local_now + timedelta(days=ahead)).date()
-        if _matches(job, day) and _at(job, day, tz) > local_now:
+        if _matches(job, day) and _utc(_at(job, day, tz)) > now:
             return _utc(_at(job, day, tz))
     return None
 

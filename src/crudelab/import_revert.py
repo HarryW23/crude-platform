@@ -223,6 +223,10 @@ def revert_batch(session: Session, batch_id: int, actor: str = "local", dry_run:
         if row is not None:
             row.value, row.batch_id, row.source_ref = m["value"], m["batch_id"], m["source_ref"]
             row.confirmed_at = date.fromisoformat(m["confirmed_at"]) if m["confirmed_at"] else None
+    if batch.source_code == "iea_omr":           # 各期之間的修訂是由庫裡有哪些期算出來的：少了一期要重算
+        from . import iea_revisions
+        session.flush()
+        iea_revisions.refresh(session, actor)
     batch.status, batch.reverted_at, batch.reverted_by = "reverted", now, actor
     batch.stats = {**(batch.stats or {}), "reverted": counts}
     session.add(AuditLog(actor=actor, action="revert_import", entity="import_batch", entity_id=str(batch_id),

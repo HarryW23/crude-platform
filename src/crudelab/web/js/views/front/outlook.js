@@ -28,8 +28,10 @@ function scoreBar(score) {
 }
 
 export async function render(main) {
-  const [sig, projections, scenarios, fvs, track] = await Promise.all([api("/signals"), api("/projections"),
-    api("/scenarios"), api("/fair-value"), api("/signals/track-record")]);
+  const [sig, projections, scenarios, fvs, track, driftSources] = await Promise.all([api("/signals"), api("/projections"),
+    api("/scenarios"), api("/fair-value"), api("/signals/track-record"), api("/projection/drift-sources")]);
+  // 「加上基本面回歸」要先通過回測才能用：沒通過就不讓勾（原來勾了再新建，後端一定拒絕）
+  const drift0 = driftSources.find((d) => d.code === fvs[0]?.code);
   if (!track.horizons.some((h) => h.code === state.horizon)) state.horizon = track.horizons[0]?.code;
   const h = state.horizon, hName = track.horizons.find((x) => x.code === h)?.name_zh ?? "";
   if (!projections.some((p) => p.id === state.projection)) state.projection = projections.at(-1)?.id ?? null;
@@ -55,7 +57,7 @@ export async function render(main) {
     <div class="panel"><h2>價格推演</h2>
         <div class="row" style="margin-bottom:10px">${projections.length ? `<select id="pick" aria-label="推演">${projections.map((p) => `<option value="${p.id}" ${p.id === state.projection ? "selected" : ""}>${esc(p.name_zh)}</option>`).join("")}</select>` : ""}
           <input id="new-name" placeholder="新推演的名稱" size="18" data-write>
-          ${fvs.length ? `<label data-write><input type="checkbox" id="new-drift"> 加上基本面回歸</label>` : ""}
+          ${fvs.length ? `<label data-write title="${esc(drift0?.available ? "" : drift0?.why ?? "還沒有通過回測，不能用作漂移")}"><input type="checkbox" id="new-drift" ${drift0?.available ? "" : "disabled"}> 加上基本面回歸</label>` : ""}
           <button class="btn" id="new" data-write>新建推演</button></div>
         <div id="new-msg"></div>
         <div id="projection">${projections.length ? "" : '<p class="muted">還沒有推演。新建一個之後，加入情境分支並分配機率。</p>'}</div></div>`;

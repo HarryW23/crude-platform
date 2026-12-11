@@ -37,7 +37,8 @@ MAX_ROWS, MAX_COLS, HEADER_DEPTH = 200_000, 16_384, 12
 _DATE_FORMATS = ("%Y-%m-%d", "%Y/%m/%d", "%Y.%m.%d", "%Y%m%d", "%d-%b-%Y", "%d %b %Y", "%d-%b-%y",
                  "%b %d, %Y", "%Y年%m月%d日", "%d/%m/%Y")
 _SLASH_DATE = re.compile(r"^(\d{1,2})/(\d{1,2})/\d{4}$")
-_TIME_TAIL = re.compile(r"[ T]\d{1,2}:\d{2}(:\d{2})?(\.\d+)?$")
+# 時間尾巴（含 Z / +08:00）：只取日期
+_TIME_TAIL = re.compile(r"[ T]\d{1,2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?$")
 
 Resolver = Callable[[str], str | None]   # 列名 → 序列代碼（找不到回 None）
 
@@ -436,7 +437,8 @@ def _parse_sheet(name: str, grid: list[list], resolver: Resolver,
     # 斜線日期按「日/月/年」讀。一列裡出現「12/25/2026」這種第二段大於 12 的，說明是美式「月/日/年」：
     # 照舊讀會把 1–12 日的錯成別的月份、13 日以後的整行丟掉，而且不報錯。不猜，直接請使用者改寫法
     for j in range(len(grid[0])):
-        slash = [m for row in grid if isinstance(row[j], str) and (m := _SLASH_DATE.match(row[j].strip()))]
+        slash = [m for row in grid if isinstance(row[j], str) and 
+                 (m := _SLASH_DATE.match(_TIME_TAIL.sub("", row[j].strip())))]      # 帶「 00:00:00」的也要認
         us = next((m.group(0) for m in slash if int(m.group(2)) > 12 >= int(m.group(1))), None)
         if us is not None and len(slash) >= 2:
             raise ValueError(f"工作表「{name}」的日期像是美式的「月/日/年」寫法（例如 {us}），平台按「日/月/年」讀。"

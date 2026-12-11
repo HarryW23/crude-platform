@@ -99,7 +99,8 @@ def _align_period_start(rows: dict, observations: list[Obs]) -> tuple[list[Obs],
     return plain + list(out.values()), notes
 
 
-def screen(session: Session, observations: list[Obs]) -> tuple[list[Obs], list[str]]:
+def screen(session: Session, observations: list[Obs],
+           source_code: str | None = None) -> tuple[list[Obs], list[str]]:
     """去掉文件裡明顯不能用的數據點，回傳（留下的，說明）。預覽和入庫用同一個規則，預覽裡會寫明去掉了什麼：
     - 序列的 data_from 之前的（合約改過規格，見 SeriesDef.data_from）
     - 序列的 bad_days 裡的：核對過是錯的日子
@@ -118,7 +119,11 @@ def screen(session: Session, observations: list[Obs]) -> tuple[list[Obs], list[s
     scaled: dict[tuple[str, int], list[date]] = {}
     rules = {code: [RescaleRule(**r) for r in row.rescale] for code, row in rows.items() if row.rescale}
     kept = []
-    observations, aligned = _align_current_period(rows, observations)
+    # 「當期」歸位只對路透的文件做（lseg.period 說的是路透那個代碼每天給當期的數）。別的來源給官價時日期多半是
+    # 公佈日，歸到公佈日所在的月份會早一個月：不動它，入庫時照舊拒絕並說明日期該怎麼記
+    aligned: list[str] = []
+    if source_code is None or source_code.startswith("reuters"):
+        observations, aligned = _align_current_period(rows, observations)
     observations, started = _align_period_start(rows, observations)
     aligned += started
     for o in observations:

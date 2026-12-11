@@ -96,10 +96,17 @@ function mountChoice(main, s) {
   sync();
 
   $("#c-list").addEventListener("click", async (ev) => {
+    const asked = provider.value;
+    // 兼容接口：查模型用的是已經保存的接口地址。剛填、剛改還沒保存就查，後端手裡沒有地址（或還是舊的）
+    if (asked === "compatible" && $("#c-base").value.trim() !== (s.base_url ?? "")) {
+      msg.innerHTML = '<div class="msg warn">接口地址還沒有保存：先點「保存」，再查可用的模型。</div>';
+      return;
+    }
     ev.target.disabled = true;
     msg.innerHTML = '<div class="msg">查詢中…</div>';
     try {
-      const r = await api("/llm/models", { json: { provider: provider.value } });
+      const r = await api("/llm/models", { json: { provider: asked } });
+      if (provider.value !== asked) { ev.target.disabled = false; return; }     // 查的時候換了供應商：這份結果不是它的
       listed = r.models;
       fillModels();
       if (provider.value !== s.provider || !s.model) model.value = listed[0] ?? "";

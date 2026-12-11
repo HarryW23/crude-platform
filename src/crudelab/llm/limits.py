@@ -165,7 +165,10 @@ class LimitedProvider(LLMProvider):
         except Exception as exc:
             self._finish_failed(call_id, None, f"未預期的錯誤（{type(exc).__name__}）")
             raise
-        self._finish(call_id, "ok", 200, None)
+        try:
+            self._finish(call_id, "ok", 200, None)
+        except Exception:                # 回答已經拿到（也付了費）：記錄寫不進去不能把回答丟掉
+            logger.exception("大模型調用記錄沒能寫入（call_id=%s）", call_id)
         return result
 
     def _finish_failed(self, call_id: int, http_status: int | None, message: str) -> None:
@@ -202,7 +205,11 @@ class LimitedProvider(LLMProvider):
                     pause = session.get(LLMPause, self.name)
                     if pause is None:                        # 剛好又被解除了：這次就不暫停，下次失敗再說
                         return
-            pause.until, pause.reason, pause.strikes = utcnow() + length, reason, strikes
+            until = utcnow() + length
+            if pause.until > until:      # 已經有更長的暫停（密鑰錯誤停 24 小時）：同時失敗的 429 / 500 不能把它縮短
+                pause.strikes = max(pause.strikes, strikes)
+                return
+            pause.until, pause.reason, pause.strikes = until, reason, strikes
 
 
 def reset(provider: str | None = None) -> int:

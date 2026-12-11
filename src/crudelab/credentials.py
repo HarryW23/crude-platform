@@ -218,7 +218,22 @@ def redact(text: object) -> str:
     return out
 
 
+def redact_any(value):
+    """字串、以及 dict / list 裡的字串都遮一遍（結構化的錯誤回應用）。別的類型原樣返回。"""
+    if isinstance(value, str):
+        return redact(value)
+    if isinstance(value, dict):
+        return {k: redact_any(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return type(value)(redact_any(v) for v in value)
+    return value
+
+
 def _redact_record(record: logging.LogRecord) -> None:
+    if record.name == "uvicorn.access" and isinstance(record.args, tuple):
+        # uvicorn 的存取日誌格式器要自己拆這 5 個參數（地址、方法、路徑…）：不能合成一句，逐個遮
+        record.args = tuple(redact(a) if isinstance(a, str) else a for a in record.args)
+        return
     try:
         message = record.getMessage()
     except Exception:                               # 格式和參數對不上：不能讓打日誌的那行代碼因此報錯

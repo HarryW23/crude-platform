@@ -2,7 +2,7 @@ import { api } from "../../api.js";
 import { lineChart, scatterChart } from "../../charts.js";
 import { errorBox, esc, num, signed, time } from "../../ui.js";
 
-const state = { run: null, horizon: "M1", focus: "OVERALL", timer: null };
+const state = { run: null, horizon: "M1", focus: "OVERALL", timer: null, gen: 0 };
 const pct = (v, d = 1) => v == null ? "—" : `${num(v * 100, d)}%`;
 const STATUS = { running: ["warn", "執行中"], done: ["ok", "完成"], failed: ["bad", "失敗"] };
 
@@ -20,7 +20,10 @@ function cells(m, band) {
 
 export async function render(main) {
   clearTimeout(state.timer);
+  // 每次重畫一個編號：等接口的時候又點了別的記錄（或自動刷新剛好撞上），舊的那次回來後不再往頁面上寫
+  const gen = ++state.gen;
   const runs = await api("/backtests");
+  if (gen !== state.gen) return;
   if (!runs.some((r) => r.id === state.run)) state.run = runs[0]?.id ?? null;
   main.innerHTML = `<h2>回測</h2>
     <p class="sub">拿歷史檢驗方向信號和推演的價格區間：每個評估日算出當時的信號分數，看之後 1 周、1 個月、3 個月的價格走向是否一致。
@@ -54,14 +57,23 @@ export async function render(main) {
       await render(main);
     } catch (e) { $("msg").innerHTML = errorBox(e); }
   });
-  main.querySelectorAll("tr[data-run]").forEach((tr) => tr.addEventListener("click", () => { state.run = Number(tr.dataset.run); render(main); }));
+  main.querySelectorAll("tr[data-run]").forEach((tr) => tr.addEventListener("click", () => {
+    state.run = Number(tr.dataset.run);
+    render(main).catch((e) => { $("view").innerHTML = `<div class="panel">${errorBox(e)}</div>`; });
+  }));
   if (state.run == null) return;
 
   const run = await api(`/backtests/${state.run}`);
+  if (gen !== state.gen) return;
   const view = $("view");
   if (run.status === "running") {
     view.innerHTML = '<div class="panel"><p class="muted">回測執行中… 頁面會自動更新。</p></div>';
-    state.timer = setTimeout(() => { if (document.body.contains(view)) render(main); }, 2000);
+    // 還停在回測頁、期間沒有別的重畫才刷新；網絡抖一下不能就此停掉，隔幾秒再試
+    const poll = () => {
+      if (gen !== state.gen || !document.body.contains(main) || !main.querySelector("#go")) return;
+      render(main).catch(() => { state.gen = gen; state.timer = setTimeout(poll, 5000); });
+    };
+    state.timer = setTimeout(poll, 2000);
     return;
   }
   if (run.status === "failed") { view.innerHTML = `<div class="panel">${errorBox(new Error(run.message ?? "回測失敗"))}</div>`; return; }

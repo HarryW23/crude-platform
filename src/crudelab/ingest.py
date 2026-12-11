@@ -287,12 +287,14 @@ def load_points(session: Session, codes: list[str], start: date | None = None, e
             ["series_code", "obs_date", "source_code"])
         df = df.merge(first, how="left", on=["series_code", "obs_date", "source_code"])
         stale = df["updated_at"] > as_of
-        df.loc[stale, "value"] = df.loc[stale, "old_value"]
-        df.loc[stale, "batch_id"] = df.loc[stale, "old_batch_id"]
-        df.loc[stale, "source_ref"] = df.loc[stale, "old_ref"]
+        # 用 where 而不是 .loc 賦值：沒有修訂記錄（空表）或舊值的批次是空的時，old_* 是 object 列，
+        # pandas 3 不允許把它塞進 float / int 列（TypeError）
+        df["value"] = df["value"].where(~stale, pd.to_numeric(df["old_value"], errors="coerce"))
+        df["batch_id"] = df["batch_id"].astype(object).where(~stale, df["old_batch_id"].astype(object))
+        df["source_ref"] = df["source_ref"].astype(object).where(~stale, df["old_ref"].astype(object))
         # 那個舊值本身是 as_of 之後才記下的：as_of 當時這個點不存在（例如手填的點被導入換掉、撤銷導入時按原來的
         # 錄入時間放回去，之後又改過）。和 _with_removed_points 同一條規則
-        df = df[~(stale & (df["old_recorded_at"] > as_of))]
+        df = df[~(stale & (pd.to_datetime(df["old_recorded_at"]) > as_of))]
         df = df[df["value"].notna()]      # 找不到當時的舊值（不應發生）：寧可缺，也不讓空值佔掉優先級
     df = df.sort_values(["series_code", "obs_date", "priority", "source_code"])
     return df.drop_duplicates(["series_code", "obs_date"], keep="first")[POINT_COLUMNS].reset_index(drop=True)

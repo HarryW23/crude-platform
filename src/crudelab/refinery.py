@@ -168,7 +168,7 @@ def breakdown(engine: _Engine, spec: RefinerySpec, on: date) -> dict:
     def used(ref: str, day: date) -> tuple[float | None, date | None]:
         return engine.value_asof(ref, day, tolerance)
 
-    def lines(items: tuple[Line, ...], total: str) -> list[dict]:
+    def lines(items: tuple[Line, ...], total: str, on: date) -> list[dict]:
         base = used(total, on)[1] or on              # 合計那一項實際用的是哪一天的：明細按那一天再往下取
         out = []
         for line in items:
@@ -182,7 +182,10 @@ def breakdown(engine: _Engine, spec: RefinerySpec, on: date) -> dict:
                         "date": day.isoformat() if day else None})
         return out
 
-    products, feeds = lines(spec.products, spec.revenue), lines(spec.feeds, spec.feed)
+    # 毛利那天沒有結果、沿用的是前幾天的：各項都按毛利實際用的那一天取。否則長假裡（成品油停報、Brent 照常交易）
+    # 原料取今天的、毛利取幾天前的、收入是空的，各項加不起來
+    basis = used(spec.margin, on)[1] or on
+    products, feeds = lines(spec.products, spec.revenue, basis), lines(spec.feeds, spec.feed, basis)
     problems = []
     yield_total = sum(p["weight"] or 0.0 for p in products)
     share_total = sum(f["weight"] or 0.0 for f in feeds)
@@ -190,9 +193,9 @@ def breakdown(engine: _Engine, spec: RefinerySpec, on: date) -> dict:
         problems.append(f"產品收率之和是 {yield_total:.3f}，超過 1：產品比原料還多，毛利虛高")
     if abs(share_total - 1) > 1e-9:
         problems.append(f"原料配比之和是 {share_total:.3f}，不等於 1：原料成本不是一噸（桶）原料的成本")
-    return {"date": on.isoformat(), "problems": problems,
+    return {"date": on.isoformat(), "basis_date": basis.isoformat(), "problems": problems,
             "components": [{"label": c.label, "ref": c.ref, "ref_kind": c.ref_kind, "sign": c.sign,
-                            "category": c.category, "value": used(c.ref, on)[0]} for c in spec.components],
+                            "category": c.category, "value": used(c.ref, basis)[0]} for c in spec.components],
             "products": products, "feeds": feeds}
 
 
