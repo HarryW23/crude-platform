@@ -411,13 +411,13 @@ def prune_history(now: datetime | None = None) -> int:
         return db.rowcount(result)
 
 
-def recover_stale(older_than: timedelta = timedelta(hours=1)) -> int:
+def recover_stale(older_than: timedelta = timedelta(hours=1), now: datetime | None = None) -> int:
     """把卡在「執行中」太久的記錄改成失敗（通常是執行到一半進程被關掉了）。
 
     用條件更新（狀態仍是 running 才改）：剛好在這時做完的任務不會被改回失敗。
     注意：好幾個後台進程時，一個進程啟動會把別的進程裡已經跑了超過 older_than 的任務也標成中斷；
     那個任務做完時會照常寫回真正的結果。"""
-    now = utcnow()
+    now = now or utcnow()
     with db.session_scope() as session:
         done = session.execute(update(JobRun).where(JobRun.status == "running", JobRun.started_at < now - older_than)
                                .values(status="failed", finished_at=now, message="執行中斷：程序在任務完成前被關閉了"))

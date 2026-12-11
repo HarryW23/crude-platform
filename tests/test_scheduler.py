@@ -222,15 +222,19 @@ def test_interrupted_runs_are_marked_failed(ready, session):
 
 
 def test_tick_keeps_clearing_interrupted_runs_and_sparse_schedules_find_their_slot(ready, cfg, session, monkeypatch):
-    """崩潰後馬上重啟：當時不滿一小時的「執行中」記錄啟動時清不掉，之後調度每隔一陣要再清，不能永遠卡着。
+    """崩潰後馬上重啟：當時不滿一小時的「執行中」記錄啟動時清不掉，之後調度每隔一陣要再清，超過一天的要清掉，不能永遠卡着。
     同時指定幾號和星期幾的任務可能隔幾個月才有一次（2025 年 1 月到 4 月之間沒有「1 號且是工作日」之外的月份）。"""
     stuck = jobs.claim("REPORT_DAILY", utc(2026, 11, 1, 0, 0), "schedule")
     assert jobs.recover_stale() == 0                                       # 剛重啟：還不滿一小時
     with db.session_scope() as s:
-        s.get(JobRun, stuck).started_at -= timedelta(hours=2)
+        s.get(JobRun, stuck).started_at = utc(2026, 11, 1, 0, 0)
     monkeypatch.setattr(scheduler, "_last_recover", None)
     monkeypatch.setattr(scheduler, "_run_due", lambda *a: [])              # 只看清理，不真的執行到點的任務
     scheduler.tick(cfg, ready, utc(2026, 11, 1, 3, 0))
+    session.expire_all()
+    assert session.get(JobRun, stuck).status == "running"                  # 一天之內：留給依賴的等待期限處理
+    monkeypatch.setattr(scheduler, "_last_recover", None)
+    scheduler.tick(cfg, ready, utc(2026, 11, 2, 3, 0))
     session.expire_all()
     assert session.get(JobRun, stuck).status == "failed"
     sparse = job(at="09:00", day_of_month=1, days="weekdays")

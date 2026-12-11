@@ -41,6 +41,7 @@ _last_prune: datetime | None = None
 _last_recover: datetime | None = None
 # 往前、往後找時點最多找這麼多天：同時指定幾號和星期幾的（例如每月 1 號且是工作日）可能隔好幾個月才有一次
 SEARCH_DAYS = 400
+STALE_AFTER = timedelta(hours=24)
 
 
 def _utc(local: datetime) -> datetime:
@@ -163,10 +164,11 @@ def tick(cfg: Config, settings: Settings, now: datetime | None = None) -> list[d
             log.exception("清理任務歷史時出錯")
     global _last_recover
     if _last_recover is None or now - _last_recover >= timedelta(minutes=10):
-        # 卡在「執行中」超過一小時的定為中斷。只在啟動時清的話，崩潰後馬上重啟（還不滿一小時）的那條永遠沒人清
+        # 卡在「執行中」超過一天的定為中斷。只在啟動時清（一小時以上的）的話，崩潰後馬上重啟、當時還不滿
+        # 一小時的那條永遠沒人清。這裡放寬到一天：一天之內的交給依賴的等待期限（wait_minutes）處理，不搶它的事
         _last_recover = now
         try:
-            jobs.recover_stale()
+            jobs.recover_stale(STALE_AFTER, now)
         except Exception:
             log.exception("清理中斷的任務時出錯")
     if not state[switches.SCHEDULER]:                 # 總開關關著：只報心跳，什麼都不執行
