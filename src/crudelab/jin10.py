@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import hashlib
+import math
 import re
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -30,7 +31,7 @@ from .models import CalendarEvent, ExternalCall, utcnow
 
 SOURCE = "jin10"
 BEIJING = ZoneInfo("Asia/Shanghai")
-_NUMBER = re.compile(r"[-+]?\d+(?:\.\d+)?")
+_NUMBER = re.compile(r"[-+]?(?:\d+(?:\.\d+)?|\.\d+)")           # 「.5」「-.5」也是數字（不能讀成 5）
 
 
 class Jin10NotReady(RuntimeError):
@@ -110,7 +111,7 @@ def number(text) -> float | None:
     if text is None:
         return None
     if isinstance(text, (int, float)) and not isinstance(text, bool):
-        return float(text)
+        return float(text) if math.isfinite(text) else None
     found = _NUMBER.findall(str(text).replace(",", ""))
     return float(found[0]) if len(found) == 1 else None
 
@@ -221,7 +222,8 @@ def sync_calendar(session: Session, cfg: Config, jin: Jin10) -> dict:
             if changed:
                 event.updated_at = now
                 stats["updated"] += 1
-        if event.actual is not None and event.released_at is None:
+        # 「---」「待公布」這類佔位文字不算公佈：裡面要有數字才凍結預期，否則真正公佈時預期早被鎖成當時的（空）值
+        if event.released_at is None and event.actual is not None and any(ch.isdigit() for ch in event.actual):
             event.released_at, event.consensus_at_release = now, event.consensus      # 凍結公佈時的預期
             stats["released"] += 1
         touched.append(event)

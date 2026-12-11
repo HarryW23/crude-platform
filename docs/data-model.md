@@ -323,7 +323,7 @@
 | `id` | INTEGER | 否 | PK | 自增主鍵 |
 | `created_at` | DATETIME | 否 | IX | 記錄建立時間（UTC） |
 | `job_code` | VARCHAR(64) | 是 | IX | 定時任務代碼（schedule.yaml） |
-| `event` | VARCHAR(16) | 否 |  | 取值：failure / reminder / recovery / test |
+| `event` | VARCHAR(16) | 否 |  | 取值：failure / reminder / recovery / test / news |
 | `title` | VARCHAR(200) | 否 |  | 標題 |
 | `body` | TEXT | 否 |  | 正文 |
 | `results` | JSON | 否 |  | {渠道代碼: "ok" 或失敗原因} |

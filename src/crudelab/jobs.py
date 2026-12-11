@@ -268,8 +268,15 @@ def _flash_alerts(cfg: Config, job: JobDef, alerts: dict[str, list[list[str]]]) 
         if rule is None:
             continue
         body = "\n".join(f"{stamp}  {text}" for stamp, text in rows)
-        results = notifications.send(cfg, f"{rule.name_zh}：金十快訊 {len(rows)} 條", body, event="news",
-                                     job_code=job.code, channels=rule.notify)
+        # 規則沒寫 notify = 所有預設渠道（default: false 的群不發），和任務通知同一個規矩
+        targets = rule.notify if rule.notify is not None else notifications.default_channels(cfg)
+        try:
+            results = notifications.send(cfg, f"{rule.name_zh}：金十快訊 {len(rows)} 條", body, event="news",
+                                         job_code=job.code, channels=targets)
+        except Exception:                                   # 一條規則發不出去，不能連累同一輪的其他規則和任務本身
+            log.exception("快訊提醒 %s 發送出錯", code)
+            sent.append(f"{rule.name_zh} {len(rows)} 條（通知出錯，見日誌）")
+            continue
         ok = sum(1 for r in results.values() if r == "ok")
         sent.append(f"{rule.name_zh} {len(rows)} 條已通知（{ok}/{len(results)} 個渠道成功）" if results
                     else f"{rule.name_zh} {len(rows)} 條（沒有可用的通知渠道）")

@@ -40,7 +40,7 @@ ROLES = ("viewer", "analyst", "admin")
 # 調度與外部調用
 JOB_TRIGGERS = ("schedule", "manual")
 JOB_STATUSES = ("running", "ok", "skipped", "failed", "retry", "retried")
-NOTIFICATION_EVENTS = ("failure", "reminder", "recovery", "test")
+NOTIFICATION_EVENTS = ("failure", "reminder", "recovery", "test", "news")   # news：金十快訊提醒（遷移 0030）
 EXTERNAL_CALL_STATUSES = ("ok", "failed")
 LLM_PURPOSES = ("chat", "extract", "narrative", "test", "models", "other")
 LLM_CALL_STATUSES = ("running", "ok", "failed")

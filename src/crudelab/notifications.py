@@ -49,6 +49,11 @@ def job_channels(cfg: Config, job: JobDef) -> list[str]:
     """這個任務的通知發到哪些渠道：notify 寫了就按它，沒寫就是 default 為 true 的渠道。"""
     if job.notify is not None:
         return list(job.notify)
+    return default_channels(cfg)
+
+
+def default_channels(cfg: Config) -> list[str]:
+    """沒指定渠道時發到哪裡：default 為 true 的渠道。"""
     return [c.code for c in cfg.notifications.channels if c.default]
 
 

@@ -459,6 +459,22 @@ def test_watch_news_pushes_new_flashes_and_stories_to_dingtalk(fake_lseg, tmp_pa
 
     monkeypatch.setattr(script, "release_reminder", lambda today, reminded: None)   # 提醒另有測試，這裡不按真實日期發
     monkeypatch.setattr(script, "in_watch_window", lambda now=None: False)
+    # 平常日子裝好跑第一次：最近幾天沒有稿，記下的是空清單。之後不能再當成「第一次」
+    # （否則平時不管時段地查，發佈日當天整期只記不發）
+    saved, rows[:] = list(rows), []
+    assert script.main(["watch-news"]) == 0 and sent == []                # 第一次：只記錄（不管時段）
+    assert "第一次運行" in capsys.readouterr().out
+    assert json.loads((tmp_path / "lseg_news_seen.json").read_text(encoding="utf-8"))["seen"] == []
+    queries = len(asked)
+    assert script.main(["watch-news"]) == 0 and len(asked) == queries     # 不在時段：不連、不查
+    rows[:] = saved
+    monkeypatch.setattr(script, "in_watch_window", lambda now=None: True)
+    assert script.main(["watch-news"]) == 0 and len(sent) == 1            # 發佈日的第一批：照發
+    assert "IEA SEES OIL MARKET IN 1.7 MILLION" in sent[0][1]
+    sent.clear()
+    asked.clear()
+    (tmp_path / "lseg_news_seen.json").unlink()
+    monkeypatch.setattr(script, "in_watch_window", lambda now=None: False)
     assert script.main(["watch-news"]) == 0 and sent == []                # 第一次：只記錄（不管時段）
     assert asked == ["IEA/M AND Language:LEN"] and "第一次運行" in capsys.readouterr().out
 
