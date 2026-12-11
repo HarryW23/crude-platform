@@ -172,8 +172,10 @@ def evaluate(cfg: Config, view: MarketView, raw: pd.Series, adjusted: pd.Series,
         return out
     end_raw, end_day = _value_at(raw, view.target_date)
     end_adj, _ = _value_at(adjusted, view.target_date)
-    if end_raw is None or end_adj is None or end_day is None or not start_adj:
-        out["status"] = "waiting"                          # 到期了，但數據還沒到
+    arrived = len(raw) and raw.index[-1].date() >= view.target_date     # 到期日當天（或之後）的價格已經入庫
+    if end_raw is None or end_adj is None or end_day is None or not start_adj or not arrived:
+        # 到期了，但數據還沒到。到期日當天收盤價入庫之前不評分：拿前幾天的價先評，收盤價到了分數會悄悄變
+        out["status"] = "waiting"
         return out
     ret = end_adj / start_adj - 1
     actual = _move(ret, band)

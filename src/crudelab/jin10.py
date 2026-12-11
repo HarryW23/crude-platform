@@ -30,7 +30,7 @@ from .models import CalendarEvent, ExternalCall, utcnow
 
 SOURCE = "jin10"
 BEIJING = ZoneInfo("Asia/Shanghai")
-_NUMBER = re.compile(r"[-+]?\d+(?:\.\d+)?")
+_NUMBER = re.compile(r"[-+]?(?:\d+(?:\.\d+)?|\.\d+)")      # 「.5」「-.5」也是數（不能讀成 5）
 
 
 class Jin10NotReady(RuntimeError):
@@ -488,6 +488,8 @@ def backfill_closes(session: Session, cfg: Config, jin: Jin10, days: int, now: d
         row = {"series": s.code, "code": code, "days": len(trade_days), "closes": len(obs), "no_trading": missing,
                "earliest": obs[0].obs_date if obs else None, "stopped_at": stopped_at, "written": 0, "corrected": 0}
         if obs:
+            from .import_checks import screen
+            obs, _ = screen(session, obs, SOURCE)                    # 0 價、bad_days 和文件導入一樣不收
             stats = write_observations(session, obs, SOURCE, actor="jin10")
             row["written"], row["corrected"] = stats["inserted"], stats["updated"]   # 更正 = 舊版本寫過不同的值
         session.commit()

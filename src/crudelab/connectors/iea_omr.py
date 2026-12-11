@@ -206,6 +206,7 @@ def read_html(path: Path) -> dict[str, list[list]]:
     latest = max(m for kind, m in kinds.values() if kind == "supply" and m is not None)
     rows: dict[str, list[float | None]] = {}
     order: list[str] = []
+    width = len(header)
     for row in body:
         if not row or not row[0].strip():
             continue
@@ -213,7 +214,7 @@ def read_html(path: Path) -> dict[str, list[list]]:
         values = [_number(cell) for cell in row]
         if name in rows:
             raise IeaOmrError(f"OPEC+ 表裡「{name}」出現了兩次，這個文件沒有導入")
-        rows[name] = values
+        rows[name] = values + [None] * (width - len(values))     # 少了幾格的行補空，後面按列號取才不會越界
         order.append(name)
     _check(rows, kinds, order)
     return {SHEET: _grid(rows, order, kinds, latest)}

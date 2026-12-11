@@ -36,7 +36,7 @@ _PIPE = re.compile(r"(?<!\\)\|")          # 沒有被反斜線轉義的豎線
 _NUMBER = re.compile(r"^[−+\-]?[\d,]+(\.\d+)?%?$|^—$")
 WARNING = ("請勿採信", "數字核對未通過")
 # XML 不允許的控制字符（從 PDF、Excel 貼進事件標題或解讀裡的換頁符之類）：留着的話整份 Word 都寫不出來
-_ILLEGAL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_ILLEGAL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ufffe\uffff]")
 
 
 def _set_cjk_font(style, cjk: str, latin: str) -> None:
@@ -170,7 +170,11 @@ def to_docx(markdown: str, *, title: str, template: Path | None = None) -> bytes
         heading = _HEADING.match(line)
         if heading:
             level = len(heading.group(1))
-            document.add_heading(_BOLD.sub(r"\1", heading.group(2)), level=0 if level == 1 else level - 1)
+            text = _BOLD.sub(r"\1", heading.group(2))
+            try:
+                document.add_heading(text, level=0 if level == 1 else level - 1)
+            except KeyError:         # 自訂模板裡沒有這一級標題的樣式（Word 不存沒用過的樣式）：用加粗段落代替
+                document.add_paragraph().add_run(text).bold = True
             i += 1
             continue
         if line.startswith("|"):
@@ -180,6 +184,8 @@ def to_docx(markdown: str, *, title: str, template: Path | None = None) -> bytes
                 i += 1
             if len(rows) >= 2:
                 _table(document, rows)
+            else:                            # 單獨一行以 | 開頭的不是表格：當普通文字，不能丟
+                _inline(document.add_paragraph(), line.strip())
             continue
         if line.strip():
             paragraph = document.add_paragraph()

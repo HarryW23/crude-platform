@@ -113,9 +113,17 @@ def cmd_check(_args) -> int:
 
 def _port_in_use(host: str, port: int) -> bool:
     import socket
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-        sock.settimeout(0.5)
-        return sock.connect_ex((host, port)) == 0
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET          # ::1 這類 IPv6 地址
+    try:
+        with socket.socket(family, socket.SOCK_STREAM) as sock:
+            sock.settimeout(0.5)
+            return sock.connect_ex((host, port)) == 0
+    except OSError:                          # 這台機器沒有這種網絡、主機名解析不了：不算佔用，交給真正啟動時報錯
+        return False
+
+
+def _site_url(host: str, port: int) -> str:
+    return f"http://[{host}]:{port}" if ":" in host else f"http://{host}:{port}"
 
 
 def cmd_serve(args) -> int:
@@ -133,12 +141,12 @@ def cmd_serve(args) -> int:
     for site in sites:
         if _port_in_use(args.host, ports[site]):
             print(f"端口 {ports[site]} 已經被佔用。如果是之前啟動的 crudelab 還開著，直接用瀏覽器打開 "
-                  f"http://{args.host}:{ports[site]} 即可；否則用 --port / --admin-port 換一個端口", file=sys.stderr)
+                  f"{_site_url(args.host, ports[site])} 即可；否則用 --port / --admin-port 換一個端口", file=sys.stderr)
             return 1
     base = get_settings()
     settings = replace(base,      # 沒有用環境變量指定對外地址時，按實際端口互相連結
-                       front_url=os.environ.get("CRUDELAB_FRONT_URL") or f"http://{args.host}:{ports['front']}",
-                       admin_url=os.environ.get("CRUDELAB_ADMIN_URL") or f"http://{args.host}:{ports['admin']}")
+                       front_url=os.environ.get("CRUDELAB_FRONT_URL") or _site_url(args.host, ports["front"]),
+                       admin_url=os.environ.get("CRUDELAB_ADMIN_URL") or _site_url(args.host, ports["admin"]))
     from .api.app import NoAdminAccount
     try:
         apps = {site: create_app(settings, site) for site in sites}
@@ -153,11 +161,11 @@ def cmd_serve(args) -> int:
               "      對外提供服務前請設 CRUDELAB_AUTH=on。", file=sys.stderr)
     print("crudelab 已啟動（這個窗口要保持開著；按 Ctrl+C 停止）", flush=True)
     for site in sites:
-        print(f"  {names[site]}：http://{args.host}:{ports[site]}", flush=True)
+        print(f"  {names[site]}：{_site_url(args.host, ports[site])}", flush=True)
     if args.open:
         import threading
         import webbrowser
-        threading.Timer(1.0, webbrowser.open, args=(f"http://{args.host}:{ports[sites[0]]}",)).start()
+        threading.Timer(1.0, webbrowser.open, args=(_site_url(args.host, ports[sites[0]]),)).start()
 
     with_scheduler = not args.no_scheduler and "admin" in sites      # 調度器跟著後台跑；只起前台時不跑
     if with_scheduler:
@@ -292,7 +300,11 @@ def cmd_pull(args) -> int:
     from .ingest import write_observations
     from .models import Series
     _init()
-    conn = get_connector(args.source)
+    try:
+        conn = get_connector(args.source)
+    except KeyError as exc:
+        print(f"無法取數：{exc.args[0]}", file=sys.stderr)
+        return 1
     with db.session_scope() as session:
         try:
             observations = conn.fetch(list(session.scalars(select(Series).where(Series.active))), None, None)
@@ -304,6 +316,8 @@ def cmd_pull(args) -> int:
             detail = str(exc) if isinstance(exc, ConnectorError) else f"未預期的錯誤（{type(exc).__name__}）"
             print(f"取數失敗：{detail}", file=sys.stderr)
             return 1
+        from .import_checks import screen
+        observations, _ = screen(session, observations, args.source)
         stats = write_observations(session, observations, args.source)
     print(f"{args.source}：新增 {stats['inserted']}，更新 {stats['updated']}，未變 {stats['unchanged']}")
     return 0

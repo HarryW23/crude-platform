@@ -268,3 +268,27 @@ def test_signal_definition_fingerprint_follows_formulas_all_the_way_down(cfg):
     feed.formula = feed.formula.replace("DUBAI_CASH", "DUBAI_SWAP_M1")
     assert backtest.definition_of(changed, "SIG_SG_MARGIN") != base
     assert backtest.definition_of(changed, "SIG_US_321") == backtest.definition_of(cfg, "SIG_US_321")
+
+
+def test_definition_covers_signal_settings_and_returns_skip_non_positive_prices(cfg):
+    """信號自己的設定（回看期、去趨勢、方向…）改了，指紋也要變。
+    價格是 0 或負數的日子算不出對數收益：當作沒有，不留 ±inf；線性去趨勢遇到空值不算錯。"""
+    import copy
+
+    from crudelab.schema import HorizonDef
+    base = backtest.definition_of(cfg, "SIG_US_321")
+    changed = copy.deepcopy(cfg)
+    changed.signals["SIG_US_321"].lookback_days += 30
+    assert backtest.definition_of(changed, "SIG_US_321") != base
+    days = pd.bdate_range("2026-01-01", periods=6)
+    prices = pd.Series([2.0, 0.0, -1.0, 1.0, 2.0, 4.0], index=days)
+    horizon = next(iter(cfg.projection.horizons))
+    one_day = HorizonDef(code="D1", name_zh="1 天", calendar_days=1, trading_days=1)
+    out = backtest.forward_returns(prices, days, [one_day])["D1"]
+    assert not np.isinf(out).any() and out.notna().sum() == 2 and horizon is not None
+    assert out.dropna().round(6).tolist() == [round(math.log(2), 6), round(math.log(2), 6)]
+    values = pd.Series(np.arange(40, dtype=float), index=pd.bdate_range("2026-01-01", periods=40))
+    holed = values.copy()
+    holed.iloc[20] = np.nan
+    clean = signals.rolling_scores(values.drop(values.index[20]), 60, 5, 1, "linear")
+    assert signals.rolling_scores(holed, 60, 5, 1, "linear").equals(clean)

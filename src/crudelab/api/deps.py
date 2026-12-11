@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from collections.abc import Iterator
 from datetime import UTC, datetime
@@ -49,6 +50,7 @@ class AppState:
         self.config_error: str | None = None
         self._fingerprint = _fingerprint(settings.config_dir)
         self._checked_at = time.monotonic()
+        self._lock = threading.Lock()       # 重新載入一次只讓一個線程做：同時載入會互相覆蓋配置和錯誤狀態
         self._cfg = self._load()            # 啟動時配置有錯直接拋出，不帶病啟動
 
     def _load(self) -> Config:
@@ -84,15 +86,18 @@ class AppState:
     @property
     def cfg(self) -> Config:
         now = time.monotonic()
-        if now - self._checked_at >= CONFIG_CHECK_INTERVAL:
-            self._checked_at = now
-            if _fingerprint(self.settings.config_dir) != self._fingerprint:
-                try:
-                    self.reload()
-                except ConfigError:
-                    pass                    # 已記在 config_error，繼續用舊配置
-                except (IntegrityError, OperationalError):
-                    log.exception("配置已改動，但同步到數據庫失敗；暫用舊配置，下次檢查再試")
+        if now - self._checked_at >= CONFIG_CHECK_INTERVAL and self._lock.acquire(blocking=False):
+            try:                            # 別的線程正在檢查 / 載入：這個請求先用現有的配置，不等
+                self._checked_at = now
+                if _fingerprint(self.settings.config_dir) != self._fingerprint:
+                    try:
+                        self.reload()
+                    except ConfigError:
+                        pass                    # 已記在 config_error，繼續用舊配置
+                    except (IntegrityError, OperationalError):
+                        log.exception("配置已改動，但同步到數據庫失敗；暫用舊配置，下次檢查再試")
+            finally:
+                self._lock.release()
         return self._cfg
 
 

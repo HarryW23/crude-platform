@@ -20,7 +20,9 @@ function cells(m, band) {
 
 export async function render(main) {
   clearTimeout(state.timer);
+  const mine = state.seq = (state.seq ?? 0) + 1;     // 這一次渲染的編號：等請求時又點了別的記錄，舊的這次就不再往頁面上寫
   const runs = await api("/backtests");
+  if (mine !== state.seq) return;
   if (!runs.some((r) => r.id === state.run)) state.run = runs[0]?.id ?? null;
   main.innerHTML = `<h2>回測</h2>
     <p class="sub">拿歷史檢驗方向信號和推演的價格區間：每個評估日算出當時的信號分數，看之後 1 周、1 個月、3 個月的價格走向是否一致。
@@ -58,10 +60,13 @@ export async function render(main) {
   if (state.run == null) return;
 
   const run = await api(`/backtests/${state.run}`);
+  if (mine !== state.seq) return;
   const view = $("view");
   if (run.status === "running") {
     view.innerHTML = '<div class="panel"><p class="muted">回測執行中… 頁面會自動更新。</p></div>';
-    state.timer = setTimeout(() => { if (document.body.contains(view)) render(main); }, 2000);
+    // 輪詢時網絡斷一下不能就此停掉：過一會兒再試
+    const poll = () => { if (document.body.contains(view)) render(main).catch(() => { state.timer = setTimeout(poll, 5000); }); };
+    state.timer = setTimeout(poll, 2000);
     return;
   }
   if (run.status === "failed") { view.innerHTML = `<div class="panel">${errorBox(new Error(run.message ?? "回測失敗"))}</div>`; return; }

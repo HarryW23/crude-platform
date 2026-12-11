@@ -38,6 +38,9 @@ HEARTBEAT_SECONDS = 30            # 任務執行期間每隔這麼久再報一�
 log = logging.getLogger("crudelab.scheduler")
 _EPOCH = datetime(2000, 1, 1)
 _last_prune: datetime | None = None
+_last_recover: datetime | None = None
+# 往前、往後找時點最多找這麼多天：同時指定幾號和星期幾的（例如每月 1 號且是工作日）可能隔好幾個月才有一次
+SEARCH_DAYS = 400
 
 
 def _utc(local: datetime) -> datetime:
@@ -60,7 +63,7 @@ def due_slot(job: JobDef, now: datetime, tz: ZoneInfo) -> datetime | None:
         step = job.every_minutes * 60
         return _EPOCH + timedelta(seconds=int((now - _EPOCH).total_seconds()) // step * step)
     local_now = now.replace(tzinfo=UTC).astimezone(tz)
-    for back in range(0, 63):
+    for back in range(0, SEARCH_DAYS):
         day = (local_now - timedelta(days=back)).date()
         if _matches(job, day) and _at(job, day, tz) <= local_now:
             return _utc(_at(job, day, tz))
@@ -74,7 +77,7 @@ def next_slot(job: JobDef, now: datetime, tz: ZoneInfo) -> datetime | None:
         assert slot is not None
         return slot + timedelta(minutes=job.every_minutes)
     local_now = now.replace(tzinfo=UTC).astimezone(tz)
-    for ahead in range(0, 63):
+    for ahead in range(0, SEARCH_DAYS):
         day = (local_now + timedelta(days=ahead)).date()
         if _matches(job, day) and _at(job, day, tz) > local_now:
             return _utc(_at(job, day, tz))
@@ -158,6 +161,14 @@ def tick(cfg: Config, settings: Settings, now: datetime | None = None) -> list[d
             jobs.prune_history(now)
         except Exception:
             log.exception("清理任務歷史時出錯")
+    global _last_recover
+    if _last_recover is None or now - _last_recover >= timedelta(minutes=10):
+        # 卡在「執行中」超過一小時的定為中斷。只在啟動時清的話，崩潰後馬上重啟（還不滿一小時）的那條永遠沒人清
+        _last_recover = now
+        try:
+            jobs.recover_stale()
+        except Exception:
+            log.exception("清理中斷的任務時出錯")
     if not state[switches.SCHEDULER]:                 # 總開關關著：只報心跳，什麼都不執行
         return []
     with _keep_beating():

@@ -256,6 +256,19 @@ def test_sync_counts_manual_branches_without_a_scenario_h22(session, cfg):
         projection.sync_events(session, cfg, row.id)
 
 
+def test_sync_does_not_mistake_a_manual_price_branch_for_the_baseline(session, cfg):
+    """基準分支被刪掉後，剩下的手動加價分支不是基準：同步時機率不能被改寫，基準另建。"""
+    row = projection.create(session, "P")
+    for c in projection.cases(session, row.id):
+        projection.remove_case(session, c.id)
+    projection.add_case(session, cfg, row.id, "我的上行風險", None, 0.3, price_adjustment=10.0)
+    events.create(session, cfg, title="E", status="ongoing", bias=1, probability=0.2, price_premium=4.0)
+    session.commit()
+    projection.sync_events(session, cfg, row.id)
+    rows = {c.label: (c.probability, c.price_adjustment) for c in projection.cases(session, row.id)}
+    assert rows == {"我的上行風險": (0.3, 10.0), "地緣：E": (0.2, 4.0), "基準": (pytest.approx(0.5), 0.0)}
+
+
 def test_a_refused_sync_leaves_the_branches_alone_h22(session, cfg):
     """機率超過 100% 被拒絕時，原來的事件分支原樣留着（原來是先移除、再檢查）。"""
     row = projection.create(session, "P")

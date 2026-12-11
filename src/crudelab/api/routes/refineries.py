@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 from datetime import date, timedelta
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from ...indicators import IndicatorEngine, Scenario
@@ -14,10 +15,13 @@ from ..deps import DB, AppState, get_base_engine, get_engine, get_state
 router = APIRouter(tags=["refineries"])
 
 
+Finite = Annotated[float, Field(allow_inf_nan=False)]      # inf、nan 不是能試算的數：擋在入口，不讓它算到一半出錯
+
+
 class ScenarioRequest(BaseModel):
     on: date | None = None
-    parameters: dict[str, float] = {}        # 參數 key → 試算值
-    shifts: dict[str, float] = {}            # 序列或指標代碼 → 在其值上加的數
+    parameters: dict[str, Finite] = {}       # 參數 key → 試算值
+    shifts: dict[str, Finite] = {}           # 序列或指標代碼 → 在其值上加的數
 
 
 def _spec(state: AppState, code: str) -> RefinerySpec:

@@ -167,3 +167,16 @@ def test_chat_history_is_capped(sites):
     assert r.status_code == 422
     r = sites["front"].post("/api/chat", json={"question": "q", "history": [{"role": "user", "content": "x"}] * 41})
     assert r.status_code == 422
+
+
+def test_small_input_guards_from_the_external_audit(sites):
+    """「.5」不能讀成 5；試算不收 inf / nan；登錄不收超長密碼（沒登錄就能調用，算雜湊很貴）。"""
+    from crudelab import jin10
+    assert jin10.number(".5") == 0.5 and jin10.number("-.5") == -0.5 and jin10.number("3.2%") == 3.2
+    front = sites["front"]
+    code = front.get("/api/refineries").json()[0]["code"]
+    bad = front.post(f"/api/refineries/{code}/scenario", content='{"shifts": {"BRENT_M1": 1e999}}',
+                     headers={"content-type": "application/json"})
+    assert bad.status_code == 422
+    long = front.post("/api/auth/login", json={"username": "a", "password": "x" * 5000})
+    assert long.status_code == 422

@@ -195,7 +195,10 @@ def sync_events(session: Session, cfg: Config, projection_id: int, actor: str = 
     usable = [e for e in live if e.scenario_code or e.price_premium]
     skipped = [e.title for e in live if e not in usable]
     rows = cases(session, projection_id)
-    base = next((c for c in rows if c.event_id is None and c.scenario_code is None), None)
+    # 基準 = 沒有情境、不是事件生成、也沒有價格調整的那個。只看前兩條的話，基準被刪掉後留下的手動加價分支
+    # （例如 +10 美元、機率 30%）會被當成基準，機率被改寫
+    base = next((c for c in rows if c.event_id is None and c.scenario_code is None
+                 and not (c.price_adjustment or 0.0)), None)
     # 基準之外、不是事件生成的都是手動分支：沒有情境、只填了價格調整的也算，它的機率同樣已經被佔掉
     manual = [c for c in rows if c.event_id is None and c is not base]
     taken = sum(e.probability or 0.0 for e in usable) + sum(c.probability for c in manual)   # SQL 已篩掉沒有機率的事件

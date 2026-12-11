@@ -58,7 +58,10 @@ def estimate(engine: IndicatorEngine, cfg: Config, today: date | None = None) ->
     frame = pd.DataFrame({"stock": stocks.groupby(stocks.index.to_period("M").to_timestamp()).last(),
                           "price": monthly_price}).dropna()
     frame = frame[frame["price"] > 0]
-    data = pd.DataFrame({"ds": frame["stock"].diff(), "r": np.log(frame["price"]).diff()}).dropna()
+    data = pd.DataFrame({"ds": frame["stock"].diff(), "r": np.log(frame["price"]).diff()})
+    # 中間缺了月份時，相減得到的是幾個月的變化，不能當成一個月的：只留緊挨着上個月的
+    adjacent = frame.index.to_series().diff() <= pd.Timedelta(days=31)
+    data = data[adjacent.reindex(data.index, fill_value=False)].dropna()
     price = float(raw.iloc[-1])
     out.update(n=len(data), price=price,
                start=data.index[0].date().isoformat() if len(data) else None,

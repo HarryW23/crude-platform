@@ -92,3 +92,16 @@ def test_api(sites, session, cfg):
     assert front.post("/api/views", json={"horizon": "M1", "direction": 5}).status_code == 400
     assert front.post(f"/api/views/{r.json()['id']}/cancel", json={"reason": "測試"}).status_code == 200
     assert sites["admin"].get("/api/views").status_code == 404
+
+
+def test_a_view_is_not_scored_before_the_price_of_its_due_date_arrives(session, cfg):
+    """到期日當天早上收盤價還沒入庫：先不評分（等數據），不拿前一天的價評了、收盤價到了再悄悄改。"""
+    prices(session, wiggle)                                              # 價格到 2026-09-30 為止
+    view = journal.create(session, cfg, horizon="M1", direction=1, today=date(2026, 9, 1))
+    session.commit()
+    assert view.target_date == date(2026, 10, 1)
+    row = journal.overview(session, cfg, today=date(2026, 10, 1))["views"][0]
+    assert row["status"] == "waiting" and row["hit"] is None
+    write_observations(session, [Obs("BRENT_M1", date(2026, 10, 1), 90.0)], "manual")
+    session.commit()
+    assert journal.overview(session, cfg, today=date(2026, 10, 1))["views"][0]["status"] == "scored"

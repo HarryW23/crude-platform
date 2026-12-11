@@ -84,6 +84,18 @@ export async function render(main) {
     }
     catch (e) { $("new-msg").innerHTML = errorBox(e); }          // 寫在自己的位置：不要把下面正在看的推演換掉
   });
+  if ($("new-drift")) {
+    // 漂移來源要先通過回測才能用：沒通過的直接不讓勾，原因寫在提示裡（否則勾了再建一定被拒絕）
+    api("/projection/drift-sources").then((sources) => {
+      const source = sources.find((x) => x.code === fvs[0].code);
+      const box = $("new-drift");
+      if (!box || !source || source.available) return;
+      box.disabled = true;
+      box.checked = false;
+      box.parentElement.title = source.why ?? "";
+      box.parentElement.classList.add("muted");
+    }).catch(() => {});
+  }
   $("pick")?.addEventListener("change", (ev) => { state.projection = Number(ev.target.value); render(main); });
   main.querySelectorAll("[data-h]").forEach((b) => b.addEventListener("click", () => { state.horizon = b.dataset.h; render(main); }));
   renderFairValues($("fv"), fvs).catch((e) => { $("fv").innerHTML = errorBox(e); });

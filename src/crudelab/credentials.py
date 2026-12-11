@@ -58,7 +58,7 @@ _LINE = re.compile(r"^([A-Z][A-Z0-9_]*)=(.*)$")
 # 不認識的密鑰也盡量遮：網址參數裡的 key / token、Bearer 令牌、常見的 sk- 開頭的密鑰
 _PATTERNS = (
     (re.compile(r"(?i)\b(api[_-]?key|access[_-]?token|token|apikey|password|secret)=([^&\s\"'<>]+)"), r"\1=" + MASK),
-    (re.compile(r"(?i)\b(bearer)\s+[A-Za-z0-9._\-]{8,}"), r"\1 " + MASK),
+    (re.compile(r"(?i)\b(bearer)\s+[A-Za-z0-9._\-+/=~]{8,}"), r"\1 " + MASK),      # 含 Base64 的 + / =
     (re.compile(r"\bsk-[A-Za-z0-9_\-]{16,}"), MASK),
     (re.compile(r"(?i)(://[^:/\s@]+):([^@/\s]+)@"), r"\1:" + MASK + "@"),      # 連接串裡的 用戶:密碼@
 )
@@ -188,7 +188,7 @@ def unset_secret(name: str) -> bool:
 def _known_values() -> list[str]:
     try:
         from_file = _read_file()
-    except CredentialError:
+    except (CredentialError, OSError, UnicodeError):     # 文件讀不了、編碼壞了：脫敏不能因此讓每一行日誌都報錯
         from_file = {}
     values = set()
     extra = {n for n in (*os.environ, *from_file) if _VARIANT.match(n)}
@@ -218,7 +218,22 @@ def redact(text: object) -> str:
     return out
 
 
+def redact_any(value):
+    """字串、列表、字典裡的字串都過一遍脫敏（錯誤回應的 detail 可能是結構化的）。"""
+    if isinstance(value, str):
+        return redact(value)
+    if isinstance(value, dict):
+        return {k: redact_any(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [redact_any(v) for v in value]
+    return value
+
+
 def _redact_record(record: logging.LogRecord) -> None:
+    if record.name == "uvicorn.access" and isinstance(record.args, tuple):
+        # uvicorn 的訪問日誌格式化時要拆開 args（地址、方法、路徑…）：不能合成一句，逐個遮
+        record.args = tuple(redact(a) if isinstance(a, str) else a for a in record.args)
+        return
     try:
         message = record.getMessage()
     except Exception:                               # 格式和參數對不上：不能讓打日誌的那行代碼因此報錯

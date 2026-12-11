@@ -453,7 +453,7 @@ def _answer_json(provider: LLMProvider, ctx: _Ctx, question: str, history_text: 
         reply = _parse(raw)
         if reply is None:                       # 不是 JSON：當作直接回答（照樣要過數字核對）
             reply = {"answer": raw.strip()}
-        if "answer" in reply:
+        if reply.get("answer") is not None:     # {"answer": null, "tool": …}：沒有回答，按工具調用走
             # 核對只拿歷史對話當依據，不拿 transcript：那裡面有模型自己寫進工具參數的數字，不能算「已知」
             return _finish(provider, "json", question, history_text, str(reply["answer"]).strip(), steps)
         name, args = reply.get("tool"), reply.get("args") or {}

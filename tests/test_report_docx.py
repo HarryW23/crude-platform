@@ -83,3 +83,15 @@ def test_download_api(loaded, cfg, client):
     md = client.get(f"/api/reports/{made['id']}/markdown").text
     assert doc.paragraphs[0].text == md.splitlines()[0].lstrip("# ")                  # 和 Markdown 同一份全文
     assert client.get("/api/reports/999/docx").status_code == 404
+
+
+def test_template_without_heading_3_and_odd_lines_still_export(tmp_path):
+    """自訂模板沒有三級標題樣式（Word 不存沒用過的樣式）時不能導出失敗；單獨一行以 | 開頭的文字不能丟；
+    XML 不允許的 \\ufffe 之類去掉。"""
+    template = Document()
+    template.styles["Heading 3"].delete()
+    path = tmp_path / "template.docx"
+    template.save(path)
+    doc = read(to_docx("# 標題\n\n#### 小節\n\n| 這一行不是表格\n\n正文￾完\n", title="t", template=path))
+    texts = [p.text for p in doc.paragraphs]
+    assert "小節" in texts and any("這一行不是表格" in t for t in texts) and "正文完" in texts

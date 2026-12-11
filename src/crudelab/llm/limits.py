@@ -202,7 +202,10 @@ class LimitedProvider(LLMProvider):
                     pause = session.get(LLMPause, self.name)
                     if pause is None:                        # 剛好又被解除了：這次就不暫停，下次失敗再說
                         return
-            pause.until, pause.reason, pause.strikes = utcnow() + length, reason, strikes
+            until = utcnow() + length
+            if until >= pause.until:                         # 已有更長的暫停（例如密鑰無效的 24 小時）：不縮短它
+                pause.until, pause.reason = until, reason
+            pause.strikes = strikes
 
 
 def reset(provider: str | None = None) -> int:

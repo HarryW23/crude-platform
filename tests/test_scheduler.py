@@ -221,6 +221,23 @@ def test_interrupted_runs_are_marked_failed(ready, session):
     assert session.get(JobRun, recent).status == "running"
 
 
+def test_tick_keeps_clearing_interrupted_runs_and_sparse_schedules_find_their_slot(ready, cfg, session, monkeypatch):
+    """崩潰後馬上重啟：當時不滿一小時的「執行中」記錄啟動時清不掉，之後調度每隔一陣要再清，不能永遠卡着。
+    同時指定幾號和星期幾的任務可能隔幾個月才有一次（2025 年 1 月到 4 月之間沒有「1 號且是工作日」之外的月份）。"""
+    stuck = jobs.claim("REPORT_DAILY", utc(2026, 11, 1, 0, 0), "schedule")
+    assert jobs.recover_stale() == 0                                       # 剛重啟：還不滿一小時
+    with db.session_scope() as s:
+        s.get(JobRun, stuck).started_at -= timedelta(hours=2)
+    monkeypatch.setattr(scheduler, "_last_recover", None)
+    monkeypatch.setattr(scheduler, "_run_due", lambda *a: [])              # 只看清理，不真的執行到點的任務
+    scheduler.tick(cfg, ready, utc(2026, 11, 1, 3, 0))
+    session.expire_all()
+    assert session.get(JobRun, stuck).status == "failed"
+    sparse = job(at="09:00", day_of_month=1, days="weekdays")
+    assert scheduler.next_slot(sparse, utc(2025, 1, 2, 0, 0), TZ) == utc(2025, 4, 1, 1, 0)
+    assert scheduler.due_slot(sparse, utc(2025, 3, 31, 0, 0), TZ) == utc(2025, 1, 1, 1, 0)
+
+
 def test_schedule_api_is_admin_only(sites, monkeypatch):
     front, admin = sites["front"], sites["admin"]
     assert front.get("/api/schedule").status_code == 404

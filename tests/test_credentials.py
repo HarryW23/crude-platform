@@ -227,3 +227,20 @@ def test_data_sources_doc_is_current_and_places_every_series(cfg):
     assert "ESPO原油：中质：国际市场：现货DES价：山东（日）" in text              # 終端裡的寫法（簡體）
     for title in ("模板 A：山東到岸原油（日度）", "模板 B：其他日度", "模板 C：周度", "模板 D：月度"):
         assert title in text
+
+
+def test_redaction_edge_cases_structured_details_access_log_and_base64_tokens():
+    """結構化的錯誤內容逐層遮；uvicorn 訪問日誌的參數保持可拆開的元組；Bearer 後面帶 + / = 的令牌整個遮掉。"""
+    import logging
+
+    from crudelab import cli
+    token = "abcDEF123+/xyz789=="                      # 假令牌
+    assert credentials.redact(f"Authorization: Bearer {token}") == "Authorization: Bearer ***"
+    detail = credentials.redact_any({"message": "api_key=secretvalue123 壞了", "items": ["token=abc123456", 5]})
+    assert detail == {"message": "api_key=*** 壞了", "items": ["token=***", 5]}
+    record = logging.LogRecord("uvicorn.access", logging.INFO, "", 0, '%s - "%s %s HTTP/%s" %d',
+                               ("127.0.0.1:1", "GET", "/api/x?api_key=secretvalue123", "1.1", 200), None)
+    credentials._redact_record(record)
+    assert isinstance(record.args, tuple) and len(record.args) == 5 and record.args[2] == "/api/x?api_key=***"
+    assert cli._site_url("::1", 8000) == "http://[::1]:8000" and cli._site_url("127.0.0.1", 80) == "http://127.0.0.1:80"
+    assert cli._port_in_use("::1", 9) in (True, False)                     # IPv6 地址不報錯

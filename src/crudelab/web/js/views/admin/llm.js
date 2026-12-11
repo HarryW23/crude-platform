@@ -99,7 +99,9 @@ function mountChoice(main, s) {
     ev.target.disabled = true;
     msg.innerHTML = '<div class="msg">查詢中…</div>';
     try {
-      const r = await api("/llm/models", { json: { provider: provider.value } });
+      const asked = provider.value;
+      const r = await api("/llm/models", { json: { provider: asked } });
+      if (provider.value !== asked) { ev.target.disabled = false; return; }     // 等的時候換了供應商：這份結果不是它的
       listed = r.models;
       fillModels();
       if (provider.value !== s.provider || !s.model) model.value = listed[0] ?? "";

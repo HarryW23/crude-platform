@@ -225,6 +225,7 @@ export function scatterChart(fit, { height = 300 } = {}) {
     const curve = fit.curve?.length >= 2 ? fit.curve : [{ x: xlo, y: fit.intercept + fit.slope * xlo }, { x: xhi, y: fit.intercept + fit.slope * xhi }];
     const fitLine = fit.status === "ok"
       ? `<polyline points="${curve.map((c) => `${x(c.x).toFixed(1)},${y(c.y).toFixed(1)}`).join(" ")}" fill="none" stroke="var(--series-1)" stroke-width="2"/>` : "";
+    const xd = xhi - xlo < 2 ? 2 : xhi - xlo < 20 ? 1 : 0;      // 橫軸的小數位跟着範圍走：信號分數在 −1 到 +1 之間，不能都取整
     box.innerHTML = `<div class="legend"><span><i style="background:var(--muted);border-radius:50%"></i>歷史樣本</span>
         <span><i style="background:var(--series-2);border-radius:50%"></i>最新（${last.date}）</span>
         ${fit.status === "ok" ? '<span><i style="background:var(--series-1);height:2px;vertical-align:3px"></i>擬合線</span>' : ""}</div>
@@ -232,12 +233,12 @@ export function scatterChart(fit, { height = 300 } = {}) {
         <defs><clipPath id="clip-${fit.code}"><rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}"/></clipPath></defs>
         ${ticks(ylo, yhi).map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--hairline)"/>
           <text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${num(v)}</text>`).join("")}
-        ${ticks(xlo, xhi).map((v) => `<text x="${x(v)}" y="${H - B + 16}" text-anchor="middle">${num(v, 0)}</text>`).join("")}
+        ${ticks(xlo, xhi).map((v) => `<text x="${x(v)}" y="${H - B + 16}" text-anchor="middle">${num(v, xd)}</text>`).join("")}
         <text x="${(L + W - R) / 2}" y="${H - 6}" text-anchor="middle">${esc(fit.x.name_zh)}（${esc(fit.x.unit)}）</text>
         <text x="${L}" y="${T - 3}">${esc(fit.y.name_zh)}（${esc(fit.y.unit)}）</text>
         <g clip-path="url(#clip-${fit.code})">${fitLine}</g>
-        ${pts.slice(0, -1).map((p) => `<circle cx="${x(p.x)}" cy="${y(p.y)}" r="3.5" fill="var(--muted)" fill-opacity=".55"><title>${p.date}：x ${num(p.x, 0)}，y ${num(p.y)}</title></circle>`).join("")}
-        <circle cx="${x(last.x)}" cy="${y(last.y)}" r="6" fill="var(--series-2)" stroke="var(--surface)" stroke-width="2"><title>${last.date}：x ${num(last.x, 0)}，y ${num(last.y)}</title></circle>
+        ${pts.slice(0, -1).map((p) => `<circle cx="${x(p.x)}" cy="${y(p.y)}" r="3.5" fill="var(--muted)" fill-opacity=".55"><title>${p.date}：x ${num(p.x, xd)}，y ${num(p.y)}</title></circle>`).join("")}
+        <circle cx="${x(last.x)}" cy="${y(last.y)}" r="6" fill="var(--series-2)" stroke="var(--surface)" stroke-width="2"><title>${last.date}：x ${num(last.x, xd)}，y ${num(last.y)}</title></circle>
       </svg>`;
   });
 }

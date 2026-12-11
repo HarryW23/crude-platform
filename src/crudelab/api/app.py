@@ -15,6 +15,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -82,8 +83,15 @@ def create_app(settings: Settings | None = None, site: Site = "front") -> FastAP
     @app.exception_handler(HTTPException)
     async def _redacted_http_error(_request, exc: HTTPException):
         """所有錯誤回應出門前再過一遍脫敏。各處本來就不該把密鑰放進錯誤訊息，這是最後一道保險。"""
-        detail = credentials.redact(exc.detail) if isinstance(exc.detail, str) else exc.detail
+        detail = credentials.redact_any(exc.detail)
         return JSONResponse({"detail": detail}, status_code=exc.status_code, headers=exc.headers)
+
+    @app.exception_handler(RequestValidationError)
+    async def _validation_error(_request, exc: RequestValidationError):
+        """請求內容不合規：照常回 422，但不把收到的原值帶回去。原值可能是 inf / nan（寫不成 JSON，
+        回應會變成 500），也可能是密碼。"""
+        errors = [{"type": e.get("type"), "loc": list(e.get("loc", ())), "msg": e.get("msg")} for e in exc.errors()]
+        return JSONResponse({"detail": credentials.redact_any(errors)}, status_code=422)
     app.state.crudelab = AppState(settings, site)
     if settings.auth_enabled:
         with db.session_scope() as session:

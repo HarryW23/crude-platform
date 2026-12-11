@@ -324,7 +324,7 @@ def _create(settings: Settings, cfg: Config, label: str, now: datetime | None) -
                     "created_at": now.astimezone(UTC).isoformat(timespec="seconds"), "database": kind,
                     "revision": revision, "counts": counts, "secrets_included": False,
                     "files": [{"path": arc, "size": p.stat().st_size, "sha256": _sha256(p)} for p, arc in staged]}
-        partial = target / (name + ".partial")
+        partial = Path(tmp) / (name + ".partial")       # 放在這次備份自己的臨時目錄裡：同一秒的兩次備份不會寫同一個文件
         try:
             with tarfile.open(partial, "w:gz") as tar:
                 data = json.dumps(manifest, ensure_ascii=False, indent=1).encode()

@@ -69,7 +69,7 @@ def rolling_scores(values: pd.Series, lookback_days: int, min_points: int, direc
     columns = ["value", "mean", "std", "n", "z", "score", "trend_t"]
     if values.empty:
         return pd.DataFrame(columns=columns, index=pd.DatetimeIndex([]))
-    s = values.sort_index().astype(float)
+    s = values.sort_index().astype(float).dropna()            # 空值不能留在窗口裡：它不計數，卻會讓時間那一項多算
     x = pd.Series((s.index - s.index[0]).days.astype(float), index=s.index)
     roll = lambda v: v.rolling(f"{lookback_days}D", closed="both").sum()      # noqa: E731
     n = s.rolling(f"{lookback_days}D", closed="both").count()

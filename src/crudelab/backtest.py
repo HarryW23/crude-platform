@@ -30,6 +30,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import math
 import threading
@@ -132,7 +133,11 @@ def _observation_scores(engine: IndicatorEngine, cfg: Config, dates: pd.Datetime
         deps = engine.dependencies(s.input)[0] if s.input in cfg.indicators else [s.input]
         vintaged = [d for d in deps if d in cfg.series and cfg.series[d].vintaged]
         history = vintaged_with_history(engine.session, vintaged)
-        if not vintaged or set(history) != set(vintaged):
+        # 按期還原時不再另扣發佈延遲（報告期本身就是「當時知道什麼」）。同一個輸入裡還有不按期保存、
+        # 又有發佈延遲的序列（月度、周度）時，那一部分沒有報告期可還原，去掉延遲等於偷看：仍按延遲的近似算
+        lagged_plain = [d for d in deps if d in cfg.series and d not in vintaged
+                        and cfg.backtest.publication_lag_days[cfg.series[d].frequency] > 0]
+        if not vintaged or set(history) != set(vintaged) or lagged_plain:
             out[code] = approx
             continue
         issues = pd.DatetimeIndex([pd.Timestamp(v) for v in vintage_dates(engine.session, vintaged)])
@@ -258,7 +263,9 @@ def forward_returns(prices: pd.Series, dates: pd.DatetimeIndex, horizons: list[H
     out: dict[str, Any] = {}
     for h in horizons:
         ahead = prices.shift(-h.trading_days)
-        out[h.code] = np.log(ahead / prices).reindex(dates)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            # 價格是 0 或負數的日子（價差類目標會穿過 0）算不出對數收益：當作沒有，不能留下 ±inf 去污染統計
+            out[h.code] = np.log(ahead / prices).replace([np.inf, -np.inf], np.nan).reindex(dates)
     return pd.DataFrame(out, index=dates)
 
 
@@ -641,7 +648,12 @@ def definition_of(cfg: Config, code: str) -> str:
 
     for root in roots:
         visit(root)
-    text = "|".join([s.source, *roots]) + "\n" + "\n".join(f"{c}={f}" for c, f in sorted(formulas.items()))
+    # 信號自己的算法設定也算定義的一部分：回看多久、要幾個樣本、去不去趨勢、方向；公允價值模型的變換和窗口
+    settings: list[Any] = [s.lookback_days, s.min_points, s.detrend, s.direction]
+    if fv:
+        settings += [fv.model_dump(mode="json", exclude={"name_zh", "notes"})]
+    text = ("|".join([s.source, *roots]) + "\n" + "\n".join(f"{c}={f}" for c, f in sorted(formulas.items()))
+            + "\n" + json.dumps(settings, sort_keys=True, ensure_ascii=False, default=str))
     return hashlib.sha1(text.encode("utf-8")).hexdigest()[:16]
 
 
@@ -664,8 +676,9 @@ def _signal_rows(cfg: Config, engine: IndicatorEngine, mode: str, scores: dict[s
         if s.source == "fair_value":
             row.update(detrend="none", trend_t=None, trending_share=None)
         else:                                       # 輸入有沒有明顯趨勢：最近一個評估日、回看期內斜率的 t 值
-            frame = signals.rolling_scores(engine.values(s.input), s.lookback_days, s.min_points, s.direction,
-                                           s.detrend)
+            known = engine.values(s.input)
+            known = known[known.index <= pd.Timestamp(engine._today())]     # 預測期不算：趨勢只看已經發生的
+            frame = signals.rolling_scores(known, s.lookback_days, s.min_points, s.direction, s.detrend)
             trend = frame["trend_t"].dropna()
             row.update(detrend=s.detrend, trend_t=float(trend.iloc[-1]) if len(trend) else None,
                        trending_share=float((trend.abs() > 2).mean()) if len(trend) else None)
