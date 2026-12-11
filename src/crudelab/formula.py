@@ -27,6 +27,9 @@ FUNCTIONS: dict[str, Callable] = {
     # month_avg(x)：自然月均值，記在當月 1 日（和月度序列同一個記法），用來把日度的數和月度的數放在一起比。
     # 最後一個有數的月份可能還沒過完，不出結果。先單獨算成一個指標，再和月度序列組合（混頻率的公式不能用按期函數）
     "month_avg": lambda x: _month_average(x),
+    # week_avg_fri_thu(x)：上周五到本周四的均值，記在本周日：和隆眾周度數據同一個統計周期、同一個記法
+    # （隆眾周四發佈，庫裡記在周日）。最後一周要等周四有了數才出，免得拿半周的均值去比整周的數
+    "week_avg_fri_thu": lambda x: _week_average_fri_thu(x),
     "per_day": lambda x: x / x.index.days_in_month,  # 月度總量 ÷ 當月天數 = 日均（萬噸/月 → 萬噸/日）；單位多一個 /d
     # gate(x, 開關)：開關不是 0 的日子取 x，開關是 0 的日子記 0（那天 x 沒有數也記 0）。
     # 用在「退出之後不再計入合計」：直接乘開關的話，退出之後這一項一旦沒有數，0 × 空值還是空值，整個合計都沒了
@@ -40,13 +43,14 @@ FUNCTIONS: dict[str, Callable] = {
     "before_start": lambda x, v: _before_start(x, v),
 }
 # 第一個參數必須是序列（要用到日期）
-SERIES_ONLY = {"per_day", "gate", "hold_year_end", "month_avg", "before_start"}
+SERIES_ONLY = {"per_day", "gate", "hold_year_end", "month_avg", "before_start", "week_avg_fri_thu"}
 # 會用到別的日期的值（更早的；month_avg 還用到當月之後幾天的）
-WINDOW_FUNCTIONS = {"lag", "ma", "diff", "yoy", "seasonal_avg", "mtd", "hold_year_end", "month_avg"}
+WINDOW_FUNCTIONS = {"lag", "ma", "diff", "yoy", "seasonal_avg", "mtd", "hold_year_end", "month_avg",
+                    "week_avg_fri_thu"}
 # 每個函數的參數個數（最少, 最多），以及哪些位置必須是正整數常數（期數、年數）
 ARITY = {"lag": (2, 2), "ma": (2, 2), "diff": (1, 2), "abs": (1, 1), "yoy": (1, 1), "seasonal_avg": (2, 2),
          "mtd": (1, 1), "per_day": (1, 1), "gate": (2, 2), "hold_year_end": (1, 1), "month_avg": (1, 1),
-         "before_start": (2, 2)}
+         "before_start": (2, 2), "week_avg_fri_thu": (1, 1)}
 COUNT_ARGS = {"lag": {1}, "ma": {1}, "diff": {1}, "seasonal_avg": {1}}
 _BINOPS = {ast.Add: lambda a, b: a + b, ast.Sub: lambda a, b: a - b, ast.Mult: lambda a, b: a * b,
            ast.Div: lambda a, b: a / b, ast.Pow: lambda a, b: a ** b}
@@ -97,6 +101,15 @@ def _month_average(x: pd.Series) -> pd.Series:
         return x
     monthly = x.groupby(x.index.to_period("M")).mean().iloc[:-1]
     return pd.Series(monthly.to_numpy(dtype=float), index=monthly.index.to_timestamp(), name=x.name)
+
+
+def _week_average_fri_thu(x: pd.Series) -> pd.Series:
+    x = x.dropna()
+    if x.empty:
+        return x
+    weekly = x.resample("W-THU").mean().dropna()           # 標籤是每周的周四
+    weekly = weekly[weekly.index <= x.index[-1]]            # 最後一周還沒到周四：不出
+    return pd.Series(weekly.to_numpy(dtype=float), index=weekly.index + pd.Timedelta(days=3), name=x.name)
 
 
 def _func(node: ast.Call) -> str:
