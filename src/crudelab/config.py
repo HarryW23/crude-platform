@@ -158,6 +158,8 @@ class Config:
         found = [self.frequency_of(n) for n in fx.names(self.indicators[name].formula)]
         if fx.calls(self.indicators[name].formula, "month_avg"):
             found.append("monthly")                       # month_avg 的結果是月度的，不管輸入是什麼頻率
+        if fx.calls(self.indicators[name].formula, "week_avg_fri_thu"):
+            found.append("weekly")     # 折成周度的結果一周一個數（「數據太舊」按周度的期限判斷）
         return max(found, key=FREQUENCY_ORDER.index, default="daily")
 
     def dim(self, unit: str) -> Dim:

@@ -195,6 +195,12 @@ def test_week_avg_fri_thu_formula():
     assert got.to_dict() == {pd.Timestamp("2026-09-13"): 3.0}            # 0..6 的均值，記在周日；後面三天的周沒過完
 
 
+def test_weekly_average_indicator_counts_as_weekly(cfg):
+    """折成周度的對照指標一周一個數：頻率要算周度，不然剛出的周值過幾天就被按日度的期限當成太舊。"""
+    assert cfg.frequency_of("RM_CN_FUEL_SD_MARGIN") == "daily"
+    assert cfg.frequency_of("REF_SD_MODEL_WEEK") == cfg.frequency_of("REF_SD_MODEL_VS_LZ") == "weekly"
+
+
 def test_model_shows_the_industry_reference_next_to_its_own_margin(sites, session, cfg):
     """山東地煉模型的假設還沒核實：頁面並排顯示隆眾的綜合利潤，水平以它為準。"""
     assert cfg.refineries["CN_FUEL_SD"].definition.reference == "REF_SD_PROFIT_LZ"
