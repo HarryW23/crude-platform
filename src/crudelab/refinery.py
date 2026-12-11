@@ -168,6 +168,10 @@ def breakdown(engine: _Engine, spec: RefinerySpec, on: date) -> dict:
     def used(ref: str, day: date) -> tuple[float | None, date | None]:
         return engine.value_asof(ref, day, tolerance)
 
+    # 毛利那天沒有值（例如產品停報超過沿用上限）時用的是最近一個有毛利的日子：各項都按那一天取，
+    # 否則原料是今天的、毛利是幾天前的，各項加不起來
+    on = used(spec.margin, on)[1] or on
+
     def lines(items: tuple[Line, ...], total: str) -> list[dict]:
         base = used(total, on)[1] or on              # 合計那一項實際用的是哪一天的：明細按那一天再往下取
         out = []

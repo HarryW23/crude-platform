@@ -367,3 +367,23 @@ def test_dingtalk_signed_robot_and_readable_rejections(cfg, session, monkeypatch
                               request=httpx.Request("POST", url))
     monkeypatch.setattr(httpx, "post", rejecting)
     assert notifications._send_webhook(channel, "t", "b", {}) == "釘釘的安全設置沒通過（錯誤碼 310000：sign not match）"
+
+
+def test_flash_alert_notification_is_recorded_and_respects_default_channels(ready, cfg, session, monkeypatch, outbox):
+    """快訊提醒（event=news）真的走一遍發送和記錄：數據庫的取值約束要認 news；規則沒寫 notify 時只發默認渠道。"""
+    monkeypatch.setenv("NOTIFY_WECOM_WEBHOOK", HOOK)
+    monkeypatch.setenv("NOTIFY_WECOM_WEBHOOK_TRADING", HOOK + "2")
+    extra = ChannelDef(code="TRADING", name_zh="交易群", type="wecom", credential="NOTIFY_WECOM_WEBHOOK_TRADING",
+                       default=False)
+    cfg.notifications.channels.append(extra)
+    try:
+        job = jobs.find_job(cfg, "SYNC_JIN10_FLASH")
+        alerts = {"IEA_OMR": [["12-10 17:00", "IEA月报：四季度供应过剩"]], "NOPE": [["12-10 17:00", "x"]]}
+        message = jobs._flash_alerts(cfg, job, alerts)
+    finally:
+        cfg.notifications.channels.remove(extra)
+    assert "IEA 月報 1 條已通知" in message
+    assert outbox and all(o["url"] == HOOK for o in outbox)                  # 非默認的交易群沒有收到
+    with db.session_scope() as s:
+        row = s.scalars(select(Notification).where(Notification.event == "news")).one()
+        assert row.job_code == "SYNC_JIN10_FLASH" and "TRADING" not in row.results

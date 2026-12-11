@@ -386,3 +386,32 @@ def test_probability_problem_message_shows_one_decimal(session, cfg):
 def test_flash_url_must_be_http(raw, kept):
     """快訊的原文連結只收 http(s)：頁面會把它放進連結裡。"""
     assert jin10._http_url(raw) == kept
+
+
+def test_guard_number_forms_that_used_to_slip_through():
+    """千分位後面還跟着數字的不是千分位；「.85」「1.5e6」也要核對；14.5% 寫成 15% 是正常的進位。"""
+    assert unknown_numbers("共 81,1000 桶", "81 和 1000") == []
+    assert unknown_numbers("共 81,100999 桶", "81") == ["100999"]
+    assert unknown_numbers("相關係數 .85", "0.5") == [".85"] and unknown_numbers("相關係數 .85", "0.85") == []
+    assert unknown_numbers("約 1.5e6 桶", "1500000") == [] and unknown_numbers("約 2e6 桶", "1500000") == ["2e6"]
+    assert unknown_numbers("佔 15%", '{"share": 0.145}') == []
+    assert unknown_numbers("佔 16%", '{"share": 0.145}') == ["16"]
+
+
+def test_get_values_returns_recent_history_not_only_forecasts(session, cfg):
+    """帶預測期的指標：最近幾期要取到已經發生的為止。最後 10 個點全是未來的預測時，不能把預測當近期走勢交給模型。"""
+    from datetime import date
+
+    import pandas as pd
+
+    from crudelab.indicators import IndicatorEngine
+    from crudelab.ingest import Obs, write_observations
+    first = pd.Timestamp(date.today()).to_period("M").to_timestamp() - pd.DateOffset(months=6)
+    months = pd.date_range(first, periods=30, freq="MS")
+    write_observations(session, [Obs("IEA_STK_OECD_TOTAL", m.date(), 2700.0 + i) for i, m in enumerate(months)],
+                       "manual")
+    session.commit()
+    code = next(c for c, i in cfg.indicators.items() if i.formula.strip() == "IEA_STK_OECD_TOTAL")
+    out = chat.tool_get_values(chat._Ctx(session, cfg, IndicatorEngine(session, cfg)), code, last=5)
+    assert out["forecast_until"] and len(out["points"]) == 5
+    assert out["points"][-1]["date"] == out["last_date"] <= date.today().isoformat()

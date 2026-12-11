@@ -175,6 +175,18 @@ def _clip(value, size: int = 64) -> str | None:
     return str(value)[:size]
 
 
+PLACEHOLDERS = {"待公布", "未公布", "待定", "暂无", "暫無", "n/a", "na", "null", "none"}
+
+
+def _figure(value) -> str | None:
+    """日曆裡的數值格（前值、預期、實際、修正）：空的、或只是佔位的（---、待公布）當作還沒有。
+    佔位文字要是當成實際值，事件會提前被標成已公佈，當時還是空的預期就被凍結，之後真公佈了也不再更新。"""
+    text = _clip(value)
+    if text is None or not text.strip("-—– \t") or text.strip().lower() in PLACEHOLDERS:
+        return None
+    return text
+
+
 def _http_url(value) -> str | None:
     """快訊的原文連結只收 http(s)：頁面會把它放進 <a href>，javascript: 這類不能存進來。"""
     url = _clip(str(value).strip() if value is not None else None, 500)
@@ -202,8 +214,8 @@ def sync_calendar(session: Session, cfg: Config, jin: Jin10) -> dict:
             continue
         key = hashlib.sha256(f"{when.isoformat()}|{title}".encode()).hexdigest()[:40]
         fields = {"star": int(row["star"]) if str(row.get("star", "")).isdigit() else None,
-                  "previous": _clip(row.get("previous")), "consensus": _clip(row.get("consensus")),
-                  "actual": _clip(row.get("actual")), "revised": _clip(row.get("revised")),
+                  "previous": _figure(row.get("previous")), "consensus": _figure(row.get("consensus")),
+                  "actual": _figure(row.get("actual")), "revised": _figure(row.get("revised")),
                   "affect": _clip(row.get("affect_txt"))}
         event = existing.get(key)
         if event is None:

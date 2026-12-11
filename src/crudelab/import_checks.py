@@ -99,13 +99,19 @@ def _align_period_start(rows: dict, observations: list[Obs]) -> tuple[list[Obs],
     return plain + list(out.values()), notes
 
 
-def screen(session: Session, observations: list[Obs]) -> tuple[list[Obs], list[str]]:
+REUTERS_SOURCES = ("reuters_xls", "reuters_api")     # 「當期」RIC 每天一個數的歸位只對路透的數據做
+
+
+def screen(session: Session, observations: list[Obs], source_code: str | None = None) -> tuple[list[Obs], list[str]]:
     """去掉文件裡明顯不能用的數據點，回傳（留下的，說明）。預覽和入庫用同一個規則，預覽裡會寫明去掉了什麼：
     - 序列的 data_from 之前的（合約改過規格，見 SeriesDef.data_from）
     - 序列的 bad_days 裡的：核對過是錯的日子
     - 絕對價格正好是 0 的：路透在沒有報價的日子會填 0（例如阿曼期貨 2022 年 6 月連續十幾天是 0）。
       升貼水、官價、比率是 0 是正常的，不去掉；WTI 2020-04-20 的負價也不受影響
     月度、季度序列的日期不在期間第一天的（鋼聯把月度數據記在月末）：歸到期間第一天
+    路透「當期」RIC（lseg.period = current）每天一個數的：歸到所屬期間第一天。只對路透來源做：別的來源的官價
+    日期寫在月中多半是公佈日，公佈日所在的月份不是它適用的月份，不能自動歸位（入庫時照舊拒絕）
+    錯價（bad_days）和 0 價按文件裡原來的日期先去掉，再歸位：否則月內最後一天是 0 時，歸位會先丟掉前面的正常價
     序列配了 rescale 的（數據商在一段時間裡寫錯了單位，例如把百分數寫成小數）：那段時間裡符合條件的值換算後留下"""
     from dataclasses import replace
 
@@ -118,7 +124,19 @@ def screen(session: Session, observations: list[Obs]) -> tuple[list[Obs], list[s
     scaled: dict[tuple[str, int], list[date]] = {}
     rules = {code: [RescaleRule(**r) for r in row.rescale] for code, row in rows.items() if row.rescale}
     kept = []
-    observations, aligned = _align_current_period(rows, observations)
+    usable = []
+    for o in observations:
+        row = rows.get(o.series_code)
+        if row is not None and row.bad_days and o.obs_date.isoformat() in row.bad_days:
+            bad.setdefault(o.series_code, []).append(o.obs_date)
+        elif row is not None and row.kind in PRICE_KINDS and o.value == 0:
+            zero.setdefault(o.series_code, []).append(o.obs_date)
+        else:
+            usable.append(o)
+    observations = usable
+    aligned: list[str] = []
+    if source_code is None or source_code in REUTERS_SOURCES:
+        observations, aligned = _align_current_period(rows, observations)
     observations, started = _align_period_start(rows, observations)
     aligned += started
     for o in observations:
@@ -126,9 +144,7 @@ def screen(session: Session, observations: list[Obs]) -> tuple[list[Obs], list[s
         if row is not None and row.data_from is not None and o.obs_date < row.data_from:
             early[o.series_code] = early.get(o.series_code, 0) + 1
         elif row is not None and row.bad_days and o.obs_date.isoformat() in row.bad_days:
-            bad.setdefault(o.series_code, []).append(o.obs_date)
-        elif row is not None and row.kind in PRICE_KINDS and o.value == 0:
-            zero.setdefault(o.series_code, []).append(o.obs_date)
+            bad.setdefault(o.series_code, []).append(o.obs_date)     # bad_days 記的是歸位後的日期（期間第一天）
         else:
             for i, rule in enumerate(rules.get(o.series_code, [])):
                 if rule.applies(o.obs_date, o.value):

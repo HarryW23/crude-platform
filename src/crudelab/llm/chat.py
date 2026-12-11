@@ -119,7 +119,9 @@ def tool_get_values(ctx: _Ctx, code: str, last: int = 10, scenario: str | None =
         if s["roll_adjusted"]:
             out["note"] = ("chg_* 按同一組期貨合約對比，換月跳動已剔除；chg_unadjusted 裡列出的沒能剔除。"
                            "points 是連續合約的原始值，換月日會跳。")
-        out["points"] = [p for p in out["points"] if s["last_date"] is None or p["date"] <= s["last_date"]] or out["points"]
+        if s["last_date"] is not None:
+            # 帶預測期的指標（平衡表往後有一兩年的預測）：最近幾期取到已經發生的為止，不能全是未來的預測
+            out["points"] = _points(values[values.index <= s["last_date"]], max(1, min(int(last), 60)))
     elif values.empty:
         out["status"] = "missing_data"
     return out

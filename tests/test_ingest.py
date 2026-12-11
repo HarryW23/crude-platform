@@ -56,3 +56,20 @@ def test_invalid_input_is_rejected(session):
         write_observations(session, [Obs("BRENT_M1", D1, 1.0)], "nope")
     with pytest.raises(IngestError, match="不是有效數字"):
         write_observations(session, [Obs("BRENT_M1", D1, float("nan"))], "manual")
+
+
+def test_as_of_when_an_auto_pulled_point_was_later_replaced_by_a_file_import(session):
+    """自動拉取寫的點（沒有批次）之後被文件導入覆蓋：按中間的時點還原要拿回當時的值，不能因為列類型對不上而報錯。"""
+    from crudelab.models import ImportBatch
+    batch = ImportBatch(source_code="reuters_xls", filename="a.csv", sha256="0" * 64, stored_path="x",
+                        status="committed", created_by="t")
+    session.add(batch)
+    session.flush()
+    write_observations(session, [Obs("BRENT_M1", D1, 70.0)], "reuters_xls", now=T1)
+    write_observations(session, [Obs("BRENT_M1", D1, 70.4), Obs("BRENT_M1", D2, 71.0)], "reuters_xls",
+                       batch_id=batch.id, now=T3)
+    session.commit()
+    assert values(session, as_of=T2) == {D1: 70.0}
+    df = load_points(session, ["BRENT_M1"], as_of=T2)
+    assert df["batch_id"].isna().all()                       # 當時那個點沒有批次
+    assert values(session) == {D1: 70.4, D2: 71.0}

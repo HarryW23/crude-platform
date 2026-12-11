@@ -228,4 +228,7 @@ def revert_batch(session: Session, batch_id: int, actor: str = "local", dry_run:
     session.add(AuditLog(actor=actor, action="revert_import", entity="import_batch", entity_id=str(batch_id),
                          detail={"filename": batch.filename, **plan}))
     session.flush()
+    if batch.source_code == "iea_omr":
+        from . import iea_revisions
+        iea_revisions.refresh(session, actor)                # 這一期沒了：各期之間的修訂跟着重算
     return {"batch_id": batch_id, "filename": batch.filename, "dry_run": False, **plan}

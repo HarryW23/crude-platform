@@ -495,7 +495,7 @@ class Notification(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
     job_code: Mapped[str | None] = mapped_column(String(64), index=True)
-    event: Mapped[str] = mapped_column(String(16))                   # failure / reminder / recovery / test
+    event: Mapped[str] = mapped_column(String(16))                   # failure / reminder / recovery / test / news
     title: Mapped[str] = mapped_column(String(200))
     body: Mapped[str] = mapped_column(Text)
     results: Mapped[dict] = mapped_column(JSON)                      # {渠道代碼: "ok" 或失敗原因}

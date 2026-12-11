@@ -287,9 +287,12 @@ def load_points(session: Session, codes: list[str], start: date | None = None, e
             ["series_code", "obs_date", "source_code"])
         df = df.merge(first, how="left", on=["series_code", "obs_date", "source_code"])
         stale = df["updated_at"] > as_of
-        df.loc[stale, "value"] = df.loc[stale, "old_value"]
-        df.loc[stale, "batch_id"] = df.loc[stale, "old_batch_id"]
-        df.loc[stale, "source_ref"] = df.loc[stale, "old_ref"]
+        # 逐列換成舊值。修訂記錄是空的、或舊值的批次是空的時，這幾列的類型和主表對不上（pandas 3 不再默默轉換），
+        # 所以先統一類型再換，不用按位置賦值
+        df["value"] = df["value"].where(~stale, pd.to_numeric(df["old_value"], errors="coerce"))
+        df["batch_id"] = df["batch_id"].astype(object).where(~stale, df["old_batch_id"].astype(object))
+        df["source_ref"] = df["source_ref"].astype(object).where(~stale, df["old_ref"].astype(object))
+        df["old_recorded_at"] = pd.to_datetime(df["old_recorded_at"])
         # 那個舊值本身是 as_of 之後才記下的：as_of 當時這個點不存在（例如手填的點被導入換掉、撤銷導入時按原來的
         # 錄入時間放回去，之後又改過）。和 _with_removed_points 同一條規則
         df = df[~(stale & (df["old_recorded_at"] > as_of))]

@@ -404,7 +404,7 @@ def preview_file(session: Session, settings: Settings, content: bytes, filename:
                  if p.note and "沒有讀入" in p.note and not (pdf and "季度匯總" in p.note)]
     from .connectors import mysteel
     mysteel_file = detected == mysteel.SOURCE
-    observations, screened = screen(session, observations)
+    observations, screened = screen(session, observations, source_code)
     hold, unchecked = _hold_items(session, source_code, observations, previews, stored, mysteel_file)
     warnings += unchecked
     warnings += screened + hold + quality_warnings(settings, observations)
@@ -479,7 +479,7 @@ def commit_batch(session: Session, batch_id: int, mapping: dict[str, str | None]
 
     previews, observations = parse_workbook(Path(batch.stored_path), make_resolver(session), mapping)
     parsed = len(observations)
-    observations, _ = screen(session, observations)
+    observations, _ = screen(session, observations, batch.source_code)
     if parsed and not observations:
         raise ImportFlowError(ALL_SCREENED.format(n=parsed))
     if mapping:             # 人工指定了對應：這些列預覽時沒查過。要在寫任何東西（包括記住對應）之前查

@@ -24,8 +24,8 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .ingest import Obs, write_observations
-from .models import ObservationVintage
+from .ingest import Obs, utcnow, write_observations
+from .models import Observation, ObservationRevision, ObservationVintage
 
 SOURCE = "iea_omr"
 MAX_GAP_DAYS = 45
@@ -88,9 +88,20 @@ def compute(session: Session) -> list[Obs]:
 
 
 def refresh(session: Session, actor: str = "local") -> int:
-    """重算並寫入全部修訂序列，回傳寫了多少個點。"""
+    """重算並寫入全部修訂序列，回傳寫了多少個點。算不出來了的月份（那一期報告被撤銷，或它的上一期沒了）
+    從主表移除，舊值記進修訂記錄。"""
     session.flush()
     observations = compute(session)
+    keep = {(o.series_code, o.obs_date) for o in observations}
+    now = utcnow()
+    for obs in session.scalars(select(Observation).where(
+            Observation.series_code.in_(SERIES), Observation.source_code == SOURCE)):
+        if (obs.series_code, obs.obs_date) not in keep:
+            session.add(ObservationRevision(
+                series_code=obs.series_code, obs_date=obs.obs_date, source_code=obs.source_code, value=obs.value,
+                batch_id=obs.batch_id, source_ref=obs.source_ref, recorded_at=obs.updated_at,
+                replaced_at=now, replaced_by=actor))
+            session.delete(obs)
     if observations:
         write_observations(session, observations, SOURCE, actor=actor)
     return len(observations)

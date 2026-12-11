@@ -32,6 +32,9 @@ def test_front_contract_rolls_after_last_trading_day():
     assert c.contract_label(c.front_ordinal(BRENT, date(2026, 11, 2))) == "2027-01"
     assert c.rolls_between(BRENT, date(2026, 10, 1), date(2026, 12, 15)) == 2        # 12 月 → 2 月合約
     assert c.roll_dates(BRENT, date(2026, 10, 15), date(2026, 12, 31)) == [date(2026, 11, 2), date(2026, 12, 1)]
+    # 起點正好是換月日、或換月前的周末：那次換月也算
+    assert c.roll_dates(BRENT, date(2026, 11, 2), date(2026, 11, 30)) == [date(2026, 11, 2)]
+    assert c.roll_dates(BRENT, date(2026, 10, 31), date(2026, 11, 30)) == [date(2026, 11, 2)]
     days = pd.bdate_range("2025-01-01", "2027-06-30")
     assert list(c.front_ordinals(WTI, days)) == [c.front_ordinal(WTI, d.date()) for d in days]
 
@@ -103,3 +106,4 @@ def test_curves_api_has_contracts_and_rolls(sites, loaded):
     assert brent["snapshots"][2]["rolls_since"] == 1                     # 9 月底到 10 月 23 日之間換過一次
     rolls = sites["front"].get("/api/indicators/TS_BRENT_M1_M3/rolls").json()
     assert {"date": "2026-10-01", "curve": "BRENT", "curve_name": "布倫特期貨"} in rolls
+

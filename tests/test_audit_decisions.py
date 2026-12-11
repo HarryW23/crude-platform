@@ -49,6 +49,27 @@ def test_overlap_share_for_quarters_and_daily_series_are_untouched(loaded, cfg):
     assert changed.index.max() <= pd.Timestamp("2026-10-21")
 
 
+def test_ranged_shift_on_a_daily_indicator_that_uses_a_monthly_price(loaded, cfg):
+    """到岸成本、本月裝船價這類指標每天都有值，只是公式裡用了月度官價（頻率因此算月度）：
+    分時段的調整照日度處理，區間內每天加足、區間外不動，不能按月攤薄到整個月。"""
+    from crudelab.ingest import Obs, write_observations
+    days = pd.bdate_range("2026-06-01", "2026-07-31")
+    obs = [Obs(code, d.date(), 80.0) for code in ("OMAN_M1", "DUBAI_CASH") for d in days]
+    obs += [Obs("ARAB_LIGHT_OSP_ASIA", date(2026, m, 1), 2.0) for m in (6, 7)]
+    write_observations(loaded, obs, "manual")
+    loaded.commit()
+    assert cfg.frequency_of("OUT_ARAB_LIGHT") == "monthly"
+    base = IndicatorEngine(loaded, cfg).compute("OUT_ARAB_LIGHT")["2026-06-01":"2026-07-31"]
+    assert len(base) == len(days)
+    start, end = date(2026, 6, 15), date(2026, 6, 28)
+    ranged = (RangedShift("OUT_ARAB_LIGHT", start, end, 10.0),)
+    moved = IndicatorEngine(loaded, cfg, scenario=Scenario(ranged=ranged)).compute("OUT_ARAB_LIGHT")[
+        "2026-06-01":"2026-07-31"]
+    diff = (moved - base).round(6)
+    within = (diff.index >= pd.Timestamp(start)) & (diff.index <= pd.Timestamp(end))
+    assert set(diff[within]) == {10.0} and set(diff[~within]) == {0.0}
+
+
 def test_a_stale_factor_gives_no_fair_value(loaded, cfg):
     """因子（庫存）斷更很久之後，那些日子不再拿舊值算公允價值；因子還新鮮的日子不受影響。"""
     model = cfg.fair_values["BRENT_FV"]

@@ -104,8 +104,9 @@ def test_calendar_sync_freezes_consensus_and_writes_surprise(session, cfg):
     eia = session.scalars(select(CalendarEvent).where(CalendarEvent.title.contains("EIA"))).one()
     assert eia.pub_time.hour == 15                                       # 北京 23:30 = UTC 15:30
 
-    state["rows"] = calendar_rows(consensus="-120")                      # 公佈前預期改了：跟著改
-    jin10.sync_calendar(session, cfg, jin)
+    state["rows"] = calendar_rows(consensus="-120", actual="---")        # 公佈前預期改了：跟著改；佔位文字不算公佈
+    assert jin10.sync_calendar(session, cfg, jin)["released"] == 0
+    assert jin10._figure("待公布") is None and jin10._figure(" -- ") is None and jin10._figure("-50") == "-50"
     session.commit()                                                     # 和定時任務一樣：每次同步一個事務
     state["rows"] = calendar_rows(consensus="-120", actual="-50")        # 公佈：凍結當時的預期
     released = jin10.sync_calendar(session, cfg, jin)
@@ -268,7 +269,8 @@ def test_flash_alert_rule_notifies_operators_with_the_flash_text(session, cfg, s
     status, message, _ = jobs._news(session, cfg, settings, jobs.find_job(cfg, "SYNC_JIN10_FLASH"))
     assert status == "ok" and "IEA 月報 2 條已通知（1/1 個渠道成功）" in message
     (title, body, kw), = sent
-    assert title == "IEA 月報：金十快訊 2 條" and kw["event"] == "news" and kw["channels"] is None
+    assert title == "IEA 月報：金十快訊 2 條" and kw["event"] == "news"
+    assert kw["channels"] == [c.code for c in cfg.notifications.channels if c.default]   # 沒指定：只發默認渠道
     assert body.splitlines() == ["12-10 17:00  IEA月报：四季度供应过剩170万桶/日",
                                  "12-10 17:00  IEA月报：预计2026年全球需求将减少270万桶/日"]
 

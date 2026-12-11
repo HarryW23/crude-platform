@@ -714,7 +714,7 @@ def watch_news(queries: list[str], days: int, test: bool = False, any_time: bool
         state = json.loads(WATCH_STATE.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         state = {}
-    first_run = not state.get("seen")
+    first_run = "seen" not in state        # 沒跑完過一次才算第一次；跑過但當時一條新聞都沒有（平常日子都這樣）不算
     seen: list[str] = list(state.get("seen") or [])
     known = set(seen)
     reminder = release_reminder(datetime.now(BEIJING).date(), state.get("reminded"))
@@ -723,8 +723,8 @@ def watch_news(queries: list[str], days: int, test: bool = False, any_time: bool
             ding_send("IEA 月報發佈日要更新了", reminder)
             state["reminded"] = IEA_RELEASES[-1].isoformat()
             WATCH_DIR.mkdir(parents=True, exist_ok=True)
-            WATCH_STATE.write_text(json.dumps({"seen": seen[-WATCH_KEEP:], "reminded": state["reminded"]}),
-                                   encoding="utf-8")
+            kept = {} if first_run else {"seen": seen[-WATCH_KEEP:]}       # 第一次還沒跑完：不寫 seen，下次仍算第一次
+            WATCH_STATE.write_text(json.dumps({**kept, "reminded": state["reminded"]}), encoding="utf-8")
         except Fail as exc:
             watch_log(f"提醒更新發佈日沒發出去：{exc}")
     if not first_run and not any_time and not in_watch_window():       # 第一次運行（只記錄）不管時段
@@ -743,7 +743,11 @@ def watch_news(queries: list[str], days: int, test: bool = False, any_time: bool
                 rows = []
             if not rows:
                 time.sleep(PAUSE_SECONDS)
-                rows = client.headlines(query, 100, start)
+                try:
+                    rows = client.headlines(query, 100, start)
+                except Fail as exc:
+                    problems.append(f"{name}：{exc}")
+                    continue
             rows = [r for r in english_only(rows) if r[3] and r[2]]
             fresh = [r for r in reversed(rows) if news_key(r) not in known]     # 舊的在前
             if first_run:

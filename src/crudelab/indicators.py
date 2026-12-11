@@ -155,7 +155,10 @@ class IndicatorEngine:
     def _shifted(self, name: str, values: pd.Series) -> pd.Series:
         """套用情境裡針對 name 的加減。"""
         out = values + self.scenario.shifts.get(name, 0.0)
-        periodic = self.cfg.has(name) and self.cfg.frequency_of(name) in PERIODIC
+        # 按期間攤算只用於真的一期一個數的（日期都在月初）。引用了月度官價的日度指標（例如到岸成本）
+        # 頻率算月度，但每天都有值：照日度處理，區間內加足、區間外不動
+        periodic = (self.cfg.has(name) and self.cfg.frequency_of(name) in PERIODIC
+                    and bool(len(values)) and bool((values.index.day == 1).all()))
         for r in self.scenario.ranged:
             if r.target != name or not len(out):
                 continue
@@ -518,6 +521,9 @@ class IndicatorEngine:
             index = pd.DatetimeIndex([])
             for name in dynamic or env:
                 index = index.union(env[name].index)
+            if fx.calls(ind.formula, "month_avg") and len(index):
+                # month_avg 的結果記在每月 1 日：1 日是周末、假日時輸入裡沒有這一天，參數對不上會整月沒有結果
+                index = index.union(pd.DatetimeIndex(index.to_period("M").unique().to_timestamp()))
             aligned = {}
             for name, values in env.items():
                 if name in self._step:
@@ -526,6 +532,9 @@ class IndicatorEngine:
                     # 月度、季度的數只用於它自己那個期間，不沿用到下一期：幾條序列更新到的月份不一樣時，
                     # 不會拿不同月份的數相加減。最新一期缺數時的「暫估」另算（見 estimating / estimate_info）
                     aligned[name] = _within_period(values, index, self.cfg.series[name].frequency)
+                elif (period := self._period_of(name, values)) is not None:
+                    # 本身是月度、季度的指標（一期一個數）和月度序列一個規矩：只用於自己那一期
+                    aligned[name] = _within_period(values, index, period)
                 elif tolerance[name]:
                     aligned[name] = values.reindex(index, method="ffill",
                                                    tolerance=pd.Timedelta(days=tolerance[name]))
@@ -535,6 +544,16 @@ class IndicatorEngine:
             result = self._shifted(code, raw.replace([np.inf, -np.inf], np.nan).dropna())
         self._computed[code] = result.rename(code)
         return self._computed[code]
+
+    def _period_of(self, name: str, values: pd.Series) -> str | None:
+        """一個指標算出來的結果是不是一期一個數，是的話回 monthly / quarterly。看結果本身的日期，不只看頻率：
+        引用了月度官價的日度指標頻率也算月度，但每天都有值；月度除以季度的指標頻率算季度，結果卻是每月一個。"""
+        if name not in self.cfg.indicators or self.cfg.frequency_of(name) not in PERIODIC or values.empty:
+            return None
+        if not bool((values.index.day == 1).all()):
+            return None
+        quarterly = self.cfg.frequency_of(name) == "quarterly" and bool(values.index.month.isin((1, 4, 7, 10)).all())
+        return "quarterly" if quarterly else "monthly"
 
     def value_at(self, name: str, on: date) -> float | None:
         """某個指標或參數在某一天的值。階梯函數取當天生效的值。"""
@@ -578,7 +597,8 @@ class IndicatorEngine:
         every = self.compute(code)
         # 「最新值」只看已經發生的期間；日期在今天之後的值是預測，不算最新（as_of 視圖以 as_of 那天為今天）
         today = pd.Timestamp(self._today())
-        values = every[every.index <= today] if not every.empty and code not in self._step else every
+        # 只由參數算出來的指標（例如消費稅）也一樣：還沒生效的參數版本不是現值
+        values = every[every.index <= today] if not every.empty else every
         missing_series, missing_params = self.missing_series(code), self.missing_parameters(code)
         if len(every):
             status = "ok"

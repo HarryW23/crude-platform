@@ -77,3 +77,33 @@ def test_importing_an_iea_report_refreshes_the_revision_series(session, settings
     engine = IndicatorEngine(session, cfg)
     assert {str(d.date()): v for d, v in engine.compute("IEA_REVISION_DEMAND").items()} == {"2026-10-01": -0.2}
     assert not [s.code for s in cfg.signals.values() if s.input.startswith("IEA_REV")]      # 不進信號
+
+
+def test_revisions_that_can_no_longer_be_computed_are_removed(session, settings, monkeypatch):
+    """某一期報告撤銷後：它自己的修訂、以及因此接不上的下一期的修訂都要從主表拿掉（舊值留在修訂記錄裡），
+    不能留着算不出來的數。撤銷 IEA 月報的導入會觸發重算。"""
+    from sqlalchemy import delete, func, select
+    from test_iea_omr import page
+
+    from crudelab.import_revert import revert_batch
+    from crudelab.imports import commit_batch, preview_file
+    from crudelab.models import ObservationRevision, ObservationVintage
+    issue(session, date(2026, 4, 14), [104.3, 102.1, 104.9, 105.6])
+    issue(session, date(2026, 5, 13), [104.4, 101.3, 104.4, 105.7])
+    issue(session, date(2026, 6, 17), [104.4, 98.7, 102.5, 106.6])
+    iea_revisions.refresh(session)
+    session.commit()
+    assert series(session, "IEA_REV_DEMAND_CY") == {"2026-05": -0.275, "2026-06": -0.9}
+    session.execute(delete(ObservationVintage).where(ObservationVintage.vintage == date(2026, 5, 13)))
+    iea_revisions.refresh(session)
+    session.commit()
+    assert series(session, "IEA_REV_DEMAND_CY") == {}
+    assert session.scalar(select(func.count()).select_from(ObservationRevision).where(
+        ObservationRevision.series_code == "IEA_REV_DEMAND_CY")) == 2
+
+    calls = []
+    monkeypatch.setattr(iea_revisions, "refresh", lambda s, actor="local": calls.append(actor) or 0)
+    preview = preview_file(session, settings, page().encode(), "Oil Market Report.html", "auto")
+    commit_batch(session, preview["batch_id"])
+    revert_batch(session, preview["batch_id"], actor="ops")
+    assert calls == ["local", "ops"]

@@ -37,6 +37,11 @@ def test_american_dates_are_refused_not_misread(tmp_path):
     path.write_text("\n".join(",".join(map(str, r)) for r in rows), encoding="utf-8")
     with pytest.raises(ValueError, match="美式的「月/日/年」寫法（例如 11/13/2026）"):
         excel.parse_workbook(path, lambda label: None)
+    path.write_text("Date,Brent\n11/02/2026 00:00:00,70\n11/13/2026 00:00:00,71\n", encoding="utf-8")  # 帶時間也攔
+    with pytest.raises(ValueError, match="美式的「月/日/年」寫法"):
+        excel.parse_workbook(path, lambda label: None)
+    assert excel.parse_date("2026-12-05T00:00:00Z") == date(2026, 12, 5)
+    assert excel.parse_date("2026-12-05 08:00:00+08:00") == date(2026, 12, 5)
     path.write_text("Date,Brent\n02/11/2026,70\n13/11/2026,71\n25/11/2026,72\n", encoding="utf-8")   # 日/月/年：照常
     sheets, _ = excel.parse_workbook(path, lambda label: None)
     assert sheets[0].columns[0].first_date == "2026-11-02" and sheets[0].columns[0].n_values == 3

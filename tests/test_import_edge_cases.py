@@ -8,7 +8,7 @@ from openpyxl import Workbook
 
 from crudelab.import_revert import revert_batch
 from crudelab.imports import ImportFlowError, commit_batch, nothing_importable, preview_file
-from crudelab.ingest import Obs, load_points, write_observations
+from crudelab.ingest import IngestError, Obs, load_points, write_observations
 from crudelab.models import Series
 
 
@@ -249,3 +249,23 @@ def test_osp_differential_shares_ric_with_daily_outright(session, settings):
     assert monthly == {"2026-11-01": -5.0, "2026-12-01": -7.0}
     assert {d: v for d, (v, _) in used(session, "ARAB_LIGHT_OSP_ASIA_DAILY").items()} == {
         "2026-11-27": 80.1, "2026-12-01": 78.9, "2026-12-07": 78.47}
+
+
+def test_current_period_alignment_is_only_for_reuters_and_filters_run_on_file_dates(session, settings):
+    """「當期」官價每天一個數歸到月初：只對路透做。別的來源把公佈日寫進來的照舊拒絕，不會被悄悄歸到公佈日那個月。
+    錯價、0 價按文件裡的日期先去掉再歸位：月內最後一天是 0 時留前一天的正常價。"""
+    from crudelab.import_checks import screen
+    osp = [Obs("ARAB_LIGHT_OSP_ASIA", date(2026, 11, 5), -5.0)]
+    assert [o.obs_date for o in screen(session, osp, "reuters_xls")[0]] == [date(2026, 11, 1)]
+    assert [o.obs_date for o in screen(session, osp, "excel_other")[0]] == [date(2026, 11, 5)]     # 不動，入庫時拒絕
+    with pytest.raises(IngestError, match="ARAB_LIGHT_OSP_ASIA"):
+        write_observations(session, screen(session, osp, "excel_other")[0], "excel_other")
+
+    row = session.get(Series, "CN_CRUDE_IMPORTS")
+    assert row.frequency == "monthly" and row.kind != "osp"
+    row.bad_days = ["2026-10-31"]
+    session.flush()
+    points = [Obs("CN_CRUDE_IMPORTS", date(2026, 10, 30), 4800.0), Obs("CN_CRUDE_IMPORTS", date(2026, 10, 31), 1.0)]
+    kept, notes = screen(session, points, "mysteel_xls")
+    assert [(o.obs_date, o.value) for o in kept] == [(date(2026, 10, 1), 4800.0)]
+    assert any("核對過是錯價" in n for n in notes)

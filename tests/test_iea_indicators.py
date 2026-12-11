@@ -128,3 +128,34 @@ def test_model_margin_is_averaged_over_the_month_before_it_is_compared_with_ieas
         {pd.Timestamp("2026-06-01"): june, pd.Timestamp("2026-07-01"): july})      # 8 月沒過完：不出
     assert engine.compute("REF_NWE_MODEL_VS_IEA").to_dict() == pytest.approx(
         {pd.Timestamp("2026-06-01"): june - 9.5, pd.Timestamp("2026-07-01"): july - 8.0})
+
+
+def test_month_avg_with_a_parameter_and_monthly_indicators_inside_formulas(session, cfg):
+    """兩條引擎規則：
+    - month_avg 的結果記在每月 1 日；1 日是周末時輸入裡沒有這一天，和參數相乘不能因此整月沒有結果
+    - 公式裡引用月度「指標」（一期一個數）時和引用月度序列一樣：只用於自己那一期，日度的數整個月都對得上"""
+    import copy
+
+    import pandas as pd
+
+    from crudelab.indicators import IndicatorEngine
+    from crudelab.ingest import Obs, write_observations
+    from crudelab.schema import IndicatorDef
+    days = pd.bdate_range("2026-07-01", "2026-09-10")                    # 2026-08-01 是周六
+    write_observations(session, [Obs("BRENT_M1", d.date(), 80.0 + d.month) for d in days], "manual")
+    session.commit()
+    mine = copy.copy(cfg)
+    mine.indicators = {**cfg.indicators,
+                       "T_MAVG": IndicatorDef(code="T_MAVG", name_zh="月均", module="spread", unit="USD/bbl",
+                                              formula="month_avg(BRENT_M1)"),
+                       "T_MAVG_T": IndicatorDef(code="T_MAVG_T", name_zh="月均（噸）", module="spread", unit="USD/t",
+                                                formula="month_avg(BRENT_M1) * BBL_PER_T_GASOIL"),
+                       "T_VS_MAVG": IndicatorDef(code="T_VS_MAVG", name_zh="對月均", module="spread", unit="USD/bbl",
+                                                 formula="BRENT_M1 - T_MAVG")}
+    engine = IndicatorEngine(session, mine)
+    assert {str(d.date()): v for d, v in engine.compute("T_MAVG").items()} == {"2026-07-01": 87.0, "2026-08-01": 88.0}
+    per_tonne = engine.compute("T_MAVG_T")
+    assert [str(d.date()) for d in per_tonne.index] == ["2026-07-01", "2026-08-01"]     # 8 月 1 日是周六也在
+    assert per_tonne.iloc[-1] == pytest.approx(88.0 * 7.45)
+    gap = engine.compute("T_VS_MAVG")
+    assert len(gap) == len(days[days < "2026-09-01"]) and set(gap.round(6)) == {0.0}    # 7、8 月每天都有；9 月沒有月均

@@ -427,3 +427,20 @@ def test_negative_signal_weights_are_refused_m28(admin, session, cfg):
         parameters.set_value(session, module_key, -1, cfg=cfg)
     other = cfg.projection.sensitivity_parameter                       # 別的參數可以是負數
     assert parameters.set_value(session, other, -0.01, cfg=cfg).value == -0.01
+
+
+def test_pure_parameter_indicator_latest_value_ignores_versions_not_yet_in_force(session, cfg):
+    """只由參數算出來的指標（消費稅）：錄了一個下個月才生效的稅率，「最新值」仍是現在生效的那個。"""
+    from datetime import date, timedelta
+
+    from crudelab.indicators import IndicatorEngine
+    from crudelab.models import ParameterVersion
+    pure = "RM_CN_FUEL_SD_CT"
+    now = IndicatorEngine(session, cfg).summary(pure)["last_value"]
+    assert now is not None
+    for key in fx.names(cfg.indicators[pure].formula):
+        session.add(ParameterVersion(key=key, valid_from=date.today() + timedelta(days=30), value=9999.0,
+                                     created_by="t"))
+    session.commit()
+    after = IndicatorEngine(session, cfg).summary(pure)
+    assert after["last_value"] == pytest.approx(now) and after["last_date"] <= date.today().isoformat()

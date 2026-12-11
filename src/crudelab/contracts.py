@@ -122,9 +122,11 @@ def rolls_between(rule: RollRule, d0: date, d1: date) -> int:
 
 
 def roll_dates(rule: RollRule, start: date, end: date) -> list[date]:
-    """[start, end] 之間的換月日（最後交易日的下一個工作日，即新合約當上 M1 的第一天）。"""
+    """[start, end] 之間的換月日（最後交易日的下一個工作日，即新合約當上 M1 的第一天）。
+    只跳周末，不查交易所假期：曲線的日曆是算到期日用的，不等於交易日（Brent 在英國銀行假日照常交易）。
+    落在休市日的，用的地方自己對到之後第一個有數據的日子（見 rollcheck）。"""
     out: list[date] = []
-    o = front_ordinal(rule, start)
+    o = front_ordinal(rule, start) - 1       # 從上一個合約看起：start 正好是換月日（或換月前的周末）時那次換月也要算
     while True:
         first_day = last_trading_day(rule, o) + timedelta(days=1)
         while first_day.weekday() >= 5:

@@ -303,3 +303,30 @@ def test_before_start_formula():
     unit = {"x": (("CNY", 1), ("t", -1)), "y": (("USD", 1), ("t", -1))}.__getitem__
     with pytest.raises(fx.FormulaError, match="before_start 的兩個參數單位不同"):
         fx.infer_unit("before_start(x, y)", unit)
+
+
+def test_breakdown_stays_on_one_day_when_products_stop_reporting(session, cfg):
+    """長假：產品停報超過沿用上限、原油照常交易。那天沒有毛利，拆解退回最近一個有毛利的日子，
+    各項都取那一天的（原料不能是今天的、毛利是幾天前的），寫明是哪一天，加起來仍等於毛利。"""
+    from datetime import timedelta
+    spec = cfg.refineries["CN_FUEL_SD"]
+    limit = spec.definition.ffill_limit
+    obs = [Obs(code, DAY, v) for code, v in (("SD_GASOLINE_92", 8200), ("SD_DIESEL_0_BZ", 7000), ("SD_LPG", 4800),
+                                             ("SD_PETCOKE", 2400), ("SD_BITUMEN_HAIYUN", 3600),
+                                             ("PROPYLENE_CFR_CHINA", 900), ("SD_RESID_HS", 3200))]
+    obs += [Obs(code, DAY + timedelta(days=i), v + i) for code, v in (("BRENT_M1", 100), ("USDCNY", 5))
+            for i in range(limit * 5)]                                   # 原油、匯率每天都有
+    write_observations(session, obs, "manual")
+    session.commit()
+    engine = IndicatorEngine(session, cfg)
+    margins = engine.compute(spec.margin)
+    last = margins.index[-1].date()
+    later = last + timedelta(days=1)
+    assert later < DAY + timedelta(days=limit * 5 - 1)       # later 那天原油有價，產品超過沿用上限：沒有毛利
+    result = breakdown(engine, spec, later)
+    assert result["date"] == str(last)
+    values = {c["category"]: c["value"] for c in result["components"]}
+    signed = sum(c["sign"] * c["value"] for c in result["components"] if c["category"] not in ("subtotal", "total"))
+    assert signed == pytest.approx(values["total"]) == pytest.approx(float(margins.iloc[-1]))
+    assert sum(f["value"] for f in result["feeds"]) == pytest.approx(
+        next(c["value"] for c in result["components"] if c["category"] == "feed"))

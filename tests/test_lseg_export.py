@@ -459,7 +459,15 @@ def test_watch_news_pushes_new_flashes_and_stories_to_dingtalk(fake_lseg, tmp_pa
 
     monkeypatch.setattr(script, "release_reminder", lambda today, reminded: None)   # 提醒另有測試，這裡不按真實日期發
     monkeypatch.setattr(script, "in_watch_window", lambda now=None: False)
+    held, rows[:] = list(rows), []
     assert script.main(["watch-news"]) == 0 and sent == []                # 第一次：只記錄（不管時段）
+    assert "第一次運行" in capsys.readouterr().out and len(asked) == 2    # 平常日子一條都沒有：英文篩選沒結果再查一次
+    assert json.loads((tmp_path / "lseg_news_seen.json").read_text(encoding="utf-8"))["seen"] == []
+    assert script.main(["watch-news"]) == 0 and len(asked) == 2           # 記錄是空的也算跑過：不在時段就不再查
+    asked.clear()
+    (tmp_path / "lseg_news_seen.json").unlink()
+    rows[:] = held
+    assert script.main(["watch-news"]) == 0 and sent == []
     assert asked == ["IEA/M AND Language:LEN"] and "第一次運行" in capsys.readouterr().out
 
     rows[:0] = [("2026-12-11 11:31:08", "UPDATE 4-World oil market is returning to surplus, IEA says", "urn:s4"),
