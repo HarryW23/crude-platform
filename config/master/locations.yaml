@@ -29,6 +29,7 @@
 - {code: OPEC,      name_zh: 歐佩克, region: 全球}
 - {code: NON_OPEC,  name_zh: 非歐佩克, region: 全球}
 - {code: ALGERIA,     name_zh: 阿爾及利亞, region: 非洲}
+- {code: ANGOLA,      name_zh: 安哥拉, region: 非洲}
 - {code: CONGO,       name_zh: 剛果（布）, region: 非洲}
 - {code: EQ_GUINEA,   name_zh: 赤道幾內亞, region: 非洲}
 - {code: GABON,       name_zh: 加蓬, region: 非洲}

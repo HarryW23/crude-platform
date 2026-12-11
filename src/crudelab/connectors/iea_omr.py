@@ -35,7 +35,8 @@ FOOTNOTE = re.compile(r"\s+\d+$")                      # 註腳編號（前面�
 LABEL = {"supply": "iea:supply:", "target": "iea:target:", "capacity": "iea:capacity:"}
 SHEET = "IEA OPEC+ 表"
 TABLE1_SHEET = "IEA Table 1"
-DEAL_ROW = re.compile(r"^OPEC\+\s+\d+\s+in\s+Nov\s+2022\s+deal$", re.I)
+# 「OPEC+ 18 in Nov 2022 deal」；2023 年以前是「OPEC+ 19 in cut deal」「OPEC+-19 in cut deal」
+DEAL_ROW = re.compile(r"^OPEC\+[\s-]+\d+\s+in\s+(?:Nov\s+2022|cut)\s+deal$", re.I)
 DEAL_NAME = "OPEC+ in Nov 2022 deal"                   # 行名裡的國家數各期不同，去掉
 MONTHS = {m: i for i, m in enumerate(("january", "february", "march", "april", "may", "june", "july", "august",
                                        "september", "october", "november", "december"), 1)}
@@ -246,7 +247,8 @@ MONTH_YEAR = re.compile(r"\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s*
 TABLE1_TOLERANCE = 0.15
 # OPEC+ 表的一行：行名 + 數字。行名可能貼著一位註腳編號（Iran4）；
 # 「Total OPEC-8」「OPEC+ 17 in Nov 2022 deal」裡的數字是行名的一部分
-ROW_PDF = re.compile(r"^(OPEC\+\s+\d+\s+in\s+Nov\s+2022\s+deal|[A-Za-z][A-Za-z+\- ]*?(?:-\d)?)\d?\s+(-?\s*\d.*)$")
+ROW_PDF = re.compile(r"^(OPEC\+[\s-]+\d+\s+in\s+(?:Nov\s+2022|cut)\s+deal|[A-Za-z][A-Za-z+\- ]*?(?:-(?:1\d|\d))?)\d?\s+"
+                     r"(-?\s*\d.*)$")
 
 
 def _pdf_pages(path: Path) -> list[str]:
@@ -299,10 +301,11 @@ def _table1(pages: list[str]) -> list[list]:
         found: dict[str, list[float | None]] = {}
         section = ""
         for line in lines:
-            if line in ("OECD DEMAND", "NON-OECD DEMAND", "OECD SUPPLY", "NON-OECD SUPPLY", "OPEC"):
+            if re.sub(r"\d$", "", line) in ("OECD DEMAND", "NON-OECD DEMAND", "OECD SUPPLY", "NON-OECD SUPPLY", "OPEC"):
                 section = line
                 continue
-            match = re.match(r"^(Total (?:Demand|Supply|OECD|Non-OECD|Non-OPEC|OPEC))\d?\s+(.*)$", line)
+            # 2024 年初以前「Total Non-OPEC」寫成「Total Non-OPEC Supply」，「OPEC」小標題後面貼著註腳編號
+            match = re.match(r"^(Total (?:Demand|Supply|OECD|Non-OECD|Non-OPEC|OPEC))(?: Supply)?\d?\s+(.*)$", line)
             if not match:
                 continue
             values = _numbers(match.group(2))
@@ -358,34 +361,50 @@ def _opec_plus_pdf(pages: list[str]) -> list[list] | None:
         # 2026-02 那期起多了一列環比（m-o-m change）：產量、產量、[環比、] 比目標、目標、產能、閒置產能
         with_mom = "m-o-m" in "".join(lines[start:start + 2]).replace(" ", "").lower()
         extra = 1 if with_mom else 0
+        # 2022 年的版式：產量、產量、執行率（%）、目標、產能、閒置產能、年均、同比。沒有「比目標」那一列
+        with_compliance = "compliance" in "".join(lines[start:start + 2]).lower()
         rows: dict[str, list[float | None]] = {}
         order: list[str] = []
+        odd: list[str] = []
         for line in lines[start + 1:]:
             match = ROW_PDF.match(line)
             if not match:
                 if order and "Total OPEC+" in rows:
                     break
                 continue
-            values = _numbers(match.group(2))
+            raw = match.group(2).split()
+            values = _numbers(match.group(2).replace("%", ""))
             name = _name(match.group(1))
             if len(values) < 3 or values[0] is None or values[1] is None or name in rows:
                 continue
             if with_mom and values[2] is not None and abs(values[1] - values[0] - values[2]) > 0.0151:
                 raise IeaOmrError(f"{where}：「{name}」兩個月的產量差和表裡的環比對不上（{values[0]}、{values[1]}、"
                                   f"{values[2]}）。這個文件沒有導入")
-            target = None
-            versus, goal = values[2 + extra:4 + extra] if len(values) >= 5 + extra else (None, None)
-            if versus is not None and goal is not None:     # 有目標的行至少還有產能一列；沒目標的行（伊朗等）數少
-                # 合計行的「vs Target」只算有目標的國家（不含墨西哥等）：合計行不這樣核對
-                single = not name.startswith("Total") and name != DEAL_NAME
-                if single and abs(values[1] - goal - versus) > 0.0151:
-                    raise IeaOmrError(f"{where}：「{name}」的產量 − 目標和表裡的「vs Target」對不上。這個文件沒有導入")
-                target = goal
-            # 可持續產能：只讀有目標的國家（列的位置確定）。PDF 上只有一位小數，報告頁 HTML 是兩位；
-            # 同一期兩個都傳時以 HTML 的為準（見 drop_known_capacity）。阿聯酋退出前的產能只有這裡有
-            capacity = values[4 + extra] if single and target is not None and len(values) >= 5 + extra else None
+            # 合計行的「vs Target」只算有目標的國家（不含墨西哥等），產能的小數位也不一樣：合計行只讀產量和目標
+            single = not name.startswith("Total") and name != DEAL_NAME
+            target = capacity = None
+            if with_compliance:
+                if len(raw) > 2 and raw[2].endswith("%") and len(values) >= 5:     # 有執行率的行才有目標
+                    target, capacity = values[3], values[4] if single else None
+            elif len(values) >= 5 + extra:               # 有目標的行至少還有產能一列；沒目標的行（伊朗等）數少
+                versus, goal = values[2 + extra:4 + extra]
+                if versus is not None and goal is not None:
+                    if single and abs(values[1] - goal - versus) > 0.0151:
+                        if len(values) >= 6 + extra:     # 各列都在的行對不上：表讀錯了
+                            raise IeaOmrError(f"{where}：「{name}」的產量 − 目標和表裡的「vs Target」對不上。"
+                                              "這個文件沒有導入")
+                        # 少一格的行：墨西哥有名義目標但不考核，「比目標」那一格是空的，後面的數往前挪了。只讀產量
+                        odd.append(name)
+                    else:
+                        # 可持續產能：PDF 上只有一位小數，報告頁 HTML 是兩位；同一期兩個都傳時以 HTML 的為準
+                        # （見 drop_known_capacity）。阿聯酋退出前的產能只有這裡有
+                        target, capacity = goal, values[4 + extra] if single else None
             rows[name] = [None, values[0], values[1], target, capacity]
             order.append(name)
+        if len(odd) > 2:                                 # 一兩行是墨西哥那種情況；多了就是表的列變了
+            raise IeaOmrError(f"{where}：{'、'.join(odd[:4])} 等 {len(odd)} 行的產量 − 目標"
+                              "和表裡的「vs Target」對不上，"
+                              "IEA 可能改了表的列。這個文件沒有導入")
         if "Total OPEC+" not in rows or len(order) < 15:
             raise IeaOmrError(f"{where}：只讀出 {len(order)} 行，表不完整。這個文件沒有導入")
         kinds: dict[int, tuple[str, date | None]] = {1: ("supply", months[0]), 2: ("supply", months[1]),

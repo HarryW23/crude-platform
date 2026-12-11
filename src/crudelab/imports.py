@@ -284,7 +284,12 @@ def _hold_items(session: Session, source_code: str, observations: list[Obs], pre
     對不上。預覽和入庫用同一套：入庫時人工指定了對應的列，預覽時還沒有數據可查，要在入庫前按實際要寫的數據再查一遍。
     回傳（要先核對的問題, 只是說明的提醒）。"""
     hold = _other_source_hold(session, source_code, observations)
-    hold += scale_warnings(session, observations) + consistency_warnings(session, observations)
+    hold += scale_warnings(session, observations)
+    if source_code != "iea_omr":
+        # IEA 月報不做「舊日子和庫裡差太多」這一項：那是防下載時選錯篩選條件的（Kpler 等）。月報是整張發佈的表，
+        # 讀的時候已經用表裡的合計核對過；不同期之間歷史大改是真的修訂（沙特需求改過口徑、安哥拉退出 OPEC 後
+        # 非洲供應的歸類變了），每一期各存各的，補導舊報告不該被攔
+        hold += consistency_warnings(session, observations)
     notes: list[str] = []
     if mysteel_file:
         from .connectors import mysteel

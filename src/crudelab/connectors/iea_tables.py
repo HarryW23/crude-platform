@@ -67,25 +67,41 @@ def numbers(text: str) -> list[float | None] | None:
     return out
 
 
+def _period_of(match: re.Match) -> tuple[str, str]:
+    long_quarter, quarter, month, year = match.groups()
+    if long_quarter:
+        return ("X", long_quarter)
+    if quarter:
+        return ("Q", quarter)
+    if month:
+        name, digits = month[:3].lower(), re.sub(r"\D", "", month)
+        return ("M", f"20{digits[-2:]}-{MONTHS.index(name) + 1:02d}")
+    return ("Y", year)
+
+
 def periods(line: str) -> list[tuple[str, str]] | None:
     """表頭那一行 → [(種類, 標準寫法)]：("Q", "1Q26")、("M", "2026-05")、("Y", "2025")、("X", …) 是不要的列。
     不是表頭回 None。前面可以有「$/bbl」「mb/d」這樣的單位。"""
-    squeezed = re.sub(r"[^A-Za-z0-9-]", "", re.sub(r"^\s*(\$/bbl|mb/d)", "", line))
+    body = re.sub(r"^\s*(\$/bbl|mb/d)", "", line)
+    tokens = [re.sub(r"[^A-Za-z0-9-]", "", t) for t in body.split()]
+    if len(tokens) >= 5 and all(PERIOD.fullmatch(t) for t in tokens):
+        # 每一格本來就分得開（2019 1Q20 … 4Q20 2020）：逐格認。擠在一起認的話「4Q20 2020」會被看成 4Q2020 + 20
+        squeezed_tokens: list[str] | None = tokens
+    else:
+        squeezed_tokens = None
+    squeezed = re.sub(r"[^A-Za-z0-9-]", "", body)
     out, pos = [], 0
+    if squeezed_tokens is not None:
+        for token in squeezed_tokens:
+            match = PERIOD.fullmatch(token)
+            assert match is not None
+            out.append(_period_of(match))
+        return out
     for match in PERIOD.finditer(squeezed):
         if match.start() != pos:
             return None
         pos = match.end()
-        long_quarter, quarter, month, year = match.groups()
-        if long_quarter:
-            out.append(("X", long_quarter))
-        elif quarter:
-            out.append(("Q", quarter))
-        elif month:
-            name, digits = month[:3].lower(), re.sub(r"\D", "", month)
-            out.append(("M", f"20{digits[-2:]}-{MONTHS.index(name) + 1:02d}"))
-        else:
-            out.append(("Y", year))
+        out.append(_period_of(match))
         if pos < len(squeezed) and squeezed[pos].isdigit() and not PERIOD.match(squeezed, pos):
             pos += 1  # 月份後面的註腳編號（Jun2026³ 抽成 Jun20263）
     return out if pos == len(squeezed) and len(out) >= 5 else None
@@ -100,6 +116,8 @@ def read_table(table: Table, pages: list[str]) -> dict[str, dict[str, float]] | 
         # 表頭從表的標題那一行往後找：正文頁上標題前面還有圖的座標軸（Jan-21 Jan-22 …），樣子也像表頭
         top = next((i for i, line in enumerate(lines) if re.search(table.caption, line)), 0)
         start = next((i for i in range(top, len(lines)) if periods(lines[i])), None)
+        if start is None:           # 2024 年初以前的版式：大寫的標題印在表的下面
+            start = next((i for i in range(top) if periods(lines[i])), None)
         if start is None:
             continue
         header = periods(lines[start]) or []
@@ -170,6 +188,11 @@ RUSSIA_COLUMNS = (
     "IEA_RU_EXP_PRODUCTS",
     "IEA_RU_EXP_REVENUE",
 )
+RUSSIA_HEADER = re.compile(
+    r"^EU\nUK\+US\nT.rkiye\nChina\nIndia\nOECD Asia\nMiddle East\nAfrica\n(?:L\.|Latin )America\nOther\nUnknown\n"
+    r"Total\nCrude\nProducts$",
+    re.M,
+)
 RUSSIA_ROW = re.compile(rf"^({_MON})[a-z]*\s+(20\d\d)\s+(.*)$")
 
 
@@ -177,7 +200,10 @@ def read_russia(pages: list[str]) -> dict[str, dict[str, float]] | None:
     """Table 18 的月度行：去向 11 列 + 合計、原油、成品油（百萬桶/日）+ 出口收入（十億美元）。
     核對：合計 = 原油 + 成品油。表頭一格一行、次序固定；列數不是 15 就不讀（IEA 改了表）。"""
     for n, text in enumerate(pages, 1):
-        if not re.search(r"^Table 18: Russian Oil Exports", text, re.M):
+        # 2025 年起是後面的 Table 18；之前（2024 年起）同一張表印在正文的供應一章裡，沒有表號。
+        # 認表頭：一格一行，次序固定（EU、UK+US、Türkiye、China、India … Unknown、Total、Crude、Products）
+        cells = [line.strip() for line in text.splitlines()]
+        if not RUSSIA_HEADER.search("\n".join(cells)):
             continue
         found: dict[str, dict[str, float]] = {code: {} for code in RUSSIA_COLUMNS}
         for line in text.splitlines():
@@ -263,6 +289,11 @@ _t1["non-oecdsupply", "totalnon-opec"] = _add("IEA_SUP_NON_OPEC", "非 OPEC 石�
 _t1["opec", "crude"] = _add("IEA_SUP_OPEC_CRUDE", "OPEC 原油產量（IEA，季度）")
 _t1["opec", "ngls"] = _add("IEA_SUP_OPEC_NGL", "OPEC NGL 產量（IEA）")
 _t1["opec", "totalopec"] = _add("IEA_SUP_OPEC", "OPEC 石油供應（IEA）")
+# 2024 年初以前的行名：FSU（後來叫 Eurasia）、非 OECD 的 Americas（後來叫 Latin America）、Total Non-OPEC Supply
+for _side in ("demand", "supply"):
+    _t1[f"non-oecd{_side}", "fsu"] = _t1[f"non-oecd{_side}", "eurasia"]
+    _t1[f"non-oecd{_side}", "americas"] = _t1[f"non-oecd{_side}", "latinamerica"]
+_t1["non-oecdsupply", "totalnon-opecsupply"] = _t1["non-oecdsupply", "totalnon-opec"]
 _t1["reportedoecd", "industry"] = _add("IEA_STKCH_OECD_INDUSTRY", "OECD 商業庫存變化（IEA，季度）")
 _t1["reportedoecd", "government"] = _add("IEA_STKCH_OECD_GOVT", "OECD 政府庫存變化（IEA，季度）")
 _t1["reportedoecd", "total"] = _add("IEA_STKCH_OECD", "OECD 庫存變化合計（IEA，季度）")
@@ -272,6 +303,7 @@ _t1["reportedoecd", "totalstockch&misc"] = _add("IEA_STKCH_TOTAL", "全球庫存
 _t1["memoitems", "callonopeccrude+stockch"] = _add(
     "IEA_CALL_OPEC", "對 OPEC 原油的需求（IEA：需求 − 非 OPEC 供應 − OPEC NGL）"
 )
+_t1["memoitems", "callonopeccrude&stockchanges"] = _t1["memoitems", "callonopeccrude+stockch"]
 
 _OPEC_PLUS = {
     "algeria": ("ALGERIA", "阿爾及利亞"),
@@ -323,6 +355,7 @@ _COUNTRIES = {
     "iran": ("IRAN", "伊朗"),
 }
 _t2 = {("ofwhich", _key): _add(f"IEA_DEM_{_c}", f"{_n}石油需求（IEA）") for _key, (_c, _n) in _COUNTRIES.items()}
+_t2["ofwhich", "europefive"] = _t2["ofwhich", "europe"]  # 2022 年的寫法
 
 _PRODUCERS = {
     ("oecd", "unitedstates"): ("US", "美國"),
@@ -388,6 +421,7 @@ _runs = {
     ("", _key): _add(f"IEA_RUNS_{_c}", f"{_n}煉廠原油加工量（IEA，含未來幾個月的預估）", freq="monthly")
     for _key, (_c, _n) in _RUNS.items()
 }
+_runs["", "fsu"] = _runs["", "eurasia"]  # 2025 年初以前的行名
 
 _HUBS = {
     "nweurope": ("NWE", "西北歐"),
@@ -470,15 +504,15 @@ TABLES = [
     ),
     Table(
         "Table 1b",
-        r"^Table 1b: World Oil Production",
+        r"^\s*Table\s+1b: World Oil Production",
         _t1b,
         checks=[("IEA_WORLD_SUPPLY_FC", ("IEA_SUP_NON_OPECPLUS", "IEA_SUP_OPECPLUS"), 0.16)],
     ),
-    Table("Table 2", r"^Table 2: Summary of Global Oil Demand", _t2, stop="annualchange"),
-    Table("Table 3", r"^Table 3: World Oil Production", _t3, freq="M"),
+    Table("Table 2", r"^\s*Table\s+2: Summary of Global Oil Demand", _t2, stop="annualchange"),
+    Table("Table 3", r"^\s*Table\s+3: World Oil Production", _t3, freq="M"),
     Table(
         "Table 4",
-        r"^Table 4: OECD Industry Stocks",
+        r"^\s*Table\s+4: OECD Industry Stocks",
         _t4,
         freq="M",
         checks=[
@@ -494,7 +528,7 @@ TABLES = [
         sections=False,
         checks=[("IEA_RUNS_WORLD", ("IEA_RUNS_OECD", "IEA_RUNS_NONOECD"), 0.16)],
     ),
-    Table("Table 15", r"^Table 15: IEA Global Indicator Refining Margins", _t15, freq="M"),
+    Table("Table 15", r"^\s*Table\s+15: IEA Global Indicator Refining Margins", _t15, freq="M"),
 ]
 
 

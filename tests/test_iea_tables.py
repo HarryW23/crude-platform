@@ -73,6 +73,21 @@ Annual Change (% per annum)
 China 1.6 1.3 0.3 2.0 3.0 1.7 2.0 -7.8"""
 RUSSIA = """Table 18: Russian Oil Exports and Revenues
 EU
+UK+US
+Türkiye
+China
+India
+OECD Asia
+Middle East
+Africa
+Latin America
+Other
+Unknown
+Total
+Crude
+Products
+Export
+Revenue $bn
 2025 0.3 0.0 0.8 2.4 1.8 0.0 0.3 0.4 0.2 1.0 0.1 7.4 4.8 2.6 158.3
 Mar 2026 0.1 0.0 0.5 2.4 1.7 0.0 0.3 0.5 0.2 1.2 0.3 7.1 4.6 2.5 19.0
 Apr 2026 0.1 0.0 0.5 2.0 2.5 0.0 0.4 0.5 0.2 0.8 0.3 7.3 5.0 2.2 21.4"""
@@ -132,3 +147,52 @@ def test_series_file_is_generated_from_the_table_specs(cfg):
             series = cfg.series[code]
             assert series.vintaged and series.frequency == ("quarterly" if spec.freq == "Q" else "monthly"), code
     assert all(cfg.series[code].frequency == "monthly" for code in T.RUSSIA_COLUMNS if code in T.SERIES)
+
+
+# ------------------------------ 2022–2025 年的舊版式（數字取自真實報告） ------------------------------
+
+def test_period_header_with_a_quarter_right_before_a_year_is_read_cell_by_cell():
+    """「4Q20 2020」擠在一起認會被看成 4Q2020 + 20，整張表就讀不出來（2022-01 那期的 Table 2）：各格分得開時逐格認。"""
+    from crudelab.connectors.iea_tables import periods
+    header = "2019 1Q20 2Q20 3Q20 4Q20 2020 1Q21 2Q21 3Q21 4Q21 2021 1Q22 2Q22 3Q22 4Q22 2022"
+    assert [p for _, p in periods(header) or []] == header.split()
+    assert [k for k, _ in periods(header) or []].count("Q") == 12
+    # 拆開的照舊
+    assert periods("2020 2021 1Q22 2Q22 3Q22 4Q22 2022 1Q 23 2Q23 3Q23 4Q23 2023 1Q24")[7] == ("Q", "1Q23")
+
+
+def test_table_1_rows_under_their_older_names_and_the_caption_printed_below():
+    """2024 年初以前：FSU（後來叫 Eurasia）、非 OECD 的 Americas（Latin America）、Total Non-OPEC Supply、
+    Call on OPEC crude & stock changes；大寫的標題印在表的下面，表頭要回頭找。"""
+    from crudelab.connectors import iea_tables
+    page = "\n".join([
+        "Table 1: World Oil Supply and Demand",
+        "2020 2021 1Q22 2Q22 3Q22 4Q22 2022 1Q 23 2Q23 3Q23 4Q23 2023 1Q24 2Q24 3Q24 4Q24 2024",
+        "NON-OECD DEMAND",
+        "FSU 4.6 4.9 4.8 4.8 5.1 5.1 4.9 4.9 4.9 5.0 4.9 4.9 4.8 4.8 5.0 5.0 4.9",
+        "Americas                  5.4 6.0 6.0 6.2 6.4 6.3 6.2 6.2 6.3 6.5 6.4 6.3 6.3 6.4 6.5 6.5 6.4",
+        "NON-OECD SUPPLY",
+        "FSU                            13.5 13.8 14.4 13.4 13.7 14. 1 13.9 14.1 13.8 13.6 13.8 13.8 13.6 13.7 13.7 13.8 13.7",  # noqa: E501
+        "Total Non-OPEC Supply 64.4 64.9 66.2 65.9 67.2 67.7 66.8 68.1 68.6 69.6 70.0 69.1 69.5 70.4 70.8 70.8 70.4",
+        "Memo items:",
+        "Call on OPEC crude & stock changes6 22.2 27.3 27.7 26.9 27.4 27. 2 27.3 26.7 27.8 27.8 26.5 27.2 26.7 26.8 27.3 27.3 27.0",  # noqa: E501
+        "WORLD OIL SUPPLY AND DEMAND"])
+    found = iea_tables.read_table(iea_tables.TABLES[0], [page])
+    assert found["IEA_DEM_EURASIA"]["1Q23"] == 4.9 and found["IEA_DEM_LATAM"]["2Q22"] == 6.2
+    assert found["IEA_SUP_EURASIA"]["4Q22"] == 14.1 and found["IEA_SUP_NON_OPEC"]["4Q24"] == 70.8
+    assert found["IEA_CALL_OPEC"]["4Q22"] == 27.2
+
+
+def test_russian_exports_table_printed_in_the_supply_chapter_before_it_became_table_18():
+    """2024 年的報告裡這張表在正文裡、沒有表號：按表頭認（一格一行，次序固定）。表頭次序不對就不讀。"""
+    from crudelab.connectors.iea_tables import read_russia
+    head = ["EU", "UK+US", "Türkiye", "China", "India", "OECD Asia", "Middle East", "Africa", "L.America", "Other",
+            "Unknown", "Total", "Crude", "Products", "Export", "Revenue $bn"]
+    rows = ["Jul 2024 0.4 0.0 0.8 2.3 1.9 0.0 0.3 0.4 0.2 0.7 0.2 7.3 4.6 2.7 16.9",
+            "Aug 2024 0.3 0.0 0.6 2.1 1.7 0.1 0.2 0.4 0.2 0.7 0.7 7.0 4.4 2.7 15.3",
+            "M-o-M chg -0.1 0.0 -0.2 -0.2 -0.3 0.0 -0.1 0.0 0.0 0.1 0.5 -0.3 -0.3 0.0 -1.6",
+            "Russian Oil Exports (mb/d)"]
+    found = read_russia(["\n".join(["Oil Market Report Supply", *head, *rows])])
+    assert found["IEA_RU_EXP_INDIA"] == {"2024-07": 1.9, "2024-08": 1.7} and found["IEA_RU_EXP_TOTAL"]["2024-08"] == 7.0
+    swapped = [*head[:3], "India", "China", *head[5:]]
+    assert read_russia(["\n".join([*swapped, *rows])]) is None

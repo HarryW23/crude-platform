@@ -31,6 +31,10 @@ series:
      unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:supply:Total OPEC-8"]}
   - {code: IEA_CRUDE_PROD_OPEC9, name_zh: "OPEC 有配額的成員國合計（含阿聯酋，2026-05 以前的報告）原油產量（IEA）", commodity: CRUDE_SUPPLY, location: OPEC, kind: flow,
      unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:supply:Total OPEC-9"]}
+  - {code: IEA_CRUDE_PROD_ANGOLA, name_zh: "安哥拉（2024-01 退出 OPEC 前的報告才有）原油產量（IEA）", commodity: CRUDE_SUPPLY, location: ANGOLA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:supply:Angola"]}
+  - {code: IEA_CRUDE_PROD_OPEC10, name_zh: "OPEC 有配額的成員國合計（含安哥拉、阿聯酋，2024-01 以前的報告）原油產量（IEA）", commodity: CRUDE_SUPPLY, location: OPEC, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:supply:Total OPEC-10"]}
   - {code: IEA_CRUDE_PROD_IRAN, name_zh: "伊朗原油產量（IEA）", commodity: CRUDE_SUPPLY, location: IRAN, kind: flow,
      unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:supply:Iran"]}
   - {code: IEA_CRUDE_PROD_LIBYA, name_zh: "利比亞原油產量（IEA）", commodity: CRUDE_SUPPLY, location: LIBYA, kind: flow,
@@ -80,6 +84,10 @@ series:
      unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:target:Total OPEC-8"]}
   - {code: IEA_TARGET_OPEC9, name_zh: "OPEC 有配額的成員國合計（含阿聯酋，2026-05 以前的報告）Implied Target（IEA）", commodity: CRUDE_SUPPLY, location: OPEC, kind: flow,
      unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:target:Total OPEC-9"]}
+  - {code: IEA_TARGET_ANGOLA, name_zh: "安哥拉（2024-01 退出 OPEC 前的報告才有）Implied Target（IEA）", commodity: CRUDE_SUPPLY, location: ANGOLA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:target:Angola"]}
+  - {code: IEA_TARGET_OPEC10, name_zh: "OPEC 有配額的成員國合計（含安哥拉、阿聯酋，2024-01 以前的報告）Implied Target（IEA）", commodity: CRUDE_SUPPLY, location: OPEC, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:target:Total OPEC-10"]}
   - {code: IEA_TARGET_AZERBAIJAN, name_zh: "阿塞拜疆Implied Target（IEA）", commodity: CRUDE_SUPPLY, location: AZERBAIJAN, kind: flow,
      unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:target:Azerbaijan"]}
   - {code: IEA_TARGET_KAZAKHSTAN, name_zh: "哈薩克斯坦Implied Target（IEA）", commodity: CRUDE_SUPPLY, location: KAZAKHSTAN, kind: flow,
@@ -117,6 +125,8 @@ series:
      unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:capacity:Total OPEC-8"]}
   - {code: IEA_CAPACITY_OPEC9, name_zh: "OPEC 有配額的成員國合計（含阿聯酋，2026-05 以前的報告）可持續產能（IEA）", commodity: CRUDE_SUPPLY, location: OPEC, kind: flow,
      unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:capacity:Total OPEC-9"]}
+  - {code: IEA_CAPACITY_ANGOLA, name_zh: "安哥拉（2024-01 退出 OPEC 前的報告才有）可持續產能（IEA）", commodity: CRUDE_SUPPLY, location: ANGOLA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:capacity:Angola"]}
   - {code: IEA_CAPACITY_IRAN, name_zh: "伊朗可持續產能（IEA）", commodity: CRUDE_SUPPLY, location: IRAN, kind: flow,
      unit: kb/d, frequency: monthly, module: balance, provider: agency, vintaged: true, aliases: ["iea:capacity:Iran"]}
   - {code: IEA_CAPACITY_LIBYA, name_zh: "利比亞可持續產能（IEA）", commodity: CRUDE_SUPPLY, location: LIBYA, kind: flow,

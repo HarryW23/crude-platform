@@ -395,3 +395,74 @@ def test_pdf_capacity_never_overrides_the_page_of_the_same_edition(session, sett
     commit_batch(session, again["batch_id"])
     assert saudi() == 12110.0                                                        # 再傳 PDF 不會蓋回去
     assert [v.value for v in effective_versions(session, "OPEC_CAPACITY_SAUDI")] == [12110.0]
+
+
+# ------------------------------ OPEC+ 表 2022、2023 年的版式（數字取自真實報告） ------------------------------
+
+def _old_opec_plus(header, rows):
+    return ["\n".join(["OPEC+ Crude Oil Production1", "(million barrels per day)", *header, *rows])]
+
+
+def test_pdf_opec_plus_table_2022_layout_with_a_compliance_column():
+    """2022 年：產量、產量、執行率（%）、目標、產能、閒置、年均、同比。沒有「比目標」；有執行率的行才有目標。
+    安哥拉還是成員（OPEC-10），協議那一行寫作「OPEC+-19 in cut deal」。"""
+    rows = ["Algeria 0.96 0.97 92% 0.96 0.99 0.02 0.91 0.01", "Angola 1.11 1.15 278% 1.39 1.17 0.02 1.12 -0.15",
+            "Congo 0.26 0.28 155% 0.30 0.29 0.01 0.27 -0.03", "Equatorial Guinea 0.07 0.10 245% 0.12 0.12 0.02 0.10 -0.01",  # noqa: E501
+            "Gabon 0.19 0.21 -135% 0.17 0.21 -0.01 0.18 -0.02", "Iraq 4.25 4.28 90% 4.24 4.82 0.54 4.03 -0.02",
+            "Kuwait 2.53 2.55 103% 2.56 2.78 0.23 2.42 0.00", "Nigeria 1.29 1.21 380% 1.67 1.53 0.32 1.31 -0.18",
+            "Saudi Arabia 9.89 10.01 101% 10.02 12.22 2.21 9.12 -0.09", "UAE 2.86 2.88 102% 2.89 4.03 1.15 2.72 -0.14",
+            "Total OPEC-10 23.41 23.64 128% 24.30 28.15 4.52 22.19 -0.62", "Iran3 2.47 2.50 3.80 1.30 2.42 0.42",
+            "Libya3 1.14 1.05 1.23 0.18 1.15 0.79", "Venezuela3 0.78 0.80 0.81 0.01 0.61 0.08",
+            "Total OPEC 27.80 27.99 34.00 6.01 26.36 0.68", "Azerbaijan 0.59 0.60 189% 0.65 0.60 0.00 0.59 -0.01",
+            "Kazakhstan 1.66 1.67 23% 1.56 1.69 0.02 1.52 0.02", "Mexico4 1.67 1.64 1.75 1.69 0.05 1.67 0.01",
+            "Oman 0.78 0.80 111% 0.80 0.87 0.08 0.75 -0.01", "Russia 9.96 9.95 107% 10.02 10.23 0.28 9.61 0.19",
+            "Others5 0.89 0.89 218% 1.01 0.93 0.04 0.89 -0.05", "Total Non-OPEC 15.55 15.55 110% 15.79 16.01 0.46 15.04 0.15",  # noqa: E501
+            "OPEC+-19 in cut deal4 37.29 37.55 121% 38.34 42.47 4.93 35.56 -0.48",
+            "Total OPEC+ 43.35 43.54 50.01 6.47 41.40 0.83"]
+    header = ["Nov 2021 Dec 2021 December Dec 2021 Sustainable Spare Cap 2021 Avg Chg vs",
+              "Supply Supply Compliance Target Capacity2 vs Dec Production 2020 Output"]
+    grid = iea_omr._opec_plus_pdf(_old_opec_plus(header, rows))
+    got = {r[0]: r[1:] for r in grid[1:]}
+    assert grid[0] == [None, "2021-11", "2021-12"]
+    assert got["iea:supply:Angola"] == [1110.0, 1150.0] and got["iea:target:Angola"] == [None, 1390.0]
+    assert got["iea:target:Saudi Arabia"] == [None, 10020.0] and got["iea:capacity:Saudi Arabia"] == [None, 12220.0]
+    assert got["iea:supply:Total OPEC-10"] == [23410.0, 23640.0] and got["iea:target:Total OPEC-10"] == [None, 24300.0]
+    assert got["iea:supply:OPEC+ in Nov 2022 deal"] == [37290.0, 37550.0]       # 協議那一行：國家數各期不同，同一條序列
+    assert "iea:target:Iran" not in got and "iea:target:Mexico" not in got       # 沒有執行率的行：沒有目標
+    assert "iea:capacity:Total OPEC-10" not in got                               # 合計的產能不讀
+
+
+def test_pdf_opec_plus_table_2023_layout_where_mexico_has_a_target_but_no_gap():
+    """2023 年：產量、產量、比目標、目標、產能、閒置。墨西哥有名義目標但不考核，「比目標」那一格是空的，後面的數
+    往前挪了一格：這一行只讀產量，別的行照常。這樣的行多了（列真的變了）才整個拒收。"""
+    rows = ["Algeria 1.02 1.01 0.00 1.01 1.0 0.0", "Angola 1.09 1.09 -0.37 1.46 1.2 0.1", "Congo 0.26 0.25 -0.06 0.31 0.3 0.0",  # noqa: E501
+            "Equatorial Guinea 0.06 0.06 -0.06 0.12 0.1 0.0", "Gabon 0.19 0.18 0.00 0.18 0.2 0.0",
+            "Iraq 4.46 4.45 0.02 4.43 4.7 0.3", "Kuwait 2.68 2.66 -0.02 2.68 2.8 0.1", "Nigeria 1.15 1.23 -0.51 1.74 1.4 0.1",  # noqa: E501
+            "Saudi Arabia 10.48 10.48 0.00 10.48 12.2 1.7", "UAE 3.29 3.23 0.21 3.02 4.1 0.9",
+            "Total OPEC-10 24.68 24.64 -0.78 25.42 28.0 3.3", "Iran4 2.72 2.72 3.8", "Libya4 1.15 1.17 1.2 0.0",
+            "Venezuela4 0.68 0.66 0.8 0.1", "Total OPEC 29.23 29.19 33.7 3.5", "Azerbaijan 0.55 0.55 -0.14 0.68 0.6 0.0",  # noqa: E501
+            "Kazakhstan 1.68 1.68 0.06 1.63 1.7 0.0", "Mexico5 1.61 1.65 1.75 1.7 0.0", "Oman 0.84 0.84 0.00 0.84 0.9 0.0",  # noqa: E501
+            "Russia 9.80 9.77 -0.71 10.48 10.2", "Others6 0.84 0.85 -0.20 1.06 0.9 0.1",
+            "Total Non-OPEC 15.31 15.34 -0.99 16.44 15.9 0.2", "OPEC+ 19 in cut deal4 38.38 38.33 -1.77 40.10 42.2 3.5",
+            "Total OPEC+ 44.54 44.53 49.6 3.6"]
+    header = ["Nov 2022 Dec 2022 Dec Prod vs Dec 2022 Sustainable Eff Spare Cap", "Supply Supply Target Target Capacity2 vs Dec3"]  # noqa: E501
+    got = {r[0]: r[1:] for r in iea_omr._opec_plus_pdf(_old_opec_plus(header, rows))[1:]}
+    assert got["iea:supply:Mexico"] == [1610.0, 1650.0] and "iea:target:Mexico" not in got
+    assert got["iea:target:Russia"] == [None, 10480.0] and got["iea:capacity:UAE"] == [None, 4100.0]
+    broken = [r.replace(" 0.00 1.01 ", " 0.30 1.01 ").replace(" 0.02 4.43 ", " 0.42 4.43 ").replace(" -0.02 2.68 ", " 0.5 2.68 ")  # noqa: E501
+              for r in rows]
+    with pytest.raises(iea_omr.IeaOmrError, match="「Algeria」的產量 − 目標和表裡的「vs Target」對不上"):
+        iea_omr._opec_plus_pdf(_old_opec_plus(header, broken))                    # 各列都在的行對不上：照舊拒收
+
+
+def test_an_older_report_whose_history_was_later_revised_is_not_held(session, settings):
+    """補導舊月報不被「舊日子和庫裡差太多」攔住：那一項是防下載時選錯篩選條件的。月報各期之間歷史大改是真的修訂，
+    每一期各存各的。"""
+    from crudelab.imports import _hold_items
+    from crudelab.ingest import Obs, write_observations
+    months = [date(2021, m, 1) for m in range(1, 13)]
+    write_observations(session, [Obs("IEA_DEM_SAUDI", d, 3.6, vintage=date(2025, 1, 15)) for d in months], "iea_omr")
+    session.commit()
+    older = [Obs("IEA_DEM_SAUDI", d, 3.0, vintage=date(2023, 1, 18)) for d in months]          # 差 17%
+    assert _hold_items(session, "iea_omr", older, [], settings.data_dir / "x.pdf", False)[0] == []
+    assert any("普遍相差" in w for w in _hold_items(session, "manual", older, [], settings.data_dir / "x.xlsx", False)[0])  # noqa: E501
