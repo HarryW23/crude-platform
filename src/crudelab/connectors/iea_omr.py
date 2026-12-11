@@ -47,6 +47,10 @@ class IeaOmrError(ValueError):
     pass
 
 
+class Table1Missing(IeaOmrError):
+    """PDF 裡沒有讀得出來的 Table 1（不是完整月報，或者那一頁是圖片）。"""
+
+
 def is_omr_page(path: Path) -> bool:
     if path.suffix.lower() not in (".html", ".htm"):
         return False
@@ -345,7 +349,7 @@ def _table1(pages: list[str]) -> list[list]:
                                       f"{sum(v for v in got if v is not None):.1f}，對不上。這個文件沒有導入")
         pad: list[float | None] = [None] * (len(header) - len(supply))
         return [[None, *header], ["iea:table1:Total Demand", *demand], ["iea:table1:Total Supply", *supply, *pad]]
-    raise IeaOmrError("這個 PDF 裡沒有找到 Table 1（WORLD OIL SUPPLY AND DEMAND）。要的是 IEA 月報的完整 PDF"
+    raise Table1Missing("這個 PDF 裡沒有找到 Table 1（WORLD OIL SUPPLY AND DEMAND）。要的是 IEA 月報的完整 PDF"
                       "（報告頁上的 Download PDF，發佈三個月後公開）")
 
 
@@ -425,8 +429,16 @@ def read_pdf(path: Path) -> dict[str, list[list]]:
     """{工作表名: 格子}：Table 1（全球需求、供應，分季度）和 OPEC+ 表（產量、目標）。"""
     from . import iea_tables
     pages = _pdf_pages(path)
-    table1 = _table1(pages)
-    out = {TABLE1_SHEET: table1}
+    out: dict[str, list[list]] = {}
+    table1: list[list] | None = None
+    missing: Table1Missing | None = None
+    try:
+        table1 = _table1(pages)
+        out[TABLE1_SHEET] = table1
+    except Table1Missing as exc:
+        # 2022-08 那期的更正版（Corrigendum）：Table 1 那一頁是貼上去的圖片，沒有文字。別的表照常讀，
+        # 這一期沒有全球需求、供應（導入預覽裡會說明）；一張表都讀不出來才算不是完整月報
+        missing = exc
     opec_plus = _opec_plus_pdf(pages)
     if opec_plus is not None:
         out[SHEET] = opec_plus
@@ -435,8 +447,10 @@ def read_pdf(path: Path) -> dict[str, list[list]]:
     except iea_tables.TableError as exc:
         raise IeaOmrError(str(exc)) from None
     # Table 1 的全球供應只到已經過去的季度；Table 1b（2026-05 那期起）有以後各季度的：補上
+    if missing is not None and opec_plus is None and not more:
+        raise missing
     forecast = next((row for row in more.get("IEA Table 1b", [])[1:] if row[0] == "IEA_WORLD_SUPPLY_FC"), None)
-    if forecast is not None:
+    if forecast is not None and table1 is not None:
         by_period = dict(zip(more["IEA Table 1b"][0][1:], forecast[1:], strict=True))
         supply = table1[2]
         for i, period in enumerate(table1[0][1:], 1):

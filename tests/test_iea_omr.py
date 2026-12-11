@@ -527,3 +527,17 @@ def test_a_row_name_whose_first_letter_was_split_onto_its_own_line_is_rejoined()
     assert "\nAzerbaijan 0.49 0.49 -0.19 0.68 0.5 0.0\nKazakhstan" in iea_omr._rejoin(text)
     untouched = "mb/d\nA\n2020 2021\nB\nRussia 9.5\nTotal\nsupply rose"          # 不是「單個大寫字母 + 小寫開頭」的不動
     assert iea_omr._rejoin(untouched) == untouched
+
+
+def test_pdf_whose_table_1_page_is_a_picture_still_imports_the_other_tables(session, settings):
+    """2022-08 那期的更正版：Table 1 那一頁是貼上去的圖片，抽不出文字。別的表照常導入，預覽裡說明這一期沒有
+    全球需求、供應；一張表都讀不出來的 PDF 照舊拒收。"""
+    picture = ["Tables", "Table 1: World Oil Supply And Demand"]
+    preview = preview_file(session, settings, omr_pdf(table1=picture), "12AUG2026_OilMarketReport_Corrigendum.pdf",
+                           "auto")
+    assert preview["source_code"] == "iea_omr" and preview["vintage"] == "2026-08-12"
+    assert any("Table 1（全球供需平衡表）讀不出來" in w for w in preview["warnings"])
+    sheets = {s["name"] for s in preview["sheets"]}
+    assert "IEA OPEC+ 表" in sheets and "IEA Table 1" not in sheets
+    with pytest.raises(ImportFlowError, match="沒有找到 Table 1"):
+        preview_file(session, settings, omr_pdf(table1=picture, opec_plus=["no table here"]), "x.pdf", "iea_omr")

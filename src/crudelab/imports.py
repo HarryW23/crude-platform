@@ -413,6 +413,10 @@ def preview_file(session: Session, settings: Settings, content: bytes, filename:
         warnings.append(_conflict_warning(conflicts))
     if cover_note:
         warnings.append(cover_note)
+    if source_code == "iea_omr" and stored.suffix.lower() == ".pdf" and not any(
+            p.name == "IEA Table 1" for p in previews):
+        warnings.append("這一期的 Table 1（全球供需平衡表）讀不出來：那一頁在 PDF 裡是圖片，沒有文字。"
+                        "這一期不導入全球需求、供應和分地區的供需；其他表照常導入")
     older = _older_report(session, observations, vintage)
     if older:
         warnings.append(older)
