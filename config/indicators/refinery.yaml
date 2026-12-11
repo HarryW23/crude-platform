@@ -84,9 +84,13 @@
    formula: "LZ_SD_GM_GASOLINE", notes: 分產品看地煉賺虧在哪：綜合利潤 ≈ 0.34 × 汽油毛利 + 0.44 × 柴油毛利（2019–2026，R² 0.74）}
 - {code: REF_SD_GM_DIESEL_LZ, name_zh: 隆眾山東地煉柴油煉油毛利, module: refinery, group: 山東地煉利潤對照, unit: CNY/t,
    formula: "LZ_SD_GM_DIESEL"}
+- {code: REF_SD_MODEL_WEEK, name_zh: 平台山東地煉毛利（周五至周四均值）, module: refinery, group: 山東地煉利潤對照, unit: CNY/t,
+   formula: "week_avg_fri_thu(RM_CN_FUEL_SD_MARGIN)", hidden: true,
+   notes: 按隆眾的統計周期折成周度（記在周日），用來和隆眾的周度利潤比}
 - {code: REF_SD_MODEL_VS_LZ, name_zh: 平台山東地煉毛利 − 隆眾綜合利潤, module: refinery, group: 山東地煉利潤對照, unit: CNY/t,
-   ffill_limit: 7, formula: "RM_CN_FUEL_SD_MARGIN - LZ_SD_TEAPOT_PROFIT",
-   notes: 正 = 平台算得比隆眾高。差距穩定就說明模型的漲跌可信}
+   ffill_limit: 0, formula: "REF_SD_MODEL_WEEK - LZ_SD_TEAPOT_PROFIT",
+   notes: "正 = 平台算得比隆眾高。差距穩定就說明模型的漲跌可信。隆眾是上周五到本周四的均值、記在周日，
+     所以平台這邊取同一周的均值（原來拿周日當天的值比，錯開了三天，周變化的相關被壓到 0.3 左右；對齊後約 0.75）"}
 
 # ---------- 化工價差 ----------
 - {code: SPR_PXN, name_zh: PX − 石腦油（PXN）, module: refinery, group: 化工價差, unit: USD/t,

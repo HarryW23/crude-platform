@@ -163,15 +163,36 @@ def test_attribution_api(sites, session):
 
 
 def test_longzhong_profit_is_shown_next_to_the_model_but_feeds_no_signal(session, cfg):
-    """隆眾的周度地煉利潤只作對照：有「平台 − 隆眾」的差，但不進任何方向信號。"""
+    """隆眾的周度地煉利潤只作對照：有「平台 − 隆眾」的差，但不進任何方向信號。
+    隆眾是上周五到本周四的均值、記在周日：平台這邊取同一周的均值去比，不是周日那一天的值。"""
     from datetime import timedelta
-    put(session, SD_PRICES)
-    write_observations(session, [Obs("LZ_SD_TEAPOT_PROFIT", DAY - timedelta(days=2), -364.46)], "manual")  # 兩天前
+    friday = date(2026, 9, 4)
+    assert friday.weekday() == 4
+    days = [friday + timedelta(days=i) for i in range(9)]                 # 周五到下周六：最後兩天是沒過完的一周
+    write_observations(session, [Obs(code, d, v + (i * 10 if code == "SD_GASOLINE_92" else 0))
+                                 for i, d in enumerate(days) for code, v in SD_PRICES.items()], "manual")
+    sunday = friday + timedelta(days=9)
+    write_observations(session, [Obs("LZ_SD_TEAPOT_PROFIT", sunday, -364.46)], "manual")
     session.commit()
     engine = IndicatorEngine(session, cfg)
-    margin = engine.value_at("RM_CN_FUEL_SD_MARGIN", DAY)
-    assert engine.value_at("REF_SD_MODEL_VS_LZ", DAY) == pytest.approx(margin + 364.46)
+    margins = engine.compute("RM_CN_FUEL_SD_MARGIN")
+    week = margins[(margins.index >= str(friday)) & (margins.index <= str(friday + timedelta(days=6)))]
+    assert len(week) == 7
+    gap = engine.compute("REF_SD_MODEL_VS_LZ")
+    assert list(gap.index.date) == [sunday]                               # 只在隆眾有數的周日；沒過完的那周不出
+    assert gap.iloc[0] == pytest.approx(week.mean() + 364.46)
+    assert gap.iloc[0] != pytest.approx(margins[str(days[-1])] + 364.46)
     assert not [s.code for s in cfg.signals.values() if s.input.startswith("REF_SD_")]
+
+
+def test_week_avg_fri_thu_formula():
+    import pandas as pd
+
+    from crudelab import formula as fx
+    idx = pd.date_range("2026-09-04", periods=10)                         # 周五 09-04 到下周日 09-13
+    x = pd.Series(range(10), index=idx, dtype=float)
+    got = fx.evaluate("week_avg_fri_thu(x)", {"x": x})
+    assert got.to_dict() == {pd.Timestamp("2026-09-13"): 3.0}            # 0..6 的均值，記在周日；後面三天的周沒過完
 
 
 def test_model_shows_the_industry_reference_next_to_its_own_margin(sites, session, cfg):
