@@ -289,9 +289,12 @@ def _hold_items(session: Session, source_code: str, observations: list[Obs], pre
     if source_code == "iea_omr":
         # IEA 月報的季度表（供需平衡、分國需求）不做「舊日子和庫裡差太多」這一項：各期之間歷史大改是真的修訂
         # （沙特需求改過口徑、安哥拉退出 OPEC 後非洲供應的歸類變了），每一期各存各的，補導舊報告不該被攔。
-        # 月度表照樣查：2025-03 那期的俄羅斯出口表月份標籤整體印早了一個月，就是這一項攔下來的
+        # 月度表（庫存、各國產量、煉廠加工量、OPEC+ 表）照樣查。
+        # 俄羅斯出口表（Table 18）例外：IEA 半年後會把成品油出口整體上修 0.3–0.5（2024-01 那期對 2024-07 那期
+        # 差 12–20%），也是真的修訂；它怕的是月份標籤印錯（2025-03 那期整體早了一個月），那個在讀表時直接查
+        # （iea_tables.read_russia：最後一行必須是發佈月的前一個月），合計 = 原油 + 成品油也在那裡查
         monthly = set(session.scalars(select(Series.code).where(Series.frequency == "monthly")))
-        checked = [o for o in observations if o.series_code in monthly]
+        checked = [o for o in observations if o.series_code in monthly and not o.series_code.startswith("IEA_RU_EXP_")]
     hold += consistency_warnings(session, checked)
     notes: list[str] = []
     if mysteel_file:

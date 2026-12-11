@@ -457,24 +457,26 @@ def test_pdf_opec_plus_table_2023_layout_where_mexico_has_a_target_but_no_gap():
 
 def test_older_reports_are_only_held_for_monthly_tables(session, settings):
     """補導舊月報：季度表（供需平衡、分國需求）不被「舊日子和庫裡差太多」攔住，各期之間歷史大改是真的修訂，每一期各存各的。
-    月度表照樣查：2025-03 那期俄羅斯出口表的月份標籤印早了一個月，就是這一項攔下來的。"""
+    月度表照樣查，差一個刻度以內的不算。俄羅斯出口表例外：IEA 之後會整體上修，它的月份標籤在讀表時另查。"""
     from crudelab.imports import _hold_items
     from crudelab.ingest import Obs, write_observations
     quarters = [date(y, m, 1) for y in (2020, 2021, 2022) for m in (1, 4, 7, 10)]
     months = [date(2024, m, 1) for m in range(1, 13)]
-    write_observations(session, [Obs("IEA_DEM_SAUDI", d, 3.6, vintage=date(2025, 1, 15)) for d in quarters] +
-                       [Obs("IEA_RU_EXP_EU", d, 0.4, vintage=date(2025, 1, 15)) for d in months], "iea_omr")
+    newest = date(2025, 1, 15)
+    write_observations(session, [Obs("IEA_DEM_SAUDI", d, 3.6, vintage=newest) for d in quarters] +
+                       [Obs("IEA_PROD_US", d, 20.4, vintage=newest) for d in months] +
+                       [Obs("IEA_RU_EXP_PRODUCTS", d, 2.8, vintage=newest) for d in months], "iea_omr")
     session.commit()
     path = settings.data_dir / "x.pdf"
-    revised = [Obs("IEA_DEM_SAUDI", d, 3.0, vintage=date(2023, 1, 18)) for d in quarters]          # 差 17%
-    assert _hold_items(session, "iea_omr", revised, [], path, False)[0] == []
-    assert any("普遍相差" in w for w in _hold_items(session, "manual", revised, [], path, False)[0])
-    rounded = [Obs("IEA_RU_EXP_EU", d, 0.5, vintage=date(2024, 7, 11)) for d in months]
-    # 0.4 和 0.5 差 25%，但只差表裡的一個刻度（一位小數）：是四捨五入級別的修訂，不攔（2024-07 那期就是這樣）
-    assert _hold_items(session, "iea_omr", rounded, [], path, False)[0] == []
-    shifted = [Obs("IEA_RU_EXP_EU", d, 0.2, vintage=date(2025, 3, 13)) for d in months]
-    held = _hold_items(session, "iea_omr", shifted, [], path, False)[0]
-    assert any("IEA_RU_EXP_EU" in w and "普遍相差" in w for w in held)
+
+    def held(code, value, source="iea_omr", days=months):
+        return _hold_items(session, source, [Obs(code, d, value, vintage=date(2024, 1, 18)) for d in days], [], path,
+                           False)[0]
+    assert held("IEA_DEM_SAUDI", 3.0, days=quarters) == []                       # 季度表：差 17% 也不攔
+    assert any("普遍相差" in w for w in held("IEA_DEM_SAUDI", 3.0, "manual", quarters))     # 別的來源照攔
+    assert held("IEA_PROD_US", 20.3) == []                                       # 月度表：只差一個刻度，不攔
+    assert any("IEA_PROD_US" in w and "普遍相差" in w for w in held("IEA_PROD_US", 17.0))    # 差很多：攔
+    assert held("IEA_RU_EXP_PRODUCTS", 2.3) == []                                # 俄羅斯出口：之後整體上修過，不攔
 
 
 def test_capacity_parameter_does_not_flip_with_one_decimal_rounding_and_ignores_upload_order(session, cfg):
