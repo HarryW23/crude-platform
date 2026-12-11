@@ -251,11 +251,17 @@ ROW_PDF = re.compile(r"^(OPEC\+[\s-]+\d+\s+in\s+(?:Nov\s+2022|cut)\s+deal|[A-Za-
                      r"(-?\s*\d.*)$")
 
 
+def _rejoin(text: str) -> str:
+    """抽字有時把行名的首字母單獨拆成一行（2023-11 那期的「A」「zerbaijan 0.49 …」）：接回去。
+    只接「單獨一個大寫字母」後面跟著小寫開頭的行，別的不動。"""
+    return re.sub(r"(?m)^[ \t]*([A-Z])[ \t]*\n[ \t]*(?=[a-z])", r"\1", text)
+
+
 def _pdf_pages(path: Path) -> list[str]:
     from pypdf import PdfReader
     from pypdf.errors import PdfReadError
     try:
-        return [page.extract_text() or "" for page in PdfReader(path).pages]
+        return [_rejoin(page.extract_text() or "") for page in PdfReader(path).pages]
     except (PdfReadError, OSError, ValueError) as exc:
         raise IeaOmrError(f"PDF 打不開：{exc}") from None
 

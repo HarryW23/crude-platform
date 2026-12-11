@@ -518,3 +518,12 @@ def test_pdf_table_1_total_supply_row_with_a_stray_word():
     assert any(line.startswith("Total Supply Crude") for line in lines)
     grid = iea_omr._table1(["\n".join([*HEAD, *lines])])
     assert iea_omr._table1(["\n".join([*HEAD, *TABLE1])]) == grid
+
+
+def test_a_row_name_whose_first_letter_was_split_onto_its_own_line_is_rejoined():
+    """2023-11 那期阿塞拜疆那一行抽出來是「A」和「zerbaijan 0.49 0.49 …」兩行，行名成了認不出的 zerbaijan。"""
+    text = ("Total OPEC 28.21 28.21 33.8 4.9\nA\nzerbaijan 0.49 0.49 -0.19 0.68 0.5 0.0\n"
+            "Kazakhstan 1.62 1.63 0.08 1.55 1.7 0.0")
+    assert "\nAzerbaijan 0.49 0.49 -0.19 0.68 0.5 0.0\nKazakhstan" in iea_omr._rejoin(text)
+    untouched = "mb/d\nA\n2020 2021\nB\nRussia 9.5\nTotal\nsupply rose"          # 不是「單個大寫字母 + 小寫開頭」的不動
+    assert iea_omr._rejoin(untouched) == untouched
