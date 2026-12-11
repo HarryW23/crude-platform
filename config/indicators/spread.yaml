@@ -15,7 +15,7 @@
 #   ESPO                              直接用隆眾評估的絕對價：離岸價 ESPO_FOB，到山東的到岸價 ESPO_DES_SD（鋼聯數據）
 #   北海、西非、地中海（對即期 Brent） 當天的即期 Brent + 升貼水（升貼水本身就是對即期 Brent 評估的）
 #   美國（WTI 休斯頓、Mars、WCS）     交易月對應交割月的 WTI + 升貼水              → 計價視角 WTI_TRADE_MONTH
-#   Tupi 到中國                       Brent M1 + 到岸升貼水（近似：未按到港月對齊）
+#   Tupi 到中國                       直接用隆眾評估的山東到岸價 TUPI_DES_SD（鋼聯數據），和 ESPO 一樣
 
 # ---------- 基準價差 ----------
 - {code: SPR_BRENT_WTI, name_zh: Brent − WTI, module: spread, group: 基準價差, unit: USD/bbl,
@@ -203,7 +203,9 @@
 - {code: CIF_CN_BONNY_LIGHT, name_zh: 邦尼輕質到中國, module: spread, group: 中國到岸成本, unit: USD/bbl, ffill_limit: 3,
    formula: "OUT_BONNY_LIGHT + FRT_TD15_BBL"}
 - {code: CIF_CN_TUPI, name_zh: Tupi 到中國, module: spread, group: 中國到岸成本, unit: USD/bbl, ffill_limit: 3,
-   formula: "BRENT_M1 + TUPI_CHINA_DIFF", notes: Tupi 的升貼水本身就是到岸價，不另加運費}
+   formula: "TUPI_DES_SD",
+   notes: 隆眾評估的 Tupi 到山東的到岸價（2022-04 起），和 ESPO 同一個做法。2026-12-11 之前是「Brent M1 + 到岸升貼水
+     TUPI_CHINA_DIFF」：那條升貼水要普氏的訂閱、一直沒有數，而且 Brent 沒按到港月對齊。隆眾的價格已經按計價月算好}
 
 # ---------- 套利窗口（大於 0 = 窗口打開） ----------
 - {code: ARB_USGC_NWE, name_zh: 美灣 WTI → 西北歐, module: spread, group: 套利窗口, unit: USD/bbl, ffill_limit: 3,

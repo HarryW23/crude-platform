@@ -66,7 +66,7 @@
 
 | 代碼 | 名稱 | 單位 | 頻率 | 用到它的指標 |
 |---|---|---|---|---|
-| `BRENT_M1` | 布倫特期貨 M1 | USD/bbl | 日 | 煉廠 14、地域價差 12 |
+| `BRENT_M1` | 布倫特期貨 M1 | USD/bbl | 日 | 煉廠 14、地域價差 11 |
 | `BRENT_M2` | 布倫特期貨 M2 | USD/bbl | 日 | 地域價差 1 |
 | `BRENT_M3` | 布倫特期貨 M3 | USD/bbl | 日 | 地域價差 1 |
 | `BRENT_M4` | 布倫特期貨 M4 | USD/bbl | 日 | （目前沒有指標用到） |
@@ -159,7 +159,7 @@
 | `WTI_MEH_DIFF` | WTI 休斯頓升貼水 | USD/bbl | 日 | 地域價差 3 |
 | `MARS_DIFF` | Mars 升貼水 | USD/bbl | 日 | 地域價差 2 |
 | `WCS_HARDISTY_DIFF` | WCS（哈迪斯蒂）升貼水 | USD/bbl | 日 | 地域價差 1 |
-| `TUPI_CHINA_DIFF` | Tupi 到中國升貼水（到岸） | USD/bbl | 日 | 地域價差 1 |
+| `TUPI_CHINA_DIFF` | Tupi 到中國升貼水（到岸） | USD/bbl | 日 | （目前沒有指標用到） |
 | `SG_GASOLINE_92` | 新加坡 92# 汽油 | USD/bbl | 日 | 煉廠 4 |
 | `SG_GASOIL_10PPM` | 新加坡 10ppm 柴油 | USD/bbl | 日 | 煉廠 5 |
 | `SG_JET_KERO` | 新加坡航煤 | USD/bbl | 日 | 煉廠 5 |
@@ -334,7 +334,7 @@ WS 點折成 美元/桶 還需要 Worldscale 每年的基準費率，見下面�
 | `OMAN_DES_SD_CNY` | 阿曼 山東到岸價（人民幣） | CNY/t | 日 | 煉廠 2 |
 | `OMAN_DES_SD_SPOT` | 阿曼 山東現貨到岸價 | USD/bbl | 日 | （目前沒有指標用到） |
 | `OMAN_DES_SD_SPOT_CNY` | 阿曼 山東現貨到岸價（人民幣） | CNY/t | 日 | （目前沒有指標用到） |
-| `TUPI_DES_SD` | Tupi 山東到岸價 | USD/bbl | 日 | （目前沒有指標用到） |
+| `TUPI_DES_SD` | Tupi 山東到岸價 | USD/bbl | 日 | 地域價差 1 |
 | `TUPI_DES_SD_DIFF` | Tupi 山東到岸升貼水 | USD/bbl | 日 | 地域價差 1 |
 | `TUPI_DES_SD_CNY` | Tupi 山東到岸價（人民幣） | CNY/t | 日 | 煉廠 2 |
 | `TUPI_DES_SD_SPOT` | Tupi 山東現貨到岸價 | USD/bbl | 日 | （目前沒有指標用到） |
