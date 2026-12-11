@@ -119,7 +119,11 @@ def tool_get_values(ctx: _Ctx, code: str, last: int = 10, scenario: str | None =
         if s["roll_adjusted"]:
             out["note"] = ("chg_* 按同一組期貨合約對比，換月跳動已剔除；chg_unadjusted 裡列出的沒能剔除。"
                            "points 是連續合約的原始值，換月日會跳。")
-        out["points"] = [p for p in out["points"] if s["last_date"] is None or p["date"] <= s["last_date"]] or out["points"]
+        # 帶預測期的指標（平衡表往後有一兩年的預測）：points 給到最新一期實際值為止的最近幾個。
+        # 先截到最新實際值再取最後幾個；反過來的話最後幾個點全在未來，一個實際值都拿不到
+        past = values[values.index <= pd.Timestamp(s["last_date"])] if s["last_date"] else values
+        if len(past):
+            out["points"] = _points(past, max(1, min(int(last), 60)))
     elif values.empty:
         out["status"] = "missing_data"
     return out
@@ -451,9 +455,10 @@ def _answer_json(provider: LLMProvider, ctx: _Ctx, question: str, history_text: 
         reply = _parse(raw)
         if reply is None:                       # 不是 JSON：當作直接回答（照樣要過數字核對）
             reply = {"answer": raw.strip()}
-        if "answer" in reply:
+        if "answer" in reply and not (reply["answer"] is None and reply.get("tool")):
+            # （{"answer": null, "tool": …} 是要調工具，不是回答：不能把「None」當成回答）
             # 核對只拿歷史對話當依據，不拿 transcript：那裡面有模型自己寫進工具參數的數字，不能算「已知」
-            return _finish(provider, "json", question, history_text, str(reply["answer"]).strip(), steps)
+            return _finish(provider, "json", question, history_text, str(reply.get("answer") or "").strip(), steps)
         name, args = reply.get("tool"), reply.get("args") or {}
         if len(steps) >= MAX_STEPS:
             break

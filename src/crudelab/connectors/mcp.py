@@ -107,7 +107,7 @@ class MCPClient:
         reply = next((m for m in messages if isinstance(m, dict) and m.get("id") == message["id"]), None)
         if reply is None:
             raise MCPError(f"{self.name}沒有回覆這個請求（{method}）")
-        if "error" in reply:
+        if reply.get("error") is not None:           # 有的服務器成功時也帶 "error": null
             err = reply["error"] or {}
             raise MCPError(f"{self.name}協議錯誤 {err.get('code')}：{self._clean(err.get('message', ''))}")
         return reply.get("result") or {}
@@ -136,7 +136,7 @@ class MCPClient:
         self.open()
         result = self._send("tools/call", {"name": tool, "arguments": arguments or {}}) or {}
         if result.get("isError"):
-            text = " ".join(c.get("text", "") for c in result.get("content", []) if isinstance(c, dict))
+            text = " ".join(c.get("text", "") for c in (result.get("content") or []) if isinstance(c, dict))
             if any(h in text.lower() for h in RATE_LIMIT_HINTS):
                 raise MCPRateLimited(f"{self.name}的 {tool} 今天的調用次數到上限了，明天再試")
             raise MCPToolError(f"{self.name}的 {tool} 返回錯誤：{self._clean(text) or '（沒有說明）'}")

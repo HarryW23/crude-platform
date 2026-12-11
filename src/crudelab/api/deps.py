@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from collections.abc import Iterator
 from datetime import UTC, datetime
@@ -47,6 +48,7 @@ class AppState:
     def __init__(self, settings: Settings, site: Site):
         self.settings, self.site = settings, site
         self.config_error: str | None = None
+        self._reload_lock = threading.Lock()        # 同一時間只有一個線程重新載入：否則兩邊互相覆蓋配置和錯誤狀態
         self._fingerprint = _fingerprint(settings.config_dir)
         self._checked_at = time.monotonic()
         self._cfg = self._load()            # 啟動時配置有錯直接拋出，不帶病啟動
@@ -69,17 +71,18 @@ class AppState:
     def reload(self) -> dict:
         """立即重新載入。成功回傳同步統計；配置有錯拋 ConfigError 並保持原配置。
         數據庫出錯（同步沒寫進去）也保持原配置，並且不記下這次的文件狀態，下次檢查會再試。"""
-        fingerprint = _fingerprint(self.settings.config_dir)
-        self._checked_at = time.monotonic()
-        try:
-            self._cfg = self._load()
-        except ConfigError as exc:
-            self._fingerprint = fingerprint             # 配置本身有錯：等文件再改才重試
-            self.config_error = str(exc)
-            raise
-        self._fingerprint = fingerprint
-        self.config_error = None
-        return self._last_sync
+        with self._reload_lock:
+            fingerprint = _fingerprint(self.settings.config_dir)
+            self._checked_at = time.monotonic()
+            try:
+                self._cfg = self._load()
+            except ConfigError as exc:
+                self._fingerprint = fingerprint             # 配置本身有錯：等文件再改才重試
+                self.config_error = str(exc)
+                raise
+            self._fingerprint = fingerprint
+            self.config_error = None
+            return self._last_sync
 
     @property
     def cfg(self) -> Config:

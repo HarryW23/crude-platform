@@ -175,6 +175,12 @@ def evaluate(cfg: Config, view: MarketView, raw: pd.Series, adjusted: pd.Series,
     if end_raw is None or end_adj is None or end_day is None or not start_adj:
         out["status"] = "waiting"                          # 到期了，但數據還沒到
         return out
+    # 到期日當天的價格還沒有，也還沒有更晚的價格：多半只是當天的收盤價還沒導入，先等，不拿前幾天的舊價評分
+    # （不然第二天收盤價入庫後分數會悄悄翻過來）。之後有了更晚的價格（到期日是休市日）或過了寬限期，才用之前最近的
+    if (end_day < view.target_date and not (raw.index > pd.Timestamp(view.target_date)).any()
+            and (today - view.target_date).days <= END_TOLERANCE_DAYS):
+        out["status"] = "waiting"
+        return out
     ret = end_adj / start_adj - 1
     actual = _move(ret, band)
     out.update(status="scored", end_price=end_raw, end_date=end_day.isoformat(), **{"return": ret}, actual=actual,

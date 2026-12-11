@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, FiniteFloat
 from sqlalchemy.orm import Session
 
 from ...indicators import IndicatorEngine, Scenario
@@ -16,8 +16,8 @@ router = APIRouter(tags=["refineries"])
 
 class ScenarioRequest(BaseModel):
     on: date | None = None
-    parameters: dict[str, float] = {}        # 參數 key → 試算值
-    shifts: dict[str, float] = {}            # 序列或指標代碼 → 在其值上加的數
+    parameters: dict[str, FiniteFloat] = {}  # 參數 key → 試算值（inf / nan 不收：算出來的結果寫不成 JSON）
+    shifts: dict[str, FiniteFloat] = {}      # 序列或指標代碼 → 在其值上加的數
 
 
 def _spec(state: AppState, code: str) -> RefinerySpec:

@@ -155,7 +155,10 @@ class IndicatorEngine:
     def _shifted(self, name: str, values: pd.Series) -> pd.Series:
         """套用情境裡針對 name 的加減。"""
         out = values + self.scenario.shifts.get(name, 0.0)
-        periodic = self.cfg.has(name) and self.cfg.frequency_of(name) in PERIODIC
+        # 按期間折算只用於「一個期間一個數」的：frequency_of 取的是依賴裡最粗的頻率，每天都有值、只是引用了
+        # 月度官價的指標（例如 OUT_ARAB_LIGHT）也會被說成月度，按月折算會把區間外的日子也改掉
+        periodic = (self.cfg.has(name) and self.cfg.frequency_of(name) in PERIODIC
+                    and bool((values.index.day == 1).all()))
         for r in self.scenario.ranged:
             if r.target != name or not len(out):
                 continue
@@ -248,6 +251,10 @@ class IndicatorEngine:
         if not leaves or any(self.cfg.series[c].frequency not in PERIODIC for c in leaves):
             return None                    # 輸入裡有日度、周度序列（例如官價 + 日度價格）：結果是按天的，沒有「缺一期」
         frequency = self.cfg.frequency_of(code)
+        if frequency == "quarterly" and any(self.cfg.series[c].frequency == "monthly" for c in leaves):
+            # 月度 ÷ 季度（OECD 庫存可用天數）：結果是一個月一個數，「缺哪一期」按月看。按季度看的話，
+            # 提示會是「4 季度還不全」，季度中間那個月的暫估也對不上期間
+            frequency = "monthly"
         freq = "Q" if frequency == "quarterly" else "M"
         official = self.compute(code)
         est_engine = self.estimating()
@@ -518,6 +525,10 @@ class IndicatorEngine:
             index = pd.DatetimeIndex([])
             for name in dynamic or env:
                 index = index.union(env[name].index)
+            if fx.calls(ind.formula, "month_avg") and len(index):
+                # month_avg 的結果記在每月 1 日：1 日是周末、假期時交易日裡沒有這一天，同一條公式裡的參數
+                # （例如桶噸比）對不上，那個月就沒有結果。把每月 1 日補進對齊用的日期裡
+                index = index.union(index.to_period("M").to_timestamp().unique())
             aligned = {}
             for name, values in env.items():
                 if name in self._step:
@@ -578,7 +589,8 @@ class IndicatorEngine:
         every = self.compute(code)
         # 「最新值」只看已經發生的期間；日期在今天之後的值是預測，不算最新（as_of 視圖以 as_of 那天為今天）
         today = pd.Timestamp(self._today())
-        values = every[every.index <= today] if not every.empty and code not in self._step else every
+        # 只由參數算出來的指標（例如消費稅）也一樣：生效日期在未來的那一版還沒生效，不是現在的值
+        values = every[every.index <= today] if not every.empty else every
         missing_series, missing_params = self.missing_series(code), self.missing_parameters(code)
         if len(every):
             status = "ok"
@@ -713,7 +725,10 @@ class IndicatorEngine:
                 "contract": contracts.contract_label(target), "curve": view.curve}
         front = contracts.front_ordinal(contracts.roll_of(self.cfg.curves[view.curve]), on)
         n = target - front + 1
-        if n >= 1:
+        if n >= 1 and f"{view.curve}_M{n}" not in self.cfg.series:
+            node["note"] = (f"計價月份 {contracts.contract_label(target)} 是曲線上的 M{n}，"
+                            f"但 {view.curve} 沒有配這麼遠的月份")       # months_ahead 設得比曲線深：說明，不報錯
+        elif n >= 1:
             # 計價視角是用曲線的原始價格算的（情境對曲線月份的調整不經過它），下面也顯示原始值
             node["children"] = [self._trace_series(f"{view.curve}_M{n}", on, 0, adjust=False)]
             node["note"] = f"計價月份 {contracts.contract_label(target)}，當天是曲線上的 M{n}"

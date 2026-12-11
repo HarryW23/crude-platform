@@ -4,7 +4,12 @@ import { errorBox, esc } from "../../ui.js";
 // 對話只保存在這個瀏覽器分頁裡；關掉分頁就沒有了。伺服器只在操作日誌裡記下問了什麼、用了哪些工具。
 const KEY = "chat-turns";
 const load = () => { try { return JSON.parse(sessionStorage.getItem(KEY)) ?? []; } catch { return []; } };
-const save = (turns) => sessionStorage.setItem(KEY, JSON.stringify(turns.slice(-40)));
+// 存不下（工具結果很大，幾輪就超過瀏覽器給的容量）時從最舊的丟起，再不行就不存：不能因為存不下把剛到的回答丟掉
+const save = (turns) => {
+  for (let keep = 40; keep >= 1; keep = Math.floor(keep / 2)) {
+    try { sessionStorage.setItem(KEY, JSON.stringify(turns.slice(-keep))); return; } catch { /* 超出容量：少存幾輪再試 */ }
+  }
+};
 
 // 等回答的時候可能切到別的頁面再回來（每次回來都是重新畫的一頁），所以這三樣放在頁面之外：
 let busy = false;        // 有一題正在等回答

@@ -82,7 +82,7 @@ def create_app(settings: Settings | None = None, site: Site = "front") -> FastAP
     @app.exception_handler(HTTPException)
     async def _redacted_http_error(_request, exc: HTTPException):
         """所有錯誤回應出門前再過一遍脫敏。各處本來就不該把密鑰放進錯誤訊息，這是最後一道保險。"""
-        detail = credentials.redact(exc.detail) if isinstance(exc.detail, str) else exc.detail
+        detail = credentials.redact_any(exc.detail)          # 結構化的 detail（dict / list）裡的字串也要遮
         return JSONResponse({"detail": detail}, status_code=exc.status_code, headers=exc.headers)
     app.state.crudelab = AppState(settings, site)
     if settings.auth_enabled:

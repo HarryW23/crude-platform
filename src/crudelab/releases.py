@@ -110,7 +110,9 @@ def calendar(session: Session, cfg: Config, today: date) -> list[dict]:
             if last is not None:
                 period = add_months(month_start(last), 1)
                 st = status(cfg, code, period, today)
-                while st.state == SKIPPED and period <= month_start(today):          # 跳過不發佈的月份
+                for _ in range(12):                                   # 跳過不發佈的月份（連着幾個月不發的一路跳過去：
+                    if st.state != SKIPPED:                           # 1 月看統計局的數，下一期是 3 月，不是停在 2 月）
+                        break
                     period = add_months(period, 1)
                     st = status(cfg, code, period, today)
                 row.update(next_period=period.isoformat()[:7], **st.to_dict())

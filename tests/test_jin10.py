@@ -268,7 +268,8 @@ def test_flash_alert_rule_notifies_operators_with_the_flash_text(session, cfg, s
     status, message, _ = jobs._news(session, cfg, settings, jobs.find_job(cfg, "SYNC_JIN10_FLASH"))
     assert status == "ok" and "IEA 月報 2 條已通知（1/1 個渠道成功）" in message
     (title, body, kw), = sent
-    assert title == "IEA 月報：金十快訊 2 條" and kw["event"] == "news" and kw["channels"] is None
+    assert title == "IEA 月報：金十快訊 2 條" and kw["event"] == "news"
+    assert kw["channels"] == notifications.default_channels(cfg)          # 沒寫 notify：只發預設渠道
     assert body.splitlines() == ["12-10 17:00  IEA月报：四季度供应过剩170万桶/日",
                                  "12-10 17:00  IEA月报：预计2026年全球需求将减少270万桶/日"]
 

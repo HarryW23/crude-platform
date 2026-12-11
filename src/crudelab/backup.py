@@ -299,6 +299,25 @@ def _create(settings: Settings, cfg: Config, label: str, now: datetime | None) -
     final = target / name
     if final.exists():
         raise BackupError("同一秒已經有一份備份，請稍後再試")
+    partial = target / (name + ".partial")
+    try:                                 # 佔住臨時文件名：同一秒的另一次備份（連點兩下）拿不到，不會兩邊寫同一個文件
+        os.close(os.open(partial, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+    except FileExistsError:
+        raise BackupError("同一秒已經有一份備份在進行，請稍後再試") from None
+    try:
+        _write_archive(settings, cfg, label, now, target, partial, final)
+    finally:
+        partial.unlink(missing_ok=True)
+    try:
+        verify(final)
+    except BackupError:
+        final.unlink(missing_ok=True)
+        raise
+    return describe(final)
+
+
+def _write_archive(settings: Settings, cfg: Config, label: str, now: datetime, target: Path, partial: Path,
+                   final: Path) -> None:
     kind = database_kind(settings)
     with tempfile.TemporaryDirectory(prefix=".crudelab-backup-", dir=target) as tmp:
         stage = Path(tmp) / "stage"
@@ -324,25 +343,15 @@ def _create(settings: Settings, cfg: Config, label: str, now: datetime | None) -
                     "created_at": now.astimezone(UTC).isoformat(timespec="seconds"), "database": kind,
                     "revision": revision, "counts": counts, "secrets_included": False,
                     "files": [{"path": arc, "size": p.stat().st_size, "sha256": _sha256(p)} for p, arc in staged]}
-        partial = target / (name + ".partial")
-        try:
-            with tarfile.open(partial, "w:gz") as tar:
-                data = json.dumps(manifest, ensure_ascii=False, indent=1).encode()
-                info = tarfile.TarInfo("manifest.json")
-                info.size, info.mtime, info.mode = len(data), int(now.timestamp()), 0o600
-                tar.addfile(info, io.BytesIO(data))
-                for path, arc in staged:
-                    tar.add(path, arcname=arc, recursive=False)
-            _private(partial, 0o600)
-            os.replace(partial, final)
-        finally:
-            partial.unlink(missing_ok=True)
-    try:
-        verify(final)
-    except BackupError:
-        final.unlink(missing_ok=True)
-        raise
-    return describe(final)
+        with tarfile.open(partial, "w:gz") as tar:
+            data = json.dumps(manifest, ensure_ascii=False, indent=1).encode()
+            info = tarfile.TarInfo("manifest.json")
+            info.size, info.mtime, info.mode = len(data), int(now.timestamp()), 0o600
+            tar.addfile(info, io.BytesIO(data))
+            for path, arc in staged:
+                tar.add(path, arcname=arc, recursive=False)
+        _private(partial, 0o600)
+        os.replace(partial, final)
 
 
 # ------------------------------ 讀取與校驗 ------------------------------

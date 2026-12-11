@@ -1,6 +1,7 @@
 """數據源：狀態、手動觸發取數。"""
 from __future__ import annotations
 
+import logging
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -9,9 +10,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ...connectors import ConnectorError, ConnectorNotReady, get_connector, list_connectors
-from ...ingest import write_observations
+from ...ingest import IngestError, write_observations
 from ...models import AuditLog, DataSource, Observation, Series
 from ..deps import DB, get_actor
+
+log = logging.getLogger("crudelab.api.sources")
 
 admin_router = APIRouter(tags=["sources"])         # 只在後台
 
@@ -52,7 +55,13 @@ def pull(code: str, body: PullRequest, session: Session = DB, actor: str = Depen
     except ConnectorError as exc:      # connector 自己寫的說明，保證不含網址和密鑰
         raise HTTPException(502, str(exc)) from exc
     except Exception as exc:           # 意料之外的錯誤：不把原文給使用者（可能含請求網址），只給類型
+        log.exception("從 %s 取數時發生未預期的錯誤", code)       # 回應說「詳情見服務器日誌」：日誌裡要真的有（已脫敏）
         raise HTTPException(502, f"從 {code} 取數時發生未預期的錯誤（{type(exc).__name__}），詳情見服務器日誌") from exc
-    stats = write_observations(session, observations, code, actor=actor)
+    from ...import_checks import screen
+    observations, _ = screen(session, observations, code)       # 和文件導入同一道篩（見 jobs._pull）
+    try:
+        stats = write_observations(session, observations, code, actor=actor)
+    except IngestError as exc:
+        raise HTTPException(422, str(exc)) from exc
     session.add(AuditLog(actor=actor, action="pull", entity="data_source", entity_id=code, detail=stats))
     return stats

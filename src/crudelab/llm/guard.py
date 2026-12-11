@@ -5,12 +5,16 @@
 """
 from __future__ import annotations
 
+import math
 import re
 
 # 數字前面不能緊貼英文字母、數字、底線或小數點（CRK_US_321、M1 這類代碼裡的數字不算）；緊貼中文字的要算：
 # 中文行文不加空格（「漲至85.5美元」），用 \w 會把中文字也當成「字母」，整句的數字都漏掉。
 # 逗號只當千分位（後面正好三位數字）：「81,66和1.5」是三個數，「430,000」是一個數。
-_NUMBER = re.compile(r"(?<![A-Za-z0-9_.])[-−+]?\d+(?:,\d{3})*(?:\.\d+)?")
+# 千分位後面不能再緊跟數字（「81,100999」不是千分位寫法：拆成 81 和 100999 兩個數分別核對，不能只看 81,100）；
+# 「.85」這種省略前導零的小數、「1.5e6」這種科學記號也是數字，要核對。
+_NUMBER = re.compile(r"(?<![A-Za-z0-9_.])[-−+]?"
+                     r"(?:\d{1,3}(?:,\d{3})+(?!\d)(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)(?:[eE][-+]?\d+(?![\d.]))?")
 _ALWAYS_ALLOWED = {float(n) for n in range(0, 13)} | {100.0}     # 序數、月份、「三大機構」「100%」這類
 
 
@@ -29,6 +33,8 @@ def unknown_numbers(text: str, reference: str) -> list[str]:
     allowed = _values(reference) | _ALWAYS_ALLOWED
     allowed |= {v * 100 for v in allowed if 0 < v < 1}          # 0.25 可以寫成 25%
     rounded = {round(v, d) for v in allowed for d in (0, 1, 2)}
+    # round() 是「四捨六入五成雙」（14.5 → 14）；人寫的是四捨五入（14.5 → 15）：兩種都算對得上
+    rounded |= {math.floor(v * 10 ** d + 0.5 + 1e-9) / 10 ** d for v in allowed for d in (0, 1, 2)}
     unknown = []
     for token in _NUMBER.findall(text):
         try:

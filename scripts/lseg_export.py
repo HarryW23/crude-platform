@@ -714,7 +714,9 @@ def watch_news(queries: list[str], days: int, test: bool = False, any_time: bool
         state = json.loads(WATCH_STATE.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         state = {}
-    first_run = not state.get("seen")
+    # 「第一次」= 還沒有記錄文件。不能看 seen 是不是空的：平常日子裝好跑第一次，最近幾天沒有稿，記下的是空清單，
+    # 那樣之後每次都當第一次（不管時段地查，發佈日當天整期只記不發）
+    first_run = "seen" not in state
     seen: list[str] = list(state.get("seen") or [])
     known = set(seen)
     reminder = release_reminder(datetime.now(BEIJING).date(), state.get("reminded"))
@@ -743,7 +745,11 @@ def watch_news(queries: list[str], days: int, test: bool = False, any_time: bool
                 rows = []
             if not rows:
                 time.sleep(PAUSE_SECONDS)
-                rows = client.headlines(query, 100, start)
+                try:
+                    rows = client.headlines(query, 100, start)
+                except Fail as exc:                      # 路透一時出錯：記下來、接着查下一個，別中斷也別漏記日誌
+                    problems.append(f"{name}：{exc}")
+                    continue
             rows = [r for r in english_only(rows) if r[3] and r[2]]
             fresh = [r for r in reversed(rows) if news_key(r) not in known]     # 舊的在前
             if first_run:
