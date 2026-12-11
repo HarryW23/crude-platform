@@ -475,3 +475,35 @@ def test_older_reports_are_only_held_for_monthly_tables(session, settings):
     shifted = [Obs("IEA_RU_EXP_EU", d, 0.2, vintage=date(2025, 3, 13)) for d in months]
     held = _hold_items(session, "iea_omr", shifted, [], path, False)[0]
     assert any("IEA_RU_EXP_EU" in w and "普遍相差" in w for w in held)
+
+
+def test_capacity_parameter_does_not_flip_with_one_decimal_rounding_and_ignores_upload_order(session, cfg):
+    """PDF 上的產能只印一位小數：真值在 4.85 上下時各期在 4.8、4.9 之間跳（2024-04 那期伊拉克 4.8，前後 4.9）。
+    和前一個月的取值差不到一個刻度（100）就沿用，參數不跟著來回改；差到一個刻度、或者來了兩位小數的數才改。
+    參數只由產能序列決定，和先導哪一期、庫裡已經有哪些版本無關。"""
+    from crudelab.ingest import Obs, write_observations
+    from crudelab.parameters import effective_versions
+    points = {date(2024, 3, 1): 4800.0, date(2024, 4, 1): 4900.0, date(2024, 5, 1): 4900.0,      # 一位小數
+              date(2025, 6, 1): 4700.0,                                                           # 差到一個刻度以上
+              date(2026, 8, 1): 4870.0}                                                           # 報告頁的兩位小數
+
+    def sync(months):
+        write_observations(session, [Obs("IEA_CAPACITY_IRAQ", m, points[m], vintage=m.replace(day=15))
+                                     for m in months], "iea_omr")
+        return iea_omr.apply_capacity(session, "t")
+
+    def steps():
+        out, last = [], None
+        for v in effective_versions(session, "OPEC_CAPACITY_IRAQ"):
+            if v.value != last:
+                out.append((str(v.valid_from)[:7], v.value))
+                last = v.value
+        return out
+
+    assert sync([date(2024, 4, 1)]) == []                                    # 4900 對 4870：四捨五入，不改
+    assert steps() == [("1900-01", 4870.0)]
+    assert sync([date(2024, 3, 1)]) == []                                    # 後補更早的 4800：差 70，也不改
+    notes = sync([date(2026, 8, 1), date(2025, 6, 1), date(2024, 5, 1)])
+    assert len(notes) == 2 and "從 2025-06 起由 4870 改為 4700" in notes[0]
+    assert "從 2026-08 起由 4700 改為 4870" in notes[1]
+    assert steps() == [("1900-01", 4870.0), ("2025-06", 4700.0), ("2026-08", 4870.0)]

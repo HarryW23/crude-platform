@@ -504,14 +504,21 @@ def capacity_plan(session, observations=(),
     for code, months in sorted(_capacity_points(session, observations, vintage).items()):
         key = CAPACITY_PARAMS[code]
         versions = {v.valid_from: v.value for v in effective_versions(session, key)}
+        # 起點是有 IEA 數據之前就生效的值（配置裡的初值或人手填的），沒有就從第一個月的數開始
+        before = [versions[d] for d in sorted(versions) if d < min(months)]
+        target: float | None = before[-1] if before else None
         for month in sorted(months):
             issue, value = months[month]
+            # 參數該是多少只由這條產能序列決定（target），和庫裡已有哪些版本無關：這樣和上傳順序無關。
+            # 整百的數可能來自 PDF（只印一位小數，12.11 印成 12.1）：和前一個月的取值差不到一個刻度就沿用前一個月的，
+            # 否則真值在 4.85 上下的會在 4.8、4.9 之間來回跳，參數跟著改，都是四捨五入，不是 IEA 改了估計
+            if target is None or abs(target - value) >= (PDF_STEP if value % PDF_STEP == 0 else SAME):
+                target = value
             current = [versions[d] for d in sorted(versions) if d <= month]
             now = current[-1] if current else None
-            # 整百的數可能來自 PDF（只有一位小數，12.11 印成 12.1）：和現在的值差不到半個刻度就當成同一個數
-            if now is None or abs(now - value) >= (PDF_STEP / 2 if value % PDF_STEP == 0 else SAME):
-                plan.append((key, month, now, value, issue))
-                versions[month] = value
+            if now is None or abs(now - target) >= SAME:
+                plan.append((key, month, now, target, issue))
+                versions[month] = target
     return plan
 
 
