@@ -305,7 +305,8 @@ def _table1(pages: list[str]) -> list[list]:
                 section = line
                 continue
             # 2024 年初以前「Total Non-OPEC」寫成「Total Non-OPEC Supply」，「OPEC」小標題後面貼著註腳編號
-            match = re.match(r"^(Total (?:Demand|Supply|OECD|Non-OECD|Non-OPEC|OPEC))(?: Supply)?\d?\s+(.*)$", line)
+            match = re.match(r"^(Total (?:Demand|Supply|OECD|Non-OECD|Non-OPEC|OPEC))(?: Supply| Crude)?\d?\s+(.*)$",
+                             line)                     # 2024-03 那期抽出來是「Total Supply Crude 94.1 …」
             if not match:
                 continue
             values = _numbers(match.group(2))

@@ -507,3 +507,12 @@ def test_capacity_parameter_does_not_flip_with_one_decimal_rounding_and_ignores_
     assert len(notes) == 2 and "從 2025-06 起由 4870 改為 4700" in notes[0]
     assert "從 2026-08 起由 4700 改為 4870" in notes[1]
     assert steps() == [("1900-01", 4870.0), ("2025-06", 4700.0), ("2026-08", 4870.0)]
+
+
+def test_pdf_table_1_total_supply_row_with_a_stray_word():
+    """2024-03 那期 Total Supply 那一行抽出來是「Total Supply Crude 94.1 …」（旁邊小標題的字被併進來）：照樣認。"""
+    lines = [line.replace("Total Supply ", "Total Supply Crude ", 1) if line.startswith("Total Supply") else line
+             for line in TABLE1]
+    assert any(line.startswith("Total Supply Crude") for line in lines)
+    grid = iea_omr._table1(["\n".join([*HEAD, *lines])])
+    assert iea_omr._table1(["\n".join([*HEAD, *TABLE1])]) == grid
