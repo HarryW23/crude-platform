@@ -198,13 +198,22 @@ def consistency_warnings(session: Session, observations: list[Obs]) -> list[str]
         common = sorted(d for d in points if d in old and old[d] != 0)[:-RECENT_PERIODS]
         if len(common) < 6:
             continue
-        gap = median(abs(points[d] / old[d] - 1) for d in common)
+        # 只印一兩位小數的小數字（IEA 的表：0.5、0.6 百萬桶/日）差一個刻度就是 20%，那是四捨五入，不是篩選條件不同：
+        # 差距不超過這批數的最小刻度的，當成沒有差
+        step = 10.0 ** -max(_decimals(v) for d in common for v in (points[d], old[d]))
+        gap = median(0.0 if abs(points[d] - old[d]) <= step * 1.0001 else abs(points[d] / old[d] - 1) for d in common)
         if gap > CONSISTENCY_LIMIT:
             out.append(f"{code}（{row.name_zh}）：和庫裡已有的 {len(common)} 個相同日子比，數字普遍相差 {gap:.0%}"
                        f"（{common[0]} 到 {common[-1]}；最近 {RECENT_PERIODS} 期本來會修訂，沒算）。"
                        "舊的日子不該變這麼多，多半是下載時的篩選條件和上次不一樣（商品、區域、單位、拆分方式）。"
                        "確認之前不要導入")
     return out
+
+
+def _decimals(value: float) -> int:
+    """這個數寫出來有幾位小數（最多算 6 位）。"""
+    text = f"{value:.6f}".rstrip("0")
+    return len(text) - text.index(".") - 1
 
 
 def _amount(x: float) -> str:

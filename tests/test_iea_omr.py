@@ -469,6 +469,9 @@ def test_older_reports_are_only_held_for_monthly_tables(session, settings):
     revised = [Obs("IEA_DEM_SAUDI", d, 3.0, vintage=date(2023, 1, 18)) for d in quarters]          # 差 17%
     assert _hold_items(session, "iea_omr", revised, [], path, False)[0] == []
     assert any("普遍相差" in w for w in _hold_items(session, "manual", revised, [], path, False)[0])
-    shifted = [Obs("IEA_RU_EXP_EU", d, 0.3, vintage=date(2025, 3, 13)) for d in months]
+    rounded = [Obs("IEA_RU_EXP_EU", d, 0.5, vintage=date(2024, 7, 11)) for d in months]
+    # 0.4 和 0.5 差 25%，但只差表裡的一個刻度（一位小數）：是四捨五入級別的修訂，不攔（2024-07 那期就是這樣）
+    assert _hold_items(session, "iea_omr", rounded, [], path, False)[0] == []
+    shifted = [Obs("IEA_RU_EXP_EU", d, 0.2, vintage=date(2025, 3, 13)) for d in months]
     held = _hold_items(session, "iea_omr", shifted, [], path, False)[0]
     assert any("IEA_RU_EXP_EU" in w and "普遍相差" in w for w in held)
