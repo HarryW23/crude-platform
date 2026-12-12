@@ -26,8 +26,44 @@ notes: >-
   丙烯用 CFR 中國價折人民幣含稅（未加關稅）頂替山東本地價；油漿用山東高硫非標渣油頂替；渣油 2022-04 起才有報價，之前用山東瀝青（海韻）× 0.95 頂替
   （重疊期渣油 ≈ 瀝青 × 0.80–0.97，2022 年 0.97；水平相關 0.84、周變化相關 0.61，比原油、燃料油期貨都貼近）。
   利潤的水平仍以隆眾的山東地煉綜合利潤為準（見 reference），用本模型看毛利拆解和變動歸因。
+  2026-12 起有三個口徑（當天、按採購時點、Brent M+2 當日：原料按當天 Brent 往後數兩個的合約），並可以設進料配比：
+  下面「原料和進料配比」裡每個油種填佔比，成本按手填貼水、手填到岸價或隆眾的評估算。沒設配比時全部按 Brent 平價估算，和以前一樣。
+# 三個口徑（產品價都是當天的，只有原料成本不同）：
+#   當天口徑      當天的 Brent 近月合約（BRENT_M1）
+#   按採購時點    22 個交易日前的原料成本（feed_lag）
+#   Brent M+2 當日 當天的 Brent 第三個合約（BRENT_M3：近月往後數兩個）。2026-12 加的
+feed_bases:
+  - {code: M3, name_zh: Brent M+2 當日, base: BRENT_M3,
+     note: 原料成本按當天 Brent 往後數兩個的合約（12 月時是 4 月合約）算：地煉買的是一兩個月後到港的貨。和當天口徑的差就是 Brent 的月差}
+# 進料配比（2026-12 加的）：下面每個油種一行，配比預設全是 0、原來那一行「按 Brent 估算」是 1，所以不動配比時結果和以前一樣。
+# 在後台「進料配比」頁改（配比、口徑、貼水或價格一起保存，帶生效日期）；前台「煉廠盈利」頁可以先試算。
+# 每個油種的到岸價（美元/桶）按口徑取：1 基準 + 手填貼水；2 手填價格；3 隆眾評估的到岸價；4 基準 + 隆眾評估的到岸升貼水。
+# 基準：當天口徑是 BRENT_M1，「Brent M+2 當日」口徑是 BRENT_M3。再按 to_feed 折成含稅的元/噸（和「按 Brent 估算」同一條式子）。
+# 伊朗油、馬來西亞混合油、稀釋瀝青沒有任何數據商評估，只能手填；手填的貼水不會自己更新，要自己記得改。
+grades:
+  base: BRENT_M1
+  bbl_per_t: BBL_PER_T_CRUDE
+  to_feed: "({price}) * USDCNY * {bbl_per_t} * (1 + CN_CRUDE_TARIFF) * (1 + CN_VAT_RATE) + CN_PORT_MISC"
+# 單品裂差：產品價 − 消費稅 − 每噸原料成本（含稅口徑）。汽油、柴油各一條，另有按收率加權的「成品油裂差」；三個口徑各一組
+cracks: [GASOLINE, DIESEL]
 feedstock:
-  - {code: CRUDE, name_zh: 原油（按 Brent 估算）, price: CN_CRUDE_BRENT_CNY_T, share: 1.0}
+  - {code: CRUDE, name_zh: 原油（按 Brent 估算）, price: CN_CRUDE_BRENT_CNY_T, share: 1.0, prices: {M3: CN_CRUDE_BRENT_M3_CNY_T}}
+  - {code: ESPO, name_zh: ESPO（俄羅斯遠東）, share: 0,
+     grade: {mode: 4, assessed_price: ESPO_DES_SD, assessed_diff: ESPO_DES_SD_DIFF, bbl_per_t: BBL_PER_T_ESPO}}
+  - {code: IRAN_LIGHT, name_zh: 伊朗輕質, share: 0, grade: {bbl_per_t: BBL_PER_T_IRAN_LIGHT}}
+  - {code: IRAN_HEAVY, name_zh: 伊朗重質, share: 0, grade: {bbl_per_t: BBL_PER_T_IRAN_HEAVY}}
+  - {code: BLEND, name_zh: 馬來西亞混合油／稀釋瀝青, share: 0, grade: {bbl_per_t: BBL_PER_T_MEREY}}
+  - {code: MEREY, name_zh: 馬瑞（委內瑞拉）, share: 0,
+     grade: {mode: 3, assessed_price: MEREY_DES_SD_SPOT, bbl_per_t: BBL_PER_T_MEREY}}
+  - {code: OMAN, name_zh: 阿曼, share: 0,
+     grade: {mode: 4, assessed_price: OMAN_DES_SD, assessed_diff: OMAN_DES_SD_DIFF, bbl_per_t: BBL_PER_T_OMAN}}
+  - {code: TUPI, name_zh: Tupi（巴西）, share: 0,
+     grade: {mode: 4, assessed_price: TUPI_DES_SD, assessed_diff: TUPI_DES_SD_DIFF, bbl_per_t: BBL_PER_T_TUPI}}
+  - {code: DJENO, name_zh: Djeno（剛果）, share: 0,
+     grade: {mode: 4, assessed_price: DJENO_DES_SD, assessed_diff: DJENO_DES_SD_DIFF, bbl_per_t: BBL_PER_T_DJENO}}
+  - {code: JS, name_zh: Johan Sverdrup（挪威）, share: 0,
+     grade: {mode: 4, assessed_price: JS_DES_SD, assessed_diff: JS_DES_SD_DIFF, bbl_per_t: BBL_PER_T_JOHAN_SVERDRUP}}
+  - {code: OTHER, name_zh: 其他原料（手填）, share: 0, grade: {}}
 products:
   - {code: GASOLINE, name_zh: 汽油,   price: SD_GASOLINE_92, yield: 0.30, consumption_tax: CN_CT_GASOLINE}
   - {code: DIESEL,   name_zh: 柴油,   price: SD_DIESEL_0_BZ, yield: 0.40, consumption_tax: CN_CT_DIESEL}

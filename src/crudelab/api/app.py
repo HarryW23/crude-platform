@@ -54,7 +54,7 @@ ROUTERS = {
               outlook.router, reports.router, chat.router, backtest.router, journal.router],
     "admin": [*_COMMON, core.admin_router, series.admin_router, imports.admin_router, parameters.admin_router,
               sources.admin_router, auth_routes.admin_router, schedule.admin_router, backups.admin_router,
-              llm_admin.admin_router],
+              llm_admin.admin_router, refineries.admin_router],
 }
 _TITLES = {"front": "crudelab 前台", "admin": "crudelab 後台"}
 _PAGES = {"front": "index.html", "admin": "admin.html"}

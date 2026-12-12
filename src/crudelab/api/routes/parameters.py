@@ -47,6 +47,7 @@ def list_parameters(session: Session = DB, state: AppState = Depends(get_state))
                     "value": current.value if current else None,
                     "valid_from": current.valid_from if current else None,
                     "n_versions": len(versions), "used_by": used.get(p.key, []),
+                    "optional": p.key in state.cfg.parameters and state.cfg.parameters[p.key].optional,
                     "review": review.get(p.key)})
     return out
 

@@ -27,3 +27,22 @@
    review: {days: 365, why: "港雜、商檢、短倒費用：按最近的實際發生額看一次"}}
 - {key: PTA_PX_RATIO, name_zh: PTA 的 PX 單耗, value: 0.655, group: 化工換算,
    description: 每噸 PTA 消耗的 PX 噸數}
+
+# ---------- 到岸價對齊到港月：這個油種今天買，要和 Brent 往後第幾個合約比 ----------
+# 0 = 近月合約（BRENT_M1），1 = 第二個合約，可以填小數（1.5 = 第二、第三個合約各一半）。
+# 預設值是按「航程 + 提前成交的時間」估的，沒有逐一核實；前台「地域價差」頁的「到岸價對的是哪個合約」表
+# 會按隆眾的到岸價和升貼水反推它實際對的合約，看到不一樣就在後台參數頁改。
+- {key: CN_LAND_K_ESPO, name_zh: "ESPO 到岸對應的 Brent 合約（近月往後第幾個）", value: 1, group: 到岸對齊, verified: false,
+   description: "科茲米諾到山東約 5 天；隆眾的到岸升貼水實測對的是 Brent 第二個合約（12-02 用他的庫核對過）。估計值"}
+- {key: CN_LAND_K_OMAN, name_zh: "阿曼 到岸對應的 Brent 合約（近月往後第幾個）", value: 2, group: 到岸對齊, verified: false,
+   description: "中東到山東約 20 天，提前一個多月成交。估計值"}
+- {key: CN_LAND_K_DJENO, name_zh: "Djeno 到岸對應的 Brent 合約（近月往後第幾個）", value: 2, group: 到岸對齊, verified: false,
+   description: "西非到山東約 35 天。估計值"}
+- {key: CN_LAND_K_TUPI, name_zh: "Tupi 到岸對應的 Brent 合約（近月往後第幾個）", value: 3, group: 到岸對齊, verified: false,
+   description: "巴西到山東約 45 天，提前一兩個月成交。估計值"}
+- {key: CN_LAND_K_JS, name_zh: "Johan Sverdrup 到岸對應的 Brent 合約（近月往後第幾個）", value: 3, group: 到岸對齊, verified: false,
+   description: "北海繞好望角到山東約 50 天。估計值"}
+- {key: CN_LAND_K_ARAB, name_zh: "沙特、巴士拉（當日口徑） 到岸對應的 Brent 合約（近月往後第幾個）", value: 1, group: 到岸對齊, verified: false,
+   description: "波斯灣到中國約 20 天；當日口徑是當月裝船的價。估計值"}
+- {key: CN_LAND_K_BONNY, name_zh: "邦尼輕質 到岸對應的 Brent 合約（近月往後第幾個）", value: 2, group: 到岸對齊, verified: false,
+   description: "西非到中國約 35 天。估計值"}
