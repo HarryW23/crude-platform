@@ -2,7 +2,7 @@
 
 > 這份文檔由 `crudelab data-needs --output docs/data-requirements.md` 從 `config/` 生成。不要手改；改了配置後重新生成。
 
-系統目前定義了 **557 條序列**，供 310 個指標、5 個煉廠模型、3 張平衡表使用。下面按「從哪裡取得」分組。任何序列都可以用 Excel 導入或在後台手動錄入，接口只是省去人工。
+系統目前定義了 **557 條序列**，供 326 個指標、5 個煉廠模型、3 張平衡表使用。下面按「從哪裡取得」分組。任何序列都可以用 Excel 導入或在後台手動錄入，接口只是省去人工。
 
 ## 一覽
 
@@ -66,12 +66,12 @@
 
 | 代碼 | 名稱 | 單位 | 頻率 | 用到它的指標 |
 |---|---|---|---|---|
-| `BRENT_M1` | 布倫特期貨 M1 | USD/bbl | 日 | 煉廠 14、地域價差 11 |
-| `BRENT_M2` | 布倫特期貨 M2 | USD/bbl | 日 | 地域價差 1 |
-| `BRENT_M3` | 布倫特期貨 M3 | USD/bbl | 日 | 地域價差 1 |
-| `BRENT_M4` | 布倫特期貨 M4 | USD/bbl | 日 | （目前沒有指標用到） |
-| `BRENT_M5` | 布倫特期貨 M5 | USD/bbl | 日 | （目前沒有指標用到） |
-| `BRENT_M6` | 布倫特期貨 M6 | USD/bbl | 日 | 地域價差 3 |
+| `BRENT_M1` | 布倫特期貨 M1 | USD/bbl | 日 | 煉廠 17、地域價差 22 |
+| `BRENT_M2` | 布倫特期貨 M2 | USD/bbl | 日 | 地域價差 11 |
+| `BRENT_M3` | 布倫特期貨 M3 | USD/bbl | 日 | 煉廠 2、地域價差 11 |
+| `BRENT_M4` | 布倫特期貨 M4 | USD/bbl | 日 | 地域價差 10 |
+| `BRENT_M5` | 布倫特期貨 M5 | USD/bbl | 日 | 地域價差 10 |
+| `BRENT_M6` | 布倫特期貨 M6 | USD/bbl | 日 | 地域價差 13 |
 | `BRENT_M7` | 布倫特期貨 M7 | USD/bbl | 日 | （目前沒有指標用到） |
 | `BRENT_M8` | 布倫特期貨 M8 | USD/bbl | 日 | （目前沒有指標用到） |
 | `BRENT_M9` | 布倫特期貨 M9 | USD/bbl | 日 | （目前沒有指標用到） |
@@ -145,7 +145,7 @@
 | `DUBAI_SWAP_M10` | 迪拜掉期 M10 | USD/bbl | 日 | （目前沒有指標用到） |
 | `DUBAI_SWAP_M11` | 迪拜掉期 M11 | USD/bbl | 日 | （目前沒有指標用到） |
 | `DUBAI_SWAP_M12` | 迪拜掉期 M12 | USD/bbl | 日 | 地域價差 3 |
-| `DATED_BRENT` | 即期布倫特 | USD/bbl | 日 | 煉廠 2、地域價差 8 |
+| `DATED_BRENT` | 即期布倫特 | USD/bbl | 日 | 煉廠 2、地域價差 9 |
 | `DUBAI_CASH` | 迪拜現貨 | USD/bbl | 日 | 煉廠 4、地域價差 7 |
 | `BRENT_DUBAI_EFS` | Brent-Dubai EFS | USD/bbl | 日 | （目前沒有指標用到） |
 | `URALS_DIFF` | 烏拉爾升貼水 | USD/bbl | 日 | 地域價差 2 |
@@ -154,7 +154,7 @@
 | `EKOFISK_DIFF` | 埃科菲斯克升貼水 | USD/bbl | 日 | （目前沒有指標用到） |
 | `JOHAN_SVERDRUP_DIFF` | 約翰斯維德魯普升貼水 | USD/bbl | 日 | （目前沒有指標用到） |
 | `CPC_DIFF` | CPC 升貼水 | USD/bbl | 日 | 地域價差 1 |
-| `BONNY_LIGHT_DIFF` | 邦尼輕質升貼水 | USD/bbl | 日 | 地域價差 2 |
+| `BONNY_LIGHT_DIFF` | 邦尼輕質升貼水 | USD/bbl | 日 | 地域價差 3 |
 | `WTI_MIDLAND_DIFF` | WTI 米德蘭升貼水 | USD/bbl | 日 | （目前沒有指標用到） |
 | `WTI_MEH_DIFF` | WTI 休斯頓升貼水 | USD/bbl | 日 | 地域價差 3 |
 | `MARS_DIFF` | Mars 升貼水 | USD/bbl | 日 | 地域價差 2 |
@@ -187,10 +187,10 @@
 | `ARAB_HEAVY_OSP_ASIA` | 沙特重質官價（亞洲） | USD/bbl | 月（只對當期生效：日期記適用期間的 1 日，例如官價記裝船月） | 地域價差 1 |
 | `BASRAH_MEDIUM_OSP_ASIA` | 巴士拉中質官價（亞洲） | USD/bbl | 月（只對當期生效：日期記適用期間的 1 日，例如官價記裝船月） | 地域價差 2 |
 | `BASRAH_HEAVY_OSP_ASIA` | 巴士拉重質官價（亞洲） | USD/bbl | 月（只對當期生效：日期記適用期間的 1 日，例如官價記裝船月） | （目前沒有指標用到） |
-| `ARAB_LIGHT_OSP_ASIA_DAILY` | 沙特輕質官價折算價（按當日基準） | USD/bbl | 日 | 地域價差 1 |
-| `ARAB_MEDIUM_OSP_ASIA_DAILY` | 沙特中質官價折算價（按當日基準） | USD/bbl | 日 | 地域價差 2 |
+| `ARAB_LIGHT_OSP_ASIA_DAILY` | 沙特輕質官價折算價（按當日基準） | USD/bbl | 日 | 地域價差 2 |
+| `ARAB_MEDIUM_OSP_ASIA_DAILY` | 沙特中質官價折算價（按當日基準） | USD/bbl | 日 | 地域價差 3 |
 | `ARAB_HEAVY_OSP_ASIA_DAILY` | 沙特重質官價折算價（按當日基準） | USD/bbl | 日 | 地域價差 1 |
-| `BASRAH_MEDIUM_OSP_ASIA_DAILY` | 巴士拉中質官價折算價（按當日基準） | USD/bbl | 日 | 地域價差 1 |
+| `BASRAH_MEDIUM_OSP_ASIA_DAILY` | 巴士拉中質官價折算價（按當日基準） | USD/bbl | 日 | 地域價差 2 |
 
 ### 油輪運價（波羅的海交易所 TD 航線）
 
@@ -198,14 +198,14 @@ WS 點折成 美元/桶 還需要 Worldscale 每年的基準費率，見下面�
 
 | 代碼 | 名稱 | 單位 | 頻率 | 用到它的指標 |
 |---|---|---|---|---|
-| `TD3C_WS` | TD3C 中東→中國 VLCC | WS | 日 | 煉廠 4、地域價差 10 |
-| `TD15_WS` | TD15 西非→中國 VLCC | WS | 日 | 地域價差 3 |
+| `TD3C_WS` | TD3C 中東→中國 VLCC | WS | 日 | 煉廠 4、地域價差 13 |
+| `TD15_WS` | TD15 西非→中國 VLCC | WS | 日 | 地域價差 4 |
 | `TD20_WS` | TD20 西非→歐洲 蘇伊士型 | WS | 日 | 地域價差 2 |
 | `TD25_WS` | TD25 美灣→歐洲 阿芙拉型 | WS | 日 | 地域價差 2 |
-| `FFA_TD3C_WS_M1` | TD3C 中東→中國 運費遠期近月（點數） | WS | 日 | 煉廠 4、地域價差 11 |
-| `FFA_TD3C_USD_M1` | TD3C 中東→中國 運費遠期近月（美元/噸） | USD/t | 日 | 煉廠 4、地域價差 11 |
-| `FFA_TD15_WS_M1` | TD15 西非→中國 運費遠期近月（點數） | WS | 日 | 地域價差 4 |
-| `FFA_TD15_USD_M1` | TD15 西非→中國 運費遠期近月（美元/噸） | USD/t | 日 | 地域價差 4 |
+| `FFA_TD3C_WS_M1` | TD3C 中東→中國 運費遠期近月（點數） | WS | 日 | 煉廠 4、地域價差 14 |
+| `FFA_TD3C_USD_M1` | TD3C 中東→中國 運費遠期近月（美元/噸） | USD/t | 日 | 煉廠 4、地域價差 14 |
+| `FFA_TD15_WS_M1` | TD15 西非→中國 運費遠期近月（點數） | WS | 日 | 地域價差 5 |
+| `FFA_TD15_USD_M1` | TD15 西非→中國 運費遠期近月（美元/噸） | USD/t | 日 | 地域價差 5 |
 | `FFA_TD20_WS_M1` | TD20 西非→歐洲 運費遠期近月（點數） | WS | 日 | 地域價差 3 |
 | `FFA_TD20_USD_M1` | TD20 西非→歐洲 運費遠期近月（美元/噸） | USD/t | 日 | 地域價差 3 |
 | `FFA_TD25_WS_M1` | TD25 美灣→歐洲 運費遠期近月（點數） | WS | 日 | 地域價差 3 |
@@ -215,7 +215,7 @@ WS 點折成 美元/桶 還需要 Worldscale 每年的基準費率，見下面�
 
 | 代碼 | 名稱 | 單位 | 頻率 | 用到它的指標 |
 |---|---|---|---|---|
-| `USDCNY` | 美元兌人民幣（1 美元合多少人民幣） | CNY/USD | 日 | 資金持倉 1、煉廠 15、地域價差 5 |
+| `USDCNY` | 美元兌人民幣（1 美元合多少人民幣） | CNY/USD | 日 | 資金持倉 1、煉廠 20、地域價差 5 |
 
 ### 美元指數、美債收益率
 
@@ -240,10 +240,10 @@ WS 點折成 美元/桶 還需要 Worldscale 每年的基準費率，見下面�
 | `LZ_SD_TEAPOT_PROFIT_COKING` | 隆眾山東地煉焦化利潤 | CNY/t | 周 | 煉廠 1 |
 | `CN_MAJOR_REFINERY_UTIL` | 中國主營煉廠開工率 | pct | 周 | 煉廠 1 |
 | `ESPO_FOB` | ESPO 離岸價 | USD/bbl | 日 | 地域價差 5 |
-| `SD_GASOLINE_92` | 山東地煉 92# 汽油 | CNY/t | 日 | 煉廠 6 |
+| `SD_GASOLINE_92` | 山東地煉 92# 汽油 | CNY/t | 日 | 煉廠 9 |
 | `SD_DIESEL_0` | 山東地煉 0# 柴油 | CNY/t | 日 | 煉廠 2 |
-| `SD_LPG` | 山東民用液化氣 | CNY/t | 日 | 煉廠 4 |
-| `SD_PETCOKE` | 山東地煉石油焦 | CNY/t | 日 | 煉廠 4 |
+| `SD_LPG` | 山東民用液化氣 | CNY/t | 日 | 煉廠 5 |
+| `SD_PETCOKE` | 山東地煉石油焦 | CNY/t | 日 | 煉廠 5 |
 | `EC_GASOLINE_92` | 華東 92# 汽油 | CNY/t | 日 | 煉廠 3 |
 | `EC_DIESEL_0` | 華東 0# 柴油 | CNY/t | 日 | 煉廠 3 |
 | `CN_JET_EXWORKS` | 中國航煤出廠價 | CNY/t | 日 | 煉廠 3 |
@@ -256,13 +256,13 @@ WS 點折成 美元/桶 還需要 Worldscale 每年的基準費率，見下面�
 
 | 代碼 | 名稱 | 單位 | 頻率 | 用到它的指標 |
 |---|---|---|---|---|
-| `SD_DIESEL_0_BZ` | 山東 0# 柴油現匯價（濱州） | CNY/t | 日 | 煉廠 5 |
+| `SD_DIESEL_0_BZ` | 山東 0# 柴油現匯價（濱州） | CNY/t | 日 | 煉廠 8 |
 | `SD_DIESEL_0_DY` | 山東 0# 柴油現匯價（東營） | CNY/t | 日 | 煉廠 1 |
-| `SD_BITUMEN_HAIYUN` | 山東 70# 瀝青（海韻） | CNY/t | 日 | 煉廠 5 |
+| `SD_BITUMEN_HAIYUN` | 山東 70# 瀝青（海韻） | CNY/t | 日 | 煉廠 6 |
 | `SD_BITUMEN_HONGRUN` | 山東 70# 瀝青（弘潤） | CNY/t | 日 | （目前沒有指標用到） |
 | `SD_NAPHTHA_SR` | 山東直餾石腦油 | CNY/t | 日 | 煉廠 1 |
 | `SD_NAPHTHA_HT` | 山東加氫石腦油 | CNY/t | 日 | 煉廠 1 |
-| `SD_RESID_HS` | 山東高硫非標渣油 | CNY/t | 日 | 煉廠 5 |
+| `SD_RESID_HS` | 山東高硫非標渣油 | CNY/t | 日 | 煉廠 6 |
 | `SD_MTBE` | 山東 MTBE | CNY/t | 日 | 煉廠 1 |
 | `SD_BENZENE` | 山東純苯 | CNY/t | 日 | 煉廠 1 |
 | `FRT_ME_CN` | 中東→中國原油運費（隆眾） | USD/bbl | 日 | 地域價差 1 |
@@ -313,33 +313,33 @@ WS 點折成 美元/桶 還需要 Worldscale 每年的基準費率，見下面�
 | `RDAM_JET` | 鹿特丹航煤 | USD/t | 日 | （目前沒有指標用到） |
 | `LZ_SD_GM_ACTUAL` | 隆眾山東地煉成品油實際毛利（月） | CNY/t | 月（只對當期生效：日期記適用期間的 1 日，例如官價記裝船月） | （目前沒有指標用到） |
 | `CN_TEAPOT_CRUDE_USE` | 傳統獨立煉廠原油實際消費量 | wt | 月（只對當期生效：日期記適用期間的 1 日，例如官價記裝船月） | （目前沒有指標用到） |
-| `PROPYLENE_CFR_CHINA` | 丙烯 CFR 中國 | USD/t | 日 | 煉廠 4 |
-| `ESPO_DES_SD` | ESPO 山東到岸價 | USD/bbl | 日 | 煉廠 1、地域價差 2 |
-| `ESPO_DES_SD_DIFF` | ESPO 山東到岸升貼水 | USD/bbl | 日 | 地域價差 1 |
+| `PROPYLENE_CFR_CHINA` | 丙烯 CFR 中國 | USD/t | 日 | 煉廠 5 |
+| `ESPO_DES_SD` | ESPO 山東到岸價 | USD/bbl | 日 | 煉廠 9、地域價差 5 |
+| `ESPO_DES_SD_DIFF` | ESPO 山東到岸升貼水 | USD/bbl | 日 | 煉廠 8、地域價差 1 |
 | `ESPO_DES_SD_CNY` | ESPO 山東到岸價（人民幣） | CNY/t | 日 | 煉廠 2、地域價差 1 |
 | `ESPO_DES_SD_SPOT` | ESPO 山東現貨到岸價 | USD/bbl | 日 | （目前沒有指標用到） |
 | `ESPO_DES_SD_SPOT_CNY` | ESPO 山東現貨到岸價（人民幣） | CNY/t | 日 | 地域價差 1 |
-| `DJENO_DES_SD` | Djeno 山東到岸價 | USD/bbl | 日 | （目前沒有指標用到） |
-| `DJENO_DES_SD_DIFF` | Djeno 山東到岸升貼水 | USD/bbl | 日 | 地域價差 1 |
+| `DJENO_DES_SD` | Djeno 山東到岸價 | USD/bbl | 日 | 煉廠 8、地域價差 3 |
+| `DJENO_DES_SD_DIFF` | Djeno 山東到岸升貼水 | USD/bbl | 日 | 煉廠 8、地域價差 1 |
 | `DJENO_DES_SD_CNY` | Djeno 山東到岸價（人民幣） | CNY/t | 日 | 煉廠 2 |
 | `DJENO_DES_SD_SPOT` | Djeno 山東現貨到岸價 | USD/bbl | 日 | （目前沒有指標用到） |
 | `DJENO_DES_SD_SPOT_CNY` | Djeno 山東現貨到岸價（人民幣） | CNY/t | 日 | （目前沒有指標用到） |
-| `JS_DES_SD` | Johan Sverdrup 山東到岸價 | USD/bbl | 日 | （目前沒有指標用到） |
-| `JS_DES_SD_DIFF` | Johan Sverdrup 山東到岸升貼水 | USD/bbl | 日 | 地域價差 1 |
+| `JS_DES_SD` | Johan Sverdrup 山東到岸價 | USD/bbl | 日 | 煉廠 8、地域價差 3 |
+| `JS_DES_SD_DIFF` | Johan Sverdrup 山東到岸升貼水 | USD/bbl | 日 | 煉廠 8、地域價差 1 |
 | `JS_DES_SD_CNY` | Johan Sverdrup 山東到岸價（人民幣） | CNY/t | 日 | 煉廠 2 |
 | `JS_DES_SD_SPOT` | Johan Sverdrup 山東現貨到岸價 | USD/bbl | 日 | （目前沒有指標用到） |
 | `JS_DES_SD_SPOT_CNY` | Johan Sverdrup 山東現貨到岸價（人民幣） | CNY/t | 日 | （目前沒有指標用到） |
-| `OMAN_DES_SD` | 阿曼 山東到岸價 | USD/bbl | 日 | （目前沒有指標用到） |
-| `OMAN_DES_SD_DIFF` | 阿曼 山東到岸升貼水 | USD/bbl | 日 | 地域價差 1 |
+| `OMAN_DES_SD` | 阿曼 山東到岸價 | USD/bbl | 日 | 煉廠 8、地域價差 3 |
+| `OMAN_DES_SD_DIFF` | 阿曼 山東到岸升貼水 | USD/bbl | 日 | 煉廠 8、地域價差 1 |
 | `OMAN_DES_SD_CNY` | 阿曼 山東到岸價（人民幣） | CNY/t | 日 | 煉廠 2 |
 | `OMAN_DES_SD_SPOT` | 阿曼 山東現貨到岸價 | USD/bbl | 日 | （目前沒有指標用到） |
 | `OMAN_DES_SD_SPOT_CNY` | 阿曼 山東現貨到岸價（人民幣） | CNY/t | 日 | （目前沒有指標用到） |
-| `TUPI_DES_SD` | Tupi 山東到岸價 | USD/bbl | 日 | 地域價差 1 |
-| `TUPI_DES_SD_DIFF` | Tupi 山東到岸升貼水 | USD/bbl | 日 | 地域價差 1 |
+| `TUPI_DES_SD` | Tupi 山東到岸價 | USD/bbl | 日 | 煉廠 8、地域價差 4 |
+| `TUPI_DES_SD_DIFF` | Tupi 山東到岸升貼水 | USD/bbl | 日 | 煉廠 8、地域價差 1 |
 | `TUPI_DES_SD_CNY` | Tupi 山東到岸價（人民幣） | CNY/t | 日 | 煉廠 2 |
 | `TUPI_DES_SD_SPOT` | Tupi 山東現貨到岸價 | USD/bbl | 日 | （目前沒有指標用到） |
 | `TUPI_DES_SD_SPOT_CNY` | Tupi 山東現貨到岸價（人民幣） | CNY/t | 日 | （目前沒有指標用到） |
-| `MEREY_DES_SD_SPOT` | 馬瑞 山東現貨到岸價 | USD/bbl | 日 | （目前沒有指標用到） |
+| `MEREY_DES_SD_SPOT` | 馬瑞 山東現貨到岸價 | USD/bbl | 日 | 煉廠 8 |
 
 ### 機構月報（IEA、OPEC）
 
@@ -698,6 +698,16 @@ IEA / OPEC 的供需只用於和 EIA 口徑對照，不影響平衡表本身。O
 | `OPEC_QUOTA_OMAN` | 阿曼配額 | kb/d |  |
 | `OPEC_CAPACITY_UAE` | 阿聯酋可持續產能 | kb/d |  |
 | `PROJ_PRICE_PER_STOCK` | 庫存對價格的敏感度 | USD/bbl/mb | 全球庫存每多累積 1 百萬桶，Brent 下跌多少美元/桶。推演按期限算累庫：過剩 1 百萬桶/日持續 30 天 = 累庫 30 百萬桶。 這是推演的核心假設，沒有預設值。推演頁會給出從歷史估計的值和它的可信度，可以在這裡採用，也可以自己填 |
+| `RM_CN_FUEL_SD_P_ESPO` | ESPO（俄羅斯遠東）到岸價（手填） | USD/bbl | 到岸價（不含稅）。口徑選「手填價格」時才用到 |
+| `RM_CN_FUEL_SD_P_IRAN_LIGHT` | 伊朗輕質到岸價（手填） | USD/bbl | 到岸價（不含稅）。口徑選「手填價格」時才用到 |
+| `RM_CN_FUEL_SD_P_IRAN_HEAVY` | 伊朗重質到岸價（手填） | USD/bbl | 到岸價（不含稅）。口徑選「手填價格」時才用到 |
+| `RM_CN_FUEL_SD_P_BLEND` | 馬來西亞混合油／稀釋瀝青到岸價（手填） | USD/bbl | 到岸價（不含稅）。口徑選「手填價格」時才用到 |
+| `RM_CN_FUEL_SD_P_MEREY` | 馬瑞（委內瑞拉）到岸價（手填） | USD/bbl | 到岸價（不含稅）。口徑選「手填價格」時才用到 |
+| `RM_CN_FUEL_SD_P_OMAN` | 阿曼到岸價（手填） | USD/bbl | 到岸價（不含稅）。口徑選「手填價格」時才用到 |
+| `RM_CN_FUEL_SD_P_TUPI` | Tupi（巴西）到岸價（手填） | USD/bbl | 到岸價（不含稅）。口徑選「手填價格」時才用到 |
+| `RM_CN_FUEL_SD_P_DJENO` | Djeno（剛果）到岸價（手填） | USD/bbl | 到岸價（不含稅）。口徑選「手填價格」時才用到 |
+| `RM_CN_FUEL_SD_P_JS` | Johan Sverdrup（挪威）到岸價（手填） | USD/bbl | 到岸價（不含稅）。口徑選「手填價格」時才用到 |
+| `RM_CN_FUEL_SD_P_OTHER` | 其他原料（手填）到岸價（手填） | USD/bbl | 到岸價（不含稅）。口徑選「手填價格」時才用到 |
 
 其中運費基準費率（`FLAT_*`）來自 Worldscale 協會的年度費率表，需要訂閱，每年 1 月 1 日更新一次，錄入時按年填生效日期。
 

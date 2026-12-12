@@ -411,6 +411,8 @@ class ParameterDef(Strict):
     verified: bool = False
     model: str | None = None       # 由哪個煉廠模型生成（手寫的參數不填）
     review: ReviewRule | None = None   # 多久該看一次；不寫 = 不會變的常數（換算係數等），不提醒
+    # 可以不填：只有選了某種算法才用到的數（例如進料配比裡「手填價格」的價格）。沒有值不算「必填但沒填」
+    optional: bool = False
 
     @model_validator(mode="after")
     def _one_way(self):
@@ -442,11 +444,75 @@ class IndicatorDef(Strict):
 
 # ------------------------------ 煉廠模型 ------------------------------
 
+class GradeDef(Strict):
+    """一個具體油種的原料：成本可以按「基準 + 貼水」或直接按價格算，在後台「進料配比」頁選口徑。
+
+    口徑是一個參數 RM_{模型}_Q_{原料}，值是下面的序號（沒有評估價的油種只有 1、2）：
+      1 手填貼水     基準（模型 grades.base，另算的口徑用各自的基準）+ 參數 RM_{模型}_D_{原料}
+      2 手填價格     參數 RM_{模型}_P_{原料}（到岸價）
+      3 跟評估到岸價 assessed_price 那條序列
+      4 跟評估貼水   基準 + assessed_diff 那條序列
+    貼水和價格的單位是 grades.unit（美元/桶）；折成模型單位用 grades.to_feed 那條式子。
+    """
+    diff: float = 0.0                       # 手填貼水的初始值
+    price: float | None = None              # 手填價格的初始值（沒填的話選了口徑 2 就沒有結果，要先填價格）
+    mode: int = Field(default=1, ge=1, le=4)
+    assessed_price: str | None = None       # 數據商評估的到岸價（序列或指標）
+    assessed_diff: str | None = None        # 數據商評估的到岸升貼水
+    bbl_per_t: str | None = None            # 這個油種的桶/噸參數；不寫用 grades.bbl_per_t
+
+    @model_validator(mode="after")
+    def _check(self):
+        if self.assessed_diff and not self.assessed_price:
+            raise ValueError("寫了 assessed_diff 就要同時寫 assessed_price")
+        if self.mode > self.mode_count:
+            raise ValueError(f"這個油種只有 {self.mode_count} 種口徑，mode 不能是 {self.mode}")
+        return self
+
+    @property
+    def mode_count(self) -> int:
+        return 4 if self.assessed_diff else 3 if self.assessed_price else 2
+
+
 class FeedDef(Strict):
     code: str = Code
     name_zh: str
-    price: str                     # 公式片段，單位必須等於模型的 unit
-    share: float = Field(gt=0, le=1)
+    price: str | None = None       # 公式片段，單位必須等於模型的 unit。和 grade 二選一
+    share: float = Field(ge=0, le=1)
+    # 另算的口徑（模型 feed_bases 裡的代碼）下用哪個價格；沒寫的口徑沿用 price
+    prices: dict[str, str] = {}
+    grade: GradeDef | None = None
+
+    @model_validator(mode="after")
+    def _check(self):
+        if (self.price is None) == (self.grade is None):
+            raise ValueError(f"原料 {self.code}：price 和 grade 要寫其中一個（而且只寫一個）")
+        if self.grade is not None and self.prices:
+            raise ValueError(f"原料 {self.code}：按油種（grade）算的原料不用寫 prices，各口徑的基準在 feed_bases 裡")
+        return self
+
+
+class FeedBasisDef(Strict):
+    """另算一條「換一個原油基準」的毛利（例如把當天的近月 Brent 換成遠一點的合約）。產品價不變，稅跟著重算。"""
+    code: str = Code
+    name_zh: str
+    base: str                      # 按油種算的原料在這個口徑下的基準（美元/桶的序列或指標）
+    note: str | None = None
+
+
+class GradesDef(Strict):
+    """按油種算原料成本時，全模型共用的設定。"""
+    base: str                      # 當天口徑的基準（貼水加在它上面）
+    unit: str = "USD/bbl"          # 貼水、價格的單位
+    bbl_per_t: str                 # 預設的桶/噸參數
+    # 把「美元/桶的到岸價」折成模型單位的式子：{price} 換成到岸價，{bbl_per_t} 換成這個油種的桶/噸參數
+    to_feed: str
+
+    @model_validator(mode="after")
+    def _check(self):
+        if "{price}" not in self.to_feed or "{bbl_per_t}" not in self.to_feed:
+            raise ValueError("grades.to_feed 裡要有 {price} 和 {bbl_per_t}")
+        return self
 
 
 class ProductDef(Strict):
@@ -480,6 +546,10 @@ class RefineryModelDef(Strict):
     # 另算一條「按採購時點」的毛利：原料成本取這麼多期（原料價格的交易日）之前的。0 = 不算。
     # 煉廠今天加工的是一個多月前定價的油，油價大漲大跌時和當天口徑差很多
     feed_lag: int = Field(default=0, ge=0, le=250)
+    feed_bases: list[FeedBasisDef] = []
+    grades: GradesDef | None = None
+    # 單品裂差（產品價 − 消費稅 − 原料總成本）：列在這裡的產品各出一條，另出一條按收率加權的合計；每個口徑各一組
+    cracks: list[str] = []
     # 行業口徑的對照指標（例如數據商調查的利潤）：和模型並排顯示。模型的假設還沒核實時，水平以它為準
     reference: str | None = None
     reference_note: str | None = None
@@ -501,6 +571,16 @@ class RefineryModelDef(Strict):
                 raise ValueError(f"{label}代碼重複")
         if self.tax is None and any(p.consumption_tax for p in self.products):
             raise ValueError("產品寫了 consumption_tax 但模型沒有 tax 設定")
+        bases = [b.code for b in self.feed_bases]
+        if len(bases) != len(set(bases)) or "LAGGED" in bases:
+            raise ValueError("feed_bases 的代碼重複（LAGGED 留給按採購時點的口徑）")
+        for f in self.feedstock:
+            if f.grade is not None and self.grades is None:
+                raise ValueError(f"原料 {f.code} 按油種算（grade），模型要有 grades 設定")
+            if unknown := set(f.prices) - set(bases):
+                raise ValueError(f"原料 {f.code} 的 prices 寫了 feed_bases 裡沒有的口徑：{'、'.join(sorted(unknown))}")
+        if unknown := set(self.cracks) - {p.code for p in self.products}:
+            raise ValueError(f"cracks 裡有不是本模型產品的代碼：{'、'.join(sorted(unknown))}")
         return self
 
 

@@ -21,6 +21,13 @@ def _name(engine: IndicatorEngine, name: str) -> str:
     return engine.cfg.indicators[name].name_zh if name in engine.cfg.indicators else engine.cfg.series[name].name_zh
 
 
+@router.get("/landed-basis")
+def landed_basis(engine: IndicatorEngine = Depends(get_engine)):
+    """到岸價對的是哪個 Brent 合約：按數據商的到岸價和升貼水反推，和「到岸對齊」參數並排（見 landed.py）。"""
+    from ...landed import basis_table
+    return basis_table(engine)
+
+
 @router.get("/curves")
 def curves(engine: IndicatorEngine = Depends(get_engine)):
     """每條期貨曲線今天、1 周前、1 個月前的形狀，以及近遠月結構。"""

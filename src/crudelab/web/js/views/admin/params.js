@@ -26,14 +26,14 @@ export async function render(main) {
 
   const draw = () => {
     const q = $("q").value.toLowerCase(), todo = $("todo").checked;
-    const list = rows.filter((p) => (!q || (p.key + p.name_zh + p.group).toLowerCase().includes(q)) && (!todo || p.value == null || !p.verified || late(p)));
+    const list = rows.filter((p) => (!q || (p.key + p.name_zh + p.group).toLowerCase().includes(q)) && (!todo || (p.value == null && !p.optional) || !p.verified || late(p)));
     const groups = new Map();
     for (const p of list) { if (!groups.has(p.group)) groups.set(p.group, []); groups.get(p.group).push(p); }
     $("list").innerHTML = [...groups].map(([name, items]) => `<div class="panel"><h2>${esc(name)}</h2><div class="scroll"><table>
       <tr><th>參數</th><th class="n">當前值</th><th>單位</th><th>生效自</th><th>狀態</th><th>說明</th><th class="n">用到的指標</th></tr>
       ${items.map((p) => `<tr class="click" data-key="${p.key}"><td>${esc(p.name_zh)}<div class="mono muted">${p.key}</div></td>
         <td class="n">${p.value ?? "—"}</td><td class="nw">${p.unit === "1" ? "" : esc(p.unit)}</td><td class="nw">${since(p.valid_from)}${p.n_versions > 1 ? ` <span class="muted">（共 ${p.n_versions} 段）</span>` : ""}</td>
-        <td>${p.value == null ? '<span class="tag warn">缺值</span>' : p.verified ? '<span class="tag ok">已核對</span>' : '<span class="tag warn">待核對</span>'}${reviewTag(p)}</td>
+        <td>${p.value == null ? (p.optional ? '<span class="tag" title="只有選了對應的算法才用到，可以不填">可不填</span>' : '<span class="tag warn">缺值</span>') : p.verified ? '<span class="tag ok">已核對</span>' : '<span class="tag warn">待核對</span>'}${reviewTag(p)}</td>
         <td>${esc(p.description ?? "")}</td><td class="n">${p.used_by.length}</td></tr>`).join("")}</table></div></div>`).join("")
       || '<p class="muted">沒有符合條件的參數。</p>';
     main.querySelectorAll("tr[data-key]").forEach((tr) => tr.addEventListener("click", () => edit(tr.dataset.key)));

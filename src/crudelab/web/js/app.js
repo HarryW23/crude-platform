@@ -7,7 +7,7 @@ const PAGES = {
   front: [["overview", "總覽"], ["spreads", "地域價差"], ["balance", "供需平衡"], ["refinery", "煉廠盈利"], ["positioning", "資金與宏觀"],
           ["events", "地緣事件"], ["calendar", "財經日曆"], ["outlook", "推演"], ["journal", "觀點覆盤"], ["backtest", "回測"], ["reports", "報告"],
           ["chat", "問答"]],
-  admin: [["import", "數據導入"], ["series", "序列"], ["indicators", "指標"], ["params", "參數"],
+  admin: [["import", "數據導入"], ["series", "序列"], ["indicators", "指標"], ["params", "參數"], ["feedmix", "進料配比"],
           ["sources", "數據源"], ["schedule", "定時任務"], ["backups", "備份"], ["llm", "大模型"], ["users", "帳號"], ["audit", "日誌"]],
 }[SITE.site];
 const IDS = PAGES.map(([id]) => id);

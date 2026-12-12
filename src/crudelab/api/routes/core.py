@@ -37,7 +37,8 @@ def overview(session: Session = DB, state: AppState = Depends(get_state),
         "indicators_missing_parameter": statuses.count("missing_parameter"),
         "parameters_total": len(params),
         "parameters_unverified": sum(not p.verified for p in params),
-        "parameters_missing": sum(1 for p in params if not engine.parameter_values(p.key).size),
+        "parameters_missing": sum(1 for p in params if not engine.parameter_values(p.key).size
+                                  and not (p.key in state.cfg.parameters and state.cfg.parameters[p.key].optional)),
         "refinery_models": len(state.cfg.refineries),
         "balances": len(state.cfg.balances),
         "batches": session.scalar(select(func.count()).select_from(ImportBatch)

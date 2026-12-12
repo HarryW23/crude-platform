@@ -1,16 +1,34 @@
 import { api } from "../../api.js";
 import { mountBoard } from "../../indicator-board.js";
 import { curveChart } from "../../charts.js";
-import { esc, num } from "../../ui.js";
+import { adminLink } from "../../site.js";
+import { esc, num, signed } from "../../ui.js";
 
 export async function render(main) {
-  const [list, curves] = await Promise.all([api("/indicators?module=spread"), api("/curves")]);
+  const [list, curves, basis] = await Promise.all([api("/indicators?module=spread"), api("/curves"), api("/landed-basis")]);
   main.innerHTML = `<h2>地域價差</h2>
     <p class="sub">基準價差、月差結構、各油種現貨絕對價、運費、到岸成本與套利窗口。點任一行看走勢和計算追溯。
     升貼水與官價的計價期用 M1 或當日現貨近似。</p>
-    <div class="panel" id="curves"></div><div id="board"></div>`;
+    <div class="panel" id="curves"></div><div class="panel" id="basis"></div><div id="board"></div>`;
   mountCurves(main.querySelector("#curves"), curves);
+  mountBasis(main.querySelector("#basis"), basis);
   mountBoard(main.querySelector("#board"), list);
+}
+
+// 到岸實貨升水用的「對第幾個 Brent 合約」是人估的參數；這張表拿隆眾的到岸價和升貼水反推它實際對的合約，兩邊並排
+function mountBasis(panel, rows) {
+  if (!rows.length) { panel.hidden = true; return; }
+  const month = (n) => n == null ? "—" : `M${Number.isInteger(n) ? n : num(n, 1)}`;
+  panel.innerHTML = `<h2>到岸價對的是哪個 Brent 合約</h2>
+    <p class="sub">今天成交的貨過一段時間才到，應該和到港時的 Brent 合約比：到得快的 ESPO 對近一點的合約，Tupi 對遠一點的。
+      「設定」是算到岸實貨升水時用的合約（${adminLink("params", "參數")}裡搜「到岸對齊」可改，M2 = 參數填 1）；
+      「隆眾實際對的」是用它的到岸價 − 升貼水反推的（最近 60 個交易日，和 Brent 各合約比誰最貼近）。兩個不一樣時該看一眼設定。</p>
+    <div class="scroll"><table><tr><th>油種</th><th class="n">設定</th><th class="n">隆眾實際對的</th><th class="n">平均偏差</th><th class="n">比了幾天</th><th class="n">到岸實貨升水</th><th></th></tr>
+      ${rows.map((r) => `<tr><td>${esc(r.name_zh)}</td><td class="n">${month(r.setting_month)}</td>
+        <td class="n">${r.implied_month == null ? '<span class="muted">數據不夠</span>' : `${month(r.implied_month)}${r.implied_lag ? "（前一日收盤）" : "（當日收盤）"}`}</td>
+        <td class="n">${r.implied_error == null ? "—" : num(r.implied_error)}</td><td class="n">${r.n}</td>
+        <td class="n">${r.premium_value == null ? "—" : signed(r.premium_value)}<span class="muted"> ${r.premium_date?.slice(5) ?? ""}</span></td>
+        <td>${r.mismatch ? '<span class="tag warn">和設定不一樣</span>' : ""}</td></tr>`).join("")}</table></div>`;
 }
 
 function mountCurves(panel, curves) {

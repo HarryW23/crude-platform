@@ -102,6 +102,8 @@ class IndicatorEngine:
         self._computed: dict[str, pd.Series] = {}
         self._step: set[str] = set(cfg.parameters)         # 階梯函數型的名字：參數 + 純參數指標
         self._deps: dict[str, tuple[list[str], list[str]]] = {}
+        self._skip: dict[str, set[str]] = {}                  # 見 _unpicked()
+        self._walked: dict[str, tuple[set[str], set[str]]] = {}
         self._verified = {p.key: p.verified for p in session.scalars(select(Parameter))}
         self._versions = self._load_versions()
         self._pin: pd.Timestamp | None = None               # 見 pinned()
@@ -467,6 +469,41 @@ class IndicatorEngine:
             self._deps[code] = (list(dict.fromkeys(series)), list(dict.fromkeys(params)))
         return self._deps[code]
 
+    def _unpicked(self, code: str) -> set[str]:
+        """這個指標（連同它下面各層）裡現在用不到的名字（按參數現在的值）：pick(k, …) 沒被選中的可選項、
+        gate(x, 開關) 開關是 0 的 x。它們沒有數不算缺輸入：例如某個油種配比是 0，或者原料成本選了「手填貼水」，
+        數據商的評估價有沒有都不影響。"""
+        def now(name: str) -> float | None:
+            values = self.parameter_values(name) if name in self.cfg.parameters else _empty()
+            return float(values.iloc[-1]) if len(values) else None
+
+        def walk(name: str) -> tuple[set[str], set[str]]:           # (用得到的, 全部的) 序列和參數
+            if name not in self.cfg.indicators:
+                return {name}, {name}
+            if name not in self._walked:
+                self._walked[name] = walk_indicator(name)
+            return self._walked[name]
+
+        def walk_indicator(name: str) -> tuple[set[str], set[str]]:
+            formula = self.cfg.indicators[name].formula
+            off = fx.inactive_names(formula, now)
+            used: set[str] = set()
+            every: set[str] = set()
+            for child in fx.names(formula):
+                child_used, child_every = walk(child)
+                every |= child_every
+                if child not in off:
+                    used |= child_used
+            return used, every
+
+        if code not in self._skip:
+            if fx.calls_anywhere(self.cfg, code, "pick"):          # 只管用到 pick 的指標（煉廠模型的進料配比）
+                used, every = walk(code)
+                self._skip[code] = every - used
+            else:
+                self._skip[code] = set()
+        return self._skip[code]
+
     def missing_series(self, code: str) -> list[str]:
         if self._have is None:                    # 有數據的序列：數據不變就不變，只算一次（原來每個指標都掃全部數據點）
             shared = self._shared
@@ -476,14 +513,26 @@ class IndicatorEngine:
                 self._have = set(self._all_points()["series_code"].unique())
                 if shared is not None:
                     shared.have = self._have
-        return [s for s in self.dependencies(code)[0] if s not in self._have]
+        skip = self._unpicked(code)
+        return [s for s in self.dependencies(code)[0] if s not in self._have and s not in skip]
 
     def missing_parameters(self, code: str) -> list[str]:
+        skip = self._unpicked(code)
         return [p for p in self.dependencies(code)[1]
-                if p not in self._versions and p not in self.scenario.parameters]
+                if p not in self._versions and p not in self.scenario.parameters and p not in skip]
 
     def unverified_parameters(self, code: str) -> list[str]:
-        return [p for p in self.dependencies(code)[1] if not self._verified.get(p, False)]
+        skip = self._unpicked(code)               # 配比是 0 的油種、沒選中的口徑用到的參數：現在不影響結果，不算
+        return [p for p in self.dependencies(code)[1] if not self._verified.get(p, False) and p not in skip]
+
+    def _constant(self, name: str) -> float | None:
+        """參數從頭到尾只有一個值時回這個值；有過別的值、沒有值、或者不是參數：None。"""
+        if name not in self.cfg.parameters:
+            return None
+        values = self.parameter_values(name)
+        if values.empty or not bool((values == values.iloc[0]).all()):
+            return None
+        return float(values.iloc[0])
 
     # ------------------------------ 計算 ------------------------------
     def compute(self, code: str) -> pd.Series:
@@ -494,8 +543,14 @@ class IndicatorEngine:
         ind = self.cfg.indicators[code]
         env: dict[str, pd.Series] = {}
         tolerance: dict[str, int] = {}
+        # 一直用不到的輸入不算：gate(x, 開關) 的開關自始至終是 0、pick 的序號從沒變過時沒選中的那幾個。
+        # 結果一樣（gate 在開關是 0 的日子本來就不看 x），省掉一長串計算：例如進料配比裡配比是 0 的油種
+        unused = (fx.inactive_names(ind.formula, self._constant)
+                  if fx.calls(ind.formula, "gate") or fx.calls(ind.formula, "pick") else set())
         for name in fx.names(ind.formula):
-            if name in self.cfg.indicators:
+            if name in unused:
+                env[name], tolerance[name] = _empty(), 0
+            elif name in self.cfg.indicators:
                 env[name] = self.compute(name)
                 tolerance[name] = ind.ffill_limit
             elif name in self.cfg.series:
@@ -514,7 +569,9 @@ class IndicatorEngine:
         # （例如已退出協議的成員，配額、產量從來沒填過）。它在那些日子記 0；開關不是 0 的日子照樣沒有結果。
         # 同一個名字在 gate 外面也用到時，空值照常傳下去，那幾天沒有結果，和原來一樣
         # before_start(x, v) 裡的名字同理：x 還沒有數的日子按 v 算，從來沒有數也一樣
-        gated = set(fx.names_inside(ind.formula, "gate")) | set(fx.names_inside(ind.formula, "before_start"))
+        # pick(k, a, b, …) 的可選項同理：沒被選中的那幾個從來沒有數也照算（選中的那個沒有數，那幾天就沒有結果）
+        gated = (set(fx.names_inside(ind.formula, "gate")) | set(fx.names_inside(ind.formula, "before_start"))
+                 | set(fx.names_inside(ind.formula, "pick", first=1, last=None)))
         if any(values.empty for name, values in env.items() if name not in gated):
             result = _empty()
         else:
@@ -673,10 +730,12 @@ class IndicatorEngine:
         # 上一層沿用了這個指標前幾天的值時（當天它自己沒有值），按實際用到的那一天往下拆
         value, used = self.value_asof(name, on, _tolerance)
         day = used or on
+        # gate 的開關那天是 0、pick 沒選中的可選項：那天沒用到，不往下拆（否則是一串空節點）
+        off = fx.inactive_names(ind.formula, lambda n: self.value_at(n, day) if n in self.cfg.parameters else None)
         node: dict[str, Any] = {"kind": "indicator", "code": name, "name_zh": ind.name_zh, "unit": ind.unit,
                 "formula": ind.formula, "value": value,
                 "children": [self.trace(child, day, self._trace_tolerance(ind, child))
-                             for child in fx.names(ind.formula)]}
+                             for child in fx.names(ind.formula) if child not in off]}
         notes = []
         if used is not None and used != on:
             notes.append(f"當天無值，沿用 {used.isoformat()} 的值")
