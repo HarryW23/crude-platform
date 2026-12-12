@@ -280,8 +280,9 @@ def compile_model(m: RefineryModelDef) -> tuple[list[ParameterDef], list[Indicat
     def crack(code: str, name: str, formula_for: Callable[[str, str], str]) -> Crack:
         """formula_for(原料總成本指標, 口徑代碼；當天口徑是空字串) → 公式。當天口徑一條，另算的口徑各一條。"""
         stem = f"CRK_{code}" if code else "CRK"
+        # 另算口徑的裂差只在模型頁的裂差表裡看（hidden）：不進指標列表，出報告、總覽時也不用逐條算摘要
         return Crack(code or "ALL", name, indicator(stem, name, formula_for(feed, ""), hidden=False),
-                     {alt: indicator(f"{stem}_{alt}", f"{name}（{label}）", formula_for(alt_feed, alt), hidden=False)
+                     {alt: indicator(f"{stem}_{alt}", f"{name}（{label}）", formula_for(alt_feed, alt))
                       for alt, label, alt_feed, _ in alt_feeds})
 
     singles = []

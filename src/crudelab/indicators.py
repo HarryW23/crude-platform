@@ -103,6 +103,7 @@ class IndicatorEngine:
         self._step: set[str] = set(cfg.parameters)         # 階梯函數型的名字：參數 + 純參數指標
         self._deps: dict[str, tuple[list[str], list[str]]] = {}
         self._skip: dict[str, set[str]] = {}                  # 見 _unpicked()
+        self._walked: dict[str, tuple[set[str], set[str]]] = {}
         self._verified = {p.key: p.verified for p in session.scalars(select(Parameter))}
         self._versions = self._load_versions()
         self._pin: pd.Timestamp | None = None               # 見 pinned()
@@ -479,6 +480,11 @@ class IndicatorEngine:
         def walk(name: str) -> tuple[set[str], set[str]]:           # (用得到的, 全部的) 序列和參數
             if name not in self.cfg.indicators:
                 return {name}, {name}
+            if name not in self._walked:
+                self._walked[name] = walk_indicator(name)
+            return self._walked[name]
+
+        def walk_indicator(name: str) -> tuple[set[str], set[str]]:
             formula = self.cfg.indicators[name].formula
             off = fx.inactive_names(formula, now)
             used: set[str] = set()
@@ -519,6 +525,15 @@ class IndicatorEngine:
         skip = self._unpicked(code)               # 配比是 0 的油種、沒選中的口徑用到的參數：現在不影響結果，不算
         return [p for p in self.dependencies(code)[1] if not self._verified.get(p, False) and p not in skip]
 
+    def _constant(self, name: str) -> float | None:
+        """參數從頭到尾只有一個值時回這個值；有過別的值、沒有值、或者不是參數：None。"""
+        if name not in self.cfg.parameters:
+            return None
+        values = self.parameter_values(name)
+        if values.empty or not bool((values == values.iloc[0]).all()):
+            return None
+        return float(values.iloc[0])
+
     # ------------------------------ 計算 ------------------------------
     def compute(self, code: str) -> pd.Series:
         if code in self._computed:
@@ -528,8 +543,14 @@ class IndicatorEngine:
         ind = self.cfg.indicators[code]
         env: dict[str, pd.Series] = {}
         tolerance: dict[str, int] = {}
+        # 一直用不到的輸入不算：gate(x, 開關) 的開關自始至終是 0、pick 的序號從沒變過時沒選中的那幾個。
+        # 結果一樣（gate 在開關是 0 的日子本來就不看 x），省掉一長串計算：例如進料配比裡配比是 0 的油種
+        unused = (fx.inactive_names(ind.formula, self._constant)
+                  if fx.calls(ind.formula, "gate") or fx.calls(ind.formula, "pick") else set())
         for name in fx.names(ind.formula):
-            if name in self.cfg.indicators:
+            if name in unused:
+                env[name], tolerance[name] = _empty(), 0
+            elif name in self.cfg.indicators:
                 env[name] = self.compute(name)
                 tolerance[name] = ind.ffill_limit
             elif name in self.cfg.series:
