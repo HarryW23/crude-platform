@@ -71,14 +71,14 @@ def test_manual_mapping_is_learned_for_next_time(session, settings, sample_bytes
     preview = preview_file(session, settings, sample_bytes, "sample.xlsx", "demo")
     key = _cols(preview, "期貨")["我自己的備註列"]["key"]
     skip = _cols(preview, "期貨")["Brent M2 | LCOc2"]["key"]
-    result = commit_batch(session, preview["batch_id"], {key: "TD3C_WS", skip: None})
+    result = commit_batch(session, preview["batch_id"], {key: "TD15_WS", skip: None})
     session.commit()
     assert result["learned_aliases"] == 1
-    points = load_points(session, ["TD3C_WS", "BRENT_M2"])
+    points = load_points(session, ["TD15_WS", "BRENT_M2"])
     # 設為 None 的列不入庫；備註列裡有一個 0.00，運費不會是 0，跳過
-    assert len(to_series(points, "TD3C_WS")) == 59 and result["skipped"] == 1 and to_series(points, "BRENT_M2").empty
+    assert len(to_series(points, "TD15_WS")) == 59 and result["skipped"] == 1 and to_series(points, "BRENT_M2").empty
     again = preview_file(session, settings, sample_bytes, "sample.xlsx", "demo")
-    assert _cols(again, "期貨")["我自己的備註列"]["series_code"] == "TD3C_WS"
+    assert _cols(again, "期貨")["我自己的備註列"]["series_code"] == "TD15_WS"
 
     with pytest.raises(ImportFlowError, match="未知的序列代碼"):
         commit_batch(session, again["batch_id"], {key: "NOPE"})

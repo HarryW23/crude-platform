@@ -21,10 +21,16 @@ def put(session, values: dict[str, float]):
 
 def test_benchmark_margin_matches_hand_calculation(session, cfg):
     put(session, {"DUBAI_CASH": 70, "SG_NAPHTHA": 66, "SG_GASOLINE_92": 80, "SG_JET_KERO": 88,
-                  "SG_GASOIL_10PPM": 90, "SG_HSFO_380": 400})
+                  "SG_GASOIL_10PPM": 90, "SG_HSFO_380": 400,
+                  "TD3C_WS": 60, "FFA_TD3C_WS_M1": 50, "FFA_TD3C_USD_M1": 10})
     engine = IndicatorEngine(session, cfg)
-    expected = 0.07 * 66 + 0.22 * 80 + 0.14 * 88 + 0.36 * 90 + 0.14 * 400 / 6.35 - 70
+    # 迪拜現貨是離岸價：原料成本要加中東運費（點數 60 × 基準費率 10 ÷ 50 × 100 = 20 美元/噸 → 12 美元/噸 ÷ 7.33 桶/噸）
+    freight = 60 / 100 * (10 / 50 * 100) / engine.value_at("BBL_PER_T_ARAB_LIGHT", DAY)
+    assert engine.compute("FRT_TD3C_BBL").iloc[0] == pytest.approx(freight) and 1 < freight < 2
+    expected = 0.07 * 66 + 0.22 * 80 + 0.14 * 88 + 0.36 * 90 + 0.14 * 400 / 6.35 - 70 - freight
     assert engine.compute("RM_SG_COMPLEX_MARGIN").iloc[0] == pytest.approx(expected)
+    simple = engine.compute("RM_SG_SIMPLE_MARGIN").iloc[0]
+    assert engine.compute("RM_SG_SIMPLE_FEED").iloc[0] == pytest.approx(70 + freight) and simple < expected
     assert "RM_SG_COMPLEX_GROSS" not in cfg.indicators                  # 沒有稅和成本項時不重複列出
 
 

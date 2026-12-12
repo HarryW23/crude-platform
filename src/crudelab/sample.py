@@ -69,6 +69,12 @@ def write_sample_workbook(path: Path, days: int = 60, seed: int = 7, end: date =
     cash = random.Random(seed + 5)          # 另起一個隨機序列：加這一列不改動其他列的數
     # 迪拜現貨：新加坡煉廠模型的原料成本（現貨產品價對現貨原油）。平時比掉期高幾毛錢
     cols[("迪拜現貨", "")] = [round(v + 0.6 + cash.gauss(0, 0.3), 2) for v in curves["Dubai"][1]]
+    # 中東→中國 VLCC 運費（新加坡煉廠模型的原料成本含運費）：現貨點數、運費遠期的點數和美元/噸（兩者相除得基準費率）
+    freight = random.Random(seed + 6)
+    points = [round(60 + freight.gauss(0, 4), 2) for _ in brent]
+    cols[("TD3C 中東→中國", ".BMEG")] = points
+    cols[("TD3C 運費遠期（點數）", "BADBMc1")] = [round(p + 1, 2) for p in points]
+    cols[("TD3C 運費遠期（美元/噸）", "BADBDMc1")] = [round((p + 1) * 0.2021, 2) for p in points]
     wb = Workbook()
     ws = wb.active
     ws.title = "期貨"
