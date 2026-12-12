@@ -210,34 +210,47 @@
 # ---------- 到岸實貨升水（對齊到港月）：到岸價 − 到港時對應的 Brent 合約（美元/桶） ----------
 # 今天成交的貨要過一段時間才到：ESPO 幾天的航程，Tupi 要一個半月。拿到岸價減當天的近月 Brent，
 # 會把 Brent 的月差（近月比遠月貴多少）也算進「這個油種貴多少」裡，而且航程越長的油種混進去的越多。
-# 這裡每個油種減的是「近月往後第 K 個合約」當天的收盤價，K 是參數 CN_LAND_K_*（可帶小數，在相鄰兩個合約之間按比例取）。
+# 這裡每個油種減的是「近月往後第 K 個合約」前一個交易日的收盤價，K 是參數 CN_LAND_K_*（可帶小數，在相鄰兩個合約之間按比例取）。
 # 正 = 到岸比同期的 Brent 貴。合計（LANDED_PREM_SD）是山東五個常規油種的簡單平均，和 CN_CRUDE_DES_SD_CNY_T 同一組油種；
 # LANDED_PREM_SD_M1 是不對齊的版本（全部減近月），兩條的差就是月差的影響。都只作觀察，不進信號。
-# 注意時間差：到岸價是北京時間下午評估的，Brent 收盤在倫敦晚上（北京次日凌晨），同一個日期的兩個數差大半天。
+# Brent 用前一個交易日的收盤（2026-12-12 他定的，和隆眾一樣）：到岸價是北京時間下午評估的，當天的 Brent 收盤要到
+# 北京次日凌晨才有，評估時能看到的是前一日的收盤。BRENT_M{n}_PREV 就是各合約前一個交易日的收盤。
+- {code: BRENT_M1_PREV, name_zh: 布倫特期貨 M1（前一個交易日收盤）, module: spread, group: 到岸實貨升水（對齊到港月）, unit: USD/bbl, hidden: true,
+   formula: "lag(BRENT_M1, 1)"}
+- {code: BRENT_M2_PREV, name_zh: 布倫特期貨 M2（前一個交易日收盤）, module: spread, group: 到岸實貨升水（對齊到港月）, unit: USD/bbl, hidden: true,
+   formula: "lag(BRENT_M2, 1)"}
+- {code: BRENT_M3_PREV, name_zh: 布倫特期貨 M3（前一個交易日收盤）, module: spread, group: 到岸實貨升水（對齊到港月）, unit: USD/bbl, hidden: true,
+   formula: "lag(BRENT_M3, 1)"}
+- {code: BRENT_M4_PREV, name_zh: 布倫特期貨 M4（前一個交易日收盤）, module: spread, group: 到岸實貨升水（對齊到港月）, unit: USD/bbl, hidden: true,
+   formula: "lag(BRENT_M4, 1)"}
+- {code: BRENT_M5_PREV, name_zh: 布倫特期貨 M5（前一個交易日收盤）, module: spread, group: 到岸實貨升水（對齊到港月）, unit: USD/bbl, hidden: true,
+   formula: "lag(BRENT_M5, 1)"}
+- {code: BRENT_M6_PREV, name_zh: 布倫特期貨 M6（前一個交易日收盤）, module: spread, group: 到岸實貨升水（對齊到港月）, unit: USD/bbl, hidden: true,
+   formula: "lag(BRENT_M6, 1)"}
 - {code: LANDED_PREM_ESPO, name_zh: ESPO 到岸實貨升水, module: spread, group: 到岸實貨升水（對齊到港月）, unit: USD/bbl, ffill_limit: 3,
-   formula: "CIF_CN_ESPO - curve_at(1 + CN_LAND_K_ESPO, BRENT_M1, BRENT_M2, BRENT_M3, BRENT_M4, BRENT_M5, BRENT_M6)"}
+   formula: "CIF_CN_ESPO - curve_at(1 + CN_LAND_K_ESPO, BRENT_M1_PREV, BRENT_M2_PREV, BRENT_M3_PREV, BRENT_M4_PREV, BRENT_M5_PREV, BRENT_M6_PREV)"}
 - {code: LANDED_PREM_OMAN, name_zh: 阿曼 到岸實貨升水, module: spread, group: 到岸實貨升水（對齊到港月）, unit: USD/bbl, ffill_limit: 3,
-   formula: "OMAN_DES_SD - curve_at(1 + CN_LAND_K_OMAN, BRENT_M1, BRENT_M2, BRENT_M3, BRENT_M4, BRENT_M5, BRENT_M6)"}
+   formula: "OMAN_DES_SD - curve_at(1 + CN_LAND_K_OMAN, BRENT_M1_PREV, BRENT_M2_PREV, BRENT_M3_PREV, BRENT_M4_PREV, BRENT_M5_PREV, BRENT_M6_PREV)"}
 - {code: LANDED_PREM_TUPI, name_zh: Tupi 到岸實貨升水, module: spread, group: 到岸實貨升水（對齊到港月）, unit: USD/bbl, ffill_limit: 3,
-   formula: "CIF_CN_TUPI - curve_at(1 + CN_LAND_K_TUPI, BRENT_M1, BRENT_M2, BRENT_M3, BRENT_M4, BRENT_M5, BRENT_M6)"}
+   formula: "CIF_CN_TUPI - curve_at(1 + CN_LAND_K_TUPI, BRENT_M1_PREV, BRENT_M2_PREV, BRENT_M3_PREV, BRENT_M4_PREV, BRENT_M5_PREV, BRENT_M6_PREV)"}
 - {code: LANDED_PREM_DJENO, name_zh: Djeno 到岸實貨升水, module: spread, group: 到岸實貨升水（對齊到港月）, unit: USD/bbl, ffill_limit: 3,
-   formula: "DJENO_DES_SD - curve_at(1 + CN_LAND_K_DJENO, BRENT_M1, BRENT_M2, BRENT_M3, BRENT_M4, BRENT_M5, BRENT_M6)"}
+   formula: "DJENO_DES_SD - curve_at(1 + CN_LAND_K_DJENO, BRENT_M1_PREV, BRENT_M2_PREV, BRENT_M3_PREV, BRENT_M4_PREV, BRENT_M5_PREV, BRENT_M6_PREV)"}
 - {code: LANDED_PREM_JS, name_zh: Johan Sverdrup 到岸實貨升水, module: spread, group: 到岸實貨升水（對齊到港月）, unit: USD/bbl, ffill_limit: 3,
-   formula: "JS_DES_SD - curve_at(1 + CN_LAND_K_JS, BRENT_M1, BRENT_M2, BRENT_M3, BRENT_M4, BRENT_M5, BRENT_M6)"}
+   formula: "JS_DES_SD - curve_at(1 + CN_LAND_K_JS, BRENT_M1_PREV, BRENT_M2_PREV, BRENT_M3_PREV, BRENT_M4_PREV, BRENT_M5_PREV, BRENT_M6_PREV)"}
 - {code: LANDED_PREM_ARAB_LIGHT, name_zh: 沙特輕質（當日口徑） 到岸實貨升水, module: spread, group: 到岸實貨升水（對齊到港月）, unit: USD/bbl, ffill_limit: 3,
-   formula: "CIF_CN_ARAB_LIGHT_DAILY - curve_at(1 + CN_LAND_K_ARAB, BRENT_M1, BRENT_M2, BRENT_M3, BRENT_M4, BRENT_M5, BRENT_M6)"}
+   formula: "CIF_CN_ARAB_LIGHT_DAILY - curve_at(1 + CN_LAND_K_ARAB, BRENT_M1_PREV, BRENT_M2_PREV, BRENT_M3_PREV, BRENT_M4_PREV, BRENT_M5_PREV, BRENT_M6_PREV)"}
 - {code: LANDED_PREM_ARAB_MEDIUM, name_zh: 沙特中質（當日口徑） 到岸實貨升水, module: spread, group: 到岸實貨升水（對齊到港月）, unit: USD/bbl, ffill_limit: 3,
-   formula: "CIF_CN_ARAB_MEDIUM_DAILY - curve_at(1 + CN_LAND_K_ARAB, BRENT_M1, BRENT_M2, BRENT_M3, BRENT_M4, BRENT_M5, BRENT_M6)"}
+   formula: "CIF_CN_ARAB_MEDIUM_DAILY - curve_at(1 + CN_LAND_K_ARAB, BRENT_M1_PREV, BRENT_M2_PREV, BRENT_M3_PREV, BRENT_M4_PREV, BRENT_M5_PREV, BRENT_M6_PREV)"}
 - {code: LANDED_PREM_BASRAH_MEDIUM, name_zh: 巴士拉中質（當日口徑） 到岸實貨升水, module: spread, group: 到岸實貨升水（對齊到港月）, unit: USD/bbl, ffill_limit: 3,
-   formula: "CIF_CN_BASRAH_MEDIUM_DAILY - curve_at(1 + CN_LAND_K_ARAB, BRENT_M1, BRENT_M2, BRENT_M3, BRENT_M4, BRENT_M5, BRENT_M6)"}
+   formula: "CIF_CN_BASRAH_MEDIUM_DAILY - curve_at(1 + CN_LAND_K_ARAB, BRENT_M1_PREV, BRENT_M2_PREV, BRENT_M3_PREV, BRENT_M4_PREV, BRENT_M5_PREV, BRENT_M6_PREV)"}
 - {code: LANDED_PREM_BONNY_LIGHT, name_zh: 邦尼輕質 到岸實貨升水, module: spread, group: 到岸實貨升水（對齊到港月）, unit: USD/bbl, ffill_limit: 3,
-   formula: "CIF_CN_BONNY_LIGHT - curve_at(1 + CN_LAND_K_BONNY, BRENT_M1, BRENT_M2, BRENT_M3, BRENT_M4, BRENT_M5, BRENT_M6)"}
+   formula: "CIF_CN_BONNY_LIGHT - curve_at(1 + CN_LAND_K_BONNY, BRENT_M1_PREV, BRENT_M2_PREV, BRENT_M3_PREV, BRENT_M4_PREV, BRENT_M5_PREV, BRENT_M6_PREV)"}
 - {code: LANDED_PREM_SD, name_zh: 山東到岸實貨升水（五油種平均）, module: spread, group: 到岸實貨升水（對齊到港月）, unit: USD/bbl, ffill_limit: 3,
    formula: "(LANDED_PREM_ESPO + LANDED_PREM_OMAN + LANDED_PREM_TUPI + LANDED_PREM_DJENO + LANDED_PREM_JS) / 5",
    notes: ESPO、阿曼、Tupi、Djeno、Johan Sverdrup 到山東的到岸價，各自減去到港時對應的 Brent 合約，再簡單平均。不是按實際進口結構加權}
 - {code: LANDED_PREM_SD_M1, name_zh: 山東到岸價 − Brent 近月（五油種平均，不對齊）, module: spread, group: 到岸實貨升水（對齊到港月）, unit: USD/bbl, ffill_limit: 3,
-   formula: "(CIF_CN_ESPO + OMAN_DES_SD + CIF_CN_TUPI + DJENO_DES_SD + JS_DES_SD) / 5 - BRENT_M1",
-   notes: 對照用：全部減當天的近月合約。它和 LANDED_PREM_SD 的差就是 Brent 月差混進去的部分}
+   formula: "(CIF_CN_ESPO + OMAN_DES_SD + CIF_CN_TUPI + DJENO_DES_SD + JS_DES_SD) / 5 - BRENT_M1_PREV",
+   notes: 對照用：全部減近月合約（前一日收盤）。它和 LANDED_PREM_SD 的差就是 Brent 月差混進去的部分}
 
 # ---------- 套利窗口（大於 0 = 窗口打開） ----------
 - {code: ARB_USGC_NWE, name_zh: 美灣 WTI → 西北歐, module: spread, group: 套利窗口, unit: USD/bbl, ffill_limit: 3,

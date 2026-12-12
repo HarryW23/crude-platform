@@ -189,10 +189,12 @@ def test_pick_and_curve_at_formulas():
 
 
 def test_landed_premium_is_measured_against_the_arrival_month(session, cfg):
-    """ESPO 到得快，對第二個合約；Tupi 要幾個月，對第四個。Brent 近高遠低時，不對齊會把月差算成 Tupi 的升水。"""
+    """ESPO 到得快，對第二個合約；Tupi 要幾個月，對第四個。Brent 近高遠低時，不對齊會把月差算成 Tupi 的升水。
+    Brent 取前一個交易日的收盤（和隆眾一樣）。"""
     curve = {"BRENT_M1": 100, "BRENT_M2": 98, "BRENT_M3": 96, "BRENT_M4": 94, "BRENT_M5": 92, "BRENT_M6": 90}
-    put(session, {**curve, "ESPO_DES_SD": 101, "TUPI_DES_SD": 99, "OMAN_DES_SD": 100, "DJENO_DES_SD": 97,
-                  "JS_DES_SD": 98})
+    put(session, curve, DAY - timedelta(days=1))                         # 前一個交易日的收盤：到岸價評估時看到的
+    put(session, {**{code: v + 7 for code, v in curve.items()},          # 當天的收盤（北京次日凌晨才有）不用
+                  "ESPO_DES_SD": 101, "TUPI_DES_SD": 99, "OMAN_DES_SD": 100, "DJENO_DES_SD": 97, "JS_DES_SD": 98})
     engine = IndicatorEngine(session, cfg)
     assert engine.value_at("LANDED_PREM_ESPO", DAY) == pytest.approx(101 - 98)
     assert engine.value_at("LANDED_PREM_TUPI", DAY) == pytest.approx(99 - 94)

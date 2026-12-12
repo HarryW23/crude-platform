@@ -226,6 +226,11 @@ def _names(formula: str) -> tuple[str, ...]:
 
 
 def names_inside(formula: str, func: str, first: int = 0, last: int | None = 1) -> list[str]:
+    return list(_names_inside(formula, func, first, last))
+
+
+@lru_cache(maxsize=16384)
+def _names_inside(formula: str, func: str, first: int, last: int | None) -> tuple[str, ...]:
     """公式裡寫在 func(...) 某幾個參數裡面的名字。預設只看第一個參數（例如 per_day(A - B) → [A, B]）；
     first / last 是參數位置的範圍（pick 的可選項是第二個起：first=1, last=None）。"""
     out: list[str] = []
@@ -235,7 +240,7 @@ def names_inside(formula: str, func: str, first: int = 0, last: int | None = 1) 
         if isinstance(node, ast.Call) and _func(node) == func:
             for arg in node.args[first:last]:
                 out += [n.id for n in ast.walk(arg) if isinstance(n, ast.Name) and id(n) not in function_nodes]
-    return list(dict.fromkeys(out))
+    return tuple(dict.fromkeys(out))
 
 
 def inactive_names(formula: str, value_of: Callable[[str], float | None], funcs: tuple[str, ...] = ("gate", "pick"),
@@ -271,7 +276,9 @@ def inactive_names(formula: str, value_of: Callable[[str], float | None], funcs:
     return every - active
 
 
+@lru_cache(maxsize=16384)
 def calls(formula: str, func: str) -> bool:
+    """公式裡有沒有用到 func。結果記住：算一次報告要問上萬次（頻率推導、缺輸入判斷），每次都走一遍語法樹很慢。"""
     return any(isinstance(n, ast.Call) and _func(n) == func for n in ast.walk(parse(formula)))
 
 
