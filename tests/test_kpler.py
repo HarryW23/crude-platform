@@ -43,7 +43,7 @@ def test_exports_download_imports_as_is_without_the_unfinished_month(session, se
     preview = preview_file(session, settings, EXPORTS, EXPORTS_NAME, "kpler_xls")
     sheet = preview["sheets"][0]
     assert {c["series_code"]: c["n_values"] for c in sheet["columns"]} == {"KPLER_EXP_SAUDI": 3, "KPLER_EXP_RUSSIA": 3}
-    assert "另有 1 列（國家 / 分類）平台裡沒有對應的序列，跳過" in sheet["note"]          # Senegal（量小，沒設序列）不一一列出
+    assert "另有 1 列（國家 / 分類）平台裡沒有對應的序列，跳過" in sheet["note"]     # Senegal 量小沒設序列
     assert any(f"{THIS_MONTH} 是這個月，還沒結束" in w for w in preview["warnings"])
     commit_batch(session, preview["batch_id"])
     assert values(session, "KPLER_EXP_SAUDI") == {"2026-07-01": 4562.0, "2026-08-01": 2448.2, "2026-09-01": 6700.4}
