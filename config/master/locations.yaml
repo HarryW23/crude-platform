@@ -51,3 +51,47 @@
 - {code: DOC,        name_zh: OPEC+ 非歐佩克國家, region: 全球}
 - {code: OPEC_PLUS,  name_zh: OPEC+（歐佩克 + 合作國家）, region: 全球}
 - {code: GLOBAL,    name_zh: 全球 / 不適用, region: 全球}
+# Kpler 按國家的原油流量用到的國家和大洲（2026-12-14）
+- {code: NORWAY, name_zh: 挪威, region: 歐洲}
+- {code: EGYPT, name_zh: 埃及, region: 非洲}
+- {code: GUYANA, name_zh: 圭亞那, region: 美洲}
+- {code: QATAR, name_zh: 卡塔爾, region: 中東}
+- {code: UK, name_zh: 英國, region: 歐洲}
+- {code: TURKEY, name_zh: 土耳其, region: 歐洲}
+- {code: COLOMBIA, name_zh: 哥倫比亞, region: 美洲}
+- {code: PANAMA, name_zh: 巴拿馬, region: 美洲}
+- {code: ECUADOR, name_zh: 厄瓜多爾, region: 美洲}
+- {code: NEUTRAL_ZONE, name_zh: 沙特-科威特中立區, region: 中東}
+- {code: CAMEROON, name_zh: 喀麥隆, region: 非洲}
+- {code: ARGENTINA, name_zh: 阿根廷, region: 美洲}
+- {code: AUSTRALIA, name_zh: 澳大利亞, region: 亞洲}
+- {code: GHANA, name_zh: 加納, region: 非洲}
+- {code: NETHERLANDS, name_zh: 荷蘭, region: 歐洲}
+- {code: ITALY, name_zh: 意大利, region: 歐洲}
+- {code: SPAIN, name_zh: 西班牙, region: 歐洲}
+- {code: FRANCE, name_zh: 法國, region: 歐洲}
+- {code: THAILAND, name_zh: 泰國, region: 亞洲}
+- {code: TAIWAN, name_zh: 中國台灣, region: 亞洲}
+- {code: POLAND, name_zh: 波蘭, region: 歐洲}
+- {code: GERMANY, name_zh: 德國, region: 歐洲}
+- {code: GREECE, name_zh: 希臘, region: 歐洲}
+- {code: INDONESIA, name_zh: 印尼, region: 亞洲}
+- {code: SWEDEN, name_zh: 瑞典, region: 歐洲}
+- {code: VIETNAM, name_zh: 越南, region: 亞洲}
+- {code: MYANMAR, name_zh: 緬甸, region: 亞洲}
+- {code: ISRAEL, name_zh: 以色列, region: 中東}
+- {code: PORTUGAL, name_zh: 葡萄牙, region: 歐洲}
+- {code: FINLAND, name_zh: 芬蘭, region: 歐洲}
+- {code: LITHUANIA, name_zh: 立陶宛, region: 歐洲}
+- {code: ROMANIA, name_zh: 羅馬尼亞, region: 歐洲}
+- {code: PAKISTAN, name_zh: 巴基斯坦, region: 亞洲}
+- {code: SOUTH_AFRICA, name_zh: 南非, region: 非洲}
+- {code: PHILIPPINES, name_zh: 菲律賓, region: 亞洲}
+- {code: CROATIA, name_zh: 克羅地亞, region: 歐洲}
+- {code: PERU, name_zh: 秘魯, region: 美洲}
+- {code: BULGARIA, name_zh: 保加利亞, region: 歐洲}
+- {code: CHILE, name_zh: 智利, region: 美洲}
+- {code: ASIA, name_zh: 亞洲（合計）, region: 亞洲}
+- {code: AMERICAS, name_zh: 美洲（合計）, region: 美洲}
+- {code: AFRICA, name_zh: 非洲（合計）, region: 非洲}
+- {code: OCEANIA, name_zh: 大洋洲（合計）, region: 亞洲}

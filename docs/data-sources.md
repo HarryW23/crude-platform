@@ -2,7 +2,7 @@
 
 > 這份文檔由 `crudelab data-sources --output docs/data-sources.md` 從 `config/` 生成。不要手改；加了序列、改了定時任務之後重新生成。
 
-平台一共 **557 條序列**，來自 8 個地方。其中 3 個是平台自己定時去取的，不用管；另外 5 個要人動手。先看日程表，再看各來源的明細。
+平台一共 **625 條序列**，來自 8 個地方。其中 3 個是平台自己定時去取的，不用管；另外 5 個要人動手。先看日程表，再看各來源的明細。
 
 ## 日程表：什麼時候要做什麼
 
@@ -11,7 +11,7 @@
 | 每個工作日 | 運行導出腳本，把 CSV 導入平台 | 路透（LSEG Workspace） | [路透](#路透)，133 條 |
 | 每個工作日 | 導出「山東到岸原油」「其他日度」兩個模板 | 鋼聯數據終端 | [鋼聯](#鋼聯數據終端)，26 + 19 條 |
 | 每周（周四之後） | 導出「周度」模板 | 鋼聯數據終端 | [鋼聯](#鋼聯數據終端)，19 條 |
-| 每周，最好每天 | 下載出口、進口（國家）、進口（大洲）、庫存四張圖 | Kpler 網頁終端 | [Kpler](#kpler)，18 條 |
+| 每周，最好每天 | 下載出口、進口（國家）、進口（大洲）、庫存四張圖 | Kpler 網頁終端 | [Kpler](#kpler)，86 條 |
 | 每月下旬 | 導出「月度」模板 | 鋼聯數據終端 | [鋼聯](#鋼聯數據終端)，22 條 |
 | 每月中旬 | 下載 OPEC 月報 PDF 上傳 | opec.org | [OPEC 月報](#opec-月報)，28 條 |
 | 每月，IEA 發佈日 | 報告頁存成 HTML 上傳 | iea.org | [IEA 月報](#iea-月報) |
@@ -181,10 +181,10 @@ python lseg_export.py export --days 3700
 
 | 下載 | 在終端裡怎麼選 | 拿到什麼 |
 |---|---|---|
-| 出口 | Flows → Crude → Exports → Monthly → kbd → 按 Origin 的 Country 拆分 | 沙特原油出口（Kpler）、伊拉克原油出口（Kpler）、阿聯酋原油出口（Kpler）、科威特原油出口（Kpler）、伊朗原油出口（Kpler）、俄羅斯原油出口（Kpler）、美國原油出口（Kpler）、巴西原油出口（Kpler） |
-| 進口（國家） | Flows → Crude → Imports → Monthly → kbd → 按 **Destination** 的 Country 拆分 | 中國原油進口（Kpler）、印度原油進口（Kpler）、美國原油進口（Kpler）、日本原油進口（Kpler）、韓國原油進口（Kpler） |
+| 出口 | Flows → Crude → Exports → Monthly → kbd → 按 Origin 的 Country 拆分 | 沙特原油出口（Kpler）、伊拉克原油出口（Kpler）、阿聯酋原油出口（Kpler）、科威特原油出口（Kpler）、伊朗原油出口（Kpler）、俄羅斯原油出口（Kpler）、美國原油出口（Kpler）、巴西原油出口（Kpler）、挪威原油出口（Kpler）、尼日利亞原油出口（Kpler）、利比亞原油出口（Kpler）、安哥拉原油出口（Kpler）、阿曼原油出口（Kpler）、埃及原油出口（Kpler）、委內瑞拉原油出口（Kpler）、圭亞那原油出口（Kpler）、加拿大原油出口（Kpler）、墨西哥原油出口（Kpler）、卡塔爾原油出口（Kpler）、英國原油出口（Kpler）、土耳其原油出口（Kpler）、阿爾及利亞原油出口（Kpler）、哥倫比亞原油出口（Kpler）、巴拿馬原油出口（Kpler）、厄瓜多爾原油出口（Kpler）、沙特-科威特中立區原油出口（Kpler）、剛果（布）原油出口（Kpler）、加蓬原油出口（Kpler）、喀麥隆原油出口（Kpler）、阿根廷原油出口（Kpler）、澳大利亞原油出口（Kpler）、馬來西亞原油出口（Kpler）、蘇丹原油出口（Kpler）、加納原油出口（Kpler） |
+| 進口（國家） | Flows → Crude → Imports → Monthly → kbd → 按 **Destination** 的 Country 拆分 | 中國原油進口（Kpler）、印度原油進口（Kpler）、美國原油進口（Kpler）、日本原油進口（Kpler）、韓國原油進口（Kpler）、荷蘭原油進口（Kpler）、意大利原油進口（Kpler）、西班牙原油進口（Kpler）、法國原油進口（Kpler）、新加坡原油進口（Kpler）、埃及原油進口（Kpler）、泰國原油進口（Kpler）、中國台灣原油進口（Kpler）、英國原油進口（Kpler）、波蘭原油進口（Kpler）、土耳其原油進口（Kpler）、德國原油進口（Kpler）、加拿大原油進口（Kpler）、馬來西亞原油進口（Kpler）、希臘原油進口（Kpler）、巴拿馬原油進口（Kpler）、印尼原油進口（Kpler）、瑞典原油進口（Kpler）、越南原油進口（Kpler）、緬甸原油進口（Kpler）、巴西原油進口（Kpler）、以色列原油進口（Kpler）、葡萄牙原油進口（Kpler）、芬蘭原油進口（Kpler）、立陶宛原油進口（Kpler）、阿聯酋原油進口（Kpler）、羅馬尼亞原油進口（Kpler）、巴基斯坦原油進口（Kpler）、南非原油進口（Kpler）、澳大利亞原油進口（Kpler）、阿曼原油進口（Kpler）、菲律賓原油進口（Kpler）、克羅地亞原油進口（Kpler）、秘魯原油進口（Kpler）、保加利亞原油進口（Kpler）、文萊原油進口（Kpler）、智利原油進口（Kpler）、亞洲原油進口（Kpler）、美洲原油進口（Kpler）、非洲原油進口（Kpler）、大洋洲原油進口（Kpler） |
 | 進口（大洲） | 同上，按 **Destination** 的 Continent 拆分 | 歐洲原油進口（Kpler） |
-| 庫存 | Inventories → Crude → 勾選含海上（commodities on water）→ Weekly → 按 onshore/offshore status 拆分 | 全球原油庫存合計（Kpler）、全球原油陸上庫存（Kpler）、全球原油浮倉（Kpler）、全球原油在途（Kpler） |
+| 庫存 | Inventories → Crude → 勾選含海上（commodities on water）→ Weekly → 按 onshore/offshore status 拆分 | 全球原油庫存合計（Kpler）、全球原油陸上庫存（Kpler）、全球原油浮倉（Kpler）、全球原油在途（Kpler）、全球原油陸上庫容（Kpler） |
 
 進口一定按卸貨國（Destination）拆分；按來源國（Origin）拆分的進口表會被拒收。
 

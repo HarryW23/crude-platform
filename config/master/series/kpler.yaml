@@ -36,6 +36,87 @@ series:
      unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
      aliases: ["kpler:exports:Brazil"]}
 
+  # 2026-12-14 補：近三年平均 100 千桶/日以上的其餘裝貨國（不進任何指標，供查詢和問答用）。按裝貨港所在國算，
+  # 轉運港多的國家（埃及、土耳其、巴拿馬）不等於它自己產的油，見各條的說明
+  - {code: KPLER_EXP_NORWAY, name_zh: 挪威原油出口（Kpler）, commodity: CRUDE_FLOWS, location: NORWAY, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:exports:Norway"]}
+  - {code: KPLER_EXP_NIGERIA, name_zh: 尼日利亞原油出口（Kpler）, commodity: CRUDE_FLOWS, location: NIGERIA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:exports:Nigeria"]}
+  - {code: KPLER_EXP_LIBYA, name_zh: 利比亞原油出口（Kpler）, commodity: CRUDE_FLOWS, location: LIBYA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:exports:Libya"]}
+  - {code: KPLER_EXP_ANGOLA, name_zh: 安哥拉原油出口（Kpler）, commodity: CRUDE_FLOWS, location: ANGOLA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:exports:Angola"]}
+  - {code: KPLER_EXP_OMAN, name_zh: 阿曼原油出口（Kpler）, commodity: CRUDE_FLOWS, location: OMAN, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:exports:Oman"]}
+  - {code: KPLER_EXP_EGYPT, name_zh: 埃及原油出口（Kpler）, commodity: CRUDE_FLOWS, location: EGYPT, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:exports:Egypt"], notes: 按裝貨港算：含經蘇邁德管道從紅海轉到地中海再裝船的海灣原油，不等於埃及自己的出口}
+  - {code: KPLER_EXP_VENEZUELA, name_zh: 委內瑞拉原油出口（Kpler）, commodity: CRUDE_FLOWS, location: VENEZUELA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:exports:Venezuela"]}
+  - {code: KPLER_EXP_GUYANA, name_zh: 圭亞那原油出口（Kpler）, commodity: CRUDE_FLOWS, location: GUYANA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:exports:Guyana"]}
+  - {code: KPLER_EXP_CANADA, name_zh: 加拿大原油出口（Kpler）, commodity: CRUDE_FLOWS, location: CANADA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:exports:Canada"]}
+  - {code: KPLER_EXP_MEXICO, name_zh: 墨西哥原油出口（Kpler）, commodity: CRUDE_FLOWS, location: MEXICO, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:exports:Mexico"]}
+  - {code: KPLER_EXP_QATAR, name_zh: 卡塔爾原油出口（Kpler）, commodity: CRUDE_FLOWS, location: QATAR, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:exports:Qatar"]}
+  - {code: KPLER_EXP_UK, name_zh: 英國原油出口（Kpler）, commodity: CRUDE_FLOWS, location: UK, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:exports:United Kingdom"]}
+  - {code: KPLER_EXP_TURKEY, name_zh: 土耳其原油出口（Kpler）, commodity: CRUDE_FLOWS, location: TURKEY, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:exports:Turkey"], notes: 按裝貨港算：主要是杰伊漢裝船的伊拉克北部和阿塞拜疆（BTC 管道）原油，不是土耳其自己的油}
+  - {code: KPLER_EXP_ALGERIA, name_zh: 阿爾及利亞原油出口（Kpler）, commodity: CRUDE_FLOWS, location: ALGERIA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:exports:Algeria"]}
+  - {code: KPLER_EXP_COLOMBIA, name_zh: 哥倫比亞原油出口（Kpler）, commodity: CRUDE_FLOWS, location: COLOMBIA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:exports:Colombia"]}
+  - {code: KPLER_EXP_PANAMA, name_zh: 巴拿馬原油出口（Kpler）, commodity: CRUDE_FLOWS, location: PANAMA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:exports:Panama"], notes: 按裝貨港算：多為轉運}
+  - {code: KPLER_EXP_ECUADOR, name_zh: 厄瓜多爾原油出口（Kpler）, commodity: CRUDE_FLOWS, location: ECUADOR, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:exports:Ecuador"]}
+  - {code: KPLER_EXP_NEUTRAL_ZONE, name_zh: 沙特-科威特中立區原油出口（Kpler）, commodity: CRUDE_FLOWS, location: NEUTRAL_ZONE, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:exports:Saudi-Kuwaiti Neutral Zone"], notes: Kpler 單列，不含在沙特、科威特兩條裡}
+  - {code: KPLER_EXP_CONGO, name_zh: 剛果（布）原油出口（Kpler）, commodity: CRUDE_FLOWS, location: CONGO, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:exports:Republic of the Congo"]}
+  - {code: KPLER_EXP_GABON, name_zh: 加蓬原油出口（Kpler）, commodity: CRUDE_FLOWS, location: GABON, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:exports:Gabon"]}
+  - {code: KPLER_EXP_CAMEROON, name_zh: 喀麥隆原油出口（Kpler）, commodity: CRUDE_FLOWS, location: CAMEROON, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:exports:Cameroon"]}
+  - {code: KPLER_EXP_ARGENTINA, name_zh: 阿根廷原油出口（Kpler）, commodity: CRUDE_FLOWS, location: ARGENTINA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:exports:Argentina"]}
+  - {code: KPLER_EXP_AUSTRALIA, name_zh: 澳大利亞原油出口（Kpler）, commodity: CRUDE_FLOWS, location: AUSTRALIA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:exports:Australia"]}
+  - {code: KPLER_EXP_MALAYSIA, name_zh: 馬來西亞原油出口（Kpler）, commodity: CRUDE_FLOWS, location: MALAYSIA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:exports:Malaysia"]}
+  - {code: KPLER_EXP_SUDAN, name_zh: 蘇丹原油出口（Kpler）, commodity: CRUDE_FLOWS, location: SUDAN, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:exports:Sudan"]}
+  - {code: KPLER_EXP_GHANA, name_zh: 加納原油出口（Kpler）, commodity: CRUDE_FLOWS, location: GHANA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:exports:Ghana"]}
+
   # ---------- 原油進口（按卸貨國 / 地區，月度；Flows → Imports，按 Destination country 或 continent 拆分） ----------
   - {code: KPLER_IMP_CHINA, name_zh: 中國原油進口（Kpler）, commodity: CRUDE_FLOWS, location: CHINA, kind: flow,
      unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
@@ -56,6 +137,131 @@ series:
      unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
      aliases: ["kpler:imports:South Korea"]}
 
+  # 2026-12-14 補：近三年平均 100 千桶/日以上的其餘卸貨國，和按大洲拆分的那張表裡的另外四個大洲
+  - {code: KPLER_IMP_NETHERLANDS, name_zh: 荷蘭原油進口（Kpler）, commodity: CRUDE_FLOWS, location: NETHERLANDS, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:Netherlands"], notes: 按卸貨港算：鹿特丹，含轉往德國等內陸的量}
+  - {code: KPLER_IMP_ITALY, name_zh: 意大利原油進口（Kpler）, commodity: CRUDE_FLOWS, location: ITALY, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:Italy"]}
+  - {code: KPLER_IMP_SPAIN, name_zh: 西班牙原油進口（Kpler）, commodity: CRUDE_FLOWS, location: SPAIN, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:Spain"]}
+  - {code: KPLER_IMP_FRANCE, name_zh: 法國原油進口（Kpler）, commodity: CRUDE_FLOWS, location: FRANCE, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:France"]}
+  - {code: KPLER_IMP_SINGAPORE, name_zh: 新加坡原油進口（Kpler）, commodity: CRUDE_FLOWS, location: SINGAPORE, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:Singapore Republic"]}
+  - {code: KPLER_IMP_EGYPT, name_zh: 埃及原油進口（Kpler）, commodity: CRUDE_FLOWS, location: EGYPT, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:Egypt"], notes: 按卸貨港算：含卸在紅海一側、經蘇邁德管道轉運的量}
+  - {code: KPLER_IMP_THAILAND, name_zh: 泰國原油進口（Kpler）, commodity: CRUDE_FLOWS, location: THAILAND, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:Thailand"]}
+  - {code: KPLER_IMP_TAIWAN, name_zh: 中國台灣原油進口（Kpler）, commodity: CRUDE_FLOWS, location: TAIWAN, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:Taiwan"]}
+  - {code: KPLER_IMP_UK, name_zh: 英國原油進口（Kpler）, commodity: CRUDE_FLOWS, location: UK, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:United Kingdom"]}
+  - {code: KPLER_IMP_POLAND, name_zh: 波蘭原油進口（Kpler）, commodity: CRUDE_FLOWS, location: POLAND, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:Poland"]}
+  - {code: KPLER_IMP_TURKEY, name_zh: 土耳其原油進口（Kpler）, commodity: CRUDE_FLOWS, location: TURKEY, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:Turkey"]}
+  - {code: KPLER_IMP_GERMANY, name_zh: 德國原油進口（Kpler）, commodity: CRUDE_FLOWS, location: GERMANY, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:Germany"]}
+  - {code: KPLER_IMP_CANADA, name_zh: 加拿大原油進口（Kpler）, commodity: CRUDE_FLOWS, location: CANADA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:Canada"]}
+  - {code: KPLER_IMP_MALAYSIA, name_zh: 馬來西亞原油進口（Kpler）, commodity: CRUDE_FLOWS, location: MALAYSIA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:Malaysia"]}
+  - {code: KPLER_IMP_GREECE, name_zh: 希臘原油進口（Kpler）, commodity: CRUDE_FLOWS, location: GREECE, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:Greece"]}
+  - {code: KPLER_IMP_PANAMA, name_zh: 巴拿馬原油進口（Kpler）, commodity: CRUDE_FLOWS, location: PANAMA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:Panama"], notes: 按卸貨港算：多為轉運}
+  - {code: KPLER_IMP_INDONESIA, name_zh: 印尼原油進口（Kpler）, commodity: CRUDE_FLOWS, location: INDONESIA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:Indonesia"]}
+  - {code: KPLER_IMP_SWEDEN, name_zh: 瑞典原油進口（Kpler）, commodity: CRUDE_FLOWS, location: SWEDEN, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:Sweden"]}
+  - {code: KPLER_IMP_VIETNAM, name_zh: 越南原油進口（Kpler）, commodity: CRUDE_FLOWS, location: VIETNAM, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:Vietnam"]}
+  - {code: KPLER_IMP_MYANMAR, name_zh: 緬甸原油進口（Kpler）, commodity: CRUDE_FLOWS, location: MYANMAR, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:Myanmar"], notes: 主要經中緬管道轉往中國}
+  - {code: KPLER_IMP_BRAZIL, name_zh: 巴西原油進口（Kpler）, commodity: CRUDE_FLOWS, location: BRAZIL, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:Brazil"]}
+  - {code: KPLER_IMP_ISRAEL, name_zh: 以色列原油進口（Kpler）, commodity: CRUDE_FLOWS, location: ISRAEL, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:Israel"]}
+  - {code: KPLER_IMP_PORTUGAL, name_zh: 葡萄牙原油進口（Kpler）, commodity: CRUDE_FLOWS, location: PORTUGAL, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:Portugal"]}
+  - {code: KPLER_IMP_FINLAND, name_zh: 芬蘭原油進口（Kpler）, commodity: CRUDE_FLOWS, location: FINLAND, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:Finland"]}
+  - {code: KPLER_IMP_LITHUANIA, name_zh: 立陶宛原油進口（Kpler）, commodity: CRUDE_FLOWS, location: LITHUANIA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:Lithuania"]}
+  - {code: KPLER_IMP_UAE, name_zh: 阿聯酋原油進口（Kpler）, commodity: CRUDE_FLOWS, location: UAE, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:United Arab Emirates"]}
+  - {code: KPLER_IMP_ROMANIA, name_zh: 羅馬尼亞原油進口（Kpler）, commodity: CRUDE_FLOWS, location: ROMANIA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:Romania"]}
+  - {code: KPLER_IMP_PAKISTAN, name_zh: 巴基斯坦原油進口（Kpler）, commodity: CRUDE_FLOWS, location: PAKISTAN, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:Pakistan"]}
+  - {code: KPLER_IMP_SOUTH_AFRICA, name_zh: 南非原油進口（Kpler）, commodity: CRUDE_FLOWS, location: SOUTH_AFRICA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:South Africa"]}
+  - {code: KPLER_IMP_AUSTRALIA, name_zh: 澳大利亞原油進口（Kpler）, commodity: CRUDE_FLOWS, location: AUSTRALIA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:Australia"]}
+  - {code: KPLER_IMP_OMAN, name_zh: 阿曼原油進口（Kpler）, commodity: CRUDE_FLOWS, location: OMAN, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:Oman"]}
+  - {code: KPLER_IMP_PHILIPPINES, name_zh: 菲律賓原油進口（Kpler）, commodity: CRUDE_FLOWS, location: PHILIPPINES, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:Philippines"]}
+  - {code: KPLER_IMP_CROATIA, name_zh: 克羅地亞原油進口（Kpler）, commodity: CRUDE_FLOWS, location: CROATIA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:Croatia"]}
+  - {code: KPLER_IMP_PERU, name_zh: 秘魯原油進口（Kpler）, commodity: CRUDE_FLOWS, location: PERU, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:Peru"]}
+  - {code: KPLER_IMP_BULGARIA, name_zh: 保加利亞原油進口（Kpler）, commodity: CRUDE_FLOWS, location: BULGARIA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:Bulgaria"]}
+  - {code: KPLER_IMP_BRUNEI, name_zh: 文萊原油進口（Kpler）, commodity: CRUDE_FLOWS, location: BRUNEI, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:Brunei"]}
+  - {code: KPLER_IMP_CHILE, name_zh: 智利原油進口（Kpler）, commodity: CRUDE_FLOWS, location: CHILE, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:Chile"]}
+  - {code: KPLER_IMP_ASIA, name_zh: 亞洲原油進口（Kpler）, commodity: CRUDE_FLOWS, location: ASIA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:Asia"]}
+  - {code: KPLER_IMP_AMERICAS, name_zh: 美洲原油進口（Kpler）, commodity: CRUDE_FLOWS, location: AMERICAS, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:Americas"]}
+  - {code: KPLER_IMP_AFRICA, name_zh: 非洲原油進口（Kpler）, commodity: CRUDE_FLOWS, location: AFRICA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:Africa"]}
+  - {code: KPLER_IMP_OCEANIA, name_zh: 大洋洲原油進口（Kpler）, commodity: CRUDE_FLOWS, location: OCEANIA, kind: flow,
+     unit: kb/d, frequency: monthly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:imports:Oceania"]}
+
   # ---------- 全球原油庫存（周度；Inventories → Crude，含海上，按 onshore/offshore status 拆分） ----------
   # 浮倉：裝著貨、停留一段時間不動的船（Kpler 預設 7 天以上，不要改，否則前後不可比）；在途：正在航行的貨
   - {code: KPLER_INV_WORLD, name_zh: 全球原油庫存合計（Kpler）, commodity: CRUDE_FLOATING, location: GLOBAL, kind: stock,
@@ -70,3 +276,6 @@ series:
   - {code: KPLER_ON_WATER_WORLD, name_zh: 全球原油在途（Kpler）, commodity: CRUDE_FLOATING, location: GLOBAL, kind: stock,
      unit: kb, frequency: weekly, module: balance, provider: kpler, vintaged: true,
      aliases: ["kpler:inventories:Oil in Transit on Ships"]}
+  - {code: KPLER_CAPACITY_WORLD, name_zh: 全球原油陸上庫容（Kpler）, commodity: CRUDE_FLOATING, location: GLOBAL, kind: stock,
+     unit: kb, frequency: weekly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:inventories:Capacity (Kb)"], notes: Kpler 跟蹤到的陸上儲罐總容量；陸上庫存 ÷ 它 = 庫容利用率}
