@@ -311,6 +311,8 @@ def nothing_importable(preview: dict) -> str | None:
     """整個文件沒有任何能入庫的數據時，回傳原因（給人看）；有就回傳 None。
     這種文件不能算「導入成功」：格式變了、每天都「成功」卻沒有數據，要很久才會被發現。
     認出了數據點、但全部被篩掉的（例如全是 0）也一樣。"""
+    if preview.get("arrivals"):                # Kpler 到港表：沒有列對應，看有沒有讀到數
+        return None if preview.get("importable") else "Kpler 到港表裡沒有數據"
     usable = [c for sheet in preview["sheets"] for c in sheet["columns"] if c.get("series_code") and c.get("n_values")]
     if usable and preview.get("importable", 1) == 0:
         return ALL_SCREENED.format(n=sum(c["n_values"] for c in usable))
@@ -324,6 +326,47 @@ def _require_file_source(session: Session, source_code: str) -> None:
     source = session.get(DataSource, source_code)
     if source is None or source.kind != "excel":
         raise ImportFlowError(f"數據源 {source_code} 不能用於文件導入")
+
+
+def _preview_arrivals(session: Session, arrival, filename: str, digest: str, stored: Path, source_code: str,
+                      actor: str, vintage: date | None) -> dict:
+    """Kpler 到港表的預覽：和一般預覽同樣的形狀（頁面、命令行、收件夾共用），只是沒有列對應，概況寫在提醒裡。"""
+    from . import arrivals
+    if source_code not in (AUTO, arrivals.SOURCE):
+        raise ImportFlowError("這是 Kpler 終端下載的表，數據源要選「Kpler（終端下載）」")
+    _require_file_source(session, arrivals.SOURCE)
+    info, warnings = arrivals.describe(session, arrival)
+    batch = ImportBatch(source_code=arrivals.SOURCE, filename=filename, sha256=digest, stored_path=str(stored),
+                        status="previewed", created_by=actor, vintage=None, mapping={arrivals.MARK: arrival.split})
+    session.add(batch)
+    session.flush()
+    earlier = session.scalars(select(ImportBatch.id).where(
+        ImportBatch.sha256 == digest, ImportBatch.status == "committed")).all()
+    if earlier:
+        warnings.append(f"同一個文件之前已導入過（批次 {', '.join(map(str, earlier))}），"
+                        "再導入會多存一份一樣的快照，不用重複導")
+    if vintage is not None:
+        warnings.append("填了報告發佈日期，但到港表按文件名裡的下載日記，報告期不會起作用")
+    return {"batch_id": batch.id, "filename": filename, "source_code": arrivals.SOURCE,
+            "source_name": getattr(session.get(DataSource, arrivals.SOURCE), "name", arrivals.SOURCE),
+            "source_detected": True, "vintage": None, "importable": len(arrival.points), "hold": [],
+            "manual_conflicts": [], "sheets": [], "warnings": warnings, "arrivals": info}
+
+
+def _commit_arrivals(session: Session, batch: ImportBatch, actor: str) -> dict:
+    from . import arrivals
+    from .connectors.kpler_arrivals import ArrivalFileError
+    try:
+        parsed = arrivals.read_stored(batch)
+    except ArrivalFileError as exc:
+        raise ImportFlowError(str(exc)) from exc
+    if parsed is None:
+        raise ImportFlowError(f"批次 {batch.id} 的原文件讀不出 Kpler 到港表了，沒有入庫；請重新上傳、預覽")
+    batch.stats = arrivals.store(session, batch, parsed)
+    batch.status = "committed"
+    session.add(AuditLog(actor=actor, action="import", entity="import_batch", entity_id=str(batch.id),
+                         detail={"filename": batch.filename, **batch.stats}))
+    return {"batch_id": batch.id, **batch.stats, "unmapped": [], "warnings": []}
 
 
 def preview_file(session: Session, settings: Settings, content: bytes, filename: str,
@@ -352,6 +395,13 @@ def preview_file(session: Session, settings: Settings, content: bytes, filename:
         except BaseException:
             Path(tmp).unlink(missing_ok=True)
             raise
+    from .connectors import kpler_arrivals
+    try:
+        arrival = kpler_arrivals.read(stored, filename)
+    except kpler_arrivals.ArrivalFileError as exc:
+        raise ImportFlowError(str(exc)) from exc
+    if arrival is not None:                    # Kpler 到港表：不進序列，另存快照（arrivals.py）
+        return _preview_arrivals(session, arrival, filename, digest, stored, source_code, actor, vintage)
     try:
         previews, observations = parse_workbook(stored, make_resolver(session), {})   # {}：按自動識別取出數據點
     except ValueError as exc:
@@ -467,6 +517,9 @@ def commit_batch(session: Session, batch_id: int, mapping: dict[str, str | None]
         raise ImportFlowError(f"批次 {batch_id} 已經撤銷，不能再入庫；要重新導入，請把文件重新上傳、預覽")
     if batch.status != "previewed":
         raise ImportFlowError(f"批次 {batch_id} 的狀態是 {batch.status}，不能入庫")
+    from . import arrivals
+    if arrivals.is_arrival_batch(batch):
+        return _commit_arrivals(session, batch, actor)
     held = (batch.stats or {}).get("hold") or []
     if held and not accept_hold:
         raise ImportFlowError("這一批有要先核對的問題，沒有入庫：" + "；".join(held)

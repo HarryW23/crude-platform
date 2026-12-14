@@ -12,6 +12,7 @@
   主數據       unit / location / commodity / data_source / series / series_alias / parameter —— 配置文件的鏡像
   事實數據     import_batch / observation / observation_vintage / parameter_version
   外部數據     calendar_event / news_flash / external_call —— 金十財經日曆、快訊、調用記錄
+  船貨         kpler_arrival_snapshot / kpler_arrival —— Kpler 某個卸貨地按日的到港量（已到和在途），每次下載存一份
   判斷         scenario / adjustment / event / projection / projection_case / market_view —— 人的判斷，和數據分開存
   產出         report / backtest_run —— 生成時刻的快照
   帳號         user_account / user_session / login_failure
@@ -28,7 +29,7 @@
 有了記錄時間，就能還原任意時點當時看到的數據（as_of），回測時不會偷看到後來的修訂。
 ```
 
-共 34 張表。取值約束由 `src/crudelab/domain.py` 統一定義。
+共 36 張表。取值約束由 `src/crudelab/domain.py` 統一定義。
 
 ## adjustment
 
@@ -218,6 +219,38 @@
 | `detail` | JSON | 是 |  | 詳細信息（JSON） |
 
 - 唯一：job_code, slot, attempt
+
+## kpler_arrival
+
+到港表快照裡的一格：某一天、某個油種（或品質、港口）到港多少千桶。0 的不存。
+
+| 列 | 類型 | 可空 | 鍵 | 說明 |
+|---|---|---|---|---|
+| `id` | INTEGER | 否 | PK | 自增主鍵 |
+| `snapshot_id` | INTEGER | 否 | FK | 哪一份快照；→ kpler_arrival_snapshot.id |
+| `arrival_date` | DATE | 否 |  | 到港日（下載日之後的是 Kpler 預測的） |
+| `key` | VARCHAR(128) | 否 |  | 表頭原名：油種、品質分類、港口 |
+| `kb` | FLOAT | 否 |  | 當天到港量，千桶 |
+
+- 唯一：snapshot_id, arrival_date, key
+
+## kpler_arrival_snapshot
+
+Kpler 到港表的一次下載：某個卸貨地、某種拆分方式、某個下載日的一份快照（見 arrivals.py）。 不進序列：它是 Predictive 口徑（含 Kpler 預測的在途），和序列裡 Actual 口徑的月度進口不是一回事。 每次下載各存一份、互不覆蓋，所以能回看「當時看到在途多少」。
+
+| 列 | 類型 | 可空 | 鍵 | 說明 |
+|---|---|---|---|---|
+| `id` | INTEGER | 否 | PK | 自增主鍵 |
+| `batch_id` | INTEGER | 否 | FK UQ | 哪一次導入（撤銷時按它刪）；→ import_batch.id |
+| `zone` | VARCHAR(64) | 否 |  | 卸貨地，照 Kpler 的寫法（China、Shandong） |
+| `split` | VARCHAR(64) | 否 |  | 拆分方式（grade、crude_quality…） |
+| `as_of` | DATE | 否 |  | 下載日：之前算已到港，當天和之後算在途 |
+| `downloaded` | VARCHAR(16) | 否 |  | 文件名裡的下載時間（下載那台電腦的當地時間） |
+| `first_date` | DATE | 否 |  | 表裡的第一天 |
+| `last_date` | DATE | 否 |  | 表裡的最後一天 |
+| `created_at` | DATETIME | 否 |  | 記錄建立時間（UTC） |
+
+- 索引：zone, split, as_of
 
 ## llm_call
 

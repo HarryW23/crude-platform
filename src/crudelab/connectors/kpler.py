@@ -58,7 +58,9 @@ def adapt(path: Path, grids: dict[str, list[list]], today: date | None = None) -
         # 區域不是 World 的表一定要攔下：不攔的話它不按 Kpler 的表處理，「Saudi Arabia」那一列會被當成別的序列
         if zone.lower() != "world":
             raise KplerFileError(f"Kpler 的表「{title}」的區域是 {zone}：平台只收全球（World）的表，"
-                                 "下載時起點、終點（或庫存的區域）都選 World。這個文件沒有導入")
+                                 "下載時起點、終點（或庫存的區域）都選 World。這個文件沒有導入"
+                                 "（要導某個卸貨地的到港表：Imports、按日、Predictive，"
+                                 "見 docs/kpler數據獲取流程.txt 第八節）")
         if kind not in GRANULARITY:
             raise KplerFileError(f"Kpler 的表「{title}」不是平台要的出口、進口或庫存表。這個文件沒有導入")
         if granularity != GRANULARITY[kind]:
