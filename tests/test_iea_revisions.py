@@ -107,3 +107,15 @@ def test_revisions_that_can_no_longer_be_computed_are_removed(session, settings,
     commit_batch(session, preview["batch_id"])
     revert_batch(session, preview["batch_id"], actor="ops")
     assert calls == ["local", "ops"]
+
+
+def test_revisions_are_filled_in_when_the_platform_starts(session, cfg):
+    """修訂序列在啟動（同步配置）時補算：這個功能上線以前就導入的報告，不用再導一次才有數。"""
+    from crudelab.master import sync_to_db
+    issue(session, date(2026, 4, 14), [104.3, 102.1, 104.9, 105.6])
+    issue(session, date(2026, 5, 13), [104.4, 101.3, 104.4, 105.7])
+    assert series(session, "IEA_REV_DEMAND_CY") == {}
+    stats = sync_to_db(session, cfg)
+    session.commit()
+    assert stats["derived_points"] >= 1 and series(session, "IEA_REV_DEMAND_CY") == {"2026-05": -0.275}
+    assert sync_to_db(session, cfg)["derived_points"] == stats["derived_points"]          # 再同步：結果一樣，不重複寫

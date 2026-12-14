@@ -18,6 +18,7 @@ from sqlalchemy import false, or_, select
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
+from . import iea_revisions
 from .config import Config, normalize_alias
 from .models import (
     AuditLog,
@@ -121,10 +122,16 @@ def sync_to_db(session: Session, cfg: Config) -> dict[str, int]:
         if key not in cfg.parameters:
             param.active = False
 
+    derived = 0
+    if all(code in cfg.series for code in iea_revisions.SERIES):
+        # IEA 各期之間的修訂是從已經入庫的各期報告算出來的：啟動時補算一次。只在導入時算的話，
+        # 這個功能上線以前導入的報告（或換了算法之後）要等下一次導入 IEA 月報才有數
+        session.flush()
+        derived = iea_revisions.refresh(session, SYSTEM_ACTOR)
     return {"series": len(cfg.series), "parameters": len(cfg.parameters), "indicators": len(cfg.indicators),
             "refinery_models": len(cfg.refineries), "balances": len(cfg.balances),
             "new_aliases": new_aliases, "seeded_parameter_versions": seeded, "removed_points": removed,
-            "rescaled_points": rescaled}
+            "rescaled_points": rescaled, "derived_points": derived}
 
 
 def _drop_unusable(session: Session, cfg: Config) -> int:
