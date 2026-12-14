@@ -209,6 +209,11 @@ def render(cfg: Config) -> str:
       f"{listed(kp['STK'])} |")
     w("")
     w("進口一定按卸貨國（Destination）拆分；按來源國（Origin）拆分的進口表會被拒收。\n")
+    w("**赴華到港（另外兩個下載，不進序列）**：Cargo analytics → Flows，To 選 China、From 留空、Imports、Crude/Co、"
+      "**Predictive**、粒度 D（按日）、日期 1 month、單位 kbd，Split 分別選 Grades（油種）和 Crude quality（品質），"
+      "各下載一份 Excel，文件名不要改，和上面四個文件一樣上傳或放進收件夾。平台按文件名裡的下載日分已到港和在途，"
+      "每次下載另存一份快照，在前台「赴華到港」頁看。下完把 Predictive 切回 Actual。"
+      "逐步操作見 `docs/kpler數據獲取流程.txt` 第八節。\n")
 
     # ------------------------------ OPEC ------------------------------
     w("## OPEC 月報\n")

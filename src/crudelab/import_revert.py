@@ -124,6 +124,18 @@ def revert_batch(session: Session, batch_id: int, actor: str = "local", dry_run:
         raise ImportFlowError(f"批次 {batch_id} 已經在 {batch.reverted_at:%Y-%m-%d %H:%M} 撤銷過")
     if batch.status != "committed":
         raise ImportFlowError(f"批次 {batch_id} 還沒有入庫（只預覽過），不用撤銷")
+    from . import arrivals
+    if arrivals.is_arrival_batch(batch):       # Kpler 到港表：整份快照刪掉，沒有要恢復的舊值
+        dropped = arrivals.revert(session, batch, dry_run)
+        gone_plan = {"restored": 0, "removed": dropped["arrival_cells"], "vintage_removed": 0, "vintage_restored": 0,
+                     "manual_restored": 0, "series": [], **dropped}
+        if not dry_run:
+            batch.status, batch.reverted_at, batch.reverted_by = "reverted", utcnow(), actor
+            batch.stats = {**(batch.stats or {}), "reverted": dropped}
+            session.add(AuditLog(actor=actor, action="revert_import", entity="import_batch", entity_id=str(batch_id),
+                                 detail={"filename": batch.filename, **gone_plan}))
+            session.flush()
+        return {"batch_id": batch_id, "filename": batch.filename, "dry_run": dry_run, **gone_plan}
     vintage_rows = session.scalar(select(func.count()).select_from(ObservationVintage).where(
         ObservationVintage.batch_id == batch_id))
     if batch.undo is None and vintage_rows:

@@ -4,6 +4,7 @@
   主數據       unit / location / commodity / data_source / series / series_alias / parameter —— 配置文件的鏡像
   事實數據     import_batch / observation / observation_vintage / parameter_version
   外部數據     calendar_event / news_flash / external_call —— 金十財經日曆、快訊、調用記錄
+  船貨         kpler_arrival_snapshot / kpler_arrival —— Kpler 某個卸貨地按日的到港量（已到和在途），每次下載存一份
   判斷         scenario / adjustment / event / projection / projection_case / market_view —— 人的判斷，和數據分開存
   產出         report / backtest_run —— 生成時刻的快照
   帳號         user_account / user_session / login_failure
@@ -523,6 +524,36 @@ class SchedulerHeartbeat(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     at: Mapped[datetime] = mapped_column(DateTime)
     host: Mapped[str] = mapped_column(String(128))  # 寫心跳的機器名
+
+
+# ----------------------------- 船貨（Kpler 赴華到港） -----------------------------
+
+class KplerArrivalSnapshot(Base):
+    """Kpler 到港表的一次下載：某個卸貨地、某種拆分方式、某個下載日的一份快照（見 arrivals.py）。
+    不進序列：它是 Predictive 口徑（含 Kpler 預測的在途），和序列裡 Actual 口徑的月度進口不是一回事。
+    每次下載各存一份、互不覆蓋，所以能回看「當時看到在途多少」。"""
+    __tablename__ = "kpler_arrival_snapshot"
+    __table_args__ = (Index("ix_kpler_arrival_snapshot_zone_split", "zone", "split", "as_of"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    batch_id: Mapped[int] = mapped_column(ForeignKey("import_batch.id"), unique=True)   # 哪一次導入（撤銷時按它刪）
+    zone: Mapped[str] = mapped_column(String(64))                    # 卸貨地，照 Kpler 的寫法（China、Shandong）
+    split: Mapped[str] = mapped_column(String(64))                   # 拆分方式（grade、crude_quality…）
+    as_of: Mapped[date] = mapped_column(Date)                        # 下載日：之前算已到港，當天和之後算在途
+    downloaded: Mapped[str] = mapped_column(String(16))              # 文件名裡的下載時間（下載那台電腦的當地時間）
+    first_date: Mapped[date] = mapped_column(Date)                   # 表裡的第一天
+    last_date: Mapped[date] = mapped_column(Date)                    # 表裡的最後一天
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class KplerArrival(Base):
+    """到港表快照裡的一格：某一天、某個油種（或品質、港口）到港多少千桶。0 的不存。"""
+    __tablename__ = "kpler_arrival"
+    __table_args__ = (UniqueConstraint("snapshot_id", "arrival_date", "key"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    snapshot_id: Mapped[int] = mapped_column(ForeignKey("kpler_arrival_snapshot.id"))    # 哪一份快照
+    arrival_date: Mapped[date] = mapped_column(Date)                 # 到港日（下載日之後的是 Kpler 預測的）
+    key: Mapped[str] = mapped_column(String(128))                    # 表頭原名：油種、品質分類、港口
+    kb: Mapped[float] = mapped_column(Float)                         # 當天到港量，千桶
 
 
 # ----------------------------- 修訂歷史與日誌 -----------------------------
