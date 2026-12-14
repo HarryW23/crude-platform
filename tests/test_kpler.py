@@ -14,6 +14,19 @@ TODAY = date.today()
 THIS_MONTH = f"{TODAY:%Y-%m}"
 
 
+@pytest.fixture(autouse=True)
+def _same_today(monkeypatch):
+    """讀表時的「今天」固定成這個文件載入時的那一天。不固定的話，測試跑的時候正好跨過午夜
+    （CI 有一組按洛杉磯時間跑），「這一周 / 這個月還沒結束」的判斷就和上面算的 TODAY 對不上。"""
+    from crudelab.connectors import kpler
+
+    class Today(date):
+        @classmethod
+        def today(cls):
+            return TODAY
+    monkeypatch.setattr(kpler, "date", Today)
+
+
 def kpler_file(title: str, header: list, rows: list[list]) -> bytes:
     """照 Kpler 下載的樣子：一張工作表，名字是圖的標題（截到 31 個字），第一列 date。"""
     wb = Workbook()
