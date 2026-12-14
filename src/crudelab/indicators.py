@@ -473,9 +473,8 @@ class IndicatorEngine:
         """這個指標（連同它下面各層）裡現在用不到的名字（按參數現在的值）：pick(k, …) 沒被選中的可選項、
         gate(x, 開關) 開關是 0 的 x。它們沒有數不算缺輸入：例如某個油種配比是 0，或者原料成本選了「手填貼水」，
         數據商的評估價有沒有都不影響。"""
-        def now(name: str) -> float | None:
-            values = self.parameter_values(name) if name in self.cfg.parameters else _empty()
-            return float(values.iloc[-1]) if len(values) else None
+        def now(name: str) -> float | None:          # 今天生效的值：以後才生效的版本不算「現在」
+            return self.value_at(name, self._today()) if name in self.cfg.parameters else None
 
         def walk(name: str) -> tuple[set[str], set[str]]:           # (用得到的, 全部的) 序列和參數
             if name not in self.cfg.indicators:
@@ -571,7 +570,9 @@ class IndicatorEngine:
         # before_start(x, v) 裡的名字同理：x 還沒有數的日子按 v 算，從來沒有數也一樣
         # pick(k, a, b, …) 的可選項同理：沒被選中的那幾個從來沒有數也照算（選中的那個沒有數，那幾天就沒有結果）
         gated = (set(fx.names_inside(ind.formula, "gate")) | set(fx.names_inside(ind.formula, "before_start"))
-                 | set(fx.names_inside(ind.formula, "pick", first=1, last=None)))
+                 | set(fx.names_inside(ind.formula, "pick", first=1, last=None))
+                 # curve_at(n, M1, M2, …) 的各個合約同理：n 沒有落到的遠月從來沒有數也照算
+                 | set(fx.names_inside(ind.formula, "curve_at", first=1, last=None)))
         if any(values.empty for name, values in env.items() if name not in gated):
             result = _empty()
         else:

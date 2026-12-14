@@ -177,12 +177,16 @@ def compile_model(m: RefineryModelDef) -> tuple[list[ParameterDef], list[Indicat
         if f.grade is None:
             assert f.price is not None
             price = f.price
+            # 模型能按油種配比時，這一項的配比也可能被調成 0：和各油種一樣包上 gate，配比是 0 的日子記 0，
+            # 不讓它的價格（Brent 當天沒有數、歐美假日）把整條原料成本拖空。沒有油種配比的模型照舊
+            def term(code: str, w: str = weight) -> str:
+                return f"gate({code}, {w})" if m.grades is not None else code
             value = indicator(f"FEED_{f.code}", f"{f.name_zh}成本", f"{weight} * ({price})")
-            terms.append(value)
+            terms.append(term(value))
             for b in m.feed_bases:
                 other = f.prices.get(b.code)
-                basis_terms[b.code].append(value if other is None else indicator(
-                    f"FEED_{f.code}_{b.code}", f"{f.name_zh}成本（{b.name_zh}）", f"{weight} * ({other})"))
+                basis_terms[b.code].append(term(value if other is None else indicator(
+                    f"FEED_{f.code}_{b.code}", f"{f.name_zh}成本（{b.name_zh}）", f"{weight} * ({other})")))
             feeds.append(Line(f.code, f.name_zh, weight, price, value))
             continue
         assert m.grades is not None
@@ -382,6 +386,9 @@ def crack_table(engine: _Engine, spec: RefinerySpec, days: int = 7) -> list[dict
     """單品裂差表：每個口徑一組，每行是最新值、days 天前（當天沒有就取之前最近的）的值、漲跌值和漲跌幅。"""
     def row(name: str, code: str) -> dict:
         values = engine.values(code)
+        today = getattr(engine, "_today", None)
+        if today is not None:                                  # 和摘要一樣只看到今天為止
+            values = values[values.index <= pd.Timestamp(today())]
         out: dict = {"name_zh": name, "indicator": code, "date": None, "value": None, "prev_date": None,
                      "prev": None, "change": None, "pct": None}
         if values.empty:

@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import math
 import re
 
 # 數字前面不能緊貼英文字母、數字、底線或小數點（CRK_US_321、M1 這類代碼裡的數字不算）；緊貼中文字的要算：
@@ -19,9 +20,11 @@ def _values(text: str) -> set[float]:
     out = set()
     for token in _NUMBER.findall(text):
         try:
-            out.add(abs(float(token.replace(",", "").replace("−", "-"))))
+            value = abs(float(token.replace(",", "").replace("−", "-")))
         except ValueError:
             continue
+        if math.isfinite(value):             # 1e309 這種寫法會變成無窮大：不是能核對的數，也不能拿去取整
+            out.add(value)
     return out
 
 
@@ -43,6 +46,6 @@ def unknown_numbers(text: str, reference: str) -> list[str]:
             value = abs(float(token.replace(",", "").replace("−", "-")))
         except ValueError:
             continue
-        if value not in allowed and value not in rounded and token not in unknown:
+        if (not math.isfinite(value) or (value not in allowed and value not in rounded)) and token not in unknown:
             unknown.append(token)
     return unknown

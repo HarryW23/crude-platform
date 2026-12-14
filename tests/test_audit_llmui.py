@@ -396,6 +396,8 @@ def test_guard_number_forms_that_used_to_slip_through():
     assert unknown_numbers("約 1.5e6 桶", "1500000") == [] and unknown_numbers("約 2e6 桶", "1500000") == ["2e6"]
     assert unknown_numbers("佔 15%", '{"share": 0.145}') == []
     assert unknown_numbers("佔 16%", '{"share": 0.145}') == ["16"]
+    assert unknown_numbers("約 1e309 桶", "100") == ["1e309"]                  # 無窮大：不報錯，算對不上
+    assert unknown_numbers("參考", "1e309") == []
 
 
 def test_get_values_returns_recent_history_not_only_forecasts(session, cfg):

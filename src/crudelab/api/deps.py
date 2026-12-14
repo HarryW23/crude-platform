@@ -50,7 +50,7 @@ class AppState:
         self.config_error: str | None = None
         self._fingerprint = _fingerprint(settings.config_dir)
         self._checked_at = time.monotonic()
-        self._lock = threading.Lock()       # 重新載入一次只讓一個線程做：同時載入會互相覆蓋配置和錯誤狀態
+        self._lock = threading.RLock()      # 重新載入一次只讓一個線程做：同時載入會互相覆蓋配置和錯誤狀態
         self._cfg = self._load()            # 啟動時配置有錯直接拋出，不帶病啟動
 
     def _load(self) -> Config:
@@ -71,17 +71,18 @@ class AppState:
     def reload(self) -> dict:
         """立即重新載入。成功回傳同步統計；配置有錯拋 ConfigError 並保持原配置。
         數據庫出錯（同步沒寫進去）也保持原配置，並且不記下這次的文件狀態，下次檢查會再試。"""
-        fingerprint = _fingerprint(self.settings.config_dir)
-        self._checked_at = time.monotonic()
-        try:
-            self._cfg = self._load()
-        except ConfigError as exc:
-            self._fingerprint = fingerprint             # 配置本身有錯：等文件再改才重試
-            self.config_error = str(exc)
-            raise
-        self._fingerprint = fingerprint
-        self.config_error = None
-        return self._last_sync
+        with self._lock:                 # 後台點「重新載入」和定時檢查可能同時發生
+            fingerprint = _fingerprint(self.settings.config_dir)
+            self._checked_at = time.monotonic()
+            try:
+                self._cfg = self._load()
+            except ConfigError as exc:
+                self._fingerprint = fingerprint             # 配置本身有錯：等文件再改才重試
+                self.config_error = str(exc)
+                raise
+            self._fingerprint = fingerprint
+            self.config_error = None
+            return self._last_sync
 
     @property
     def cfg(self) -> Config:

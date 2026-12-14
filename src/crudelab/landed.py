@@ -45,7 +45,11 @@ def implied_contract(engine: IndicatorEngine, price: str, diff: str, curve: str 
             continue
         for lag in (0, 1):
             # 評估日可能是期貨的假日：取評估日當天或之前最近的收盤（lag=1 再往前一個交易日）
-            aligned = contract.shift(lag).reindex(base.index, method="ffill", tolerance=pd.Timedelta(days=5))
+            # lag=1：嚴格早於評估日的最近一個收盤。不能先整條往後挪一行再對日期：評估日是期貨假日時，
+            # 那樣取到的是再往前一個交易日的
+            at = base.index - pd.Timedelta(days=lag)
+            aligned = pd.Series(contract.reindex(at, method="ffill", tolerance=pd.Timedelta(days=5)).to_numpy(),
+                                index=base.index)
             gap = (base - aligned).dropna()
             if len(gap) >= MIN_POINTS:
                 out["table"].append({"month": n, "lag": lag, "error": float(gap.abs().mean()),
@@ -60,8 +64,7 @@ def basis_table(engine: IndicatorEngine) -> list[dict]:
     rows = []
     for g in grades(engine.cfg):
         found = implied_contract(engine, g["price"], g["diff"])
-        setting = engine.parameter_values(g["parameter"])
-        k = float(setting.iloc[-1]) if len(setting) else None
+        k = engine.value_at(g["parameter"], engine._today())        # 今天生效的值：以後才生效的版本不算
         premium = engine.summary(g["premium"]) if g["premium"] else None
         rows.append({**g, "setting": k, "setting_month": None if k is None else k + 1,
                      "implied_month": found["month"], "implied_lag": found["lag"], "implied_error": found["error"],

@@ -42,13 +42,13 @@ function draw(panel, m, trial, note = "") {
       <b>跟評估</b> = 用隆眾每天的到岸價或到岸升貼水（只有它評估的油種能選）。手填的數不會自己更新，行情變了要回來改。伊朗油、混合油沒有數據商評估，只能手填。</p>
     <div class="scroll"><table style="max-width:560px"><tr><th>毛利（${esc(m.unit)}）</th><th class="n">現在</th>${trial ? '<th class="n">試算</th><th class="n">差異</th>' : ""}</tr>
       ${margins.map(([name, a, b]) => `<tr><td>${esc(name)}</td><td class="n">${num(a, 0)}</td>${trial ? `<td class="n">${num(b, 0)}</td>
-        <td class="n ${b - a > 0 ? "up" : b - a < 0 ? "down" : ""}">${a == null || b == null ? "—" : signed(b - a, 0)}</td>` : ""}</tr>`).join("")}</table></div>
+        <td class="n ${a == null || b == null ? "" : b - a > 0 ? "up" : b - a < 0 ? "down" : ""}">${a == null || b == null ? "—" : signed(b - a, 0)}</td>` : ""}</tr>`).join("")}</table></div>
     ${problems.map((p) => `<div class="msg bad">${esc(p)}</div>`).join("")}
     <div class="row" style="margin-top:10px"><button class="btn" data-act="try">試算</button>
       <label>生效日期 <input type="date" data-act="date" value="${value("__date", today())}" data-key="__date"></label>
       <label>原因 <input size="18" data-key="__note" value="${esc(String(value("__note", "")))}"></label>
       <button class="btn primary" data-act="save">保存</button><button class="btn" data-act="reset">還原</button>
-      <span class="muted">生效日期清空 = 連以前的歷史一起改（一般不要）</span></div><div data-act="msg">${note}</div>`;
+      <span class="muted">生效日期清空 = 更正目前生效的這一組（從它原來的生效日起），不新開一段</span></div><div data-act="msg">${note}</div>`;
   panel.dataset.ready = "1";
 
   const total = () => {
@@ -60,9 +60,12 @@ function draw(panel, m, trial, note = "") {
   panel.querySelectorAll("input.num").forEach((i) => i.addEventListener("input", total));
   total();
 
-  // 收集有改動的格子。配比頁面上是百分數，存的是小數
+  // 收集格子裡的值。配比頁面上是百分數，存的是小數。
+  // 整組都送：這一組是一起生效的，生效日期填的是以前的日子時，那天的舊值和頁面上「現在的值」不一樣，
+  // 只送和現在不同的格子，後台就會拿那天的舊值去補沒送的，合計對不上。changed 記有沒有動過，只用來提示「沒有改動」
   const collect = () => {
     const values = {};
+    let changed = 0;
     const shares = new Set(feeds.map((f) => f.weight_param));
     for (const field of panel.querySelectorAll("[data-key]")) {
       const key = field.dataset.key, raw = field.value.trim();
@@ -71,24 +74,29 @@ function draw(panel, m, trial, note = "") {
       let v = Number(raw);
       if (!Number.isFinite(v)) throw new Error("請填有效的數字。");
       if (shares.has(key)) v = Math.round(v * 1e4) / 1e6;
-      if (field.dataset.base === "" || v !== Number(field.dataset.base)) values[key] = v;
+      values[key] = v;
+      if (field.dataset.base === "" || v !== Number(field.dataset.base)) changed += 1;
     }
-    return values;
+    return { values, changed };
   };
   const msg = (html) => { panel.querySelector('[data-act="msg"]').innerHTML = html; };
   panel.querySelector('[data-act="try"]').addEventListener("click", async () => {
-    try { draw(panel, m, await api(`/feed-mix/${m.code}/preview`, { json: { values: collect() } })); } catch (e) { msg(errorBox(e)); }
+    try { draw(panel, m, await api(`/feed-mix/${m.code}/preview`, { json: { values: collect().values } })); } catch (e) { msg(errorBox(e)); }
   });
   panel.querySelector('[data-act="reset"]').addEventListener("click", () => { delete panel.dataset.ready; draw(panel, m, null); });
   panel.querySelector('[data-act="save"]').addEventListener("click", async () => {
     try {
-      const values = collect();
-      if (!Object.keys(values).length) { msg('<div class="msg">沒有改動。</div>'); return; }
+      const { values, changed } = collect();
+      const when = panel.querySelector('[data-key="__date"]').value;
+      // 沒動過格子、生效日期也是今天：沒有東西要存。日期填了別的日子時照樣送（把現在這一組補錄到那一天）
+      if (!changed && (!when || when === today())) { msg('<div class="msg">沒有改動。</div>'); return; }
       const result = await api(`/feed-mix/${m.code}`, { json: { values, valid_from: panel.querySelector('[data-key="__date"]').value || null,
                                                                 note: panel.querySelector('[data-key="__note"]').value || null } });
       const fresh = (await api("/feed-mix")).find((x) => x.code === m.code);
       delete panel.dataset.ready;
-      draw(panel, fresh, null, `<div class="msg ok">已保存 ${result.changed.length} 項${result.valid_from ? `，${result.valid_from} 起生效` : ""}。</div>`);
+      draw(panel, fresh, null, result.changed.length
+        ? `<div class="msg ok">已保存 ${result.changed.length} 項，${result.effective_from} 起生效。</div>`
+        : '<div class="msg">那一天的設定本來就是這樣，沒有改動。</div>');
     } catch (e) { msg(errorBox(e)); }
   });
 }

@@ -225,3 +225,94 @@ def test_implied_contract_is_read_off_the_assessed_price_and_differential(sessio
     assert set(rows) == {"ESPO", "OMAN", "TUPI", "DJENO", "JS"}
     assert rows["ESPO"]["setting_month"] == 2 and rows["ESPO"]["mismatch"] is False
     assert rows["TUPI"]["implied_month"] is None and rows["TUPI"]["mismatch"] is False          # 沒有數據：不下結論
+
+
+# ------------------------------ 2026-12-14 審計跟進 ------------------------------
+
+def _shares(session, cfg, on: date) -> dict[str, float]:
+    engine = IndicatorEngine(session, cfg)
+    spec = cfg.refineries["CN_FUEL_SD"]
+    return {line.code: engine.value_at(line.weight_param, on) or 0.0 for line in spec.feeds}
+
+
+def test_feed_mix_versions_take_effect_together_and_backfills_do_not_leak(sites, session, cfg):
+    """一組配比是一起生效的。兩種以前會把合計弄成 130%–140% 的保存方式：
+    - 不給生效日期（更正目前的版本）：整組改在同一個版本日，不能各參數改各自的最新版本
+      （沒動過的油種會被寫回 1900 年，之前的歷史整段多出它那一份）
+    - 補錄更早的一組：只管到下一組生效的那天為止，不能把新值帶進後面已經設好的那一組"""
+    put(session, {**PRICES, "ESPO_DES_SD": 104, "ESPO_DES_SD_DIFF": 3})
+    admin = sites["admin"]
+    first, second = date(2026, 6, 1), date(2026, 8, 1)
+    ok = admin.post("/api/feed-mix/CN_FUEL_SD", json={"valid_from": str(second), "values": {
+        f"{P}_S_CRUDE": 0.5, f"{P}_S_ESPO": 0.5}})
+    assert ok.status_code == 200
+    # 清空生效日期，加進伊朗輕質
+    fixed = admin.post("/api/feed-mix/CN_FUEL_SD", json={"values": {
+        f"{P}_S_CRUDE": 0.4, f"{P}_S_ESPO": 0.3, f"{P}_S_IRAN_LIGHT": 0.3, f"{P}_D_IRAN_LIGHT": -8}})
+    assert fixed.status_code == 200 and fixed.json()["effective_from"] == str(second)
+    session.expire_all()
+    before, after = _shares(session, cfg, second - timedelta(days=1)), _shares(session, cfg, second)
+    assert sum(before.values()) == pytest.approx(1) and before["CRUDE"] == 1 and before["IRAN_LIGHT"] == 0
+    assert (after["CRUDE"], after["ESPO"], after["IRAN_LIGHT"]) == (0.4, 0.3, 0.3)
+    # 補錄更早的一組：60% 按 Brent、40% 伊朗重質。頁面把整組都送過來（包括今天已經是 0.3 的 ESPO 改成 0）
+    back = admin.post("/api/feed-mix/CN_FUEL_SD", json={"valid_from": str(first), "values": {
+        f"{P}_S_CRUDE": 0.6, f"{P}_S_ESPO": 0, f"{P}_S_IRAN_LIGHT": 0, f"{P}_S_IRAN_HEAVY": 0.4,
+        f"{P}_D_IRAN_HEAVY": -10}})
+    assert back.status_code == 200, back.text
+    session.expire_all()
+    middle, later = _shares(session, cfg, first), _shares(session, cfg, second)
+    assert (middle["CRUDE"], middle["IRAN_HEAVY"], middle["ESPO"]) == (0.6, 0.4, 0)
+    assert sum(later.values()) == pytest.approx(1) and later["IRAN_HEAVY"] == 0                 # 後面那一組原樣
+    assert (later["CRUDE"], later["ESPO"], later["IRAN_LIGHT"]) == (0.4, 0.3, 0.3)
+    assert sum(_shares(session, cfg, first - timedelta(days=1)).values()) == pytest.approx(1)
+
+
+def test_feed_mix_page_lists_the_grades_even_without_a_margin(sites, session, cfg):
+    """缺價格數據、算不出毛利時，配比頁仍要列出各原料和現在的設定（頁面上寫的是「可以先設配比」）。"""
+    model = sites["admin"].get("/api/feed-mix").json()[0]
+    assert model["date"] is None and model["margin"] is None
+    assert len(model["feeds"]) == len(cfg.refineries["CN_FUEL_SD"].feeds)
+    assert model["feeds"][0]["weight"] == 1 and model["feeds"][0]["value"] is None
+
+
+def test_crude_at_zero_share_does_not_need_brent_and_unused_far_months_do_not_block(session, cfg):
+    """「按 Brent 估算」那一項配比調成 0 之後，Brent 當天沒有數（歐美假日）不能把整條原料成本拖空。
+    到岸升水只用到第二個合約時，更遠的合約沒有數據也照算。"""
+    prices = {k: v for k, v in PRICES.items() if not k.startswith("BRENT")}
+    put(session, prices)
+    mix = {f"{P}_S_CRUDE": 0, f"{P}_S_OTHER": 1, f"{P}_Q_OTHER": 2, f"{P}_P_OTHER": 90}
+    engine = IndicatorEngine(session, cfg, scenario=Scenario(mix, {}))
+    spec = cfg.refineries["CN_FUEL_SD"]
+    assert engine.value_at(spec.feed, DAY) == pytest.approx(landed(90))
+    assert engine.value_at(spec.margin, DAY) == pytest.approx(margin(landed(90)))
+
+    put(session, {"BRENT_M1": 100, "BRENT_M2": 98}, DAY - timedelta(days=1))
+    put(session, {"ESPO_DES_SD": 101})
+    assert IndicatorEngine(session, cfg).value_at("LANDED_PREM_ESPO", DAY) == pytest.approx(101 - 98)
+
+
+def test_landed_premium_uses_the_last_close_before_the_assessment_day(session, cfg):
+    """到岸價是北京下午評估的：減的是評估日之前最近的一個 Brent 收盤。當天的 Brent 還沒入庫（每天下午導入鋼聯時）、
+    或者那天歐美休市時，不能退到再往前一天；Brent 收盤入庫之後，那一天的數也不變。"""
+    thursday, friday, monday = date(2026, 12, 10), date(2026, 12, 11), date(2026, 12, 14)
+    for day, m2 in ((thursday, 69), (friday, 71)):
+        put(session, {f"BRENT_M{n}": m2 + 2 - n for n in range(1, 7)}, day)
+    put(session, {"ESPO_DES_SD": 76}, monday)
+    assert IndicatorEngine(session, cfg).value_at("LANDED_PREM_ESPO", monday) == pytest.approx(76 - 71)
+    put(session, {f"BRENT_M{n}": 80 - n for n in range(1, 7)}, monday)            # 周一的收盤入庫了：周一的數不變
+    assert IndicatorEngine(session, cfg).value_at("LANDED_PREM_ESPO", monday) == pytest.approx(76 - 71)
+    assert IndicatorEngine(session, cfg).value_at("LANDED_PREM_SD_M1", monday) is None       # 其他四個油種沒有數
+
+
+def test_contract_table_ignores_parameter_versions_not_yet_in_force(session, cfg):
+    """到岸合約對照表、「現在用不到的輸入」都按今天生效的參數值看：錄了一個以後才生效的版本，今天不變。"""
+    from crudelab.models import ParameterVersion
+    before = {r["code"]: r["setting"] for r in basis_table(IndicatorEngine(session, cfg))}
+    session.add(ParameterVersion(key="CN_LAND_K_ESPO", valid_from=date.today() + timedelta(days=400), value=5.0,
+                                 created_by="t"))
+    session.add(ParameterVersion(key=f"{P}_S_ESPO", valid_from=date.today() + timedelta(days=400), value=0.5,
+                                 created_by="t"))
+    session.commit()
+    engine = IndicatorEngine(session, cfg)
+    assert {r["code"]: r["setting"] for r in basis_table(engine)} == before
+    assert "ESPO_DES_SD" not in engine.missing_series(cfg.refineries["CN_FUEL_SD"].margin)   # ESPO 現在配比還是 0

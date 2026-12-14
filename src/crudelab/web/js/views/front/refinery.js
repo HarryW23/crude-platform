@@ -158,7 +158,7 @@ function renderTables(root, m, base, scenario, state = { shifts: {} }) {
     return `<tr><td class="muted">毛利（${esc(v.name_zh)}）</td><td class="n">${num(v.margin)}</td>${cmp ? `<td class="n">${num(w)}</td>
       <td class="n ${diff > 0 ? "up" : diff < 0 ? "down" : ""}">${diff == null ? "—" : signed(diff)}</td>` : ""}</tr>`;
   }).join("");
-  const yieldSum = base.products.reduce((a, p) => a + (p.weight ?? 0), 0);
+  const yieldSum = (scenario ?? base).products.reduce((a, p) => a + (p.weight ?? 0), 0);     // 試算改了收率，合計跟着變
 
   const problems = (scenario ?? base).problems ?? [];
   root.innerHTML = `${problems.map((p) => `<div class="msg bad">${esc(p)}${cmp ? "（試算）" : ""}</div>`).join("")}<div class="cols" style="margin-top:8px">

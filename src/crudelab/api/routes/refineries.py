@@ -119,11 +119,12 @@ class FeedMixRequest(BaseModel):
 
 def _mix(engine: IndicatorEngine, spec: RefinerySpec, on: date | None) -> dict:
     """進料配比頁看的那一部分：各原料的設定和成本、三個口徑的毛利。"""
-    b = breakdown(engine, spec, on) if on else None
-    return {"date": b["date"] if b else None, "feeds": b["feeds"] if b else [], "problems": b["problems"] if b else [],
-            "margin": b["components"][-1]["value"] if b else None, "feed": engine.value_asof(
-                spec.feed, date.fromisoformat(b["date"]), spec.definition.ffill_limit)[0] if b else None,
-            "variants": b["variants"] if b else []}
+    # 算不出毛利（缺價格數據）時仍按今天列出各原料和現在的設定：頁面上要能先設配比，只是成本和毛利是空的
+    b = breakdown(engine, spec, on or engine._today())
+    return {"date": b["date"] if on else None, "feeds": b["feeds"], "problems": b["problems"],
+            "margin": b["components"][-1]["value"], "feed": engine.value_asof(
+                spec.feed, date.fromisoformat(b["date"]), spec.definition.ffill_limit)[0],
+            "variants": b["variants"]}
 
 
 # 後台的「進料配比」頁：路徑不放在 /refineries 下面（那一組是前台研究用的，後台沒有）
@@ -154,16 +155,29 @@ def save_feed_mix(code: str, body: FeedMixRequest, session: Session = DB, actor:
                   state: AppState = Depends(get_state), engine: IndicatorEngine = Depends(get_base_engine)):
     """保存一組進料配比。整組一起查（配比之和 100%、口徑和價格配套），有問題一個都不存；只寫有變化的參數。"""
     spec = _spec(state, code)
-    on = body.valid_from or date.today()
+    # 這一組參數是一起生效的，生效日要是同一天。各參數各自已有的版本日不一樣（有的油種從來沒動過），
+    # 所以不給生效日期（更正目前的版本）時取整組最近的一個版本日，不能讓每個參數各改各的最新版本
+    dates = {key: {v.valid_from for v in parameter_service.effective_versions(session, key)}
+             for key in spec.feed_params}
+    every = sorted(set().union(*dates.values()))
+    on = body.valid_from or max((d for d in every if d <= date.today()), default=parameter_service.EPOCH)
     current = {key: engine.value_at(key, on) for key in spec.feed_params}
     problems = check_feed_mix(spec, current, body.values)
     if problems:
         raise HTTPException(400, "；".join(problems))
     changed = {key: value for key, value in body.values.items() if current[key] != value}
+    # 這一天之後已經另有一組設定時（補錄更早的配比）：這次改的值只管到那一天為止。那一天沒有自己版本的參數
+    # 會把新值一直帶下去，和那一天別的參數湊成加不到 100% 的一組，所以在那一天把它原來的值釘住
+    later = min((d for d in every if d > on), default=None)
     try:
         for key, value in changed.items():
-            parameter_service.set_value(session, key, value, body.valid_from, body.note, actor, cfg=state.cfg)
+            if later is not None and later not in dates[key]:
+                kept = engine.value_at(key, later)
+                if kept is not None and kept != value:
+                    parameter_service.set_value(session, key, kept, later, "保持原值（補錄了更早的一組配比）", actor,
+                                                cfg=state.cfg)
+            parameter_service.set_value(session, key, value, on, body.note, actor, cfg=state.cfg)
     except parameter_service.ParameterError as exc:
         session.rollback()
         raise HTTPException(400, str(exc)) from exc
-    return {"code": code, "valid_from": body.valid_from, "changed": sorted(changed)}
+    return {"code": code, "valid_from": body.valid_from, "effective_from": on, "changed": sorted(changed)}
