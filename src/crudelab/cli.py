@@ -275,7 +275,11 @@ def cmd_revert_import(args) -> int:
             return 0
         try:
             plan = revert_batch(session, args.batch, dry_run=True)
-            print(f"批次 #{args.batch}（{plan['filename']}）：刪掉這一批新加的 {plan['removed']} 個數據點，"
+            if "arrival_snapshots" in plan:
+                print(f"批次 #{args.batch}（{plan['filename']}）是 Kpler 到港表：整份快照刪掉"
+                      f"（{plan['arrival_cells']} 格）。到港快照不留修訂記錄，刪了要再看就重新上傳")
+            else:
+                print(f"批次 #{args.batch}（{plan['filename']}）：刪掉這一批新加的 {plan['removed']} 個數據點，"
                   f"恢復被它覆蓋的 {plan['restored']} 個舊值；按期保存的記錄刪 {plan['vintage_removed']} 行、"
                   f"還原 {plan['vintage_restored']} 行。涉及 {len(plan['series'])} 條序列："
                   + "、".join(plan["series"][:10]) + (" 等" if len(plan["series"]) > 10 else "")
@@ -1049,6 +1053,9 @@ def cmd_purge(args) -> int:
             return 1
         for column in columns.values():
             session.execute(delete(column.class_).where(column == args.source))
+        from . import arrivals
+        if args.source == arrivals.SOURCE:               # Kpler 的到港快照也記在這個數據源名下：一起刪
+            counts["deleted_arrival_snapshots"] = arrivals.purge(session)
         session.add(AuditLog(actor="local", action="purge", entity="data_source", entity_id=args.source,
                              detail=counts))
     print(f"已刪除 {counts['deleted']} 個數據點、{counts['deleted_issues']} 條按期記錄、"

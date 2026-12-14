@@ -200,7 +200,7 @@ export function arrivalBars(bars, { height = 240 } = {}) {
           if (i < 0) return "";
           const x0 = L + slot * i;
           return `<line x1="${x0}" x2="${x0}" y1="${T - 12}" y2="${H - B}" stroke="var(--axis)" stroke-dasharray="3 3"/>
-            <text x="${x0 + 5}" y="${T - 3}">${phase === "transit" ? "下載日 " + esc(bars[i].date.slice(5)) : "4 周以後"}</text>`;
+            <text x="${x0 > W - R - 70 ? x0 - 5 : x0 + 5}" y="${T - 3}" text-anchor="${x0 > W - R - 70 ? "end" : "start"}">${phase === "transit" ? "下載日 " + esc(bars[i].date.slice(5)) : "4 周以後"}</text>`;
         }).join("")}
         <line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--axis)"/></svg>`;
   });

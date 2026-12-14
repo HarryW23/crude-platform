@@ -61,6 +61,9 @@ class ArrivalFile:
         return sum(v for d, _, v in self.points if (start is None or d >= start) and (end is None or d < end))
 
 
+NAME_MAX, KEY_MAX = 64, 128          # 數據庫裡卸貨地 / 拆分方式、油種名能存的長度
+
+
 def _normalize(filename: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", Path(filename).name.lower())
 
@@ -105,13 +108,19 @@ def read(path: Path, filename: str, today: date | None = None) -> ArrivalFile | 
     year, month, day, hour, minute = map(int, stamp.groups())
     try:
         as_of = date(year, month, day)
+        if not (0 <= hour <= 23 and 0 <= minute <= 59):
+            raise ValueError
     except ValueError:
         raise ArrivalFileError(f"Kpler 的表「{title}」：文件名裡的下載日期 {stamp.group(0)} 不是一個日子") from None
     today = today or date.today()
     if as_of > today + timedelta(days=1):                           # 差一天以內是時區
         raise ArrivalFileError(f"Kpler 的表「{title}」：文件名裡的下載日期 {as_of} 晚於今天，文件名被改過？")
 
-    keys = [str(h).strip() for h in rows[0][1:] if h not in (None, "")]
+    if len(zone) > NAME_MAX or len(split) > NAME_MAX:
+        raise ArrivalFileError(f"Kpler 的表「{title}」：卸貨地或拆分方式的名字太長，文件名被改過？這個文件沒有導入")
+    # 記下每個表頭在第幾列，取數時按列號取：中間有空白列時，後面的列不能往前錯一格。名字超長的截到數據庫能存的長度
+    columns = [(i, str(h).strip()[:KEY_MAX]) for i, h in enumerate(rows[0]) if i and h is not None and str(h).strip()]
+    keys = [key for _, key in columns]
     if len(set(keys)) != len(keys):
         raise ArrivalFileError(f"Kpler 的表「{title}」：表頭有重複的名字，認不準哪一列是哪個。這個文件沒有導入")
     points: list[tuple[date, str, float]] = []
@@ -121,8 +130,8 @@ def read(path: Path, filename: str, today: date | None = None) -> ArrivalFile | 
         if day_ is None:
             continue
         days.append(day_)
-        for key, cell in zip(keys, row[1:], strict=False):
-            value = parse_number(cell)
+        for i, key in columns:
+            value = parse_number(row[i]) if i < len(row) else None
             if value is None or value == 0:
                 continue
             if value < 0:

@@ -160,3 +160,70 @@ def test_latest_download_is_shown_and_compared_with_the_previous_one(session, se
     again = preview_file(session, settings, QUALITY, QUALITY_NAME, "auto")
     assert any("已經導入過" in w for w in again["warnings"])
     assert any("同一個文件之前已導入過" in w for w in again["warnings"])
+
+
+# ------------------------------ 2026-12-14 審計跟進 ------------------------------
+
+def _store(session, settings, content: bytes, name: str) -> int:
+    preview = preview_file(session, settings, content, name, "auto")
+    commit_batch(session, preview["batch_id"])
+    return preview["batch_id"]
+
+
+def test_comparison_stops_where_the_shorter_table_ends(session, settings):
+    """和上一次下載比，只比兩份表都排到的日子。這次的表排得短時，不能拿這次的十天去減上次的四周。"""
+    earlier, later = date(2026, 12, 10), AS_OF
+    flat = {d: [10000.0] for d in range(-30, 60)}
+    _store(session, settings, table(["ESPO"], flat, days=(-30, 41), as_of=earlier),
+           "China daily imports Crude_Co, by grade - 2026-12-10 09h00.xlsx")          # 排到 2027-01-20
+    _store(session, settings, table(["ESPO"], flat, days=(-30, 9), as_of=later),
+           "China daily imports Crude_Co, by grade - 2026-12-14 09h00.xlsx")          # 只排到 12-23
+    split = arrivals.summary(session, "China")["splits"][0]
+    compare = split["compare"]
+    assert (compare["from"], compare["to"]) == ("2026-12-14", "2026-12-23")
+    assert compare["now_kb"] == compare["before_kb"] == 100000.0         # 同樣的十天，兩次看都一樣：沒有變
+    assert compare["full_window"] is False and compare["cut_by"] == "now"
+    assert split["rows"][0]["change_kb"] == 0
+
+
+def test_blank_header_columns_do_not_shift_the_values(session, settings, tmp_path):
+    """表頭中間有空白列時，後面各列的數不能往前錯一格；只有空白字符的表頭也當作空白。"""
+    from crudelab.connectors.kpler_arrivals import read
+    content = table(["ESPO", None, "   ", "Urals"], {d: [4000.0, 7.0, 7.0, 6000.0] for d in range(-30, 20)})
+    path = tmp_path / "t.xlsx"
+    path.write_bytes(content)
+    parsed = read(path, "China daily imports Crude_Co, by grade - 2026-12-14 02h13.xlsx", today=AS_OF)
+    assert parsed.keys == ["ESPO", "Urals"]
+    by_key = {key: {v for _, k, v in parsed.points if k == key} for key in parsed.keys}
+    assert by_key == {"ESPO": {4000.0}, "Urals": {6000.0}}
+
+
+def test_odd_names_are_refused_or_cut_before_they_reach_the_database(session, settings):
+    """很長的表頭截到數據庫能存的長度，截完撞名的拒收（不能到入庫時才報數據庫錯誤）；文件名裡的時間要是個時間。"""
+    long_a, long_b = "X" * 130 + "a", "X" * 130 + "b"
+    with pytest.raises(ImportFlowError, match="重複的名字"):
+        preview_file(session, settings, table([long_a, long_b], {d: [5000.0, 5000.0] for d in range(-30, 20)}),
+                     QUALITY_NAME, "auto")
+    batch = _store(session, settings, table([long_a, "ESPO"], {d: [5000.0, 5000.0] for d in range(-30, 20)}),
+                   QUALITY_NAME)
+    assert batch and session.scalar(select(func.max(func.length(KplerArrival.key)))) == 128
+    with pytest.raises(ImportFlowError, match="不是一個日子"):
+        preview_file(session, settings, QUALITY, QUALITY_NAME.replace("02h13", "27h99"), "auto")
+
+
+def test_purging_the_kpler_source_removes_arrival_snapshots_too(tmp_path, monkeypatch):
+    """crudelab purge-source kpler_xls：到港快照也記在這個數據源名下，要一起刪，頁面上不能還留着。
+    查詢時那個卸貨地剛好被清空也不報錯。（命令行用的是環境變量指的那個庫，所以整段都走命令行。）"""
+    from crudelab import cli, db
+    path = tmp_path / QUALITY_NAME
+    path.write_bytes(QUALITY)
+    assert cli.main(["init"]) == 0 and cli.main(["import", str(path)]) == 0
+    with db.session_scope() as s:
+        assert arrivals.summary(s)["splits"]
+        with monkeypatch.context() as m:
+            m.setattr(arrivals, "zones", lambda _: [{"zone": "China", "splits": ["grade"], "as_of": "2026-12-14"}])
+            assert arrivals.summary(s, "China")["splits"] == []          # 列出來的拆分一份快照都沒有：空的，不報錯
+    assert cli.main(["purge-source", "kpler_xls", "--yes"]) == 0
+    with db.session_scope() as s:
+        assert s.scalar(select(func.count()).select_from(KplerArrivalSnapshot)) == 0
+        assert s.scalar(select(func.count()).select_from(KplerArrival)) == 0

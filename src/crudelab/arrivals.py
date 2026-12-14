@@ -64,7 +64,7 @@ def store(session: Session, batch: ImportBatch, parsed: ArrivalFile) -> dict:
     session.flush()
     if parsed.points:
         session.execute(insert(KplerArrival), [
-            {"snapshot_id": snapshot.id, "arrival_date": day, "key": key[:128], "kb": value}
+            {"snapshot_id": snapshot.id, "arrival_date": day, "key": key, "kb": value}
             for day, key, value in parsed.points])
     return {"inserted": len(parsed.points), "updated": 0, "unchanged": 0, "skipped": 0, "learned_aliases": 0,
             "unmapped_columns": 0, "manual_replaced": 0, "manual_kept": 0,
@@ -90,6 +90,14 @@ def revert(session: Session, batch: ImportBatch, dry_run: bool) -> dict:
         session.execute(delete(KplerArrivalSnapshot).where(KplerArrivalSnapshot.id.in_(ids)),
                         execution_options={"synchronize_session": False})
     return {"arrival_snapshots": len(ids), "arrival_cells": int(cells or 0)}
+
+
+def purge(session: Session) -> int:
+    """刪掉全部到港快照（crudelab purge-source kpler_xls 用）。回傳刪了幾份。"""
+    n = session.scalar(select(func.count()).select_from(KplerArrivalSnapshot)) or 0
+    session.execute(delete(KplerArrival), execution_options={"synchronize_session": False})
+    session.execute(delete(KplerArrivalSnapshot), execution_options={"synchronize_session": False})
+    return int(n)
 
 
 # ------------------------------ 給頁面的匯總 ------------------------------
@@ -141,7 +149,10 @@ def _split_summary(session: Session, snapshot: KplerArrivalSnapshot) -> dict:
     compare = None
     before: dict[str, float] = {}
     if previous is not None:
-        last = min(previous.last_date, end - timedelta(days=1))
+        # 兩份表都排到的日子才能比：哪一份排得短就到哪天為止。只看上一份的話，這次的表排得短時
+        # 會拿這次的十天去減上次的四周，算出一個假的大跌
+        window_end = end - timedelta(days=1)
+        last = min(snapshot.last_date, previous.last_date, window_end)
         if last >= as_of:
             for day, key, kb in _cells(session, previous.id):
                 if as_of <= day <= last:
@@ -153,7 +164,10 @@ def _split_summary(session: Session, snapshot: KplerArrivalSnapshot) -> dict:
             compare = {"as_of": previous.as_of.isoformat(), "downloaded": previous.downloaded,
                        "from": as_of.isoformat(), "to": last.isoformat(),
                        "now_kb": sum(now.values()), "before_kb": sum(before.values()),
-                       "full_window": last == end - timedelta(days=1)}
+                       "full_window": last == window_end,
+                       # 沒比滿整個在途窗口時，是哪一份表排得短
+                       "cut_by": None if last == window_end else
+                       "now" if snapshot.last_date <= previous.last_date else "before"}
             for key in set(now) | set(before):
                 rows.setdefault(key, {"arrived": 0.0, "transit": 0.0, "beyond": 0.0})
                 rows[key]["change"] = now.get(key, 0.0) - before.get(key, 0.0)
@@ -190,6 +204,8 @@ def summary(session: Session, zone: str | None = None) -> dict:
         snapshot = _latest(session, chosen["zone"], split)
         if snapshot is not None:
             splits.append(_split_summary(session, snapshot))
+    if not splits:                                  # 剛列出來就被撤銷了（查詢和撤銷同時發生）：當作沒有數據
+        return {"zones": available, "zone": chosen["zone"], "transit_window_days": TRANSIT_DAYS, "splits": []}
     newest = max(s["as_of"] for s in splits)
     for s in splits:
         s["stale"] = s["as_of"] < newest            # 這種拆分的表沒有跟着最新那天一起下載：頁面要標出來，免得混着看

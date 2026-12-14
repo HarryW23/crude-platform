@@ -37,7 +37,10 @@ export async function render(main) {
       const msg = hist.querySelector("#revert-msg");
       try {
         const plan = await api(`/imports/${id}/revert?dry_run=true`, { method: "POST" });
-        const ok = window.confirm(`撤銷批次 ${id}（${plan.filename}）：\n`
+        const ok = window.confirm(plan.arrival_snapshots != null
+          ? `撤銷批次 ${id}（${plan.filename}）：\n這是 Kpler 到港表，整份快照刪掉（${plan.arrival_cells} 格）。`
+            + "到港快照不留修訂記錄，刪了要再看就重新上傳。確定撤銷？"
+          : `撤銷批次 ${id}（${plan.filename}）：\n`
           + `刪掉這一批新加的 ${plan.removed} 個數據點，恢復被它覆蓋的 ${plan.restored} 個舊值`
           + (plan.vintage_removed || plan.vintage_restored ? `，按期保存的記錄刪 ${plan.vintage_removed} 行、還原 ${plan.vintage_restored} 行` : "")
           + (plan.manual_restored ? `，入庫時改用文件而移除的 ${plan.manual_restored} 個手動錄入會放回去` : "")
