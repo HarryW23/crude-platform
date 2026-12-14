@@ -175,7 +175,7 @@ python lseg_export.py export --days 3700
 
 ## Kpler
 
-**怎麼拿**：在 Kpler 網頁終端（terminal.kpler.com）把下面四張圖下載成 Excel，**文件名不要改**（平台靠它認拆分方式），原樣放進 `data/inbox/` 或在後台上傳（數據源選「Kpler（終端下載）」）。逐步操作見 `docs/kpler數據獲取流程.txt`。
+**怎麼拿**：在 Kpler 網頁終端（terminal.kpler.com）把下面四張圖下載成 Excel，**文件名不要改**（平台靠它認拆分方式），原樣放進 `data/inbox/` 或在後台上傳（數據源選「Kpler（終端下載）」）。Flows 頁上方的 Actual / Predictive 開關固定選 **Actual**（選 Predictive 會多出未來的月份，最近幾個月的數也可能不同，和庫裡的歷史不是一個口徑；平台從文件上認不出來）。逐步操作見 `docs/kpler數據獲取流程.txt`。
 
 **多久一次**：流量是月度的、庫存是周度的，但 Kpler 會隨貨物卸完修訂前幾期，所以盡量每天、至少每周導一次。還沒結束的這個月、這一周平台不讀。
 
