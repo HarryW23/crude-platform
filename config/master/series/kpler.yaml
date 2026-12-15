@@ -279,3 +279,44 @@ series:
   - {code: KPLER_CAPACITY_WORLD, name_zh: 全球原油陸上庫容（Kpler）, commodity: CRUDE_FLOATING, location: GLOBAL, kind: stock,
      unit: kb, frequency: weekly, module: balance, provider: kpler, vintaged: true,
      aliases: ["kpler:inventories:Capacity (Kb)"], notes: Kpler 跟蹤到的陸上儲罐總容量；陸上庫存 ÷ 它 = 庫容利用率}
+
+  # ---------- 中國、伊朗的原油庫存（周度；Oil Inventories，Locations 選 China / Iran，其餘同全球那張） ----------
+  # 給前台「赴華到港」頁配套看：中國進口是煉掉了還是囤起來了；伊朗出不了口時岸上的罐會不會裝滿。不進指標和信號。
+  # Locations 是「油存在哪」：伊朗這幾條是伊朗境內和附近海域的油，不是「伊朗油在全世界水上有多少」（那是下面那條）。
+  - {code: KPLER_INV_CHINA, name_zh: 中國原油庫存合計（Kpler）, commodity: CRUDE_FLOATING, location: CHINA, kind: stock,
+     unit: kb, frequency: weekly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:inventories:China:Level (Kb)"], notes: 陸上 + 附近海上在途 + 浮倉}
+  - {code: KPLER_ONSHORE_CHINA, name_zh: 中國原油陸上庫存（Kpler）, commodity: CRUDE_FLOATING, location: CHINA, kind: stock,
+     unit: kb, frequency: weekly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:inventories:China:Onshore"]}
+  - {code: KPLER_FLOATING_CHINA, name_zh: 中國原油浮倉（Kpler）, commodity: CRUDE_FLOATING, location: CHINA, kind: stock,
+     unit: kb, frequency: weekly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:inventories:China:Floating Storage"]}
+  - {code: KPLER_ON_WATER_CHINA, name_zh: 中國附近海上在途原油（Kpler）, commodity: CRUDE_FLOATING, location: CHINA, kind: stock,
+     unit: kb, frequency: weekly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:inventories:China:Oil in Transit on Ships"]}
+  - {code: KPLER_CAPACITY_CHINA, name_zh: 中國原油陸上庫容（Kpler）, commodity: CRUDE_FLOATING, location: CHINA, kind: stock,
+     unit: kb, frequency: weekly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:inventories:China:Capacity (Kb)"]}
+  - {code: KPLER_INV_IRAN, name_zh: 伊朗原油庫存合計（Kpler）, commodity: CRUDE_FLOATING, location: IRAN, kind: stock,
+     unit: kb, frequency: weekly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:inventories:Iran:Level (Kb)"], notes: 陸上 + 附近海上在途 + 浮倉}
+  - {code: KPLER_ONSHORE_IRAN, name_zh: 伊朗原油陸上庫存（Kpler）, commodity: CRUDE_FLOATING, location: IRAN, kind: stock,
+     unit: kb, frequency: weekly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:inventories:Iran:Onshore"]}
+  - {code: KPLER_FLOATING_IRAN, name_zh: 伊朗原油浮倉（Kpler）, commodity: CRUDE_FLOATING, location: IRAN, kind: stock,
+     unit: kb, frequency: weekly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:inventories:Iran:Floating Storage"]}
+  - {code: KPLER_ON_WATER_IRAN, name_zh: 伊朗附近海上在途原油（Kpler）, commodity: CRUDE_FLOATING, location: IRAN, kind: stock,
+     unit: kb, frequency: weekly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:inventories:Iran:Oil in Transit on Ships"]}
+  - {code: KPLER_CAPACITY_IRAN, name_zh: 伊朗原油陸上庫容（Kpler）, commodity: CRUDE_FLOATING, location: IRAN, kind: stock,
+     unit: kb, frequency: weekly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:inventories:Iran:Capacity (Kb)"]}
+
+  # ---------- 伊朗原油在水上的量（周度；Cargo → Fleet metrics，Origins Iran，Commodities on water） ----------
+  # 按來源算：裝著伊朗原油的船，不管在哪片海。Kpler 稱它是「伊朗還能供多少」的關鍵指標；
+  # 認不出真身的殭屍船卸貨（Unidentified discharges adjustment）Kpler 已從這裡扣掉。
+  - {code: KPLER_COW_IRAN, name_zh: 伊朗原油水上存量（Kpler）, commodity: CRUDE_FLOATING, location: IRAN, kind: stock,
+     unit: kb, frequency: weekly, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:afloat:Iran"], notes: 在途 + 浮倉，按來源國伊朗算}

@@ -1,6 +1,6 @@
 """Kpler 終端下載的表：原樣導入；只收要的拆分方式；這一期不讀；沒有序列的國家不列出；帶 Kpler 公式的拒收。"""
 import io
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from openpyxl import Workbook
@@ -191,3 +191,39 @@ def test_history_that_no_longer_matches_is_held_back(session, settings, cfg):
     os.utime(path, (old, old))
     result = jobs.run_now(cfg, settings, "IMPORT_INBOX")
     assert result["status"] == "failed" and list((inbox / "failed").iterdir())
+
+
+def test_china_and_iran_inventories_have_their_own_series(session, settings):
+    """中國、伊朗的庫存表（赴華到港頁配套看）：和全球那張同樣的列，進各自的序列，不和全球的混。別的區域照舊拒收。"""
+    header = ["Level (Kb)", "Onshore", "Oil in Transit on Ships", "Floating Storage", "Capacity (Kb)", "Revisit Rate"]
+    rows = [["2026-W46", 1216014.0, 1137734.0, 66090.0, 12189.0, 1934034.0, 0.51],
+            ["2026-W47", 1217991.0, 1142724.0, 62655.0, 12611.0, 1934034.0, 0.59]]
+    name = "{} weekly inventories including commodities-on-water by onshore_offshore status.xlsx"
+    for zone in ("China", "Iran"):
+        content = kpler_file(f"{zone} weekly inventories including commodities-on-water", header, rows)
+        commit_batch(session, preview_file(session, settings, content, name.format(zone), "auto")["batch_id"])
+    assert values(session, "KPLER_ONSHORE_CHINA") == {"2026-11-09": 1137734.0, "2026-11-16": 1142724.0}
+    assert values(session, "KPLER_CAPACITY_IRAN") == {"2026-11-09": 1934034.0, "2026-11-16": 1934034.0}
+    assert values(session, "KPLER_ONSHORE_WORLD") == {}
+    india = kpler_file("India weekly inventories including commodities-on-water", header, rows)
+    with pytest.raises(ImportFlowError, match="區域是 India"):
+        preview_file(session, settings, india, name.format("India"), "auto")
+
+
+def test_iranian_crude_on_water_from_fleet_metrics(session, settings):
+    """Fleet metrics 的伊朗水上原油：日期是周日（那一周的最後一天），記在那一周的周一；這一周的不讀；別的篩選拒收。"""
+    sunday = TODAY - timedelta(days=TODAY.isoweekday())        # 剛過的周日（今天是周日就是上周日）
+    week = timedelta(days=7)
+    rows = [[(sunday - week).isoformat(), 42208.4], [sunday.isoformat(), 41513.4], [TODAY.isoformat(), 41306.0]]
+    content = kpler_file("Weekly Commodities on water from Iran", ["Total"], rows)
+    name = "Weekly Commodities on water from Iran Crude_Co - 2026-12-15 01h24.xlsx"
+    preview = preview_file(session, settings, content, name, "auto")
+    assert preview["source_code"] == "kpler_xls"
+    assert any("是這一周，還沒結束" in w for w in preview["warnings"])
+    commit_batch(session, preview["batch_id"])
+    monday = sunday - timedelta(days=6)
+    assert values(session, "KPLER_COW_IRAN") == {str(monday - week): 42208.4, str(monday): 41513.4}
+    for wrong in ("Weekly Commodities on water from Russia Crude_Co - 2026-12-15 01h24.xlsx",
+                  "Weekly Commodities on water from Iran Crude_Co, by destination installation - 2026-12-15.xlsx"):
+        with pytest.raises(ImportFlowError, match="只收伊朗原油在水上的合計"):
+            preview_file(session, settings, content, wrong, "auto")

@@ -11,6 +11,13 @@
 庫存按陸上 / 海上（onshore/offshore status）。進口按來源國拆分的表，「United States」那一列是從美國運出的量，
 不是美國的進口，混進來會悄悄錯，所以整個文件拒收並說明要怎麼下載。
 最後一期（這個月、這一周）還沒結束，數字不完整（裝貨還沒被跟蹤到），不讀。
+
+另外收兩種周度的表，給前台「赴華到港」頁配套看（2026-12-15 加）：
+  - 中國、伊朗的原油庫存（Oil Inventories，Locations 選 China 或 Iran，其餘和全球那張一樣）：
+    表頭前面加的是「kpler:inventories:China:」，和全球的分開。
+  - 伊朗原油在水上的量（Cargo → Fleet metrics，Origins 選 Iran，Crude/Co，Metric 選 Commodities on water，W）：
+    工作表名「Weekly Commodities on water fro」，只有 date、Total 兩列。Kpler 的日期是周日，當作那一周的最後一天
+    （推斷：最後一行是下載當天、倒數第二行是剛過的周日），記在那一周的周一，和庫存一樣。
 """
 from __future__ import annotations
 
@@ -28,6 +35,11 @@ SPLITS = {                    # 表的種類 → 文件名裡允許的拆分方�
     "imports": ("by_destination_country", "by_destination_continent"),
     "inventories": ("by_onshore_offshore_status",),
 }
+STOCK_ZONES = ("china", "iran")          # 除了 World，庫存還收這幾個區域（各有自己的序列）
+ON_WATER = re.compile(r"^weekly commodities on water\b", re.I)     # Fleet metrics 下載的工作表名
+ON_WATER_ORIGINS = {"iran": "Iran"}      # 文件名裡的「from_xxx」→ 表頭裡用的名字
+HOW_ON_WATER = ("Cargo → Fleet metrics：Origins 選 Iran，Products 選 Crude/Co，Metric 選 Commodities on water，"
+                "Split 選 Total，粒度 W，單位 Kb，下載 Excel，文件名不要改")
 HOW = {
     "exports": "Flows → Crude → Exports，按 Origin（裝貨國）的 Country 拆分",
     "imports": "Flows → Crude → Imports，按 Destination（卸貨國）的 Country 或 Continent 拆分",
@@ -45,18 +57,50 @@ def _current(period: date, granularity: str, today: date) -> bool:
     return period >= date.fromisocalendar(*today.isocalendar()[:2], 1)
 
 
+def _on_water(title: str, grid: list[list], name: str, today: date) -> str | None:
+    """Fleet metrics 的「水上原油」表：改成一列「kpler:afloat:Iran」，日期改成 ISO 周；這一周的不讀。"""
+    from .excel import parse_date
+    flat = re.sub(r"[^a-z0-9]+", "_", name)
+    origin = next((label for key, label in ON_WATER_ORIGINS.items() if f"from_{key}_" in flat), None)
+    header = [str(h or "").strip() for h in grid[0][1:]]
+    if origin is None or "crude" not in flat or "_by_" in flat or header != ["Total"]:
+        raise KplerFileError(f"Kpler 的表「{title}」：平台只收伊朗原油在水上的合計。"
+                             f"要的是：{HOW_ON_WATER}。這個文件沒有導入")
+    grid[0] = [grid[0][0], f"{PREFIX}afloat:{origin}"]
+    this_week = today.isocalendar()[:2]
+    kept, dropped = [grid[0]], []
+    for row in grid[1:]:
+        day = parse_date(row[0]) if row else None
+        if day is None:
+            continue
+        iso = day.isocalendar()
+        if iso[:2] >= this_week:
+            dropped.append(str(row[0])[:10])
+            continue
+        kept.append([f"{iso[0]}-W{iso[1]:02d}", *row[1:2]])
+    grid[:] = kept
+    return f"{'、'.join(dropped)} 是這一周，還沒結束，沒有讀入" if dropped else None
+
+
 def adapt(path: Path, grids: dict[str, list[list]], today: date | None = None) -> dict[str, str]:
     """把 Kpler 下載的表改成一般的寬表（就地改 grids），回傳 {工作表名: 說明}。不是 Kpler 的表不動。"""
     today = today or date.today()
     notes: dict[str, str] = {}
     name = path.name.lower()
     for title, grid in grids.items():
+        dated = bool(grid and grid[0] and str(grid[0][0] or "").strip().lower() == "date")
+        if dated and ON_WATER.match(title.strip()):
+            note = _on_water(title, grid, name, today)
+            if note:
+                notes[title] = note
+            continue
         m = SHEET.match(title.strip())
-        if not m or not grid or not grid[0] or str(grid[0][0] or "").strip().lower() != "date":
+        if not m or not dated:
             continue
         zone, granularity, kind = m.group("zone").strip(), m.group("granularity").lower(), m.group("kind").lower()
+        local = zone.lower() in STOCK_ZONES and kind == "inventories"      # 中國、伊朗的庫存：另有序列
         # 區域不是 World 的表一定要攔下：不攔的話它不按 Kpler 的表處理，「Saudi Arabia」那一列會被當成別的序列
-        if zone.lower() != "world":
+        if zone.lower() != "world" and not local:
             raise KplerFileError(f"Kpler 的表「{title}」的區域是 {zone}：平台只收全球（World）的表，"
                                  "下載時起點、終點（或庫存的區域）都選 World。這個文件沒有導入"
                                  "（要導某個卸貨地的到港表：Imports、按日、Predictive，"
@@ -73,7 +117,8 @@ def adapt(path: Path, grids: dict[str, list[list]], today: date | None = None) -
             raise KplerFileError(f"Kpler 的表「{title}」的拆分方式不對（或文件名被改過，看不出拆分方式）："
                                  f"平台要的是 {HOW[kind]}。這個文件沒有導入")
         header = grid[0]
-        grid[0] = [header[0]] + [f"{PREFIX}{kind}:{str(h).strip()}" if h not in (None, "") else h for h in header[1:]]
+        tag = f"{kind}:{zone.title()}" if local else kind
+        grid[0] = [header[0]] + [f"{PREFIX}{tag}:{str(h).strip()}" if h not in (None, "") else h for h in header[1:]]
         kept = [grid[0]]
         dropped = []
         for row in grid[1:]:

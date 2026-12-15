@@ -51,7 +51,7 @@ def test_arrival_table_is_stored_as_a_snapshot_not_as_series(session, settings):
     info = preview["arrivals"]
     assert (info["zone"], info["split"], info["as_of"]) == ("China", "crude_quality", "2026-12-14")
     assert info["past_days"] == 30
-    assert info["arrived_kb"] == 300000.0 and info["transit_kb"] == 25000.0 and info["beyond_kb"] == 1000.0
+    assert info["arrived_kb"] == 300000.0 and info["transit_kb"] == 22000.0 and info["beyond_kb"] == 4000.0     # 頭兩周
     assert nothing_importable(preview) is None                       # 收件夾自動導入不會把它當成空文件
     assert any("已到港 30,000 萬桶（日均 10,000 千桶/日）" in w for w in preview["warnings"])
     result = commit_batch(session, preview["batch_id"])
@@ -117,20 +117,69 @@ def test_revert_removes_the_whole_snapshot(session, settings):
         commit_batch(session, batch)
 
 
-def test_summary_splits_arrived_transit_and_beyond(session, settings):
+def test_summary_buckets_what_is_ahead_by_week(session, settings):
+    """沒有船貨狀態的表時：已到港是下載日之前 30 天，還沒到的按到港周分（下載日起每 7 天一周，看 4 周），再遠的另列。"""
     commit_batch(session, preview_file(session, settings, QUALITY, QUALITY_NAME, "auto")["batch_id"])
     data = arrivals.summary(session)
-    assert data["zone"] == "China" and data["transit_window_days"] == 28
+    assert data["zone"] == "China" and (data["past_days"], data["weeks"], data["near_days"]) == (30, 4, 14)
     s = data["splits"][0]
-    assert (s["past_days"], s["transit_days"], s["arrived_kb"], s["arrived_kbd"]) == (30, 28, 300000.0, 10000.0)
-    assert s["transit_kb"] == 25000.0 and s["beyond_kb"] == 1000.0 and s["compare"] is None and not s["stale"]
+    assert (s["past_days"], s["arrived_kb"], s["arrived_kbd"]) == (30, 300000.0, 10000.0)
+    assert s["weeks_kb"] == [22000.0, 0.0, 0.0, 3000.0] and s["near_kb"] == 22000.0 and s["beyond_kb"] == 1000.0
+    assert s["compare"] is None and not s["stale"] and s["weeks_firm_share"] == [None] * 4
     rows = {r["key"]: r for r in s["rows"]}
-    assert rows["Medium Sour"]["arrived_share"] == 0.6 and rows["Unknown"]["transit_kb"] == 6500.0
+    assert rows["Medium Sour"]["arrived_share"] == 0.6 and rows["Unknown"]["weeks_kb"] == [5500.0, 0.0, 0.0, 1000.0]
     assert rows["Unknown"]["beyond_kb"] == 700.0 and rows["Medium Sour"]["beyond_kb"] == 300.0    # 第 28 天起算更遠
-    phases = {d["date"]: d["phase"] for d in s["daily"]}
-    assert phases["2026-12-13"] == "arrived" and phases["2026-12-14"] == "transit"       # 下載日當天算在途
-    assert phases["2027-01-10"] == "transit" and phases["2027-01-11"] == "beyond"
-    assert len(s["daily"]) == 87 and sum(d["kb"] for d in s["daily"]) == 326000.0
+    o = data["overview"]                                   # 沒有船貨狀態：只能按下載日分，給不出當月預判
+    assert o["split"] == "crude_quality" and not o["has_status"] and o["firm_to"] is None
+    assert o["month"]["estimate_kbd"] is None and o["month"]["to_date_kbd"] == 10000.0 and o["last7_kbd"] == 10000.0
+    kinds = {d["date"]: {k for k in ("delivered", "loaded", "planned", "forecast") if d[k]} for d in o["daily"]}
+    assert kinds["2026-12-13"] == {"delivered"} and kinds["2026-12-14"] == {"forecast"}  # 下載日當天算還沒到
+    assert len(o["daily"]) == 87 and sum(d["delivered"] + d["forecast"] for d in o["daily"]) == 326000.0
+
+
+STATUS_NAME = "China daily imports Crude_Co, by trade status - 2026-12-14 02h13.xlsx"
+# 船貨狀態的表：已到的排到下載日當天；之後三周是已裝船在途；再往後主要是排期未裝（真實的表也是這樣）
+STATUS = table(["Delivered", "In Transit", "Scheduled", "Loading"],
+               {**{d: [10000.0, 0, 0, 0] for d in range(-30, 0)}, 0: [4000.0, 5000.0, 0, 0],
+                **{d: [0, 9000.0, 0, 0] for d in range(1, 17)}, 17: [0, 8000.0, 0, 1000.0],
+                **{d: [0, 2000.0, 6000.0, 0] for d in range(18, 30)}})
+
+
+def test_month_estimate_counts_delivered_and_loaded_only(session, settings):
+    """有船貨狀態的表：當月預判 =（當月已到 + 當月內到的已裝船在途）÷ 當月天數，排期未裝和正在裝的另列。"""
+    preview = preview_file(session, settings, STATUS, STATUS_NAME, "auto")
+    assert preview["arrivals"]["split"] == "trade_status" and preview["arrivals"]["split_name"] == "船貨狀態"
+    commit_batch(session, preview["batch_id"])
+    commit_batch(session, preview_file(session, settings, QUALITY, QUALITY_NAME, "auto")["batch_id"])
+    data = arrivals.summary(session)
+    o, month = data["overview"], data["overview"]["month"]
+    assert o["has_status"] and o["split"] == "trade_status" and o["downloads"] == 1 and o["unknown_statuses"] == []
+    assert [s["split"] for s in data["splits"]] == ["crude_quality"]            # 船貨狀態的內容都在總覽裡
+    # 12 月：1–13 日每天 10000 已到，14 日已到 4000；已裝船 5000 + 16 × 9000 + 8000（31 日）；31 日另有 1000 正在裝
+    assert (month["month"], month["days"], month["covered"]) == ("2026-12", 31, True)
+    assert month["delivered_kb"] == 134000.0 and month["loaded_kb"] == 157000.0 and month["planned_kb"] == 1000.0
+    assert month["estimate_kbd"] == pytest.approx(291000.0 / 31)
+    assert (month["elapsed_days"], month["to_date_kbd"]) == (13, 10000.0)
+    assert o["earlier_months"] == [] and o["last30_kbd"] == 10000.0             # 表從 11-14 開始，沒有完整的 11 月
+    shares = [w["firm_share"] for w in o["weeks"]]
+    assert shares[:2] == [1.0, 1.0] and shares[2] == pytest.approx(41000 / 60000) and shares[3] == 0.25
+    assert o["firm_to"] == "2026-12-27"                                         # 第三周已裝船的不到八成
+    assert data["splits"][0]["weeks_firm_share"] == shares[:4]                  # 同一天下載的品質表：標每周裝船的比例
+
+
+def test_terminals_are_added_up_by_province_and_unknown_origin_keeps_its_name(session, settings):
+    places = ["Rizhao", "Yantai", "Dalian", "Unknown", "Some New Terminal"]
+    content = table(places, {**{d: [3000.0, 2000.0, 1000.0, 500.0, 500.0] for d in range(-30, 0)},
+                             2: [0, 0, 0, 9000.0, 0]})
+    name = "China daily imports Crude_Co, by destination installation - 2026-12-14 02h13.xlsx"
+    commit_batch(session, preview_file(session, settings, content, name, "auto")["batch_id"])
+    split = arrivals.summary(session)["splits"][0]
+    assert split["split_name"] == "卸貨碼頭"
+    groups = {g["key"]: g for g in split["groups"]}
+    assert list(groups) == ["山東", "遼寧", "碼頭不明", "未分省"]                # 認得出的省按量排，認不出的排最後
+    assert groups["山東"]["arrived_kb"] == 150000.0 and groups["山東"]["arrived_share"] == pytest.approx(5 / 7)
+    assert groups["碼頭不明"]["weeks_kb"][0] == 9000.0                          # 還沒到的船多半不知道卸哪個碼頭
+    assert {r["key"]: r["group"] for r in split["rows"]}["Some New Terminal"] == "未分省"
 
 
 def test_latest_download_is_shown_and_compared_with_the_previous_one(session, settings, client):
@@ -149,11 +198,12 @@ def test_latest_download_is_shown_and_compared_with_the_previous_one(session, se
     quality, grade = data["splits"]
     assert quality["as_of"] == "2026-12-14" and not quality["stale"]
     assert grade["as_of"] == "2026-12-12" and grade["stale"]                  # 油種那份沒跟着一起下：標出來
-    # 比的是這次的在途窗口 12-14 至 01-10：上次看 12-17 那天 20000、01-10 那天 3000；
-    # 這次 12-14 當天 2000、12-17 那天 20000、01-10 那天 3000
+    # 比的是下載日起頭兩周 12-14 至 12-27：上次看 12-17 那天 20000；這次 12-14 當天 2000、12-17 那天 20000
     compare = quality["compare"]
-    assert (compare["as_of"], compare["from"], compare["to"]) == ("2026-12-12", "2026-12-14", "2027-01-10")
-    assert compare["before_kb"] == 23000.0 and compare["now_kb"] == 25000.0 and compare["full_window"]
+    assert (compare["as_of"], compare["from"], compare["to"]) == ("2026-12-12", "2026-12-14", "2026-12-27")
+    assert compare["before_kb"] == 20000.0 and compare["now_kb"] == 22000.0 and compare["full_window"]
+    # 上次下載前 7 天（12-05 至 12-11）當時算已到的數，現在還是那麼多：沒被改
+    assert compare["revised"] == {"from": "2026-12-05", "to": "2026-12-11", "before_kb": 70000.0, "now_kb": 70000.0}
     change = {r["key"]: r["change_kb"] for r in quality["rows"]}
     assert change == {"Medium Sour": 1000.0, "Light Sour": -2500.0, "Unknown": 3500.0}
     # 同一天又下了一次：另存一份，預覽裡說一聲，頁面看最後導入的
@@ -171,7 +221,7 @@ def _store(session, settings, content: bytes, name: str) -> int:
 
 
 def test_comparison_stops_where_the_shorter_table_ends(session, settings):
-    """和上一次下載比，只比兩份表都排到的日子。這次的表排得短時，不能拿這次的十天去減上次的四周。"""
+    """和上一次下載比，只比兩份表都排到的日子。這次的表排得短時，不能拿這次的十天去減上次的兩周。"""
     earlier, later = date(2026, 12, 10), AS_OF
     flat = {d: [10000.0] for d in range(-30, 60)}
     _store(session, settings, table(["ESPO"], flat, days=(-30, 41), as_of=earlier),

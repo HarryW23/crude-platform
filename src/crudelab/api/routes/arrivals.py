@@ -1,4 +1,4 @@
-"""赴華到港：Kpler 到港表的最新一份快照（已到港、在途、各是什麼油），見 arrivals.py。"""
+"""赴華到港：Kpler 到港表的最新一份快照（到了多少、路上多少、各是什麼油、卸在哪）和配套的庫存，見 arrivals.py。"""
 from __future__ import annotations
 
 from fastapi import APIRouter
@@ -13,6 +13,8 @@ router = APIRouter(tags=["arrivals"])
 @router.get("/arrivals")
 def arrival_summary(zone: str | None = None, session: Session = DB):
     """zone：卸貨地（照 Kpler 的寫法，例如 China）；不給就看第一個（有 China 時是 China）。
-    每種拆分（品質、油種、卸貨港）各給最新一份：下載日之前是已到港，之後 transit_window_days 天是在途，更遠的另列。
-    數量單位千桶。還沒導入過到港表時 zones 是空的。"""
+    overview：到港和在途的總量、當月預判（已到 + 已裝船在途，要有按船貨狀態的表）、下載日起每周已裝船的佔比。
+    splits：每種拆分（品質、油種、來源國、卸貨碼頭）各給最新一份：已到港是下載日之前 past_days 天，
+    還沒到的按周分 weeks 周。
+    stocks：配套的周度序列（中國岸上庫存、伊朗水上原油）。數量單位千桶。還沒導入過到港表時 zones 是空的。"""
     return arrivals.summary(session, zone)

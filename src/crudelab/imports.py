@@ -61,10 +61,11 @@ def detect_source(stored: Path, content: bytes, filename: str, previews: list[Sh
     """文件本身看得出來自哪個數據源的：鋼聯終端導出的表（左上角「钢联数据」）、Kpler 終端下載的表（工作表名）、
     OPEC 月報 PDF 和導入模板、路透導出腳本寫的 CSV。看不出來的（自己整理的 Excel）回傳 None。"""
     from .connectors import mysteel
+    from .connectors.kpler import ON_WATER as KPLER_ON_WATER
     from .connectors.kpler import SHEET as KPLER_SHEET
     if mysteel.is_export(stored):
         return mysteel.SOURCE
-    if any(KPLER_SHEET.match(p.name.strip()) for p in previews):
+    if any(KPLER_SHEET.match(p.name.strip()) or KPLER_ON_WATER.match(p.name.strip()) for p in previews):
         return "kpler_xls"
     from .connectors import iea_omr
     if iea_omr.is_omr_page(stored) or iea_omr.is_omr_pdf(stored):

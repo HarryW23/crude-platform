@@ -1,13 +1,21 @@
 """赴華到港：Kpler 到港表（connectors/kpler_arrivals.py）的入庫、撤銷，和給頁面用的匯總。
 
-口徑（2026-12-14 和倉庫主人定的）：
-  - 已到港 = 下載日之前的日子；在途 = 下載日當天和之後（Kpler 預測的到港日）。
-  - 在途只把未來 4 周（TRANSIT_DAYS 天）當正式數字：更遠的船多數還沒裝貨或目的地沒定，Kpler 排不進來，
-    量明顯偏低，另外列出、不計入在途合計。
-  - 品質分類、油種名照 Kpler 的原樣（Unknown、ME / Crude 這類泛稱不攤到別的類裡）。
+口徑（2026-12-15 倉庫主人說「你定下最優解」，Claude 定的；依據和代價見 docs/handoff.md「赴華到港」）：
+  - 可信的邊界跟着「船裝了沒有」走，不設固定周數。按船貨狀態（Split = Trade status）的表有四列：
+    Delivered 已到、In Transit 已裝船在途、Scheduled 排期未裝、Loading 正在裝。
+    當月進口預判 =（當月已到 + 當月內到的已裝船在途）÷ 當月天數；排期未裝和正在裝的單獨列，不計入。
+    沒有攢夠快照校準之前，預判只標「未校準、傾向偏低」，不調數字。
+  - 單日的數噪音很大（一天兩百萬到兩千萬桶），頁面看 7 天滾動和月累計。
+  - 其他拆分（品質、油種、來源國、卸貨碼頭）的表裡沒有「裝船沒有」，和船貨狀態是兩份表，沒法精確交叉：
+    按到港周分（下載日起每 7 天一周，看 4 周），每一周旁邊標出那一周有多少比例是已到加已裝船的。
+    已到港 = 下載日之前 PAST_DAYS 天。
+  - 品質分類、油種名、來源國照 Kpler 的原樣：Unknown、ME / Crude 這類泛稱不攤到別的類裡；
+    來源國的 Unknown 就叫「來源不明」，不當成伊朗油（逐日對卸貨碼頭驗過，只有四成上下落在山東）。
+  - 卸貨碼頭按省加總（PROVINCES，Claude 按碼頭名分的，分不準的歸「未分省」）。先卸在一個港再轉走的油
+    Kpler 記在第一個卸貨港，分省的數會因此偏。全國合計不受影響（下載時 Include intra-country flows 要關着）。
   - 每次下載各存一份快照，不覆蓋。同一個卸貨地、同一種拆分，頁面看下載日最新的一份（同一天下了幾次看最後導入的），
     並和上一個下載日的那份比。
-不進序列、指標和信號。
+不進指標和信號。配套的中國庫存、伊朗水上原油是普通的周度序列（connectors/kpler.py），頁面並排放。
 """
 from __future__ import annotations
 
@@ -21,8 +29,36 @@ from .connectors.kpler_arrivals import SPLIT_NAMES, ArrivalFile
 from .models import ImportBatch, KplerArrival, KplerArrivalSnapshot
 
 SOURCE = "kpler_xls"
-TRANSIT_DAYS = 28             # 在途的正式窗口：下載日起這麼多天
-SPLIT_ORDER = ("crude_quality", "grade", "destination_port", "destination_installation", "origin_country")
+PAST_DAYS = 30                # 已到港看下載日之前這麼多天
+WEEKS = 4                     # 下載日起按周看幾周；再遠的另列
+NEAR_DAYS = 14                # 和上一次下載比、預覽說明用的近端窗口：頭兩周
+FIRM_SHARE = 0.8              # 一周裡已到加已裝船的佔到這麼多，才算「基本定了」
+SPLIT_ORDER = ("trade_status", "crude_quality", "grade", "origin_country", "destination_installation",
+               "destination_port")
+# 船貨狀態表的列 → 三類。不認得的列歸「未裝」（寧可少算，不把沒裝船的當成定了的）
+STATUS = {"delivered": "delivered", "in transit": "loaded", "loading": "planned", "scheduled": "planned"}
+# 卸貨碼頭 → 省。Claude 按碼頭名分的（2026-12-15 那份表裡的 41 個）；拿不準的不寫，歸「未分省」
+PROVINCES = {
+    "山東": ("Rizhao", "Qingdao Huangdao", "Dongjiakou Oil Terminal", "Yantai", "Dongying", "Shandong Yulong",
+             "Longkou Chemicals", "Qingdao Haiye Oil Terminal", "Laizhou"),
+    "浙江": ("Zhejiang Zhoushan Refinery and Petrochemical", "Ningbo Shihua Crude Oil Terminal", "Beilun Suansha",
+             "Sinochem Xingzhong Aoshan Oil Terminal", "Cezixiang", "Waidiao"),
+    "廣東": ("Petrochina Jieyang Terminal", "Zhanjiang Terminal", "Sinopec Maoming Oil Terminal",
+             "Sinopec Zhanjiang Zhongke Refinery", "Huizhou GPC Terminal", "Huizhou Refinery"),
+    "遼寧": ("Dalian", "Xian Ren Dao", "Jinzhou Port", "Dalian Changxing Oil Terminal"),
+    "江蘇": ("Shenghong Refinery and Petrochemical", "Sinochem Lianyungang"),
+    "福建": ("Quanzhou Refinery", "FREP Plant", "Gulei"),
+    "海南": ("SDIC Yangpu Terminal", "Sinopec Hainan"),
+    "天津": ("Sinopec Tianjin",),
+    "河北": ("Caofeidian",),
+    "廣西": ("CNPC Qinzhou Refinery",),
+}
+PROVINCE_OF = {name: province for province, names in PROVINCES.items() for name in names}
+UNKNOWN_PLACE, NO_PROVINCE = "碼頭不明", "未分省"
+STOCK_SERIES = {              # 頁面並排放的周度序列（千桶）
+    "china_onshore": "KPLER_ONSHORE_CHINA", "china_capacity": "KPLER_CAPACITY_CHINA",
+    "iran_afloat": "KPLER_COW_IRAN", "iran_onshore": "KPLER_ONSHORE_IRAN",
+}
 
 
 def _split_name(split: str) -> str:
@@ -31,7 +67,7 @@ def _split_name(split: str) -> str:
 
 def describe(session: Session, parsed: ArrivalFile) -> tuple[dict, list[str]]:
     """預覽用：這份表的概況，和要提醒的事。"""
-    end = parsed.as_of + timedelta(days=TRANSIT_DAYS)
+    end = parsed.as_of + timedelta(days=NEAR_DAYS)
     past_days = (parsed.as_of - parsed.first_date).days
     arrived, transit, beyond = parsed.total(end=parsed.as_of), parsed.total(parsed.as_of, end), parsed.total(start=end)
     info = {"zone": parsed.zone, "split": parsed.split, "split_name": parsed.split_name,
@@ -43,8 +79,8 @@ def describe(session: Session, parsed: ArrivalFile) -> tuple[dict, list[str]]:
              f"{parsed.first_date} 至 {parsed.last_date}，下載時間 {parsed.downloaded}（下載那台電腦的當地時間）。"
              f"下載日之前 {past_days} 天已到港 {arrived / 10:,.0f} 萬桶"
              + (f"（日均 {arrived / past_days:,.0f} 千桶/日）" if past_days else "")
-             + f"；在途未來 {TRANSIT_DAYS} 天 {transit / 10:,.0f} 萬桶，"
-             f"更遠的 {beyond / 10:,.0f} 萬桶（不全，僅供參考）。"
+             + f"；下載日起 {NEAR_DAYS} 天 {transit / 10:,.0f} 萬桶，"
+             f"更遠的 {beyond / 10:,.0f} 萬桶（多數還沒裝船，不全，僅供參考）。"
              "這種表另存一份快照，不進序列，在前台「赴華到港」頁看"]
     same = session.scalars(select(KplerArrivalSnapshot).where(
         KplerArrivalSnapshot.zone == parsed.zone, KplerArrivalSnapshot.split == parsed.split,
@@ -130,86 +166,266 @@ def zones(session: Session) -> list[dict]:
     return out
 
 
-def _split_summary(session: Session, snapshot: KplerArrivalSnapshot) -> dict:
-    as_of, end = snapshot.as_of, snapshot.as_of + timedelta(days=TRANSIT_DAYS)
-    cells = _cells(session, snapshot.id)
-    rows: dict[str, dict[str, float]] = {}
-    daily: dict[date, float] = {}
-    for day, key, kb in cells:
-        phase = "arrived" if day < as_of else "transit" if day < end else "beyond"
-        row = rows.setdefault(key, {"arrived": 0.0, "transit": 0.0, "beyond": 0.0})
-        row[phase] += kb
-        daily[day] = daily.get(day, 0.0) + kb
-    totals = {p: sum(r[p] for r in rows.values()) for p in ("arrived", "transit", "beyond")}
-    past_days = (as_of - snapshot.first_date).days
-    transit_days = min(TRANSIT_DAYS, (snapshot.last_date - as_of).days + 1)
+def _bucket(day: date, as_of: date, past_from: date) -> str | int | None:
+    """這一天歸哪一格：arrived（下載日之前 PAST_DAYS 天）、0…WEEKS-1（下載日起第幾周）、beyond；更早的不算。"""
+    if day < past_from:
+        return None
+    if day < as_of:
+        return "arrived"
+    week = (day - as_of).days // 7
+    return week if week < WEEKS else "beyond"
 
-    # 和上一個下載日的那份比：同一段到港日（這次的在途窗口裡、上次的表也覆蓋到的日子），上次看是多少、現在是多少
+
+def _blank() -> dict:
+    return {"arrived": 0.0, "weeks": [0.0] * WEEKS, "beyond": 0.0}
+
+
+def _add(row: dict, bucket: str | int, kb: float) -> None:
+    if isinstance(bucket, int):
+        row["weeks"][bucket] += kb
+    else:
+        row[bucket] += kb
+
+
+def _split_summary(session: Session, snapshot: KplerArrivalSnapshot) -> dict:
+    as_of = snapshot.as_of
+    past_from = max(snapshot.first_date, as_of - timedelta(days=PAST_DAYS))
+    near_end = as_of + timedelta(days=NEAR_DAYS)
+    cells = _cells(session, snapshot.id)
+    rows: dict[str, dict] = {}
+    for day, key, kb in cells:
+        bucket = _bucket(day, as_of, past_from)
+        if bucket is not None:
+            _add(rows.setdefault(key, _blank()), bucket, kb)
+    total = _blank()
+    for r in rows.values():
+        total["arrived"] += r["arrived"]
+        total["beyond"] += r["beyond"]
+        total["weeks"] = [a + b for a, b in zip(total["weeks"], r["weeks"], strict=True)]
+    past_days = (as_of - past_from).days
+
+    # 和上一個下載日的那份比：同一段到港日（下載日起頭兩周裡、兩份表都排到的日子），上次看是多少、現在是多少
     previous = _latest(session, snapshot.zone, snapshot.split, before=as_of)
     compare = None
-    before: dict[str, float] = {}
+    changes: dict[str, float] = {}
     if previous is not None:
         # 兩份表都排到的日子才能比：哪一份排得短就到哪天為止。只看上一份的話，這次的表排得短時
-        # 會拿這次的十天去減上次的四周，算出一個假的大跌
-        window_end = end - timedelta(days=1)
+        # 會拿這次的幾天去減上次的兩周，算出一個假的大跌
+        window_end = near_end - timedelta(days=1)
         last = min(snapshot.last_date, previous.last_date, window_end)
         if last >= as_of:
+            before: dict[str, float] = {}
+            revised_before = 0.0                       # 上次下載日之前 7 天：當時算已到港的數，現在改成了多少
+            revised_from = previous.as_of - timedelta(days=7)
             for day, key, kb in _cells(session, previous.id):
                 if as_of <= day <= last:
                     before[key] = before.get(key, 0.0) + kb
+                if revised_from <= day < previous.as_of:
+                    revised_before += kb
             now: dict[str, float] = {}
+            revised_now = 0.0
             for day, key, kb in cells:
                 if as_of <= day <= last:
                     now[key] = now.get(key, 0.0) + kb
+                if revised_from <= day < previous.as_of:
+                    revised_now += kb
             compare = {"as_of": previous.as_of.isoformat(), "downloaded": previous.downloaded,
                        "from": as_of.isoformat(), "to": last.isoformat(),
                        "now_kb": sum(now.values()), "before_kb": sum(before.values()),
                        "full_window": last == window_end,
-                       # 沒比滿整個在途窗口時，是哪一份表排得短
+                       # 沒比滿頭兩周時，是哪一份表排得短
                        "cut_by": None if last == window_end else
-                       "now" if snapshot.last_date <= previous.last_date else "before"}
+                       "now" if snapshot.last_date <= previous.last_date else "before",
+                       # 已到港的數事後會被改（卸貨確認得晚）：上次下載日前 7 天，兩份表都有才給
+                       "revised": {"from": revised_from.isoformat(),
+                                   "to": (previous.as_of - timedelta(days=1)).isoformat(),
+                                   "before_kb": revised_before, "now_kb": revised_now}
+                       if revised_from >= max(snapshot.first_date, previous.first_date) else None}
             for key in set(now) | set(before):
-                rows.setdefault(key, {"arrived": 0.0, "transit": 0.0, "beyond": 0.0})
-                rows[key]["change"] = now.get(key, 0.0) - before.get(key, 0.0)
+                rows.setdefault(key, _blank())
+                changes[key] = now.get(key, 0.0) - before.get(key, 0.0)
 
-    def share(value: float, total: float) -> float | None:
-        return value / total if total > 0 else None
+    def share(value: float, whole: float) -> float | None:
+        return value / whole if whole > 0 else None
 
-    order = sorted(rows, key=lambda k: -(rows[k]["arrived"] + rows[k]["transit"]))
-    table = [{"key": key, "arrived_kb": r["arrived"], "arrived_share": share(r["arrived"], totals["arrived"]),
-              "transit_kb": r["transit"], "transit_share": share(r["transit"], totals["transit"]),
-              "beyond_kb": r["beyond"], "change_kb": r.get("change") if compare else None}
-             for key, r in ((k, rows[k]) for k in order)]
+    def line(key: str, r: dict, whole: dict) -> dict:
+        near = sum(r["weeks"][:NEAR_DAYS // 7])
+        return {"key": key, "arrived_kb": r["arrived"], "arrived_share": share(r["arrived"], whole["arrived"]),
+                "weeks_kb": r["weeks"], "near_kb": near,
+                "near_share": share(near, sum(whole["weeks"][:NEAR_DAYS // 7])), "beyond_kb": r["beyond"]}
+
+    def size(r: dict) -> float:
+        return r["arrived"] + sum(r["weeks"])
+
+    table = [{**line(key, rows[key], total), "change_kb": changes.get(key, 0.0) if compare else None}
+             for key in sorted(rows, key=lambda k: -size(rows[k]))]
+    out = {"split": snapshot.split, "split_name": _split_name(snapshot.split), "batch_id": snapshot.batch_id,
+           "as_of": as_of.isoformat(), "downloaded": snapshot.downloaded,
+           "first_date": snapshot.first_date.isoformat(), "last_date": snapshot.last_date.isoformat(),
+           "past_days": past_days, "arrived_kb": total["arrived"],
+           "arrived_kbd": total["arrived"] / past_days if past_days else None,
+           "weeks_kb": total["weeks"], "near_kb": sum(total["weeks"][:NEAR_DAYS // 7]),
+           "beyond_kb": total["beyond"], "compare": compare, "rows": table}
+    if snapshot.split == "destination_installation":           # 卸貨碼頭按省加總
+        groups: dict[str, dict] = {}
+        for key, r in rows.items():
+            name = UNKNOWN_PLACE if key.strip().lower() == "unknown" else PROVINCE_OF.get(key, NO_PROVINCE)
+            g = groups.setdefault(name, _blank())
+            g["arrived"] += r["arrived"]
+            g["beyond"] += r["beyond"]
+            g["weeks"] = [a + b for a, b in zip(g["weeks"], r["weeks"], strict=True)]
+        for row in table:
+            key = row["key"]
+            row["group"] = UNKNOWN_PLACE if key.strip().lower() == "unknown" else PROVINCE_OF.get(key, NO_PROVINCE)
+        out["groups"] = [line(name, groups[name], total) for name in sorted(
+            groups, key=lambda n: (n in (UNKNOWN_PLACE, NO_PROVINCE), -size(groups[n])))]
+    return out
+
+
+def _month_days(first: date) -> int:
+    following = date(first.year + first.month // 12, first.month % 12 + 1, 1)
+    return (following - first).days
+
+
+def _overview(session: Session, zone: str, snapshot: KplerArrivalSnapshot) -> dict:
+    """到港和在途的總量。snapshot 是按船貨狀態的表時分得出已到 / 已裝船在途 / 未裝；不是的話只能用下載日當分界。"""
+    as_of, has_status = snapshot.as_of, snapshot.split == "trade_status"
+    daily: dict[date, dict[str, float]] = {}
+    unknown: set[str] = set()
+    for day, key, kb in _cells(session, snapshot.id):
+        if has_status:
+            kind = STATUS.get(key.strip().lower())
+            if kind is None:
+                unknown.add(key)
+                kind = "planned"
+        else:
+            kind = "delivered" if day < as_of else "forecast"      # 沒有船貨狀態：分不出裝船沒有
+        slot = daily.setdefault(day, {})
+        slot[kind] = slot.get(kind, 0.0) + kb
+
+    def total(start: date, end: date, *kinds: str) -> float:
+        """[start, end) 這幾類的合計。"""
+        return sum(v for d, slot in daily.items() if start <= d < end for k, v in slot.items() if k in kinds)
+
+    everything = ("delivered", "loaded", "planned", "forecast")
     days = [snapshot.first_date + timedelta(days=i) for i in range((snapshot.last_date - snapshot.first_date).days + 1)]
-    return {"split": snapshot.split, "split_name": _split_name(snapshot.split), "batch_id": snapshot.batch_id,
+    series = [{"date": d.isoformat(), **{k: daily.get(d, {}).get(k, 0.0) for k in everything}} for d in days]
+
+    # 這個月：已到 + 已裝船在途。表沒排到月底的話給不出全月的數
+    first = as_of.replace(day=1)
+    n = _month_days(first)
+    month_end = first + timedelta(days=n)
+    covered = snapshot.first_date <= first and snapshot.last_date >= month_end - timedelta(days=1)
+    delivered, loaded = total(first, month_end, "delivered"), total(first, month_end, "loaded")
+    start = max(first, snapshot.first_date)
+    elapsed = max((min(as_of, month_end) - start).days, 0)
+    to_date = total(start, min(as_of, month_end), *everything)
+    month = {"month": first.strftime("%Y-%m"), "days": n, "covered": covered,
+             "delivered_kb": delivered, "loaded_kb": loaded,
+             "planned_kb": total(first, month_end, "planned"), "forecast_kb": total(first, month_end, "forecast"),
+             "elapsed_days": elapsed, "to_date_kb": to_date,
+             "estimate_kbd": (delivered + loaded) / n if covered and has_status else None,
+             "to_date_kbd": to_date / elapsed if elapsed else None}
+
+    # 表裡完整的前幾個月（同一份表、同一個口徑，拿來和這個月比）
+    earlier: list[dict] = []
+    cursor = (first - timedelta(days=1)).replace(day=1)
+    while cursor >= snapshot.first_date and len(earlier) < 3:
+        length = _month_days(cursor)
+        earlier.append({"month": cursor.strftime("%Y-%m"),
+                        "kbd": total(cursor, cursor + timedelta(days=length), *everything) / length})
+        cursor = (cursor - timedelta(days=1)).replace(day=1)
+
+    def average(start: date, end: date) -> float | None:
+        return total(start, end, *everything) / (end - start).days if start >= snapshot.first_date else None
+
+    weeks: list[dict] = []
+    firm_to, broken = None, False                           # 基本定了的最後一周到哪天：到第一個不夠八成的周為止
+    for k in range(WEEKS + 2):                              # 多看兩周：看排期未裝的從哪一周開始多起來
+        start = as_of + timedelta(days=7 * k)
+        end = start + timedelta(days=7)
+        if end - timedelta(days=1) > snapshot.last_date:
+            break
+        whole = total(start, end, *everything)
+        firm = total(start, end, "delivered", "loaded")
+        share = (firm / whole if whole > 0 else None) if has_status else None
+        weeks.append({"from": start.isoformat(), "to": (end - timedelta(days=1)).isoformat(), "kb": whole,
+                      "kbd": whole / 7, "firm_kb": firm, "planned_kb": total(start, end, "planned"),
+                      "firm_share": share})
+        if share is not None and share >= FIRM_SHARE and not broken:
+            firm_to = (end - timedelta(days=1)).isoformat()
+        else:
+            broken = True
+    downloads = session.scalar(select(func.count(func.distinct(KplerArrivalSnapshot.as_of))).where(
+        KplerArrivalSnapshot.zone == zone, KplerArrivalSnapshot.split == snapshot.split)) or 0
+    return {"split": snapshot.split, "split_name": _split_name(snapshot.split), "has_status": has_status,
             "as_of": as_of.isoformat(), "downloaded": snapshot.downloaded,
             "first_date": snapshot.first_date.isoformat(), "last_date": snapshot.last_date.isoformat(),
-            "past_days": past_days, "transit_days": transit_days,
-            "arrived_kb": totals["arrived"], "arrived_kbd": totals["arrived"] / past_days if past_days else None,
-            "transit_kb": totals["transit"],
-            "transit_kbd": totals["transit"] / transit_days if transit_days > 0 else None,
-            "beyond_kb": totals["beyond"], "compare": compare, "rows": table,
-            "daily": [{"date": d.isoformat(), "kb": daily.get(d, 0.0),
-                       "phase": "arrived" if d < as_of else "transit" if d < end else "beyond"} for d in days]}
+            "daily": series, "month": month, "earlier_months": earlier,
+            "last7_kbd": average(as_of - timedelta(days=7), as_of),
+            "prior7_kbd": average(as_of - timedelta(days=14), as_of - timedelta(days=7)),
+            "last30_kbd": average(as_of - timedelta(days=30), as_of),
+            "weeks": weeks, "firm_to": firm_to, "firm_share_floor": FIRM_SHARE,
+            "unknown_statuses": sorted(unknown), "downloads": int(downloads)}
+
+
+def _stocks(session: Session) -> dict:
+    """配套的周度序列：最新一周、4 周前、13 周前、一年前，和最近兩年的線。沒導入過的不出現。"""
+    from .ingest import load_points, to_series
+    points = load_points(session, list(STOCK_SERIES.values()))
+    out: dict[str, dict] = {}
+    for name, code in STOCK_SERIES.items():
+        series = to_series(points, code)
+        if series.empty:
+            continue
+
+        def back(weeks: int, series=series) -> float | None:
+            return float(series.iloc[-1 - weeks]) if len(series) > weeks else None
+        out[name] = {"code": code, "date": series.index[-1].date().isoformat(), "kb": float(series.iloc[-1]),
+                     "kb_4w": back(4), "kb_13w": back(13), "kb_52w": back(52),
+                     "peak_kb": float(series.iloc[-104:].max()),
+                     "peak_date": series.iloc[-104:].idxmax().date().isoformat(),
+                     "history": [{"date": d.date().isoformat(), "value": float(v)}
+                                 for d, v in series.iloc[-104:].items()]}
+    return out
 
 
 def summary(session: Session, zone: str | None = None) -> dict:
-    """頁面的全部內容：有哪些卸貨地；選中的那個卸貨地，每種拆分最新一份快照的已到港 / 在途 / 更遠。"""
+    """頁面的全部內容：有哪些卸貨地；選中的那個卸貨地的總覽（到港、在途、當月預判）和每種拆分最新一份快照；
+    配套的庫存序列。"""
     available = zones(session)
+    stocks = _stocks(session)
+    empty = {"past_days": PAST_DAYS, "weeks": WEEKS, "near_days": NEAR_DAYS, "stocks": stocks}
     if not available:
-        return {"zones": [], "zone": None, "transit_window_days": TRANSIT_DAYS, "splits": []}
+        return {"zones": [], "zone": None, "overview": None, "splits": [], **empty}
     chosen = next((z for z in available if z["zone"] == zone), available[0])
+    snapshots = [s for s in (_latest(session, chosen["zone"], split) for split in chosen["splits"]) if s is not None]
+    if not snapshots:                               # 剛列出來就被撤銷了（查詢和撤銷同時發生）：當作沒有數據
+        return {"zones": available, "zone": chosen["zone"], "overview": None, "splits": [], **empty}
+    newest = max(s.as_of for s in snapshots)
+    status = next((s for s in snapshots if s.split == "trade_status"), None)
+    # 總覽用船貨狀態的表；沒有的話用最新下載的那一份（只能按下載日分已到和在途）
+    base = status or next(s for s in snapshots if s.as_of == newest)
+    overview = _overview(session, chosen["zone"], base)
+    overview["stale"] = base.as_of < newest
+    overview["earlier_from"] = base.split
+    if not overview["earlier_months"]:              # 這份表往前排得短（日期選了 1 month）：用排得最長的那份算前幾個月
+        longest = min(snapshots, key=lambda s: (s.first_date, -s.id))
+        if longest.id != base.id:
+            overview["earlier_months"] = _overview(session, chosen["zone"], longest)["earlier_months"]
+            overview["earlier_from"] = longest.split
+    firm = {w["from"]: w["firm_share"] for w in overview["weeks"]} if overview["has_status"] else {}
     splits = []
-    for split in chosen["splits"]:
-        snapshot = _latest(session, chosen["zone"], split)
-        if snapshot is not None:
-            splits.append(_split_summary(session, snapshot))
-    if not splits:                                  # 剛列出來就被撤銷了（查詢和撤銷同時發生）：當作沒有數據
-        return {"zones": available, "zone": chosen["zone"], "transit_window_days": TRANSIT_DAYS, "splits": []}
-    newest = max(s["as_of"] for s in splits)
-    for s in splits:
-        s["stale"] = s["as_of"] < newest            # 這種拆分的表沒有跟着最新那天一起下載：頁面要標出來，免得混着看
-    return {"zones": available, "zone": chosen["zone"], "transit_window_days": TRANSIT_DAYS, "splits": splits}
+    for snapshot in snapshots:
+        if snapshot.split == "trade_status":        # 船貨狀態的內容都在總覽裡
+            continue
+        s = _split_summary(session, snapshot)
+        s["stale"] = snapshot.as_of < newest        # 這種拆分的表沒有跟着最新那天一起下載：頁面要標出來，免得混着看
+        # 每一周有多少是已到加已裝船的：只有和船貨狀態的表同一天下載的才對得上
+        s["weeks_firm_share"] = [firm.get((snapshot.as_of + timedelta(days=7 * k)).isoformat())
+                                 if base.as_of == snapshot.as_of else None for k in range(WEEKS)]
+        splits.append(s)
+    return {"zones": available, "zone": chosen["zone"], "overview": overview, "splits": splits, **empty}
 
 
 def read_stored(batch: ImportBatch) -> ArrivalFile | None:
