@@ -1,7 +1,8 @@
 """Kpler「赴華到港」的表：某個卸貨地（中國、某個省）按日的原油到港量，已到的和 Kpler 預測在途的在同一張表裡。
 
 在 Kpler 終端 Cargo analytics → Flows：To 選卸貨地（China），Imports，Crude/Co，Predictive，粒度 D（按日），
-Split 選一種拆分（Grades 油種、Crude quality 品質、Destination ports 卸貨港……），下載成 Excel。
+Split 選一種拆分（Trade status 船貨狀態、Crude quality 品質、Grades 油種、Origin countries 來源國、
+Destination installations 卸貨碼頭），下載成 Excel。
 下載的文件：工作表名「China daily imports (Crude-Co, 」，
 文件名「China daily imports Crude_Co, by grade - 2026-12-14 02h13.xlsx」；
 第一列 date（一行一天），其餘每列是一個油種 / 品質 / 港口，數值是千桶/日（按日就是當天到港多少千桶）。
@@ -10,7 +11,8 @@ Split 選一種拆分（Grades 油種、Crude quality 品質、Destination ports
 這張是某個卸貨地的日度明細、Predictive 口徑（才有未來的日子），不進序列，每次下載另存一份（見 arrivals.py）。
 
 文件裡不區分哪些日子是實際、哪些是預測（圖上的斜紋沒有帶出來），用文件名裡的下載日當分界：
-下載日之前是已到港，下載日當天和之後是在途（當天還沒過完）。文件名裡的時間是下載那台電腦的當地時間。
+下載日之前是已到港，下載日當天和之後是還沒到的（當天還沒過完）。文件名裡的時間是下載那台電腦的當地時間。
+只有按船貨狀態（Trade status）拆的那份分得出已到、已裝船在途、排期未裝，當月預判用它（見 arrivals.py）。
 """
 from __future__ import annotations
 
@@ -27,6 +29,7 @@ from .kpler import SHEET
 STAMP = re.compile(r"(\d{4})_(\d{2})_(\d{2})_(\d{2})h(\d{2})")            # 文件名裡的下載時間：2026-12-14 02h13
 SPLIT = re.compile(r"_by_([a-z0-9_]+?)_+\d{4}_\d{2}_\d{2}_\d{2}h\d{2}")
 SPLIT_NAMES = {               # 文件名裡的拆分方式 → 頁面上的叫法；不在這裡的照文件名顯示
+    "trade_status": "船貨狀態",
     "grade": "油種", "crude_quality": "品質", "destination_port": "卸貨港", "destination_installation": "卸貨碼頭",
     "destination_country": "卸貨國", "origin_country": "來源國", "origin_port": "裝貨港",
     "origin_trading_region": "來源地區", "origin_continent": "來源大洲", "origin_subcontinent": "來源次大洲",
@@ -34,8 +37,9 @@ SPLIT_NAMES = {               # 文件名裡的拆分方式 → 頁面上的叫�
 }
 CHINA_KBD = (2000.0, 30000.0)         # 中國原油到港日均的合理範圍（千桶/日）：差得遠多半是單位或商品選錯了
 MIN_PAST_DAYS = 7                     # 下載日之前至少要有這麼多天，才看得出已到港的量級
-HOW = ("Kpler 終端 Cargo analytics → Flows：To 選卸貨地（例如 China），Imports，Crude/Co，Predictive，粒度 D（按日），"
-       "日期 1 month，單位 kbd，Split 選一種拆分（Grades、Crude quality、Destination ports），下載 Excel，文件名不要改")
+HOW = ("Kpler 終端 Cargo analytics → Flows：To 選卸貨地（例如 China），From 留空，Imports，Crude/Co，Predictive，"
+       "粒度 D（按日），日期 3 months，單位 kbd，Include intra-country flows 關着，Split 選一種拆分"
+       "（Trade status、Crude quality、Grades、Origin countries、Destination installations），下載 Excel，文件名不要改")
 
 
 class ArrivalFileError(ValueError):
@@ -104,7 +108,8 @@ def read(path: Path, filename: str, today: date | None = None) -> ArrivalFile | 
         raise ArrivalFileError(f"Kpler 的表「{title}」：文件名裡看不出拆分方式（像 by grade、by crude quality）。"
                                f"Split 不能選 Total，文件名不要改。要的是：{HOW}")
     split = re.sub(r"s$", "", found.group(1).strip("_"))            # grades / grade、ports / port 當成一樣
-    split = {"destination_countrie": "destination_country", "origin_countrie": "origin_country"}.get(split, split)
+    split = {"destination_countrie": "destination_country", "origin_countrie": "origin_country",
+             "trade_statu": "trade_status", "cargo_statu": "cargo_status"}.get(split, split)
     year, month, day, hour, minute = map(int, stamp.groups())
     try:
         as_of = date(year, month, day)
@@ -146,7 +151,7 @@ def read(path: Path, filename: str, today: date | None = None) -> ArrivalFile | 
                       first_date=min(days), last_date=max(days), keys=keys, points=points)
     if not out.first_date <= as_of <= out.last_date:
         raise ArrivalFileError(f"Kpler 的表「{title}」：日期範圍 {out.first_date} 至 {out.last_date} "
-                               f"不包含下載日 {as_of}，分不出已到港和在途。日期選 1 month（含未來）。要的是：{HOW}")
+                               f"不包含下載日 {as_of}，分不出已到港和在途。日期選 3 months（含未來）。要的是：{HOW}")
     if out.total(start=as_of + timedelta(days=1)) <= 0:
         raise ArrivalFileError(f"Kpler 的表「{title}」：下載日 {as_of} 之後一個數都沒有，多半是選了 Actual。"
                                "在途的船只有 Predictive 才有：把 Actual / Predictive 切到 Predictive 重新下載"

@@ -641,9 +641,10 @@ IEA 月報後全部重算，和上傳順序無關。中間缺了哪一期報告�
   `config/master/series/kpler.yaml` 照現有的寫法加一條，別名用 Kpler 表頭裡的原名。
 - 流量月度、庫存周度，都按報告期保存：Kpler 會隨貨物卸完修訂前幾期，盡量每天導入。
 - 以後開通 Kpler API，換成接口自動取，序列代碼不變。
-- **赴華到港**（前台同名頁面）：另外兩個下載，To 選 China、Imports、Crude/Co、**Predictive**、按日，Split 分別選 Grades 和
-  Crude quality。平台按文件名裡的下載日分已到港和在途，每次下載另存一份快照（不進序列、指標和信號），
-  在途只把未來 4 周當正式數字。逐步操作見 `docs/kpler數據獲取流程.txt` 第八節。
+- **赴華到港**（前台同名頁面）：To 選 China、Imports、Crude/Co、**Predictive**、按日，Split 分別選 Trade status、
+  Crude quality、Grades、Origin countries、Destination installations，一周兩次。每次下載另存一份快照（不進指標和信號）。
+  當月進口預判 = 已到 + 已裝船在途，排期未裝的不計入。配套每周下中國庫存和伊朗水上原油（進序列）。
+  逐步操作見 `docs/kpler數據獲取流程.txt` 第八節。
 
 ## 鋼聯數據（隆眾的國內價格和統計）
 

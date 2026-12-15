@@ -209,10 +209,13 @@ def render(cfg: Config) -> str:
       f"{listed(kp['STK'])} |")
     w("")
     w("進口一定按卸貨國（Destination）拆分；按來源國（Origin）拆分的進口表會被拒收。\n")
-    w("**赴華到港（另外兩個下載，不進序列）**：Cargo analytics → Flows，To 選 China、From 留空、Imports、Crude/Co、"
-      "**Predictive**、粒度 D（按日）、日期 1 month、單位 kbd，Split 分別選 Grades（油種）和 Crude quality（品質），"
-      "各下載一份 Excel，文件名不要改，和上面四個文件一樣上傳或放進收件夾。平台按文件名裡的下載日分已到港和在途，"
-      "每次下載另存一份快照，在前台「赴華到港」頁看。下完把 Predictive 切回 Actual。"
+    w("**赴華到港（前台同名頁面）**：Cargo → Flows，To 選 China、From 留空、Imports、Crude/Co、**Predictive**、"
+      "粒度 D（按日）、日期 3 months、單位 kbd、Include intra-country flows 關着，"
+      "Split 分別選 Trade status（船貨狀態）、"
+      "Crude quality（品質）、Grades（油種）、Origin countries（來源國）、Destination installations（卸貨碼頭），"
+      "一周兩次各下載一份，文件名不要改，和上面四個文件一樣上傳或放進收件夾。每次下載另存一份快照，不進指標。"
+      "下完把 Predictive 切回 Actual。配套每周各下一份：Oil Inventories 的 Locations 改成 China（下完改回 World），"
+      "和 Cargo → Fleet metrics 的 Origins 選 Iran、Metric 選 Commodities on water；這兩份進序列。"
       "逐步操作見 `docs/kpler數據獲取流程.txt` 第八節。\n")
 
     # ------------------------------ OPEC ------------------------------

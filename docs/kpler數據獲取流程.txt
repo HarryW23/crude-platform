@@ -3,7 +3,7 @@ Kpler 數據獲取流程（原油出口、進口、庫存）
 
 適用：crudelab 研究平台的 Kpler 數據更新。照著做即可，不需要懂 Kpler 或編程。
 最後核對：2026-11-26（用當天從 Kpler 網頁終端下載的文件逐一核對過）。2026-12-14 補：Actual / Predictive 固定選 Actual；
-新增第八節「赴華到港」（另外兩個文件，用當天下載的文件核對過）。
+新增第八節「赴華到港」。2026-12-15 第八節按新口徑重寫（五個按日的文件加兩個周度的文件，都用當天下載的文件核對過）。
 
 
 一、做什麼、多久做一次
@@ -212,75 +212,123 @@ Kpler 的界面偶爾會調整，按鈕名字可能和下面略有不同。每�
    之後同樣的四個文件就會多認出這一列，下載方式不變。
 
 
-八、赴華到港（另外兩個文件：往中國的船到了多少、路上多少、各是什麼油）
-------------------------------------------------------------------------
+八、赴華到港（往中國的船到了多少、路上多少、各是什麼油；配套看中國庫存和伊朗水上原油）
+------------------------------------------------------------------------------------------
 
-這兩個文件和前面四個是兩回事：前面四個是全球的月度 / 周度合計，進平台的序列；這兩個是中國按日的到港量，
-含 Kpler 預測的在途船，平台另外存，在前台「赴華到港」頁看。最好每個工作日和前面四個一起下。大約 3 分鐘。
+這一節的文件和前面四個是兩回事：前面四個是全球的月度 / 周度合計。這一節是：
+  A. 五個按日的文件（一周下兩次，例如周一、周四）：中國按日的到港量，含還沒到的船。平台另外存，不進指標。
+  B. 兩個周度的文件（一周下一次）：中國原油庫存、伊朗原油在水上的量。
+都在前台「赴華到港」頁看。A 大約 5 分鐘，B 大約 3 分鐘。
 
-1. 左側進 Cargo analytics → Flows（和文件 1、2 同一個頁面）。
+A. 五個按日的文件
+~~~~~~~~~~~~~~~~~~
+
+1. 左側進 Cargo → 上方 Flows 分頁（和文件 1、2 同一個頁面）。
 2. 先點篩選條右邊的 Reset all，把上次留下的篩選清掉，再設：
-     To（終點）               China
-     From（起點）             留空，不要選（選 World 反而只剩幾百，是錯的）
-     Via                      留空
-     方向                     Imports
-     Products                 Crude/Co
-     Vessels                  不選任何東西
-     Actual / Predictive      Predictive（★ 只有這兩個文件選 Predictive：在途的船只有 Predictive 才有）
-     粒度                     D（按日）
-     日期                     1 month（圖上會顯示過去 30 天左右到未來 8 周）
-     單位                     kbd
-     其他開關                 保持預設
-3. 看圖對不對：左邊實心柱（已到港）每天大約在 5,000–20,000 之間跳，平均 10,000 上下；
-   今天往右是斜紋柱（Kpler 預測的在途），越往後越矮。如果整張圖只有幾百，回到第 2 步點 Reset all 重設。
-4. Split 選 Grades（油種）。點圖右上角 kbd 右邊的下載箭頭，選 Excel。
-5. Split 改成 Crude quality（品質）。再下載一次。
-   （Split 的下拉很長，這兩項在下面，要往下滾。）
-6. ★ 下完把 Actual / Predictive 切回 Actual，粒度切回 M，日期切回 All data，To 清掉。
+     To（終點）                    China
+     From（起點）                  留空，不要選（選 World 反而只剩幾百，是錯的）
+     Via                           留空
+     方向                          Imports
+     Products                      Crude/Co
+     Vessels                       不選任何東西
+     Actual / Predictive           Predictive（★ 只有這一節選 Predictive：還沒到的船只有 Predictive 才有）
+     Destination forecast          開着（預設）
+     Include intra-region flows    開着（預設）
+     Include intra-country flows   關着（預設。★ 每次看一眼：開了的話國內港口之間轉運的油會被算成進口）
+     粒度                          D（按日）
+     日期                          3 months（表會從三個月前排到大約兩個月後）
+     單位                          kbd
+3. 看圖對不對：左邊實心柱（已到）每天大約在 2,000–20,000 之間跳，平均 10,000 上下；
+   今天往右是斜紋柱（還沒到的），越往後越矮。如果整張圖只有幾百，回到第 2 步點 Reset all 重設。
+4. Split 依次選下面五項，每選一項就點圖右上角 kbd 右邊的下載箭頭（Export as XLSX），一共下五次：
+     Trade status              船貨狀態（已到 / 已裝船在途 / 排期未裝 / 正在裝）★ 最要緊的一份
+     Crude quality             品質
+     Grades                    油種
+     Origin countries          來源國
+     Destination installations 卸貨碼頭（平台按省加起來，山東就看這份）
+   （Split 的下拉很長，要往下滾。五份要同一次下完：平台靠同一天的船貨狀態表給其他表標「每周有多少已經裝船」。）
+5. ★ 下完把 Actual / Predictive 切回 Actual，粒度切回 M，日期切回 All data，To 清掉。
    不切回去，下次下前面四個文件會帶着 Predictive 口徑，平台從文件上認不出來。
 
 下載後應該是：
-  文件名：China daily imports Crude_Co, by grade - 2026-12-14 02h13.xlsx
-          China daily imports Crude_Co, by crude quality - 2026-12-14 02h13.xlsx
-          （後面是下載的日期和時間，是下載那台電腦的當地時間。平台靠這個日期分已到港和在途，文件名不要改。）
-  打開後：第一列 date，一行一天（2026-11-14、2026-11-15……一直到兩個月後）；
-          按油種的那份有幾十到九十列（ME、Basrah Med.、Arab、Oman、ESPO……）；
-          按品質的那份有 8 列（Medium Sour、Light Sour、Medium Sweet、Unknown、Heavy Sour、Light Sweet、Heavy Sweet、Condensate）。
+  文件名：China daily imports Crude_Co, by trade status - 2026-12-15 00h46.xlsx
+          China daily imports Crude_Co, by crude quality - ….xlsx
+          China daily imports Crude_Co, by grade - ….xlsx
+          China daily imports Crude_Co, by origin country - ….xlsx
+          China daily imports Crude_Co, by destination installation - ….xlsx
+          （後面是下載的日期和時間，是下載那台電腦的當地時間。平台靠這個日期分已到和還沒到，文件名不要改。）
+  打開後：第一列 date，一行一天；
+          船貨狀態那份 4 列：Delivered、In Transit、Scheduled、Loading；
+          品質 8 列上下；油種幾十到九十列；來源國三十多列（有一列 Unknown）；卸貨碼頭四十列上下（Rizhao、Yantai……）。
   數量級：過去的日子每行加起來平均 10,000 上下（千桶/日）。
 
-上傳：和前面四個一樣，後台「數據導入」頁上傳（數據源不用選），或放進收件夾 data/inbox/。
-  預覽時不會列出一列一列的對應，只有一段說明：卸貨地、拆分方式、日期範圍、已到港多少萬桶、在途多少萬桶。
-  看一眼「日均」是不是 10,000 千桶/日上下，是就確認入庫。入庫後到前台「赴華到港」頁看。
+B. 兩個周度的文件
+~~~~~~~~~~~~~~~~~~
 
-頁面上的數怎麼讀：
-  - 已到港：下載日之前的日子。在途：下載日當天和之後，到港日是 Kpler 預測的，會變。
-  - 在途只把未來 4 周當正式數字。更遠的船多數還沒裝貨或目的地沒定，Kpler 排不進來，量明顯偏低，頁面上灰色另列。
-  - 品質、油種照 Kpler 的原樣。在途的船裡「Unknown」和只寫泛稱的（ME、Crude、Crude/Co）比已到港的多得多，
-    伊朗油多半在 ME 裡。平台不把它們攤到別的類裡。
-  - 每次下載平台各存一份。頁面看最新的一份，並和上一次下載比「同一段到港日，上次看是多少、現在是多少」。
-  - 文件裡沒有具體哪條船，只有每天每個油種的量。
+文件 B1：中國原油庫存
+1. 左側進 Oil Inventories（和文件 4 同一個頁面，設置也一樣）。
+2. 只改一處：Locations 從 World 改成 China。其餘照文件 4：Commodities-on-water 開着，
+   Split by 選 by Onshore/Offshore status，浮倉天數 7，Volume，粒度 W，單位 kb，日期 All data。
+3. 點左上角的下載箭頭。
+4. ★ 下完把 Locations 改回 World。
+   文件名：China weekly inventories including commodities-on-water by onshore_offshore status.xlsx
+   打開後：date（2016-W52……）、Level (Kb)、Onshore、Oil in Transit on Ships、Floating Storage、Capacity (Kb)、Revisit Rate。
+   數量級：Onshore 在 1,100,000–1,300,000 之間（千桶，也就是 11–13 億桶）。
+（伊朗的岸上庫存也收：Locations 選 Iran 再下一份，文件名是 Iran weekly inventories…。想看才下。）
 
-平台會攔下的錯：
+文件 B2：伊朗原油在水上的量
+1. 左側進 Cargo → 上方 Fleet metrics 分頁（在 Flows 右邊）。
+2. 設：
+     Origins        Iran
+     Destinations   留空
+     Products       Crude/Co
+     Vessels        不選
+     Metric         Commodities on water（下拉裡另一個是 Floating Storage，不要選它）
+     Split          Total
+     Quantity / Count   Quantity
+     粒度           W
+     日期           選能選的最長
+     單位           Kb
+3. 點圖右上角的下載箭頭。
+4. 下完把 Origins 清掉。
+   文件名：Weekly Commodities on water from Iran Crude_Co - 2026-12-15 01h24.xlsx
+   打開後：只有 date 和 Total 兩列，一行一周（日期是周日）。
+   數量級：2026 年 1 月最高約 165,000，12 月約 41,000（千桶）。
+
+上傳（A、B 都一樣）
+~~~~~~~~~~~~~~~~~~~~
+和前面四個一樣，後台「數據導入」頁上傳（數據源不用選），或放進收件夾 data/inbox/。
+  A 的五份：預覽時不列一列一列的對應，只有一段說明：卸貨地、拆分方式、日期範圍、已到港多少萬桶。
+            看一眼「日均」是不是 10,000 千桶/日上下，是就確認入庫。
+  B 的兩份：和前面四個文件一樣，預覽會列出每一列對到哪條序列。沒過完的這一周平台不讀。
+
+頁面上的數怎麼讀
+~~~~~~~~~~~~~~~~
+  - 可信的邊界跟着「船裝了沒有」走。已到（Delivered）和已裝船在途（In Transit）的算數；
+    排期未裝（Scheduled）和正在裝（Loading）的只列出來。中東到中國約 20 天，所以已裝船的最遠看到三周左右。
+  - 當月進口預判 =（當月已到 + 當月內到的已裝船在途）÷ 當月天數。它多半偏低：最近三四天的已到數事後會被 Kpler 往上改，
+    短途的船出現得晚。偏多少要攢一段時間的快照才校得出，校準之前頁面只標「未校準，傾向偏低」，不調數字。
+  - 單日的數跳得很厲害（一天兩百萬到兩千萬桶），看 7 天平均和月累計，不要看單日。
+  - 品質、油種、來源國、卸貨碼頭四張表：已到港是下載日之前 30 天；還沒到的按到港周分，下載日起每 7 天一周，
+    表頭標着那一周有多少已經裝船（取自同一天下載的船貨狀態表）。
+  - 品質的三個毛病：輕質含硫有一半以上是 Kpler 用「ME」「Arab」這種泛稱歸進去的；還沒到的船未知品質比已到的多很多；
+    2026 年 10 月 Kpler 改過歸類，跨 10 月比佔比會錯。平台照 Kpler 的原樣顯示，不攤。
+  - 來源國的 Unknown 叫「來源不明」，不要當成伊朗油：逐日對卸貨碼頭驗過，只有四成上下落在煙台、董家口，
+    其餘散在國營煉廠的碼頭。伊朗這塊看「伊朗原油水上存量」。
+  - 分省是把碼頭加起來的（哪個碼頭歸哪個省是平台按名字分的，分不準的歸「未分省」）。先卸在一個港再轉走的油
+    記在第一個卸貨港，所以分省的數會偏。還沒到的船多半還不知道卸哪個碼頭，分省只看已到的。
+  - 中國庫存和進口放一起看：進口多、庫存也漲是囤起來了；進口多、庫存不動是煉掉了。
+  - 每次下載平台各存一份。頁面看最新的一份，並和上一次下載比。
+  - 文件裡沒有具體哪條船。Kpler 的到港日是按到錨地還是卸完記的，公開資料查不到。
+
+平台會攔下的錯
+~~~~~~~~~~~~~~
   - 「下載日之後一個數都沒有，多半是選了 Actual」：切到 Predictive 重新下載。
   - 「日均 ×××，中國的原油到港應該在 2,000–30,000 千桶/日之間」：單位不是 kbd、商品不是 Crude/Co，
     或者 From / Vessels 留着別的篩選。點 Reset all 重新設。
-  - 「文件名裡看不出拆分方式」：Split 選了 Total，改成 Grades 或 Crude quality。
+  - 「文件名裡看不出拆分方式」：Split 選了 Total。
   - 「文件名裡沒有下載時間」：文件名被改過，重新下載。
-  - 「區域是 China：平台只收全球（World）的表」：粒度不是 D（按日）。按日的才當成到港表。
-  攔不住的：同一天下了兩次、兩次篩選不一樣。平台兩份都存，頁面看後導入的那份；導錯的那批在導入記錄裡點「撤銷」。
-
-想看某個省（例如山東）：To 改成那個省或港口再下一遍，文件名會變成「Shandong daily imports…」，
-  平台按文件名另存，頁面上方會多出一個切換。（Kpler 的 To 裡能不能直接選省，還沒有試過。）
-想看卸貨港：Split 選 Destination ports 再下一份，頁面會多出「按卸貨港」一張表。
-
-
-七、給負責平台的人
-------------------
-
-- 讀表的代碼：src/crudelab/connectors/kpler.py。認法是「工作表名 World monthly/weekly exports/imports/inventories」
-  加上「文件名裡的 by_…」拆分方式。
-- 序列和 Kpler 表頭的對應：config/master/series/kpler.yaml，別名寫法是 kpler:種類:Kpler 表頭原名。
-- 導入結果核對：crudelab coverage kpler_xls（每條序列的點數、起止日期、最新值）。
-- 以後開通 Kpler API，可以改成自動取數，序列代碼不變，已經導入的歷史都保留。
-- 赴華到港（第八節）：讀表 src/crudelab/connectors/kpler_arrivals.py，入庫、撤銷、匯總 src/crudelab/arrivals.py，
-  表 kpler_arrival_snapshot / kpler_arrival，接口 GET /api/arrivals，頁面 web/js/views/front/arrivals.js。
+  - 「區域是 China：平台只收全球（World）的表」：Flows 的粒度不是 D（按日）。按日的才當成到港表。
+  - 「平台只收伊朗原油在水上的合計」：Fleet metrics 的 Origins 不是 Iran，或者 Split 不是 Total。
+  攔不住的：Include intra-country flows 開着（文件上看不出來）；同一天下了兩次、兩次篩選不一樣
+  （平台兩份都存，頁面看後導入的那份；導錯的那批在導入記錄裡點「撤銷」）。

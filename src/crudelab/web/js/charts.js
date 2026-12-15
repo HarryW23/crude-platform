@@ -5,7 +5,7 @@
 //   季節性                   當前值 --series-1；歷史區間與均值用中性灰（它們是背景參照，不是另一個類別）
 //   散點                     歷史樣本中性灰，最新一點 --series-2，擬合線 --series-1
 //   期貨曲線                 今天 --series-1 實線；1 周前 --series-2 虛線；1 個月前中性灰點線
-//   到港柱                   已到港 --series-1 實心；在途同色斜紋（和 Kpler 圖上一樣）；更遠的中性灰斜紋
+//   到港柱                   已到 --series-1 實心；已裝船在途同色斜紋（和 Kpler 圖上一樣）；排期未裝中性灰斜紋；7 天平均 --series-2 線
 // 數值一律同時用文字或提示標出，不只靠顏色區分。
 import { esc, num } from "./ui.js";
 
@@ -164,27 +164,37 @@ export function balanceBars(bars, { unit = "", height = 220 } = {}) {
   });
 }
 
-// ------------------------------ 到港柱（按日：已到港、在途、更遠） ------------------------------
-// bars: [{date, kb, phase}]，phase 是 arrived / transit / beyond。在途和更遠的畫成斜紋（預測的），並在分界處標出下載日。
+// ------------------------------ 到港柱（按日：已到、已裝船在途、排期未裝） ------------------------------
+// bars: [{date, delivered, loaded, planned, forecast}]（千桶）。還沒到的畫成斜紋，並標出從哪天起還沒到；疊一條 7 天滾動平均。
 let hatchSeq = 0;
-export function arrivalBars(bars, { height = 240 } = {}) {
+export function arrivalBars(bars, { height = 260 } = {}) {
   if (!bars.length) return empty("沒有可以畫的日子。");
   const id = `hatch${hatchSeq++}`;
+  // 每天一根柱，從下往上疊：已到、已裝船在途、排期未裝；沒有船貨狀態的表只分得出已到和 Kpler 預測
+  const KINDS = [["delivered", "已到", "var(--series-1)"], ["loaded", "已裝船在途", `url(#${id}-t)`],
+    ["forecast", "在途（Kpler 預測，分不出裝船沒有）", `url(#${id}-t)`], ["planned", "排期未裝", `url(#${id}-b)`]];
+  const sum = (b) => KINDS.reduce((a, [k]) => a + (b[k] || 0), 0);
+  const totals = bars.map(sum);
+  const used = KINDS.filter(([k]) => bars.some((b) => b[k] > 0));
+  // 7 天滾動平均：當天和前 6 天；湊不齊 7 天的不畫
+  const rolling = totals.map((_, i) => i < 6 ? null : totals.slice(i - 6, i + 1).reduce((a, v) => a + v, 0) / 7);
   return responsive((box, W) => {
     const H = height, L = 66, R = 10, T = 22, B = 30;
-    const hi = Math.max(...bars.map((b) => b.kb), 1) * 1.06;
+    const hi = Math.max(...totals, 1) * 1.06;
     const slot = (W - L - R) / bars.length, bw = Math.max(slot - 2, 1);
     const y = (v) => T + (H - T - B) * (1 - v / hi);
-    const fill = { arrived: "var(--series-1)", transit: `url(#${id}-t)`, beyond: `url(#${id}-b)` };
-    const name = { arrived: "已到港", transit: "在途（Kpler 預測）", beyond: "在途，更遠（不全）" };
-    const first = (phase) => bars.findIndex((b) => b.phase === phase);
     const every = Math.ceil(bars.length / Math.max(Math.floor((W - L - R) / 70), 1));
     const pattern = (suffix, color) => `<pattern id="${id}-${suffix}" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
       <rect width="5" height="5" fill="${color}" opacity="0.28"/><rect width="2" height="5" fill="${color}"/></pattern>`;
-    box.innerHTML = `<div class="legend"><span><i style="background:var(--series-1)"></i>已到港</span>
-        <span><i style="background:repeating-linear-gradient(45deg,var(--series-1) 0 2px,transparent 2px 4px)"></i>在途（Kpler 預測）</span>
-        ${first("beyond") >= 0 ? '<span><i style="background:repeating-linear-gradient(45deg,var(--neutral-bar) 0 2px,transparent 2px 4px)"></i>更遠（不全）</span>' : ""}
-        <span>千桶/日</span></div>
+    const swatch = { delivered: "background:var(--series-1)",
+      loaded: "background:repeating-linear-gradient(45deg,var(--series-1) 0 2px,transparent 2px 4px)",
+      forecast: "background:repeating-linear-gradient(45deg,var(--series-1) 0 2px,transparent 2px 4px)",
+      planned: "background:repeating-linear-gradient(45deg,var(--neutral-bar) 0 2px,transparent 2px 4px)" };
+    const lastDelivered = bars.map((b) => b.delivered > 0).lastIndexOf(true);
+    const firstAhead = lastDelivered >= 0 && lastDelivered + 1 < bars.length ? lastDelivered + 1 : -1;
+    const line = rolling.map((v, i) => v == null ? "" : `${rolling[i - 1] == null ? "M" : "L"}${(L + slot * (i + 0.5)).toFixed(1)},${y(v).toFixed(1)}`).join("");
+    box.innerHTML = `<div class="legend">${used.map(([k, label]) => `<span><i style="${swatch[k]}"></i>${label}</span>`).join("")}
+        <span><i style="background:var(--series-2);height:2px"></i>7 天滾動平均</span><span>千桶/日</span></div>
       <svg width="${W}" height="${H}" role="img" aria-label="按日到港量">
         <defs>${pattern("t", "var(--series-1)")}${pattern("b", "var(--neutral-bar)")}</defs>
         ${ticks(0, hi).map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--hairline)"/>
@@ -192,16 +202,20 @@ export function arrivalBars(bars, { height = 240 } = {}) {
         ${bars.map((b, i) => {
           const x0 = L + slot * i + (slot - bw) / 2;
           const label = i % every === 0 ? `<text x="${L + slot * (i + 0.5)}" y="${H - B + 16}" text-anchor="middle">${esc(b.date.slice(5))}</text>` : "";
-          return `<g><title>${esc(b.date)}　${name[b.phase]}：${num(b.kb, 0)} 千桶</title>
-            <rect x="${x0}" y="${y(b.kb)}" width="${bw}" height="${Math.max(y(0) - y(b.kb), 0)}" fill="${fill[b.phase]}"/></g>${label}`;
+          let base = 0;
+          const parts = KINDS.map(([k, , fill]) => {
+            const v = b[k] || 0;
+            if (!(v > 0)) return "";
+            const rect = `<rect x="${x0}" y="${y(base + v)}" width="${bw}" height="${Math.max(y(base) - y(base + v), 0)}" fill="${fill}"/>`;
+            base += v;
+            return rect;
+          }).join("");
+          const tip = KINDS.filter(([k]) => b[k] > 0).map(([k, name]) => `${name} ${num(b[k], 0)}`).join("，");
+          return `<g><title>${esc(b.date)}　${tip || "0"} 千桶${rolling[i] == null ? "" : `；7 天平均 ${num(rolling[i], 0)}`}</title>${parts}</g>${label}`;
         }).join("")}
-        ${["transit", "beyond"].map((phase) => {
-          const i = first(phase);
-          if (i < 0) return "";
-          const x0 = L + slot * i;
-          return `<line x1="${x0}" x2="${x0}" y1="${T - 12}" y2="${H - B}" stroke="var(--axis)" stroke-dasharray="3 3"/>
-            <text x="${x0 > W - R - 70 ? x0 - 5 : x0 + 5}" y="${T - 3}" text-anchor="${x0 > W - R - 70 ? "end" : "start"}">${phase === "transit" ? "下載日 " + esc(bars[i].date.slice(5)) : "4 周以後"}</text>`;
-        }).join("")}
+        ${firstAhead > 0 ? `<line x1="${L + slot * firstAhead}" x2="${L + slot * firstAhead}" y1="${T - 12}" y2="${H - B}" stroke="var(--axis)" stroke-dasharray="3 3"/>
+          <text x="${L + slot * firstAhead + 5}" y="${T - 3}">${esc(bars[firstAhead].date.slice(5))} 起還沒到</text>` : ""}
+        <path d="${line}" fill="none" stroke="var(--series-2)" stroke-width="2"/>
         <line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--axis)"/></svg>`;
   });
 }
