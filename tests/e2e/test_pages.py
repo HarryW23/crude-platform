@@ -114,6 +114,24 @@ def test_every_page_opens_cleanly(servers, browser, site, scheme):
     assert not problems, "\n".join(problems)
 
 
+def test_overview_matches_admin_series(servers, browser):
+    page = browser.new_page(viewport={"width": WIDTH, "height": 900})
+    try:
+        page.goto(f"{servers['front']}/#overview")
+        tile = page.locator(".tile").filter(has_text="有數據的序列")
+        counts = tile.locator(".v").inner_text()
+        rows = page.request.get(f"{servers['admin']}/api/series").json()
+        covered = sum(row["n"] > 0 for row in rows)
+        assert counts == f"{covered} / {len(rows)}"
+        assert f"缺 {len(rows) - covered} 條" in tile.inner_text()
+        assert f"{sum(row['n'] for row in rows):,} 個數據點" in page.locator(".tiles").inner_text()
+        page.goto(tile.locator("a").get_attribute("href"))
+        page.locator("#empty").check()
+        assert page.locator("#tbl tr.click").count() == len(rows) - covered
+    finally:
+        page.close()
+
+
 def test_key_interactions(servers, browser):
     page = browser.new_page(viewport={"width": WIDTH, "height": 900})
     errors = []

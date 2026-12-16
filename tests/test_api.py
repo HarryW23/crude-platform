@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import pytest
 
@@ -21,6 +21,35 @@ def test_pages_and_empty_state(client):
     assert o["parameters_missing"] == 10 and o["refinery_models"] == 5
     assert all(i["status"] != "ok" and i["last_value"] is None for i in client.get("/api/indicators").json())
     assert client.get("/api/refineries/CN_FUEL_SD").json()["breakdown"] is None
+
+
+def test_overview_matches_series_after_retirement(client, admin, session):
+    """舊庫保留停用序列；現行序列同一天有多個來源時只算一個日期點。"""
+    from crudelab.models import Observation, Series
+
+    current = session.get(Series, "BRENT_M1")
+    retired = Series(code="RETIRED_TEST", name_zh="舊序列", active=False, commodity_code=current.commodity_code,
+                     location_code=current.location_code, kind=current.kind, unit_code=current.unit_code,
+                     frequency=current.frequency, valid_days=current.valid_days, module=current.module,
+                     external_ids={})
+    session.add(retired)
+    session.flush()
+    day = date(2026, 1, 5)
+    session.add(Observation(series_code=retired.code, obs_date=day, value=1, source_code="demo"))
+    session.commit()
+    o = client.get("/api/overview").json()
+    assert o["series_with_data"] == 0
+    assert o["series_points"] == 0 and o["observations"] == 1
+
+    for source in ("demo", "manual"):
+        session.add(Observation(series_code=current.code, obs_date=day, value=2, source_code=source))
+    session.commit()
+    rows = admin.get("/api/series").json()
+    o = client.get("/api/overview").json()
+    assert o["series_total"] == len(rows)
+    assert o["series_with_data"] == sum(r["n"] > 0 for r in rows) == 1
+    assert o["series_points"] == sum(r["n"] for r in rows) == 1
+    assert o["observations"] == 3
 
 
 def test_data_flow(loaded_client, admin):

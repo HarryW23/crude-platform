@@ -10,7 +10,7 @@ from ... import db
 from ...auth import ROLE_NAMES
 from ...config import ConfigError
 from ...indicators import IndicatorEngine
-from ...ingest import latest_market_date
+from ...ingest import latest_market_date, series_coverage
 from ...models import AuditLog, ImportBatch, Observation, Parameter
 from ..deps import DB, AppState, get_engine, get_state
 from ..security import current_user
@@ -23,14 +23,17 @@ health_router = APIRouter(tags=["health"])         # 兩個站點都有，不經
 @router.get("/overview")
 def overview(session: Session = DB, state: AppState = Depends(get_state),
              engine: IndicatorEngine = Depends(get_engine)):
-    visible = [engine.summary(code) for code, ind in state.cfg.indicators.items() if not ind.hidden]
+    cfg = state.cfg
+    coverage = series_coverage(session, list(cfg.series))
+    visible = [engine.summary(code) for code, ind in cfg.indicators.items() if not ind.hidden]
     statuses = [s["status"] for s in visible]
     params = list(session.scalars(select(Parameter).where(Parameter.active)))
     return {
-        "series_total": len(state.cfg.series),
-        "series_with_data": session.scalar(select(func.count(func.distinct(Observation.series_code)))) or 0,
+        "series_total": len(cfg.series),
+        "series_with_data": len(coverage),
+        "series_points": sum(n for n, _, _ in coverage.values()),
         "observations": session.scalar(select(func.count()).select_from(Observation)),
-        "last_obs_date": latest_market_date(session, state.cfg.market_series),
+        "last_obs_date": latest_market_date(session, cfg.market_series),
         "indicators_total": len(visible),
         "indicators_ok": statuses.count("ok"),
         "indicators_missing_data": statuses.count("missing_data") + statuses.count("no_overlap"),
@@ -38,9 +41,9 @@ def overview(session: Session = DB, state: AppState = Depends(get_state),
         "parameters_total": len(params),
         "parameters_unverified": sum(not p.verified for p in params),
         "parameters_missing": sum(1 for p in params if not engine.parameter_values(p.key).size
-                                  and not (p.key in state.cfg.parameters and state.cfg.parameters[p.key].optional)),
-        "refinery_models": len(state.cfg.refineries),
-        "balances": len(state.cfg.balances),
+                                  and not (p.key in cfg.parameters and cfg.parameters[p.key].optional)),
+        "refinery_models": len(cfg.refineries),
+        "balances": len(cfg.balances),
         "batches": session.scalar(select(func.count()).select_from(ImportBatch)
                                   .where(ImportBatch.status == "committed")),
     }

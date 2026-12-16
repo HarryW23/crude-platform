@@ -5,12 +5,12 @@ from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ...data_needs import ric_of
-from ...ingest import IngestError, Obs, load_points, load_points_cached, write_observations
-from ...models import AuditLog, Observation, ObservationRevision
+from ...ingest import IngestError, Obs, load_points, load_points_cached, series_coverage, write_observations
+from ...models import AuditLog, ObservationRevision
 from ..deps import DB, AppState, get_actor, get_as_of, get_state
 
 router = APIRouter(tags=["series"])                # 兩個站點都有：只讀
@@ -29,15 +29,14 @@ class ManualEntry(BaseModel):
 
 @router.get("/series")
 def list_series(session: Session = DB, state: AppState = Depends(get_state)):
-    coverage = {code: (n, first, last) for code, n, first, last in session.execute(
-        select(Observation.series_code, func.count(func.distinct(Observation.obs_date)),
-               func.min(Observation.obs_date), func.max(Observation.obs_date))
-        .group_by(Observation.series_code))}
+    series = state.cfg.series
+    codes = sorted(series)
+    coverage = series_coverage(session, codes)
     # 和指標引擎用同一個緩存、同一份序列清單（緩存只存一份，清單不同會互相擠掉）：數據沒變時不再重讀全部數據點
-    points = load_points_cached(session, sorted(state.cfg.series))
+    points = load_points_cached(session, codes)
     latest = points.sort_values("obs_date").groupby("series_code").last() if not points.empty else None
     out = []
-    for s in state.cfg.series.values():
+    for s in series.values():
         n, first, last = coverage.get(s.code, (0, None, None))
         out.append({"code": s.code, "name_zh": s.name_zh, "commodity": s.commodity, "location": s.location,
                     "kind": s.kind, "unit": s.unit, "frequency": s.frequency, "module": s.module,

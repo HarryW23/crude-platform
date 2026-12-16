@@ -18,7 +18,7 @@ export async function render(main) {
     const names = fresh.rows.filter((r) => r.status === "stale" || r.status === "never").slice(0, 4).map((r) => esc(r.name_zh));
     todo.push(`<b>有 ${fresh.problems} 條序列超過期限沒有更新</b>（${names.join("、")}${fresh.problems > 4 ? " 等" : ""}），用到它們的數字可能是舊的。詳見${adminLink("series", "序列")}。`);
   }
-  if (!o.observations) todo.push(`還沒有任何數據。到${adminLink("import", "數據導入")}上傳 Excel，或在${adminLink("series", "序列")}手動錄入。`);
+  if (!o.series_with_data) todo.push(`現行序列還沒有數據。到${adminLink("import", "數據導入")}上傳 Excel，或在${adminLink("series", "序列")}手動錄入。`);
   if (o.parameters_missing) todo.push(`有 ${o.parameters_missing} 個必填參數還沒有數值（例如運費基準費率），用到它們的 ${o.indicators_missing_parameter} 個指標暫時算不出來。到${adminLink("params", "參數")}錄入。`);
   if (o.parameters_unverified) todo.push(`有 ${o.parameters_unverified} 個參數是暫定值，尚待核對（收率、加工費、稅率、換算係數）。在${adminLink("params", "參數")}核對。`);
 
@@ -26,8 +26,11 @@ export async function render(main) {
     <div class="tiles">
       <button class="tile" id="to-outlook"><div class="k">綜合方向信號</div><div class="v">${esc(sig.overall.label)}</div>
         <div class="d">${sig.modules.map((m) => `${m.name_zh} ${m.label}`).join("　")}</div></button>
-      <div class="tile"><div class="k">最新數據日期</div><div class="v">${o.last_obs_date ?? "—"}</div><div class="d">${num(o.observations, 0)} 個數據點</div></div>
-      <div class="tile"><div class="k">有數據的序列</div><div class="v">${o.series_with_data} / ${o.series_total}</div></div>
+      <div class="tile"><div class="k">最新數據日期</div><div class="v">${o.last_obs_date ?? "—"}</div>
+        <div class="d" title="現行序列同一天有多個來源只計一個點，與後台序列字典一致">${num(o.series_points, 0)} 個數據點</div>
+        <div class="d" title="包含停用序列，同日多個來源分開計數">全庫 ${num(o.observations, 0)} 筆原始記錄</div></div>
+      <div class="tile"><div class="k">有數據的序列</div><div class="v">${o.series_with_data} / ${o.series_total}</div>
+        <div class="d">缺 ${o.series_total - o.series_with_data} 條 · ${adminLink("series", "序列")}</div></div>
       <div class="tile"><div class="k">可計算的指標</div><div class="v">${o.indicators_ok} / ${o.indicators_total}</div>
         <div class="d">缺數據 ${o.indicators_missing_data}，缺參數 ${o.indicators_missing_parameter}</div></div>
       <div class="tile"><div class="k">待核對的參數</div><div class="v">${o.parameters_unverified} / ${o.parameters_total}</div></div>

@@ -374,6 +374,15 @@ def to_series(points: pd.DataFrame, code: str) -> pd.Series:
                      index=pd.DatetimeIndex(pd.to_datetime(part["obs_date"])), name=code).sort_index()
 
 
+def series_coverage(session: Session, codes: list[str]) -> dict[str, tuple[int, date, date]]:
+    """首頁和序列字典共用。只返回清單內有值的序列，同日多個來源合計一個數據點。"""
+    return {code: (n, first, last) for code, n, first, last in session.execute(
+        select(Observation.series_code, func.count(func.distinct(Observation.obs_date)),
+               func.min(Observation.obs_date), func.max(Observation.obs_date))
+        .where(Observation.series_code.in_(codes))
+        .group_by(Observation.series_code))}
+
+
 def latest_market_date(session: Session, market_series: list[str], today: date | None = None) -> date | None:
     """「數據截至哪一天」：日度和周度序列裡、不晚於今天的最新日期。
 
