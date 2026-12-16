@@ -4,7 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 from sqlalchemy.orm import Session
 
-from ... import arrivals
+from ... import arrivals, export_flows
 from ..deps import DB
 
 router = APIRouter(tags=["arrivals"])
@@ -18,3 +18,10 @@ def arrival_summary(zone: str | None = None, session: Session = DB):
     還沒到的按周分 weeks 周。
     stocks：配套的周度序列（中國岸上庫存、伊朗水上原油）。數量單位千桶。還沒導入過到港表時 zones 是空的。"""
     return arrivals.summary(session, zone)
+
+
+@router.get("/export-flows")
+def export_flow_summary(session: Session = DB):
+    """全球出口（Kpler，按裝貨國）：每個國家上一個完整月、近 4 周平均（不含最新一周）、最新一周（未齊），
+    按地區小計，另有全球合計。單位千桶/日。口徑見 export_flows.py。"""
+    return export_flows.summary(session)

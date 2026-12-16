@@ -12,15 +12,35 @@ export async function render(main) {
       <p class="sub">不要求固定模板。系統會自己找日期和表頭，認得出的列自動對應；認不出的由你指定一次，之後同樣的表頭會自動識別。原文件會原樣保存。</p>
       <p class="sub">數據源一般不用選：鋼聯終端導出的表、Kpler 下載的表、OPEC 月報 PDF、路透導出腳本寫的文件，平台按內容認得出來；選錯了會直接拒絕。只有自己整理的表要手動選。</p>
       <p class="sub">OPEC 月報產量：直接上傳月報 PDF（數據源選「OPEC 月報（二手來源）」）；PDF 讀不出時用 <a href="/api/imports/templates/opec_production.xlsx" download>導入模板</a> 貼上</p>
-      <p class="sub">Kpler（出口、進口、庫存）：在 Kpler 網頁終端把圖下載成 Excel，原樣上傳（數據源選「Kpler（終端下載）」），下載時怎麼選見 README 的 Kpler 一節</p>
+      <p class="sub">Kpler（出口、進口、庫存）：在 Kpler 網頁終端把圖下載成 Excel，原樣上傳（數據源選「Kpler（終端下載）」），出口月度、周度各下一份；下載時怎麼選見下面的「Kpler 下載清單」</p>
       <p class="sub">Kpler 赴華到港（按日、Predictive，文件名像 China daily imports Crude_Co, by trade status - 日期）：同樣原樣上傳，另存一份快照，在前台「赴華到港」頁看；配套的中國庫存、伊朗水上原油（周度）也原樣上傳，怎麼下見 docs/kpler數據獲取流程.txt 第八節</p>
       <div class="row"><input type="file" id="file" accept=".xlsx,.xlsm,.xls,.csv,.txt,.pdf,.html,.htm">
         <label title="鋼聯、Kpler、OPEC 月報、路透導出腳本的文件能按內容認出來；自己整理的表要手動選">數據源 <select id="src"><option value="auto">自動識別（按文件內容）</option>${sources.filter((s) => s.kind === "excel").map((s) => `<option value="${s.code}">${esc(s.name)}</option>`).join("")}</select></label>
         <label title="補錄 EIA 短期能源展望、IEA、OPEC 的歷史報告時，填那一期的發佈日期；回測會按當時發佈的數字算。導入當期報告不用填">報告發佈日期 <input type="date" id="vintage"></label>
         <button class="btn primary" id="go">預覽</button></div>
       <div id="out"></div></div>
+    <div class="panel"><h2>Kpler 下載清單 <span class="muted">每周一全部下一遍，周四只補赴華到港五份</span></h2>
+      <p class="sub">上次導入是按導入記錄裡的文件名認的（文件名不要改，撤銷了的不算）。逐步操作見 docs/kpler數據獲取流程.txt。</p>
+      <div class="scroll" id="kpler-list"></div></div>
     <div class="panel"><h2>導入記錄</h2><div class="scroll" id="hist"></div></div>`;
   const out = main.querySelector("#out");
+
+  const kplerList = async () => {
+    const box = main.querySelector("#kpler-list");
+    try {
+      const rows = await api("/imports/kpler-checklist");
+      const due = rows.filter((r) => r.due).length;
+      box.innerHTML = `<table><tr><th>文件</th><th>節奏</th><th>上次導入（${zoneLabel()}）</th><th></th><th>在哪下</th><th>怎麼選</th></tr>
+        ${rows.map((r) => `<tr><td class="nw">${esc(r.name)}</td><td class="nw">${esc(r.rhythm)}</td>
+          <td class="nw">${r.last_imported ? `${time(r.last_imported)}<span class="muted">（${num(r.age_days, 0)} 天前）</span>` : '<span class="muted">還沒導入過</span>'}</td>
+          <td class="nw">${r.due ? '<span class="tag warn">該下了</span>' : '<span class="tag ok">不用下</span>'}</td>
+          <td class="nw">${esc(r.where)}</td><td class="sub">${esc(r.how)}</td></tr>`).join("")}</table>
+        <p class="muted">${due ? `現在有 ${due} 份該下了。` : "現在都不用下。"}</p>`;
+    } catch (err) {
+      box.innerHTML = errorBox(err);
+    }
+  };
+  kplerList();
 
   const history = async () => {
     const rows = await api("/imports");
@@ -131,6 +151,7 @@ export async function render(main) {
           r.warnings.map((w) => `<div class="msg warn">${esc(w)}</div>`).join("") +
           (r.unmapped.length ? `<div class="msg">沒有導入的列：${r.unmapped.map(esc).join("；")}</div>` : "");
         history();
+        kplerList();
       } catch (e) {
         ev.target.disabled = false;
         const found = newHold(e);
