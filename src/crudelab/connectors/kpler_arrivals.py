@@ -20,6 +20,10 @@ import re
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .china_trades import TradeFile
 
 from openpyxl import load_workbook
 
@@ -72,7 +76,7 @@ def _normalize(filename: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", Path(filename).name.lower())
 
 
-def read(path: Path, filename: str, today: date | None = None) -> ArrivalFile | None:
+def read(path: Path, filename: str, today: date | None = None) -> ArrivalFile | TradeFile | None:
     """是赴華到港的表就讀出來；不是（別的 Kpler 表、別的文件）回傳 None。是、但下載時選錯了的拋 ArrivalFileError。"""
     if path.suffix.lower() not in (".xlsx", ".xlsm"):
         return None
@@ -84,6 +88,15 @@ def read(path: Path, filename: str, today: date | None = None) -> ArrivalFile | 
         if not wb.worksheets:
             return None
         ws = wb.worksheets[0]
+        from . import china_trades
+        if ws.title == china_trades.SHEET:
+            # 明細模板只允許常量。不能把沒有緩存結果的公式當作空值。
+            with path.open("rb") as stream:
+                trades = load_workbook(stream, read_only=True, data_only=False)
+                try:
+                    return china_trades.parse(trades.worksheets[0])
+                finally:
+                    trades.close()
         m = SHEET.match(ws.title.strip())
         if m is None or m.group("zone").strip().lower() == "world" or m.group("kind").lower() != "imports":
             return None
@@ -110,6 +123,8 @@ def read(path: Path, filename: str, today: date | None = None) -> ArrivalFile | 
     split = re.sub(r"s$", "", found.group(1).strip("_"))            # grades / grade、ports / port 當成一樣
     split = {"destination_countrie": "destination_country", "origin_countrie": "origin_country",
              "trade_statu": "trade_status", "cargo_statu": "cargo_status"}.get(split, split)
+    if split == "china_trades":
+        raise ArrivalFileError("船貨明細請使用 China Trades 模板，不能用彙總表代替")
     year, month, day, hour, minute = map(int, stamp.groups())
     try:
         as_of = date(year, month, day)
@@ -147,6 +162,8 @@ def read(path: Path, filename: str, today: date | None = None) -> ArrivalFile | 
         raise ArrivalFileError(f"Kpler 的表「{title}」裡沒有數據。這個文件沒有導入")
     if len(set(days)) != len(days):
         raise ArrivalFileError(f"Kpler 的表「{title}」：有重複的日期。這個文件沒有導入")
+    if (max(days) - min(days)).days + 1 != len(days):
+        raise ArrivalFileError(f"Kpler 的表「{title}」中間缺日期，不能把缺失日當零到港，請重新下載完整日表")
     out = ArrivalFile(zone=zone, split=split, as_of=as_of, downloaded=f"{as_of} {hour:02d}:{minute:02d}",
                       first_date=min(days), last_date=max(days), keys=keys, points=points)
     if not out.first_date <= as_of <= out.last_date:

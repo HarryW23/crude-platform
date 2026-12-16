@@ -4,7 +4,7 @@
   主數據       unit / location / commodity / data_source / series / series_alias / parameter —— 配置文件的鏡像
   事實數據     import_batch / observation / observation_vintage / parameter_version
   外部數據     calendar_event / news_flash / external_call —— 金十財經日曆、快訊、調用記錄
-  船貨         kpler_arrival_snapshot / kpler_arrival —— Kpler 某個卸貨地按日的到港量（已到和在途），每次下載存一份
+  船貨         kpler_arrival_snapshot / kpler_arrival / kpler_cargo —— Kpler 日度到港及逐筆船貨快照
   判斷         scenario / adjustment / event / projection / projection_case / market_view —— 人的判斷，和數據分開存
   產出         report / backtest_run —— 生成時刻的快照
   帳號         user_account / user_session / login_failure
@@ -527,6 +527,29 @@ class SchedulerHeartbeat(Base):
 
 
 # ----------------------------- 船貨（Kpler 赴華到港） -----------------------------
+
+class KplerCargo(Base):
+    """赴華原油的逐筆分貨。按完整快照保存，每批同一 Cargo ID 只能出現一次。"""
+    __tablename__ = "kpler_cargo"
+    __table_args__ = (UniqueConstraint("batch_id", "cargo_id"),
+                      Index("ix_kpler_cargo_captured", "captured", "batch_id"))
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    batch_id: Mapped[int] = mapped_column(ForeignKey("import_batch.id"))
+    captured: Mapped[datetime] = mapped_column(DateTime)  # 來源快照時間（UTC）
+    cargo_id: Mapped[str] = mapped_column(String(128))  # 分貨後穩定識別碼
+    vessel: Mapped[str] = mapped_column(String(128))  # 最終一程船名
+    imo: Mapped[str] = mapped_column(String(7))  # 船舶 IMO 號，未知留空
+    status: Mapped[str] = mapped_column(String(16))  # Delivered、In Transit、Loading 或 Scheduled
+    barrels: Mapped[float] = mapped_column(Float)  # 該筆分貨桶數
+    grade: Mapped[str] = mapped_column(String(128))  # 油種
+    quality: Mapped[str] = mapped_column(String(128))  # 品質分類
+    origin: Mapped[str] = mapped_column(String(128))  # 來源國
+    port: Mapped[str] = mapped_column(String(128))  # 目的港
+    terminal: Mapped[str] = mapped_column(String(128))  # 卸貨碼頭
+    destination_date: Mapped[date | None] = mapped_column(Date)  # 已到用目的地日期，其餘為 ETA
+    refinery: Mapped[str] = mapped_column(String(128))  # 來源確認的煉廠，未知留空
+    source_row: Mapped[int] = mapped_column(Integer)  # 原表行號
+
 
 class KplerArrivalSnapshot(Base):
     """Kpler 到港表的一次下載：某個卸貨地、某種拆分方式、某個下載日的一份快照（見 arrivals.py）。

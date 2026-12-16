@@ -173,3 +173,45 @@ def test_import_page_asks_again_when_a_hand_mapped_column_looks_wrong(servers, b
             urlopen(Request(f"{servers['admin']}/api/imports/{batch}/revert", method="POST")).close()
         page.close()
     assert not errors, errors
+
+
+def test_china_trade_filters_only_count_matching_cargo(servers, browser, tmp_path):
+    import io
+
+    from openpyxl import load_workbook
+
+    page = browser.new_page(viewport={"width": WIDTH, "height": 900})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(f"{servers['admin']}/#import")
+    with page.expect_download() as download:
+        page.locator('a[href$="china_trades.xlsx"]').click()
+    book = load_workbook(io.BytesIO(download.value.path().read_bytes()))
+    for i, (state, grade, terminal, eta) in enumerate([
+        ("In Transit", "ESPO", "Rizhao", "2025-01-10"), ("Scheduled", "ESPO", "Rizhao", "2025-01-09"),
+        ("In Transit", "ESPO", "Dalian", "2025-01-08"), ("In Transit", "Oman", "Rizhao", None),
+    ]):
+        book.active.append(["2025-01-04 00:00", f"A{i}", "Ship <One>", "", state, 720000, grade, "Unknown",
+                            "Unknown", "China", "", terminal, eta, ""])
+    path = tmp_path / "trades.xlsx"
+    book.save(path)
+    page.set_input_files("#file", str(path))
+    page.click("#go")
+    page.click("#commit")
+    page.wait_for_selector(".msg.ok")
+    page.goto(f"{servers['front']}/#arrivals")
+    page.click('[data-view="cargo"]')
+    page.select_option('[data-field="province"]', "山東")
+    page.click('[data-pick="ESPO"]')
+    assert "2 筆" in page.inner_text("#totals")
+    page.select_option("#window", "7")
+    assert "1 筆" in page.inner_text("#totals")
+    lines = page.inner_text("#lines")
+    assert "A0" in lines and "72.00" in lines and "Ship <One>" in lines and "A1" not in lines and "A2" not in lines
+    page.click("#clear")
+    page.select_option("#window", "unknown")
+    assert "A3" in page.inner_text("#lines") and "1 筆" in page.inner_text("#totals")
+    page.click('[data-view="sd"]')
+    assert "地煉加工量" in page.inner_text("#sd")
+    assert not errors
+    page.close()

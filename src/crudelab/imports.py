@@ -336,7 +336,9 @@ def _preview_arrivals(session: Session, arrival, filename: str, digest: str, sto
     if source_code not in (AUTO, arrivals.SOURCE):
         raise ImportFlowError("這是 Kpler 終端下載的表，數據源要選「Kpler（終端下載）」")
     _require_file_source(session, arrivals.SOURCE)
-    info, warnings = arrivals.describe(session, arrival)
+    from . import cargo
+    from .connectors.china_trades import TradeFile
+    info, warnings = cargo.describe(arrival) if isinstance(arrival, TradeFile) else arrivals.describe(session, arrival)
     batch = ImportBatch(source_code=arrivals.SOURCE, filename=filename, sha256=digest, stored_path=str(stored),
                         status="previewed", created_by=actor, vintage=None, mapping={arrivals.MARK: arrival.split})
     session.add(batch)
@@ -347,7 +349,7 @@ def _preview_arrivals(session: Session, arrival, filename: str, digest: str, sto
         warnings.append(f"同一個文件之前已導入過（批次 {', '.join(map(str, earlier))}），"
                         "再導入會多存一份一樣的快照，不用重複導")
     if vintage is not None:
-        warnings.append("填了報告發佈日期，但到港表按文件名裡的下載日記，報告期不會起作用")
+        warnings.append("到港表按快照時間記錄，報告期不會起作用")
     return {"batch_id": batch.id, "filename": filename, "source_code": arrivals.SOURCE,
             "source_name": getattr(session.get(DataSource, arrivals.SOURCE), "name", arrivals.SOURCE),
             "source_detected": True, "vintage": None, "importable": len(arrival.points), "hold": [],
@@ -363,7 +365,12 @@ def _commit_arrivals(session: Session, batch: ImportBatch, actor: str) -> dict:
         raise ImportFlowError(str(exc)) from exc
     if parsed is None:
         raise ImportFlowError(f"批次 {batch.id} 的原文件讀不出 Kpler 到港表了，沒有入庫；請重新上傳、預覽")
-    batch.stats = arrivals.store(session, batch, parsed)
+    from . import cargo
+    from .connectors.china_trades import TradeFile
+    if parsed.split != (batch.mapping or {}).get(arrivals.MARK):
+        raise ImportFlowError("快照類型和預覽不一致，請重新上傳")
+    batch.stats = (cargo.store(session, batch, parsed) if isinstance(parsed, TradeFile)
+                   else arrivals.store(session, batch, parsed))
     batch.status = "committed"
     session.add(AuditLog(actor=actor, action="import", entity="import_batch", entity_id=str(batch.id),
                          detail={"filename": batch.filename, **batch.stats}))

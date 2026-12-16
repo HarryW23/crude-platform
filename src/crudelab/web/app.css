@@ -168,3 +168,16 @@ pre.mono { background: var(--soft); padding: 8px 10px; border-radius: 6px; overf
 /* 只讀帳號：會改東西的控件不顯示（見 app.js 的 markReadOnly）；只給只讀帳號看的說明 */
 body.readonly [data-write] { display: none !important; }
 body:not(.readonly) [data-readonly-only] { display: none !important; }
+
+/* 赴華船貨的交叉篩選，保留小屏幕上的表格橫向捲動 */
+#cargo .sub { max-width: none; }
+#cargo .cargo-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 10px 14px; align-items: end; }
+#cargo .cargo-filters label { color: var(--ink-2); font-size: 12px; min-width: 0; }
+#cargo .cargo-filters :is(select,input) { display: block; margin-top: 4px; width: 100%; font-size: 14px; }
+#cargo #totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); padding: 12px; background: var(--soft); border-radius: 6px; }
+#cargo #totals b { font-size: 21px; }
+#cargo #totals div:nth-child(3) b { color: var(--accent); }
+#cargo .cargo-share { font-variant-numeric: tabular-nums; white-space: nowrap; }
+#cargo .cargo-bar { display: inline-block; width: clamp(65px, 10vw, 160px); background: var(--soft); margin-right: 12px; }
+#cargo .cargo-bar i { display: block; height: 7px; background: var(--accent); }
+#cargo #lines td { max-width: 22em; overflow-wrap: anywhere; }

@@ -25,8 +25,9 @@ from pathlib import Path
 from sqlalchemy import delete, func, insert, select
 from sqlalchemy.orm import Session
 
+from .connectors.china_trades import TradeFile
 from .connectors.kpler_arrivals import SPLIT_NAMES, ArrivalFile
-from .models import ImportBatch, KplerArrival, KplerArrivalSnapshot
+from .models import ImportBatch, KplerArrival, KplerArrivalSnapshot, KplerCargo
 
 SOURCE = "kpler_xls"
 PAST_DAYS = 30                # 已到港看下載日之前這麼多天
@@ -70,6 +71,8 @@ def describe(session: Session, parsed: ArrivalFile) -> tuple[dict, list[str]]:
     end = parsed.as_of + timedelta(days=NEAR_DAYS)
     past_days = (parsed.as_of - parsed.first_date).days
     arrived, transit, beyond = parsed.total(end=parsed.as_of), parsed.total(parsed.as_of, end), parsed.total(start=end)
+    if parsed.split == "trade_status":
+        arrived = sum(v for d, k, v in parsed.points if d < parsed.as_of and STATUS.get(k.lower()) == "delivered")
     info = {"zone": parsed.zone, "split": parsed.split, "split_name": parsed.split_name,
             "as_of": parsed.as_of.isoformat(), "downloaded": parsed.downloaded,
             "first_date": parsed.first_date.isoformat(), "last_date": parsed.last_date.isoformat(),
@@ -79,7 +82,7 @@ def describe(session: Session, parsed: ArrivalFile) -> tuple[dict, list[str]]:
              f"{parsed.first_date} 至 {parsed.last_date}，下載時間 {parsed.downloaded}（下載那台電腦的當地時間）。"
              f"下載日之前 {past_days} 天已到港 {arrived / 10:,.0f} 萬桶"
              + (f"（日均 {arrived / past_days:,.0f} 千桶/日）" if past_days else "")
-             + f"；下載日起 {NEAR_DAYS} 天 {transit / 10:,.0f} 萬桶，"
+             + f"；下載日起 {NEAR_DAYS} 天預排共 {transit / 10:,.0f} 萬桶（含未裝船），"
              f"更遠的 {beyond / 10:,.0f} 萬桶（多數還沒裝船，不全，僅供參考）。"
              "這種表另存一份快照，不進序列，在前台「赴華到港」頁看"]
     same = session.scalars(select(KplerArrivalSnapshot).where(
@@ -117,6 +120,9 @@ def is_arrival_batch(batch: ImportBatch) -> bool:
 
 def revert(session: Session, batch: ImportBatch, dry_run: bool) -> dict:
     """撤銷：這一批存的那份快照整份刪掉（快照之間互不覆蓋，不用恢復什麼）。回傳刪了多少格。"""
+    if session.scalar(select(KplerCargo.id).where(KplerCargo.batch_id == batch.id).limit(1)) is not None:
+        from . import cargo
+        return cargo.revert(session, batch, dry_run)
     ids = list(session.scalars(select(KplerArrivalSnapshot.id).where(KplerArrivalSnapshot.batch_id == batch.id)))
     cells = session.scalar(select(func.count()).select_from(KplerArrival).where(
         KplerArrival.snapshot_id.in_(ids))) if ids else 0
@@ -131,6 +137,8 @@ def revert(session: Session, batch: ImportBatch, dry_run: bool) -> dict:
 def purge(session: Session) -> int:
     """刪掉全部到港快照（crudelab purge-source kpler_xls 用）。回傳刪了幾份。"""
     n = session.scalar(select(func.count()).select_from(KplerArrivalSnapshot)) or 0
+    n += session.scalar(select(func.count(func.distinct(KplerCargo.batch_id)))) or 0
+    session.execute(delete(KplerCargo), execution_options={"synchronize_session": False})
     session.execute(delete(KplerArrival), execution_options={"synchronize_session": False})
     session.execute(delete(KplerArrivalSnapshot), execution_options={"synchronize_session": False})
     return int(n)
@@ -319,7 +327,7 @@ def _overview(session: Session, zone: str, snapshot: KplerArrivalSnapshot) -> di
     delivered, loaded = total(first, month_end, "delivered"), total(first, month_end, "loaded")
     start = max(first, snapshot.first_date)
     elapsed = max((min(as_of, month_end) - start).days, 0)
-    to_date = total(start, min(as_of, month_end), *everything)
+    to_date = total(start, min(as_of, month_end), "delivered")
     month = {"month": first.strftime("%Y-%m"), "days": n, "covered": covered,
              "delivered_kb": delivered, "loaded_kb": loaded,
              "planned_kb": total(first, month_end, "planned"), "forecast_kb": total(first, month_end, "forecast"),
@@ -333,11 +341,11 @@ def _overview(session: Session, zone: str, snapshot: KplerArrivalSnapshot) -> di
     while cursor >= snapshot.first_date and len(earlier) < 3:
         length = _month_days(cursor)
         earlier.append({"month": cursor.strftime("%Y-%m"),
-                        "kbd": total(cursor, cursor + timedelta(days=length), *everything) / length})
+                        "kbd": total(cursor, cursor + timedelta(days=length), "delivered") / length})
         cursor = (cursor - timedelta(days=1)).replace(day=1)
 
     def average(start: date, end: date) -> float | None:
-        return total(start, end, *everything) / (end - start).days if start >= snapshot.first_date else None
+        return total(start, end, "delivered") / (end - start).days if start >= snapshot.first_date else None
 
     weeks: list[dict] = []
     firm_to, broken = None, False                           # 基本定了的最後一周到哪天：到第一個不夠八成的周為止
@@ -359,6 +367,8 @@ def _overview(session: Session, zone: str, snapshot: KplerArrivalSnapshot) -> di
     downloads = session.scalar(select(func.count(func.distinct(KplerArrivalSnapshot.as_of))).where(
         KplerArrivalSnapshot.zone == zone, KplerArrivalSnapshot.split == snapshot.split)) or 0
     return {"split": snapshot.split, "split_name": _split_name(snapshot.split), "has_status": has_status,
+            "batch_id": snapshot.batch_id,
+            "status_kb": {kind: sum(slot.get(kind, 0.0) for slot in daily.values()) for kind in everything},
             "as_of": as_of.isoformat(), "downloaded": snapshot.downloaded,
             "first_date": snapshot.first_date.isoformat(), "last_date": snapshot.last_date.isoformat(),
             "daily": series, "month": month, "earlier_months": earlier,
@@ -395,7 +405,9 @@ def summary(session: Session, zone: str | None = None) -> dict:
     配套的庫存序列。"""
     available = zones(session)
     stocks = _stocks(session)
-    empty = {"past_days": PAST_DAYS, "weeks": WEEKS, "near_days": NEAR_DAYS, "stocks": stocks}
+    from . import cargo
+    empty = {"cargo": cargo.summary(session), "shandong": cargo.shandong(session),
+             "past_days": PAST_DAYS, "weeks": WEEKS, "near_days": NEAR_DAYS, "stocks": stocks}
     if not available:
         return {"zones": [], "zone": None, "overview": None, "splits": [], **empty}
     chosen = next((z for z in available if z["zone"] == zone), available[0])
@@ -428,6 +440,14 @@ def summary(session: Session, zone: str | None = None) -> dict:
     return {"zones": available, "zone": chosen["zone"], "overview": overview, "splits": splits, **empty}
 
 
-def read_stored(batch: ImportBatch) -> ArrivalFile | None:
-    from .connectors.kpler_arrivals import read
-    return read(Path(batch.stored_path), batch.filename)
+def read_stored(batch: ImportBatch) -> ArrivalFile | TradeFile | None:
+    import hashlib
+
+    from .connectors.kpler_arrivals import ArrivalFileError, read
+    path = Path(batch.stored_path)
+    try:
+        if hashlib.sha256(path.read_bytes()).hexdigest() != batch.sha256:
+            raise ArrivalFileError("快照內容和預覽不一致，請重新上傳")
+        return read(path, batch.filename)
+    except OSError:
+        raise ArrivalFileError("快照原文件無法讀取，請重新上傳") from None

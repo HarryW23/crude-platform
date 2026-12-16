@@ -58,6 +58,13 @@ def commit(batch_id: int, body: CommitRequest, session: Session = DB,
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
+@admin_router.get("/imports/templates/china_trades.xlsx")
+def cargo_template():
+    from ...connectors.china_trades import template
+    return Response(template(), media_type=XLSX,
+                    headers={"Content-Disposition": 'attachment; filename="china_trades.xlsx"'})
+
+
 @admin_router.get("/imports/templates/opec_production.xlsx")
 def opec_template(state: AppState = Depends(get_state)):
     """OPEC 月報產量的導入模板（從配置生成）。"""

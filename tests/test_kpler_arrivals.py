@@ -277,3 +277,28 @@ def test_purging_the_kpler_source_removes_arrival_snapshots_too(tmp_path, monkey
     with db.session_scope() as s:
         assert s.scalar(select(func.count()).select_from(KplerArrivalSnapshot)) == 0
         assert s.scalar(select(func.count()).select_from(KplerArrival)) == 0
+
+
+def test_date_gap_is_not_zero_arrivals(session, settings):
+    from openpyxl import load_workbook
+    book = load_workbook(io.BytesIO(STATUS))
+    book.active.delete_rows(26)
+    stream = io.BytesIO()
+    book.save(stream)
+    with pytest.raises(ImportFlowError, match="缺日期"):
+        _store(session, settings, stream.getvalue(), STATUS_NAME)
+
+
+def test_late_scheduled_is_not_delivered(session, settings):
+    data = table(["Delivered", "Scheduled"], {**{i: [9000, 1000] for i in range(-30, 0)}, 2: [0, 7000]})
+    _store(session, settings, data, STATUS_NAME)
+    overview = arrivals.summary(session)["overview"]
+    assert overview["month"]["to_date_kbd"] == overview["last7_kbd"] == overview["last30_kbd"] == 9000
+
+
+def test_shandong_windows_keep_unmapped_separate(session, settings):
+    data = table(["Rizhao", "Unknown", "Dalian"], {i: [2000, 5000, 1000] for i in range(-30, 15)})
+    _store(session, settings, data, STATUS_NAME.replace("trade status", "destination installation"))
+    windows = arrivals.summary(session)["shandong"]["supply"]["windows"]
+    assert [w["forecast"] for w in windows] == [False, False, True, True]
+    assert all(w["sd"] == 14000 and w["unmapped"] == 35000 and w["total"] == 56000 for w in windows)

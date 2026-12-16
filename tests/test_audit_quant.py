@@ -171,7 +171,8 @@ def test_an_archived_scenario_no_longer_breaks_projection_events_and_reports_h15
     event, row = _event_with_scenario(session, cfg)
     code = f"EVT_{event.id}"
     before = utcnow()
-    session.get(ScenarioRow, code).archived_at = utcnow()          # 直接寫庫：模擬修復之前歸檔的
+    # 兩次讀時鐘可能是同一微秒。明確區分歸檔前與歸檔時刻。
+    session.get(ScenarioRow, code).archived_at = before + timedelta(microseconds=1)
     session.commit()
 
     result = projection.compute(session, cfg, row.id)

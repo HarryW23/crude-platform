@@ -12,7 +12,7 @@
   主數據       unit / location / commodity / data_source / series / series_alias / parameter —— 配置文件的鏡像
   事實數據     import_batch / observation / observation_vintage / parameter_version
   外部數據     calendar_event / news_flash / external_call —— 金十財經日曆、快訊、調用記錄
-  船貨         kpler_arrival_snapshot / kpler_arrival —— Kpler 某個卸貨地按日的到港量（已到和在途），每次下載存一份
+  船貨         kpler_arrival_snapshot / kpler_arrival / kpler_cargo —— Kpler 日度到港及逐筆船貨快照
   判斷         scenario / adjustment / event / projection / projection_case / market_view —— 人的判斷，和數據分開存
   產出         report / backtest_run —— 生成時刻的快照
   帳號         user_account / user_session / login_failure
@@ -29,7 +29,7 @@
 有了記錄時間，就能還原任意時點當時看到的數據（as_of），回測時不會偷看到後來的修訂。
 ```
 
-共 36 張表。取值約束由 `src/crudelab/domain.py` 統一定義。
+共 37 張表。取值約束由 `src/crudelab/domain.py` 統一定義。
 
 ## adjustment
 
@@ -251,6 +251,32 @@ Kpler 到港表的一次下載：某個卸貨地、某種拆分方式、某個�
 | `created_at` | DATETIME | 否 |  | 記錄建立時間（UTC） |
 
 - 索引：zone, split, as_of
+
+## kpler_cargo
+
+赴華原油的逐筆分貨。按完整快照保存，每批同一 Cargo ID 只能出現一次。
+
+| 列 | 類型 | 可空 | 鍵 | 說明 |
+|---|---|---|---|---|
+| `id` | INTEGER | 否 | PK | 自增主鍵 |
+| `batch_id` | INTEGER | 否 | FK | → import_batch.id |
+| `captured` | DATETIME | 否 |  | 來源快照時間（UTC） |
+| `cargo_id` | VARCHAR(128) | 否 |  | 分貨後穩定識別碼 |
+| `vessel` | VARCHAR(128) | 否 |  | 最終一程船名 |
+| `imo` | VARCHAR(7) | 否 |  | 船舶 IMO 號，未知留空 |
+| `status` | VARCHAR(16) | 否 |  | Delivered、In Transit、Loading 或 Scheduled |
+| `barrels` | FLOAT | 否 |  | 該筆分貨桶數 |
+| `grade` | VARCHAR(128) | 否 |  | 油種 |
+| `quality` | VARCHAR(128) | 否 |  | 品質分類 |
+| `origin` | VARCHAR(128) | 否 |  | 來源國 |
+| `port` | VARCHAR(128) | 否 |  | 目的港 |
+| `terminal` | VARCHAR(128) | 否 |  | 卸貨碼頭 |
+| `destination_date` | DATE | 是 |  | 已到用目的地日期，其餘為 ETA |
+| `refinery` | VARCHAR(128) | 否 |  | 來源確認的煉廠，未知留空 |
+| `source_row` | INTEGER | 否 |  | 原表行號 |
+
+- 唯一：batch_id, cargo_id
+- 索引：captured, batch_id
 
 ## llm_call
 
