@@ -12,6 +12,11 @@
 不是美國的進口，混進來會悄悄錯，所以整個文件拒收並說明要怎麼下載。
 最後一期（這個月、這一周）還沒結束，數字不完整（裝貨還沒被跟蹤到），不讀。
 
+出口另收周度的（2026-12-16 加）：同一個頁面把粒度從 Monthly 切到 Weekly 再下一份，工作表名「World weekly exports…」，
+日期是那一周的周一。表頭前面加的是「kpler:exports_weekly:」，進周度的序列（KPLER_EXPW_*），和月度的分開：
+周度攤到每天再按月平均，和月度比平均不偏，但單月會差 1%–4%（一周跨兩個月切不準），所以月度仍以月度的表為準。
+剛過完的那一周 Kpler 還沒統計全（2026-12-15 的樣本裡全球合計只有前 13 周中位數的 85%），照樣讀入，頁面標「未齊」。
+
 另外收兩種周度的表，給前台「赴華到港」頁配套看（2026-12-15 加）：
   - 中國、伊朗的原油庫存（Oil Inventories，Locations 選 China 或 Iran，其餘和全球那張一樣）：
     表頭前面加的是「kpler:inventories:China:」，和全球的分開。
@@ -29,7 +34,9 @@ PREFIX = "kpler:"
 # Kpler 下載的工作表名：「區域 粒度 種類 (商品…」，例如 World monthly exports (Crude-Co…
 SHEET = re.compile(r"^(?P<zone>.+?)\s+(?P<granularity>daily|weekly|monthly|quarterly|yearly)\s+"
                    r"(?P<kind>exports|imports|inventories|flows)\b", re.I)
-GRANULARITY = {"exports": "monthly", "imports": "monthly", "inventories": "weekly"}    # 序列是什麼頻率
+# 每種表收哪些粒度。出口月度、周度都收（各進各的序列，2026-12-16 加周度）：月度是定論，周度看最近幾周的趨勢
+GRANULARITY = {"exports": ("monthly", "weekly"), "imports": ("monthly",), "inventories": ("weekly",)}
+TOTAL = "World total"         # 出口表另加一列全部國家的合計（含平台沒單獨設序列的小國和 Unknown），進「全球合計」序列
 SPLITS = {                    # 表的種類 → 文件名裡允許的拆分方式
     "exports": ("by_origin_country",),
     "imports": ("by_destination_country", "by_destination_continent"),
@@ -41,7 +48,7 @@ ON_WATER_ORIGINS = {"iran": "Iran"}      # 文件名裡的「from_xxx」→ 表�
 HOW_ON_WATER = ("Cargo → Fleet metrics：Origins 選 Iran，Products 選 Crude/Co，Metric 選 Commodities on water，"
                 "Split 選 Total，粒度 W，單位 Kb，下載 Excel，文件名不要改")
 HOW = {
-    "exports": "Flows → Crude → Exports，按 Origin（裝貨國）的 Country 拆分",
+    "exports": "Flows → Crude → Exports，按 Origin（裝貨國）的 Country 拆分（粒度 Monthly 和 Weekly 各下一份）",
     "imports": "Flows → Crude → Imports，按 Destination（卸貨國）的 Country 或 Continent 拆分",
     "inventories": "Inventories → Crude，勾選含海上（commodities on water），按 onshore/offshore status 拆分",
 }
@@ -107,8 +114,8 @@ def adapt(path: Path, grids: dict[str, list[list]], today: date | None = None) -
                                  "見 docs/kpler數據獲取流程.txt 第八節）")
         if kind not in GRANULARITY:
             raise KplerFileError(f"Kpler 的表「{title}」不是平台要的出口、進口或庫存表。這個文件沒有導入")
-        if granularity != GRANULARITY[kind]:
-            want = "Monthly（月度）" if GRANULARITY[kind] == "monthly" else "Weekly（周度）"
+        if granularity not in GRANULARITY[kind]:
+            want = " 或 ".join({"monthly": "Monthly（月度）", "weekly": "Weekly（周度）"}[g] for g in GRANULARITY[kind])
             raise KplerFileError(f"Kpler 的表「{title}」是 {granularity}：{kind} 要選 {want} 下載。這個文件沒有導入")
         if kind in ("exports", "imports") and "crude" not in name:
             raise KplerFileError(f"Kpler 的表「{title}」：文件名裡看不出是原油（Crude）。平台目前只收原油的流量，"
@@ -118,6 +125,15 @@ def adapt(path: Path, grids: dict[str, list[list]], today: date | None = None) -
                                  f"平台要的是 {HOW[kind]}。這個文件沒有導入")
         header = grid[0]
         tag = f"{kind}:{zone.title()}" if local else kind
+        if kind == "exports" and granularity == "weekly":
+            tag = "exports_weekly"
+        if kind == "exports":                  # 全球合計：把每一行所有國家加起來，放在最後一列
+            from .excel import parse_number
+            width = len(header)
+            for row in grid[1:]:
+                cells = [parse_number(c) for c in row[1:width]]
+                row[width:] = [sum(c for c in cells if c is not None)] if any(c is not None for c in cells) else [None]
+            header = [*header, TOTAL]
         grid[0] = [header[0]] + [f"{PREFIX}{tag}:{str(h).strip()}" if h not in (None, "") else h for h in header[1:]]
         kept = [grid[0]]
         dropped = []

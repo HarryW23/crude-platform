@@ -5,6 +5,7 @@
 //   季節性                   當前值 --series-1；歷史區間與均值用中性灰（它們是背景參照，不是另一個類別）
 //   散點                     歷史樣本中性灰，最新一點 --series-2，擬合線 --series-1
 //   期貨曲線                 今天 --series-1 實線；1 周前 --series-2 虛線；1 個月前中性灰點線
+//   月度柱加周度線           月度柱中性灰（背景，定論）；4 周平均 --series-1 線；最新未齊的一周 --series-2 空心圓
 //   到港柱                   已到 --series-1 實心；已裝船在途同色斜紋（和 Kpler 圖上一樣）；排期未裝中性灰斜紋；7 天平均 --series-2 線
 // 數值一律同時用文字或提示標出，不只靠顏色區分。
 import { esc, num } from "./ui.js";
@@ -216,6 +217,44 @@ export function arrivalBars(bars, { height = 260 } = {}) {
         ${firstAhead > 0 ? `<line x1="${L + slot * firstAhead}" x2="${L + slot * firstAhead}" y1="${T - 12}" y2="${H - B}" stroke="var(--axis)" stroke-dasharray="3 3"/>
           <text x="${L + slot * firstAhead + 5}" y="${T - 3}">${esc(bars[firstAhead].date.slice(5))} 起還沒到</text>` : ""}
         <path d="${line}" fill="none" stroke="var(--series-2)" stroke-width="2"/>
+        <line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--axis)"/></svg>`;
+  });
+}
+
+// ------------------------------ 月度柱加周度線（全球出口） ------------------------------
+// monthly: [{date（當月 1 日）, value}] 畫成柱（定論）；rolling: [{date（那一周的周一）, value}] 是 4 周平均，畫成線；
+// latest: {date, value} 是最新一周，還沒統計全，畫成空心圓。橫軸按日期，從 0 起（柱子不從 0 起會誇大變化）。
+export function monthWeekChart(monthly, rolling, latest, { unit = "千桶/日", height = 240, months = 24 } = {}) {
+  const bars = monthly.slice(-months);
+  if (!bars.length && rolling.length < 2) return empty("數據點不足，無法畫圖。");
+  const day = (iso) => Date.parse(iso + "T00:00:00Z") / 86400000;
+  const nextMonth = (iso) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() + 1); return d.getTime() / 86400000; };
+  const t0 = bars.length ? day(bars[0].date) : day(rolling[0].date);
+  const line = rolling.filter((p) => day(p.date) >= t0);
+  const t1 = Math.max(bars.length ? nextMonth(bars.at(-1).date) : 0, line.length ? day(line.at(-1).date) + 7 : 0,
+    latest ? day(latest.date) + 7 : 0);
+  return responsive((box, W) => {
+    const H = height, L = 66, R = 14, T = 14, B = 26;
+    const hi = Math.max(...bars.map((b) => b.value), ...line.map((p) => p.value), latest?.value ?? 0, 1) * 1.08;
+    const x = (t) => L + (W - L - R) * (t - t0) / (t1 - t0);
+    const y = (v) => T + (H - T - B) * (1 - v / hi);
+    const mid = (p) => x(day(p.date) + 3.5);                       // 一周畫在周中
+    const path = line.map((p, i) => `${i ? "L" : "M"}${mid(p).toFixed(1)},${y(p.value).toFixed(1)}`).join("");
+    const years = bars.filter((b) => b.date.slice(5, 7) === "01");
+    box.innerHTML = `<div class="legend"><span><i style="background:var(--neutral-bar)"></i>月度（定論）</span>
+        <span><i style="background:var(--series-1);height:2px;vertical-align:3px"></i>近 4 周平均</span>
+        ${latest ? '<span><i style="background:transparent;border:2px solid var(--series-2);border-radius:50%;width:8px;height:8px"></i>最新一周（未齊）</span>' : ""}
+        <span>${esc(unit)}</span></div>
+      <svg width="${W}" height="${H}" role="img" aria-label="月度和周度出口">
+        ${ticks(0, hi).map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--hairline)"/>
+          <text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${num(v, 0)}</text>`).join("")}
+        ${bars.map((b) => { const x0 = x(day(b.date)), x1 = x(nextMonth(b.date));
+          return `<g><title>${esc(b.date.slice(0, 7))}　月度 ${num(b.value, 0)}</title>
+            <rect x="${x0 + 1}" y="${y(b.value)}" width="${Math.max(x1 - x0 - 2, 1)}" height="${Math.max(y(0) - y(b.value), 0)}" fill="var(--neutral-bar)" opacity="0.55"/></g>`; }).join("")}
+        ${years.map((b) => `<text x="${x(day(b.date))}" y="${H - 7}">${esc(b.date.slice(0, 4))}</text>`).join("")}
+        <path d="${path}" fill="none" stroke="var(--series-1)" stroke-width="2"/>
+        ${line.map((p) => `<circle cx="${mid(p)}" cy="${y(p.value)}" r="5" fill="transparent"><title>${esc(p.date)} 那一周為止的 4 周平均 ${num(p.value, 0)}</title></circle>`).join("")}
+        ${latest ? `<circle cx="${mid(latest)}" cy="${y(latest.value)}" r="4" fill="var(--panel, #fff)" stroke="var(--series-2)" stroke-width="2"><title>${esc(latest.date)} 那一周 ${num(latest.value, 0)}（未齊，會上修）</title></circle>` : ""}
         <line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--axis)"/></svg>`;
   });
 }

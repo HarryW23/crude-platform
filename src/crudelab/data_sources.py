@@ -92,7 +92,8 @@ def render(cfg: Config) -> str:
     w(f"| 每個工作日 | 導出「山東到岸原油」「其他日度」兩個模板 | 鋼聯數據終端 | [鋼聯](#鋼聯數據終端)，"
       f"{g['A']} + {g['B']} 條 |")
     w(f"| 每周（周四之後） | 導出「周度」模板 | 鋼聯數據終端 | [鋼聯](#鋼聯數據終端)，{g['C']} 條 |")
-    w(f"| 每周，最好每天 | 下載出口、進口（國家）、進口（大洲）、庫存四張圖 | Kpler 網頁終端 | [Kpler](#kpler)，"
+    w(f"| 每周一（赴華到港周四再補一次） | 下載出口（月度、周度各一份）、進口（國家）、進口（大洲）、庫存，"
+      f"加赴華到港五份、中國庫存、伊朗水上原油 | Kpler 網頁終端 | [Kpler](#kpler)，"
       f"{n['kpler']} 條 |")
     w(f"| 每月下旬 | 導出「月度」模板 | 鋼聯數據終端 | [鋼聯](#鋼聯數據終端)，{g['D']} 條 |")
     w(f"| 每月中旬 | 下載 OPEC 月報 PDF 上傳 | opec.org | [OPEC 月報](#opec-月報)，{n['momr']} 條 |")
@@ -186,22 +187,26 @@ def render(cfg: Config) -> str:
 
     # ------------------------------ Kpler ------------------------------
     w("## Kpler\n")
-    w("**怎麼拿**：在 Kpler 網頁終端（terminal.kpler.com）把下面四張圖下載成 Excel，**文件名不要改**"
+    w("**怎麼拿**：在 Kpler 網頁終端（terminal.kpler.com）把下面五張圖下載成 Excel，**文件名不要改**"
       "（平台靠它認拆分方式），原樣放進 `data/inbox/` 或在後台上傳（數據源選「Kpler（終端下載）」）。"
       "Flows 頁上方的 Actual / Predictive 開關固定選 **Actual**（選 Predictive 會多出未來的月份，"
       "最近幾個月的數也可能不同，和庫裡的歷史不是一個口徑；平台從文件上認不出來）。"
       "逐步操作見 `docs/kpler數據獲取流程.txt`。\n")
-    w("**多久一次**：流量是月度的、庫存是周度的，但 Kpler 會隨貨物卸完修訂前幾期，所以盡量每天、至少每周導一次。"
+    w("**多久一次**：每周一全部下一遍，周四只補赴華到港五份。月度的表也每周下：Kpler 會隨貨物卸完修訂前幾期，"
+      "平台每次導入單獨存一期。後台「數據導入」頁的「Kpler 下載清單」列着每一份上次哪天導入、現在該不該下。"
       "還沒結束的這個月、這一周平台不讀。\n")
     w("| 下載 | 在終端裡怎麼選 | 拿到什麼 |")
     w("|---|---|---|")
-    kp: dict[str, list[SeriesDef]] = {"EXP": [], "IMP": [], "STK": []}
+    kp: dict[str, list[SeriesDef]] = {"EXP": [], "EXPW": [], "IMP": [], "STK": []}
     for s in by["kpler"]:
-        kp["EXP" if "_EXP_" in s.code else "IMP" if "_IMP_" in s.code else "STK"].append(s)
+        kp["EXP" if "_EXP_" in s.code else "EXPW" if "_EXPW_" in s.code
+           else "IMP" if "_IMP_" in s.code else "STK"].append(s)
     listed = lambda rows: "、".join(s.name_zh for s in rows)  # noqa: E731
     europe = [s for s in kp["IMP"] if "EUROPE" in s.code]
     countries = [s for s in kp["IMP"] if "EUROPE" not in s.code]
     w(f"| 出口 | Flows → Crude → Exports → Monthly → kbd → 按 Origin 的 Country 拆分 | {listed(kp['EXP'])} |")
+    w(f"| 出口（周度） | 同上，只把粒度改成 Weekly 再下一次（下完改回 Monthly） | 和月度同樣的 {len(kp['EXPW'])} 條，"
+      "另存一組周度序列（代碼 `KPLER_EXPW_…`） |")
     w("| 進口（國家） | Flows → Crude → Imports → Monthly → kbd → 按 **Destination** 的 Country 拆分 | "
       f"{listed(countries)} |")
     w(f"| 進口（大洲） | 同上，按 **Destination** 的 Continent 拆分 | {listed(europe)} |")
@@ -209,11 +214,14 @@ def render(cfg: Config) -> str:
       f"{listed(kp['STK'])} |")
     w("")
     w("進口一定按卸貨國（Destination）拆分；按來源國（Origin）拆分的進口表會被拒收。\n")
+    w("**全球出口（前台同名頁面）**：月度和周度的出口放在一起看，每個國家三個數：上個完整月（月度文件）、"
+      "近 4 周平均（周度文件，不含最新一周）、最新一周（未齊，事後多半上修）。全球合計是平台把表裡全部國家加起來的。"
+      "不進指標和信號。怎麼讀見 `docs/kpler數據獲取流程.txt` 第九節。\n")
     w("**赴華到港（前台同名頁面）**：Cargo → Flows，To 選 China、From 留空、Imports、Crude/Co、**Predictive**、"
       "粒度 D（按日）、日期 3 months、單位 kbd、Include intra-country flows 關着，"
       "Split 分別選 Trade status（船貨狀態）、"
       "Crude quality（品質）、Grades（油種）、Origin countries（來源國）、Destination installations（卸貨碼頭），"
-      "一周兩次各下載一份，文件名不要改，和上面四個文件一樣上傳或放進收件夾。每次下載另存一份快照，不進指標。"
+      "一周兩次各下載一份，文件名不要改，和上面幾個文件一樣上傳或放進收件夾。每次下載另存一份快照，不進指標。"
       "下完把 Predictive 切回 Actual。配套每周各下一份：Oil Inventories 的 Locations 改成 China（下完改回 World），"
       "和 Cargo → Fleet metrics 的 Origins 選 Iran、Metric 選 Commodities on water；這兩份進序列。"
       "逐步操作見 `docs/kpler數據獲取流程.txt` 第八節。\n")

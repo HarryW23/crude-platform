@@ -55,12 +55,16 @@ def values(session, code):
 def test_exports_download_imports_as_is_without_the_unfinished_month(session, settings):
     preview = preview_file(session, settings, EXPORTS, EXPORTS_NAME, "kpler_xls")
     sheet = preview["sheets"][0]
-    assert {c["series_code"]: c["n_values"] for c in sheet["columns"]} == {"KPLER_EXP_SAUDI": 3, "KPLER_EXP_RUSSIA": 3}
+    assert {c["series_code"]: c["n_values"] for c in sheet["columns"]} == {
+        "KPLER_EXP_SAUDI": 3, "KPLER_EXP_RUSSIA": 3, "KPLER_EXP_WORLD": 3}        # 最後一列是平台加的全球合計
     assert "另有 1 列（國家 / 分類）平台裡沒有對應的序列，跳過" in sheet["note"]     # Senegal 量小沒設序列
     assert any(f"{THIS_MONTH} 是這個月，還沒結束" in w for w in preview["warnings"])
     commit_batch(session, preview["batch_id"])
     assert values(session, "KPLER_EXP_SAUDI") == {"2026-07-01": 4562.0, "2026-08-01": 2448.2, "2026-09-01": 6700.4}
     assert values(session, "CRUDE_PROD_SAUDI") == {}                           # 不會對到 OPEC 月報的沙特產量
+    # 全球合計含平台沒單獨設序列的國家（Senegal）
+    assert values(session, "KPLER_EXP_WORLD") == {"2026-07-01": 11560.0, "2026-08-01": 9354.3,
+                                                   "2026-09-01": pytest.approx(13579.4)}
 
 
 def test_weekly_inventories_use_iso_weeks(session, settings):
@@ -158,10 +162,11 @@ def test_downloads_with_the_wrong_filters_are_refused(session, settings):
         preview_file(session, settings, china, "China_monthly_imports_Crude_Co_by_origin_country.xlsx", "kpler_xls")
     with pytest.raises(ImportFlowError, match="區域是 China"):            # 數據源選錯了也一樣攔下
         preview_file(session, settings, china, "China_monthly_imports_Crude_Co_by_origin_country.xlsx", "reuters_xls")
-    weekly = kpler_file("World weekly exports (Crude-Co by origin country)", ["Saudi Arabia"],
+    weekly = kpler_file("World weekly imports (Crude-Co by destination country)", ["China"],
                         [["2026-W40", 6700.0], ["2026-W41", 6800.0]])
-    with pytest.raises(ImportFlowError, match="是 weekly：exports 要選 Monthly"):
-        preview_file(session, settings, weekly, "World_weekly_exports_Crude_Co_by_origin_country.xlsx", "kpler_xls")
+    with pytest.raises(ImportFlowError, match="是 weekly：imports 要選 Monthly"):
+        preview_file(session, settings, weekly, "World_weekly_imports_Crude_Co_by_destination_country.xlsx",
+                     "kpler_xls")
     with pytest.raises(ImportFlowError, match="數據源要選「Kpler（終端下載）」"):
         preview_file(session, settings, EXPORTS, EXPORTS_NAME, "reuters_xls")
     with pytest.raises(ImportFlowError, match="不是 Kpler 終端下載的表"):
@@ -227,3 +232,70 @@ def test_iranian_crude_on_water_from_fleet_metrics(session, settings):
                   "Weekly Commodities on water from Iran Crude_Co, by destination installation - 2026-12-15.xlsx"):
         with pytest.raises(ImportFlowError, match="只收伊朗原油在水上的合計"):
             preview_file(session, settings, content, wrong, "auto")
+
+
+
+def test_weekly_exports_go_to_their_own_series(session, settings):
+    """周度的出口表（同一個頁面粒度選 Weekly）：進周度的序列，不碰月度的；日期是那一周的周一；這一周的不讀。"""
+    monday = TODAY - timedelta(days=TODAY.weekday())
+    rows = [[(monday - timedelta(weeks=k)).isoformat(), 6000.0 + k, 5000.0, 100.0] for k in (3, 2, 1, 0)]
+    content = kpler_file("World weekly exports (Crude-Co, by origin country)",
+                         ["Saudi Arabia", "Russian Federation", "Senegal"], rows)
+    name = "World weekly exports Crude_Co, by origin country - 2026-12-15 18h55.xlsx"
+    preview = preview_file(session, settings, content, name, "auto")
+    assert {c["series_code"] for c in preview["sheets"][0]["columns"]} == {
+        "KPLER_EXPW_SAUDI", "KPLER_EXPW_RUSSIA", "KPLER_EXPW_WORLD"}
+    assert any("是這一周，還沒結束" in w for w in preview["warnings"])
+    commit_batch(session, preview["batch_id"])
+    week = timedelta(weeks=1)
+    assert values(session, "KPLER_EXPW_SAUDI") == {
+        str(monday - 3 * week): 6003.0, str(monday - 2 * week): 6002.0, str(monday - week): 6001.0}
+    assert values(session, "KPLER_EXPW_WORLD")[str(monday - week)] == 11101.0
+    assert values(session, "KPLER_EXP_SAUDI") == {}
+
+
+def test_export_page_keeps_the_unfinished_week_out_of_the_average(session, settings, client):
+    """全球出口頁：月度取上一個完整月；近 4 周不含最新那一周（還沒統計全）；最新一周單獨給；按地區小計。"""
+    from crudelab import export_flows
+    monday = TODAY - timedelta(days=TODAY.weekday())
+    # 60 周：沙特每周 6000，最新一周只統計到 4000；科威特一周有一周沒有（噪音大）
+    rows = [[(monday - timedelta(weeks=k)).isoformat(), 4000.0 if k == 1 else 6000.0, 2000.0 if k % 2 else 0.0, 500.0]
+            for k in range(60, 0, -1)]
+    weekly = kpler_file("World weekly exports (Crude-Co, by origin country)",
+                        ["Saudi Arabia", "Kuwait", "Senegal"], rows)
+    commit_batch(session, preview_file(
+        session, settings, weekly, "World weekly exports Crude_Co, by origin country - 2026-12-15 18h55.xlsx",
+        "auto")["batch_id"])
+    commit_batch(session, preview_file(session, settings, EXPORTS, EXPORTS_NAME, "auto")["batch_id"])
+    session.commit()
+    data = client.get("/api/export-flows").json()
+    assert data["has_monthly"] and data["has_weekly"] and data["average_weeks"] == export_flows.AVERAGE_WEEKS == 4
+    middle_east = next(g for g in data["regions"] if g["name"] == "中東")
+    saudi, kuwait = (next(r for r in middle_east["rows"] if r["key"] == key) for key in ("SAUDI", "KUWAIT"))
+    assert (saudi["month"], saudi["month_date"]) == (6700.4, "2026-09-01")
+    assert (saudi["four"], saudi["latest"]) == (6000.0, 4000.0)                # 4000 那一周沒有拉低平均
+    assert saudi["latest_date"] == str(monday - timedelta(weeks=1))
+    assert saudi["four_to"] == str(monday - timedelta(weeks=2)) and saudi["four_year_ago"] == 6000.0
+    assert not saudi["noisy"] and kuwait["noisy"] and kuwait["month"] is None  # 科威特沒有月度：格子是空的
+    assert middle_east["total"]["four"] == 7000.0 and middle_east["total"]["month"] == 6700.4
+    assert data["world"]["name"] == "全球合計" and data["world"]["four"] == 7500.0       # 含沒單獨設序列的 Senegal
+    assert [g["name"] for g in data["regions"]] == ["中東", "俄羅斯"]          # 俄羅斯只有月度那份裡有
+
+
+def test_download_checklist_goes_by_import_history(session, settings, admin):
+    """後台的 Kpler 下載清單：按導入記錄裡的文件名認上次哪天導入的；沒導入過的、過了節奏的標「該下了」。"""
+    from datetime import datetime
+
+    from crudelab import kpler_checklist
+    from crudelab.models import ImportBatch
+    batch = preview_file(session, settings, EXPORTS, "World monthly exports (Crude_Co, by origin country) — x.xlsx",
+                         "auto")["batch_id"]
+    commit_batch(session, batch)
+    session.commit()
+    rows = {r["key"]: r for r in admin.get("/api/imports/kpler-checklist").json()}
+    assert len(rows) == 12 and not rows["exports_monthly"]["due"] and rows["exports_monthly"]["age_days"] < 1
+    assert rows["exports_weekly"]["due"] and rows["exports_weekly"]["last_imported"] is None
+    assert rows["arrivals_status"]["rhythm"] == "每周一、周四" and rows["exports_monthly"]["rhythm"] == "每周一"
+    at = session.get(ImportBatch, batch).created_at
+    later = {r["key"]: r for r in kpler_checklist.checklist(session, now=at + timedelta(days=8))}
+    assert later["exports_monthly"]["due"] and isinstance(at, datetime)

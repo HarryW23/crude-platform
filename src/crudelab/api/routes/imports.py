@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ... import kpler_checklist
 from ...import_revert import revert_batch
 from ...imports import ImportFlowError, ImportHoldError, commit_batch, preview_file
 from ...ingest import IngestError
@@ -82,3 +83,9 @@ def list_imports(session: Session = DB):
     return [{"id": b.id, "filename": b.filename, "source_code": b.source_code, "created_at": b.created_at,
              "created_by": b.created_by, "stats": b.stats, "status": b.status, "reverted_at": b.reverted_at,
              "reverted_by": b.reverted_by} for b in rows]
+
+
+@admin_router.get("/imports/kpler-checklist")
+def kpler_download_checklist(session: Session = DB):
+    """Kpler 下載清單：每份要下的文件上次哪天導入的（按導入記錄裡的文件名認）、該不該下、在哪下、怎麼選。"""
+    return kpler_checklist.checklist(session)

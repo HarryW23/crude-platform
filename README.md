@@ -626,11 +626,12 @@ IEA 月報後全部重算，和上傳順序無關。中間缺了哪一期報告�
 給操作人員的詳細步驟（每一步選什麼、下載後應該是什麼樣、常見錯誤）：`docs/kpler數據獲取流程.txt`。
 
 在 Kpler 網頁終端（terminal.kpler.com）把圖下載成 Excel，**原樣**上傳（文件名不要改，平台靠它認拆分方式），
-數據源選「Kpler（終端下載）」（或放進收件夾，按文件名自動認出）。Flows 頁上方的 Actual / Predictive 固定選 Actual。四個下載：
+數據源選「Kpler（終端下載）」（或放進收件夾，按文件名自動認出）。Flows 頁上方的 Actual / Predictive 固定選 Actual。五個下載：
 
 | 下載 | 怎麼選 | 對應的序列 |
 |---|---|---|
-| 出口 | Flows → 商品 Crude → Exports → Monthly → 單位 kbd → 按 Origin 的 Country 拆分 | 8 國原油出口（俄羅斯含哈薩克斯坦經 CPC 的量） |
+| 出口 | Flows → 商品 Crude → Exports → Monthly → 單位 kbd → 按 Origin 的 Country 拆分 | 34 國原油出口加全球合計（俄羅斯含哈薩克斯坦經 CPC 的量） |
+| 出口（周度） | 同上，只把粒度改成 Weekly 再下一次，下完改回 Monthly | 同樣的 35 條，另存一組周度序列 `KPLER_EXPW_…` |
 | 進口 | Flows → 商品 Crude → Imports → Monthly → 單位 kbd → 按 **Destination** 的 Country 拆分 | 5 國原油進口 |
 | 進口（大洲） | 同上，按 **Destination** 的 Continent 拆分 | 歐洲原油進口 |
 | 庫存 | Inventories → 商品 Crude → 勾選含海上（commodities on water）→ Weekly → 按 onshore/offshore status 拆分 | 全球庫存、陸上、在途、浮倉 |
@@ -639,7 +640,11 @@ IEA 月報後全部重算，和上傳順序無關。中間缺了哪一期報告�
   會被拒收並說明怎麼重新下載。
 - 還沒結束的這個月、這一周不讀（Kpler 的數字還不完整）；平台裡沒有序列的國家跳過，只記個數。要加國家在
   `config/master/series/kpler.yaml` 照現有的寫法加一條，別名用 Kpler 表頭裡的原名。
-- 流量月度、庫存周度，都按報告期保存：Kpler 會隨貨物卸完修訂前幾期，盡量每天導入。
+- 都按報告期保存：Kpler 會隨貨物卸完修訂前幾期。節奏是每周一全部下一遍、周四補赴華到港五份；
+  後台「數據導入」頁的「Kpler 下載清單」列着每一份上次哪天導入、現在該不該下。
+- **全球出口**（前台同名頁面）：每個國家三個數並排，上個完整月（月度文件，定論）、近 4 周平均（周度文件，不含最新一周）、
+  最新一周（未齊，只看方向）；按地區小計，全球合計是平台把表裡全部國家加起來的。不進指標和信號。
+  怎麼讀見 `docs/kpler數據獲取流程.txt` 第九節。
 - 以後開通 Kpler API，換成接口自動取，序列代碼不變。
 - **赴華到港**（前台同名頁面）：To 選 China、Imports、Crude/Co、**Predictive**、按日，Split 分別選 Trade status、
   Crude quality、Grades、Origin countries、Destination installations，一周兩次。每次下載另存一份快照（不進指標和信號）。
@@ -695,7 +700,7 @@ IEA 月報後全部重算，和上傳順序無關。中間缺了哪一期報告�
 | 每周 | EIA、CFTC 由定時任務自動取（需要 `EIA_API_KEY`）；看一眼前台總覽有沒有斷更提示 |
 | 每月中 | OPEC 月報 PDF 上傳（見「OPEC 月報」一節） |
 | IEA 月報發佈日 | 報告頁存成 HTML 上傳（見「IEA 月報」一節） |
-| 每天（至少每周） | Kpler 終端下載出口、進口、庫存三個 Excel，原樣上傳 |
+| 每周一（周四補赴華到港） | Kpler 終端下載出口（月度、周度）、進口、庫存等 Excel，原樣上傳；後台有下載清單 |
 | OPEC+ 開會後 | 後台參數頁給配額加一個新版本（生效日期） |
 | 導入預覽有「可能有錯價」 | 核對後寫進 `bad_days`（錯）或 `spikes.confirmed`（真行情），見「從路透取數」 |
 | 每季度 | `python lseg_export.py export --days 120` 順便寫出的 `_contracts.csv`，用 `crudelab verify-rolls` 核對換月規則 |
