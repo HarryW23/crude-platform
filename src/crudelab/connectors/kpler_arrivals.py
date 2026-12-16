@@ -154,6 +154,12 @@ def read(path: Path, filename: str, today: date | None = None) -> ArrivalFile | 
         raise ArrivalFileError(f"Kpler 的表「{title}」裡沒有數據。這個文件沒有導入")
     if len(set(days)) != len(days):
         raise ArrivalFileError(f"Kpler 的表「{title}」：有重複的日期。這個文件沒有導入")
+    gaps = sorted(set(min(days) + timedelta(days=i) for i in range((max(days) - min(days)).days + 1)) - set(days))
+    if gaps:
+        # 只看這一份文件裡面的日期連不連續（和隔幾天導一次無關）。缺的那天不能當成零到港：存進去就分不出是零還是缺
+        listed = "、".join(str(d) for d in gaps[:5]) + ("……" if len(gaps) > 5 else "")
+        raise ArrivalFileError(f"Kpler 的表「{title}」：中間缺 {len(gaps)} 天（{listed}），不能把缺的日子當成零到港。"
+                               "下載的表應該一天一行不斷開：重新下載一份，文件不要改。這個文件沒有導入")
     out = ArrivalFile(zone=zone, split=split, as_of=as_of, downloaded=f"{as_of} {hour:02d}:{minute:02d}",
                       first_date=min(days), last_date=max(days), keys=keys, points=points)
     if not out.first_date <= as_of <= out.last_date:

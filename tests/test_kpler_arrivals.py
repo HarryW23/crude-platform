@@ -279,18 +279,17 @@ def test_purging_the_kpler_source_removes_arrival_snapshots_too(tmp_path, monkey
         assert s.scalar(select(func.count()).select_from(KplerArrival)) == 0
 
 
-def test_date_gap_is_accepted(session, settings):
-    """中間少一天的表照收，那一天沒有到港量（2026-12-16 他定的：Codex 加的「缺天就拒收」撤回）。"""
+def test_date_gap_is_rejected(session, settings):
+    """文件中間少一天的整份拒收，提示裡寫明缺哪天（2026-12-16 他定的：不把缺的日子當成零到港）。"""
     from openpyxl import load_workbook
     book = load_workbook(io.BytesIO(STATUS))
-    missing = book.active.cell(row=26, column=1).value
+    missing = str(book.active.cell(row=26, column=1).value)[:10]
     book.active.delete_rows(26)
     stream = io.BytesIO()
     book.save(stream)
-    _store(session, settings, stream.getvalue(), STATUS_NAME)
-    daily = {d["date"]: d for d in arrivals.summary(session)["overview"]["daily"]}
-    day = daily[str(missing)[:10]]
-    assert day["delivered"] == day["loaded"] == day["planned"] == 0
+    with pytest.raises(ImportFlowError, match=f"中間缺 1 天（{missing}）"):
+        _store(session, settings, stream.getvalue(), STATUS_NAME)
+    assert arrivals.summary(session)["zones"] == []
 
 
 def test_past_days_count_every_status(session, settings):
