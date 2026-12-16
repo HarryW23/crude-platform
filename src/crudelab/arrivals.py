@@ -78,8 +78,6 @@ def describe(session: Session, parsed: ArrivalFile) -> tuple[dict, list[str]]:
     end = parsed.as_of + timedelta(days=NEAR_DAYS)
     past_days = (parsed.as_of - parsed.first_date).days
     arrived, transit, beyond = parsed.total(end=parsed.as_of), parsed.total(parsed.as_of, end), parsed.total(start=end)
-    if parsed.split == "trade_status":
-        arrived = sum(v for d, k, v in parsed.points if d < parsed.as_of and STATUS.get(k.lower()) == "delivered")
     info = {"zone": parsed.zone, "split": parsed.split, "split_name": parsed.split_name,
             "as_of": parsed.as_of.isoformat(), "downloaded": parsed.downloaded,
             "first_date": parsed.first_date.isoformat(), "last_date": parsed.last_date.isoformat(),
@@ -333,7 +331,7 @@ def _overview(session: Session, zone: str, snapshot: KplerArrivalSnapshot) -> di
     delivered, loaded = total(first, month_end, "delivered"), total(first, month_end, "loaded")
     start = max(first, snapshot.first_date)
     elapsed = max((min(as_of, month_end) - start).days, 0)
-    to_date = total(start, min(as_of, month_end), "delivered")
+    to_date = total(start, min(as_of, month_end), *everything)
     month = {"month": first.strftime("%Y-%m"), "days": n, "covered": covered,
              "delivered_kb": delivered, "loaded_kb": loaded,
              "planned_kb": total(first, month_end, "planned"), "forecast_kb": total(first, month_end, "forecast"),
@@ -347,11 +345,11 @@ def _overview(session: Session, zone: str, snapshot: KplerArrivalSnapshot) -> di
     while cursor >= snapshot.first_date and len(earlier) < 3:
         length = _month_days(cursor)
         earlier.append({"month": cursor.strftime("%Y-%m"),
-                        "kbd": total(cursor, cursor + timedelta(days=length), "delivered") / length})
+                        "kbd": total(cursor, cursor + timedelta(days=length), *everything) / length})
         cursor = (cursor - timedelta(days=1)).replace(day=1)
 
     def average(start: date, end: date) -> float | None:
-        return total(start, end, "delivered") / (end - start).days if start >= snapshot.first_date else None
+        return total(start, end, *everything) / (end - start).days if start >= snapshot.first_date else None
 
     weeks: list[dict] = []
     firm_to, broken = None, False                           # 基本定了的最後一周到哪天：到第一個不夠八成的周為止

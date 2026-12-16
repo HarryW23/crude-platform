@@ -154,8 +154,6 @@ def read(path: Path, filename: str, today: date | None = None) -> ArrivalFile | 
         raise ArrivalFileError(f"Kpler 的表「{title}」裡沒有數據。這個文件沒有導入")
     if len(set(days)) != len(days):
         raise ArrivalFileError(f"Kpler 的表「{title}」：有重複的日期。這個文件沒有導入")
-    if (max(days) - min(days)).days + 1 != len(days):
-        raise ArrivalFileError(f"Kpler 的表「{title}」中間缺日期，不能把缺失日當零到港，請重新下載完整日表")
     out = ArrivalFile(zone=zone, split=split, as_of=as_of, downloaded=f"{as_of} {hour:02d}:{minute:02d}",
                       first_date=min(days), last_date=max(days), keys=keys, points=points)
     if not out.first_date <= as_of <= out.last_date:

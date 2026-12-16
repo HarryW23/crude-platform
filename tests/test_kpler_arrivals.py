@@ -279,21 +279,26 @@ def test_purging_the_kpler_source_removes_arrival_snapshots_too(tmp_path, monkey
         assert s.scalar(select(func.count()).select_from(KplerArrival)) == 0
 
 
-def test_date_gap_is_not_zero_arrivals(session, settings):
+def test_date_gap_is_accepted(session, settings):
+    """中間少一天的表照收，那一天沒有到港量（2026-12-16 他定的：Codex 加的「缺天就拒收」撤回）。"""
     from openpyxl import load_workbook
     book = load_workbook(io.BytesIO(STATUS))
+    missing = book.active.cell(row=26, column=1).value
     book.active.delete_rows(26)
     stream = io.BytesIO()
     book.save(stream)
-    with pytest.raises(ImportFlowError, match="缺日期"):
-        _store(session, settings, stream.getvalue(), STATUS_NAME)
+    _store(session, settings, stream.getvalue(), STATUS_NAME)
+    daily = {d["date"]: d for d in arrivals.summary(session)["overview"]["daily"]}
+    day = daily[str(missing)[:10]]
+    assert day["delivered"] == day["loaded"] == day["planned"] == 0
 
 
-def test_late_scheduled_is_not_delivered(session, settings):
+def test_past_days_count_every_status(session, settings):
+    """下載日之前的日子，各種狀態都算進「已到」的日均（2026-12-16 他定的：Codex 改的「只算 Delivered」撤回）。"""
     data = table(["Delivered", "Scheduled"], {**{i: [9000, 1000] for i in range(-30, 0)}, 2: [0, 7000]})
     _store(session, settings, data, STATUS_NAME)
     overview = arrivals.summary(session)["overview"]
-    assert overview["month"]["to_date_kbd"] == overview["last7_kbd"] == overview["last30_kbd"] == 9000
+    assert overview["month"]["to_date_kbd"] == overview["last7_kbd"] == overview["last30_kbd"] == 10000
 
 
 def test_shandong_windows_keep_unmapped_separate(session, settings):
