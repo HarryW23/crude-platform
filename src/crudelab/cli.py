@@ -782,6 +782,9 @@ def cmd_backup(args) -> int:
         if backup.same_disk(settings, cfg):
             print("注意：備份和數據在同一塊磁盤上，防不了硬盤損壞。正式使用時把 config/backup.yaml 的 directory "
                   "指到另一塊硬盤、NAS 或雲同步文件夾")
+        if made.get("raw_damaged"):
+            print(f"注意：data/raw 裡有 {len(made['raw_damaged'])} 個原始文件已損壞（內容和文件名裡的校驗碼對不上），"
+                  f"例如 {made['raw_damaged'][0]}；備份裡保留的是之前完好的那份")
         if made.get("raw_files"):
             print(f"原始文件 {made['raw_files']} 個不在這個包裡，在 {backup.directory(settings, cfg) / backup.RAW_STORE} 只存一份："
                   "搬備份時要把整個備份目錄一起搬")

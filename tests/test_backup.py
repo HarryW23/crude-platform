@@ -1,4 +1,5 @@
 """備份與恢復：內容、校驗、篡改檢測、恢復往返、安全檢查、保留策略、定時任務、接口。"""
+import hashlib
 import io
 import json
 import os
@@ -82,16 +83,18 @@ def test_raw_files_are_stored_once_and_only_new_ones_are_added(loaded, settings,
     store = folder / backup.RAW_STORE
     stamps = {p: p.stat().st_mtime_ns for p in store.rglob("*") if p.is_file()}
     assert stamps and not list(store.rglob("*.partial"))
-    added = settings.data_dir / "raw" / "zz" / "0123456789abcdef_report.pdf"
+    content = os.urandom(200_000)                                         # 壓不小的內容，像 PDF
+    digest = hashlib.sha256(content).hexdigest()
+    added = settings.data_dir / "raw" / digest[:2] / f"{digest[:16]}_report.pdf"
     added.parent.mkdir(parents=True, exist_ok=True)
-    added.write_bytes(os.urandom(200_000))                                # 壓不小的內容，像 PDF
+    added.write_bytes(content)
     second = backup.create(settings, cfg, "manual", now=datetime(2026, 12, 2, tzinfo=UTC))
     assert {p: p.stat().st_mtime_ns for p in stamps} == stamps             # 已經有的沒有被重抄
-    assert (store / "zz" / added.name).read_bytes() == added.read_bytes()
+    assert (store / digest[:2] / added.name).read_bytes() == content and second["raw_damaged"] == []
     assert second["raw_files"] == first["raw_files"] + 1
     assert second["size"] < first["size"] + 50_000                         # 新增的 200 KB 沒有進每天的包
     older = backup.read_manifest(folder / first["name"])                   # 舊的那份只認它自己當時的原始文件
-    assert "data/raw/zz/" + added.name not in [e["path"] for e in older["raw_store"]]
+    assert f"data/raw/{digest[:2]}/{added.name}" not in [e["path"] for e in older["raw_store"]]
     assert backup.verify(folder / first["name"])["raw_files"] == first["raw_files"]
 
 
@@ -111,6 +114,22 @@ def test_damaged_raw_store_is_detected_and_repaired(loaded, settings, cfg):
         backup.verify(path)
     backup.create(settings, cfg, "manual", now=datetime(2026, 12, 2, tzinfo=UTC))   # 下一次備份把它補回來
     assert victim.read_bytes() == good and backup.verify(path)["ok"]
+
+
+def test_damaged_original_never_overwrites_the_good_stored_copy(loaded, settings, cfg):
+    folder = backup.directory(settings, cfg)
+    backup.create(settings, cfg, "manual", now=datetime(2026, 12, 1, tzinfo=UTC))
+    original = next(p for p in (settings.data_dir / "raw").rglob("*") if p.is_file())
+    good = original.read_bytes()
+    stored = folder / backup.RAW_STORE / original.relative_to(settings.data_dir / "raw")
+    original.write_bytes(good[:-1] + bytes([good[-1] ^ 1]))                # data/raw 裡的原件壞了
+    made = backup.create(settings, cfg, "manual", now=datetime(2026, 12, 2, tzinfo=UTC))
+    assert made["raw_damaged"] == [original.name] and stored.read_bytes() == good
+    result = jobs.run_now(cfg, settings, "BACKUP_DAILY")
+    assert result["status"] == "ok" and "1 個原始文件已損壞" in result["message"]
+    loaded.close()
+    backup.restore(settings, cfg, folder / made["name"])                   # 恢復把完好的那份放回去
+    assert original.read_bytes() == good
 
 
 def test_restore_with_force_skips_missing_raw_files(loaded, settings, cfg):

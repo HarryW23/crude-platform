@@ -217,6 +217,10 @@ def _backup(session: Session, cfg: Config, settings: Settings, job: JobDef) -> R
     message = f"已備份並校驗：{made['name']}（{made['size'] / 1e6:.1f} MB）"
     if removed:
         message += f"；按保留策略清理了 {len(removed)} 份舊備份"
+    if made.get("raw_damaged"):
+        message += (f"。注意：data/raw 裡有 {len(made['raw_damaged'])} 個原始文件已損壞"
+                    "（內容和文件名裡的校驗碼對不上），"
+                    f"例如 {made['raw_damaged'][0]}；備份裡保留的是之前完好的那份")
     if backup.same_disk(settings, cfg):
         message += "。注意：備份和數據在同一塊磁盤上，防不了硬盤損壞（見 backup.yaml）"
     return "ok", message, {"backup": made["name"], "size": made["size"], "removed": removed}

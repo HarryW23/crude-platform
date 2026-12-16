@@ -72,6 +72,7 @@ DB_SQLITE, DB_PG = "database/crudelab.sqlite", "database/postgres.dump"
 ROOTS = ("config/", "data/", "database/")
 RAW_PREFIX = "data/raw/"
 RAW_STORE = "raw-store"
+RAW_NAME = re.compile(r"^([0-9a-f]{16})_")
 SECRET_LIKE = re.compile(r"(^secrets|\.env$|^\.env|\.pem$|\.key$|\.p12$|\.pfx$|^id_rsa|^credentials.*\.json$)", re.I)
 CHUNK = 1 << 20
 log = logging.getLogger("crudelab.backup")
@@ -299,16 +300,31 @@ def _store_path(folder: Path, arc: str) -> Path:
     return folder / RAW_STORE / _safe(arc).relative_to(RAW_PREFIX)
 
 
-def _sync_raw(files: list[tuple[Path, str]], folder: Path) -> list[dict]:
-    """讓 raw-store/ 裡有這些原始文件各一份，回清單條目。已經有且內容一樣的不動；沒有的、內容不對的（抄到一半、
-    盤上壞了）重抄。抄完再讀一遍核對，確保清單記的是原件的校驗碼，而庫裡那份確實和它一樣。"""
+def _matches_name(name: str, digest: str) -> bool | None:
+    """原始文件的名字以內容 SHA-256 的前 16 位開頭（imports 存的時候起的）：內容還是不是當初那份。
+    名字不是這個樣子時回 None。"""
+    m = RAW_NAME.match(name)
+    return None if m is None else digest.startswith(m[1])
+
+
+def _sync_raw(files: list[tuple[Path, str]], folder: Path) -> tuple[list[dict], list[str]]:
+    """讓 raw-store/ 裡有這些原始文件各一份，回（清單條目, 原件已損壞的文件名）。已經有且內容一樣的不動；
+    沒有的、內容不對的（抄到一半、盤上壞了）重抄。抄完再讀一遍核對，確保清單記的校驗碼和庫裡那份一致。
+    原件自己壞了（內容對不上文件名裡的校驗碼）而庫裡那份是好的：絕不拿壞的蓋掉好的，清單記庫裡那份，恢復時能救回來。"""
     entries: list[dict] = []
+    damaged: list[str] = []
     for src, arc in files:
         dest = _store_path(folder, arc)
         try:
             digest, size = _sha256(src), src.stat().st_size
         except FileNotFoundError:
             continue
+        if _matches_name(src.name, digest) is False:
+            damaged.append(src.name)
+            log.warning("原始文件 %s 的內容和文件名裡的校驗碼對不上：data/raw 裡這份已損壞", src.name)
+            if dest.is_file() and _matches_name(dest.name, kept := _sha256(dest)):
+                entries.append({"path": arc, "size": dest.stat().st_size, "sha256": kept})
+                continue
         if not (dest.is_file() and dest.stat().st_size == size and _sha256(dest) == digest):
             dest.parent.mkdir(parents=True, exist_ok=True)
             _private(folder / RAW_STORE, 0o700)
@@ -322,7 +338,7 @@ def _sync_raw(files: list[tuple[Path, str]], folder: Path) -> list[dict]:
             finally:
                 partial.unlink(missing_ok=True)
         entries.append({"path": arc, "size": size, "sha256": digest})
-    return entries
+    return entries, damaged
 
 
 def _raw_problems(path: Path, manifest: dict) -> list[str]:
@@ -379,7 +395,7 @@ def _create(settings: Settings, cfg: Config, label: str, now: datetime | None) -
             revision, counts = _live_facts()
         staged = [(db_file, db_arc)]
         collected = collect_files(settings, cfg)
-        raw_store = _sync_raw([f for f in collected if f[1].startswith(RAW_PREFIX)], target)
+        raw_store, raw_damaged = _sync_raw([f for f in collected if f[1].startswith(RAW_PREFIX)], target)
         for src, arc in collected:        # 先複製一份，之後只讀副本
             if arc.startswith(RAW_PREFIX):                     # 原始文件不進包：上面已經在 raw-store/ 裡備好
                 continue
@@ -413,7 +429,7 @@ def _create(settings: Settings, cfg: Config, label: str, now: datetime | None) -
     except BackupError:
         final.unlink(missing_ok=True)
         raise
-    return describe(final)
+    return {**describe(final), "raw_damaged": raw_damaged}
 
 
 # ------------------------------ 讀取與校驗 ------------------------------
