@@ -1,9 +1,14 @@
-"""Add China cargo snapshots without changing existing arrival or observation rows."""
+"""赴華逐筆船貨清單：每導入一份存一批快照（kpler_cargo）。只加這一張表，不動已有的到港快照和序列數據
+
+Revision ID: 0032
+Revises: 0031
+Create Date: 2026-12-15 20:00:00
+"""
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0032"
-down_revision = "0031"
+revision = '0032'
+down_revision = '0031'
 branch_labels = None
 depends_on = None
 

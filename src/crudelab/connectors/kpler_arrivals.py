@@ -18,17 +18,13 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from .china_trades import TradeFile
 
 from openpyxl import load_workbook
 
 from .excel import parse_date, parse_number
-from .kpler import ON_WATER, SHEET
+from .kpler import SHEET
 
 STAMP = re.compile(r"(\d{4})_(\d{2})_(\d{2})_(\d{2})h(\d{2})")            # 文件名裡的下載時間：2026-12-14 02h13
 SPLIT = re.compile(r"_by_([a-z0-9_]+?)_+\d{4}_\d{2}_\d{2}_\d{2}h\d{2}")
@@ -46,8 +42,12 @@ HOW = ("Kpler 終端 Cargo analytics → Flows：To 選卸貨地（例如 China�
        "（Trade status、Crude quality、Grades、Origin countries、Destination installations），下載 Excel，文件名不要改")
 
 
+# 赴華逐筆清單（connectors/china_trades.py）在批次上的記號：到港表的拆分方式不能叫這個
+TRADES = "china_trades"
+
+
 class ArrivalFileError(ValueError):
-    pass
+    """認出是到港表或赴華逐筆清單，但內容不能用（下載時選錯了、缺關鍵的列……）。說明照原樣給用戶看。"""
 
 
 @dataclass
@@ -76,14 +76,8 @@ def _normalize(filename: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", Path(filename).name.lower())
 
 
-def read(path: Path, filename: str, today: date | None = None,
-         received: datetime | None = None) -> ArrivalFile | TradeFile | None:
+def read(path: Path, filename: str, today: date | None = None) -> ArrivalFile | None:
     """是赴華到港的表就讀出來；不是（別的 Kpler 表、別的文件）回傳 None。是、但下載時選錯了的拋 ArrivalFileError。"""
-    from . import china_trades, trade_columns
-    if path.suffix.lower() == ".csv":
-        csv_rows = trade_columns.csv_rows(path)
-        header = trade_columns.detect(csv_rows)
-        return china_trades.parse_rows(csv_rows, header, received, "CSV") if header else None
     if path.suffix.lower() not in (".xlsx", ".xlsm"):
         return None
     try:
@@ -94,34 +88,6 @@ def read(path: Path, filename: str, today: date | None = None,
         if not wb.worksheets:
             return None
         ws = wb.worksheets[0]
-        # 先按原有規則處理已知來源，附表或備註裡的船貨欄名不能改變整份文件的用途。
-        titles = {tab.title.strip() for tab in wb.worksheets}
-        legacy = (any(SHEET.match(t) or ON_WATER.match(t) for t in titles)
-                  or {"貼上", "手填"} <= titles)
-        if not legacy:
-            from . import mysteel
-            legacy = mysteel._text(ws["A1"].value) == mysteel.MARK
-        if not legacy:
-            candidates = []
-            for tab in wb.worksheets:
-                header = trade_columns.detect(tab.iter_rows(values_only=True, max_row=20))
-                if header:
-                    candidates.append((tab, header))
-            if len(candidates) > 1:
-                raise ArrivalFileError("多張表都含船貨明細，無法確認是否重複，未合併入庫")
-            if candidates:
-                tab, header = candidates[0]
-                # 沒有快取結果的公式不能悄悄當成空白欄。
-                raw_book = load_workbook(path, read_only=True, data_only=False)
-                try:
-                    originals = raw_book[tab.title].iter_rows(min_row=header[0] + 1, values_only=True)
-                    values = tab.iter_rows(min_row=header[0] + 1, values_only=True)
-                    records = trade_columns.checked_rows(originals, values, header)
-                    return china_trades.parse_rows(records, header, received, tab.title)
-                finally:
-                    raw_book.close()
-            if ws.title == china_trades.SHEET:
-                raise ArrivalFileError("China Trades 缺少可辨認的逐筆欄位，未入庫")
         m = SHEET.match(ws.title.strip())
         if m is None or m.group("zone").strip().lower() == "world" or m.group("kind").lower() != "imports":
             return None
@@ -148,8 +114,9 @@ def read(path: Path, filename: str, today: date | None = None,
     split = re.sub(r"s$", "", found.group(1).strip("_"))            # grades / grade、ports / port 當成一樣
     split = {"destination_countrie": "destination_country", "origin_countrie": "origin_country",
              "trade_statu": "trade_status", "cargo_statu": "cargo_status"}.get(split, split)
-    if split == "china_trades":
-        raise ArrivalFileError("船貨明細請使用 China Trades 模板，不能用彙總表代替")
+    if split == TRADES:
+        raise ArrivalFileError(f"Kpler 的表「{title}」：這是按日匯總的表，不能當逐筆船貨清單用"
+                               "（逐筆清單用後台導入頁的 China Trades 模板）")
     year, month, day, hour, minute = map(int, stamp.groups())
     try:
         as_of = date(year, month, day)
