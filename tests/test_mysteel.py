@@ -283,3 +283,14 @@ def test_shandong_crude_cost_indicators(session, cfg):
     assert engine.value_at("CN_CRUDE_DES_SD_VS_BRENT", day) == pytest.approx(sum(prices.values()) / 5 - brent)
     assert engine.value_at("SPR_ESPO_DES_SD_PROMPT", day) == pytest.approx(1030.0)
     assert engine.value_at("SPR_OMAN_DES_SD_BRENT", day) == 9.0
+
+
+def test_mysteel_marker_takes_priority_over_cargo_columns(session, settings, tmp_path):
+    from openpyxl import load_workbook
+    path = export(tmp_path / "old.xlsx")
+    book = load_workbook(path)
+    book.create_sheet("Notes").append(["Trade ID", "Vessel", "Trade Status", "Destination Country", "Volume (bbl)"])
+    book.save(path)
+    preview = preview_file(session, settings, path.read_bytes(), path.name, "auto")
+    assert preview["source_code"] == "mysteel_xls"
+    assert preview["sheets"][0]["columns"][0]["series_code"] == "ESPO_FOB"

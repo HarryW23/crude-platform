@@ -162,3 +162,9 @@ def test_csv_ambiguous_columns_are_not_guessed(session, settings, original, repl
     with pytest.raises(ImportFlowError, match=reason):
         preview_file(session, settings, CSV_SAMPLE.replace(original, replacement).encode(), "test.csv", "auto")
     assert cargo.summary(session) is None
+
+
+def test_generic_vessel_notes_are_not_trades(session, settings):
+    raw = b"Date,BRENT_M1,Vessel,Status\n2025-01-01,77,Ship,Active\n2025-01-02,78,Ship,Active\n"
+    preview = preview_file(session, settings, raw, "prices.csv", "excel_other")
+    assert preview["source_code"] == "excel_other" and preview["importable"] == 2

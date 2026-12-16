@@ -302,3 +302,17 @@ def test_shandong_windows_keep_unmapped_separate(session, settings):
     windows = arrivals.summary(session)["shandong"]["supply"]["windows"]
     assert [w["forecast"] for w in windows] == [False, False, True, True]
     assert all(w["sd"] == 14000 and w["unmapped"] == 35000 and w["total"] == 56000 for w in windows)
+
+
+@pytest.mark.parametrize("header", [["Vessel", "Status"],
+                                    ["Trade ID", "Vessel", "Status", "Destination Country", "Volume (bbl)"]])
+def test_daily_flows_has_priority_over_notes(session, settings, header):
+    from openpyxl import load_workbook
+    book = load_workbook(io.BytesIO(STATUS))
+    book.create_sheet("Notes").append(header)
+    stream = io.BytesIO()
+    book.save(stream)
+    _store(session, settings, stream.getvalue(), STATUS_NAME)
+    data = arrivals.summary(session)
+    assert data["cargo"] is None
+    assert data["overview"]["month"]["estimate_kbd"] == pytest.approx(291000 / 31)

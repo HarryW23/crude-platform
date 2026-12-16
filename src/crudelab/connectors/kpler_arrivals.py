@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 from openpyxl import load_workbook
 
 from .excel import parse_date, parse_number
-from .kpler import SHEET
+from .kpler import ON_WATER, SHEET
 
 STAMP = re.compile(r"(\d{4})_(\d{2})_(\d{2})_(\d{2})h(\d{2})")            # 文件名裡的下載時間：2026-12-14 02h13
 SPLIT = re.compile(r"_by_([a-z0-9_]+?)_+\d{4}_\d{2}_\d{2}_\d{2}h\d{2}")
@@ -94,26 +94,34 @@ def read(path: Path, filename: str, today: date | None = None,
         if not wb.worksheets:
             return None
         ws = wb.worksheets[0]
-        candidates = []
-        for tab in wb.worksheets:
-            header = trade_columns.detect(tab.iter_rows(values_only=True, max_row=20))
-            if header:
-                candidates.append((tab, header))
-        if len(candidates) > 1:
-            raise ArrivalFileError("多張表都含船貨明細，無法確認是否重複，未合併入庫")
-        if candidates:
-            tab, header = candidates[0]
-            # 沒有快取結果的公式不能悄悄當成空白欄。
-            raw_book = load_workbook(path, read_only=True, data_only=False)
-            try:
-                originals = raw_book[tab.title].iter_rows(min_row=header[0] + 1, values_only=True)
-                values = tab.iter_rows(min_row=header[0] + 1, values_only=True)
-                records = trade_columns.checked_rows(originals, values, header)
-                return china_trades.parse_rows(records, header, received, tab.title)
-            finally:
-                raw_book.close()
-        if ws.title == china_trades.SHEET:
-            raise ArrivalFileError("China Trades 缺少可辨認的逐筆欄位，未入庫")
+        # 先按原有規則處理已知來源，附表或備註裡的船貨欄名不能改變整份文件的用途。
+        titles = {tab.title.strip() for tab in wb.worksheets}
+        legacy = (any(SHEET.match(t) or ON_WATER.match(t) for t in titles)
+                  or {"貼上", "手填"} <= titles)
+        if not legacy:
+            from . import mysteel
+            legacy = mysteel._text(ws["A1"].value) == mysteel.MARK
+        if not legacy:
+            candidates = []
+            for tab in wb.worksheets:
+                header = trade_columns.detect(tab.iter_rows(values_only=True, max_row=20))
+                if header:
+                    candidates.append((tab, header))
+            if len(candidates) > 1:
+                raise ArrivalFileError("多張表都含船貨明細，無法確認是否重複，未合併入庫")
+            if candidates:
+                tab, header = candidates[0]
+                # 沒有快取結果的公式不能悄悄當成空白欄。
+                raw_book = load_workbook(path, read_only=True, data_only=False)
+                try:
+                    originals = raw_book[tab.title].iter_rows(min_row=header[0] + 1, values_only=True)
+                    values = tab.iter_rows(min_row=header[0] + 1, values_only=True)
+                    records = trade_columns.checked_rows(originals, values, header)
+                    return china_trades.parse_rows(records, header, received, tab.title)
+                finally:
+                    raw_book.close()
+            if ws.title == china_trades.SHEET:
+                raise ArrivalFileError("China Trades 缺少可辨認的逐筆欄位，未入庫")
         m = SHEET.match(ws.title.strip())
         if m is None or m.group("zone").strip().lower() == "world" or m.group("kind").lower() != "imports":
             return None

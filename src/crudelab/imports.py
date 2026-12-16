@@ -414,7 +414,7 @@ def preview_file(session: Session, settings: Settings, content: bytes, filename:
             raise
     from .connectors import kpler_arrivals
     try:
-        arrival = kpler_arrivals.read(stored, filename)
+        arrival = None if is_lseg_export(content, filename) else kpler_arrivals.read(stored, filename)
     except kpler_arrivals.ArrivalFileError as exc:
         raise ImportFlowError(str(exc)) from exc
     if arrival is not None:                    # Kpler 到港表：不進序列，另存快照（arrivals.py）

@@ -45,9 +45,13 @@ def detect(rows):
     for line, raw in enumerate(islice(rows, 20), 1):
         matched = [(LOOKUP[norm(v)], i) for i, v in enumerate(raw) if norm(v) in LOOKUP]
         cols = dict(matched)
-        if not (("Trade ID" in cols or "Cargo ID" in cols or "Trade Status" in cols)
-                and ("Vessel" in cols or "IMO" in cols)
-                and ("Destination Country" in cols or "Trade Status" in cols)):
+        # 船名和狀態也可能出現在普通表或附註。沒有貨號時，需另有目的國與明確的量欄才提示缺號。
+        if not {"Vessel", "IMO"}.intersection(cols) or not {"Destination Country", "Trade Status"}.intersection(cols):
+            continue
+        if not {"Cargo ID", "Trade ID"}.intersection(cols) and not (
+            {"Destination Country", "Trade Status"} <= cols.keys()
+            and {"Volume (bbl)", "Volume (kbbl)"}.intersection(cols)
+        ):
             continue
         if len(cols) != len(matched) or {"Volume (bbl)", "Volume (kbbl)"} <= cols.keys():
             raise ArrivalFileError("船貨明細出現重複含義的欄位，已停止導入以免對錯列")
