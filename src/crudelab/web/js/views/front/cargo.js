@@ -1,4 +1,5 @@
-// 只在同一份逐筆快照內交叉，分貨量不與 Flows 相加。
+// 「赴華到港」頁的三個分頁（到港總量與結構、逐筆船貨、山東供需）和後兩個分頁的內容。
+// 逐筆船貨只在同一份快照裡交叉篩選，分貨量不和 Flows（到港表）相加。數據來自 /api/arrivals 的 cargo、shandong。
 import { adminLink } from "../../site.js";
 import { esc, num, signed } from "../../ui.js";
 
@@ -28,7 +29,7 @@ export function research(main, data) {
     buttons.forEach((b) => b.classList.toggle("on", b.dataset.view === id));
     for (const view of [flows, main.querySelector("#cargo"), main.querySelector("#sd")]) view.hidden = view.id !== id;
   }
-  buttons.forEach((b) => b.onclick = () => select(b.dataset.view));
+  buttons.forEach((b) => b.addEventListener("click", () => select(b.dataset.view)));
   board(main.querySelector("#cargo"), c);
   shandong(main.querySelector("#sd"), data.shandong);
   select(c ? "cargo" : "flows");
@@ -37,8 +38,8 @@ export function research(main, data) {
 function board(el, c) {
   if (!c) {
     el.innerHTML = `<div class="panel"><h2>尚未導入逐筆船貨</h2>
-      <p>現有 Flows 按日彙總，不能辨認哪艘船載了哪種油、準備卸在哪個港。</p>
-      <p class="sub">到${adminLink("import", "數據導入")}直接上傳赴華原油逐筆 Excel 或 CSV，系統按表頭辨識，不需調整欄序。
+      <p>現有 Flows 按日匯總，認不出哪艘船載了哪種油、準備卸在哪個港。</p>
+      <p class="sub">到${adminLink("import", "數據導入")}直接上傳赴華原油逐筆 Excel 或 CSV，平台按表頭認每一列，列的順序不用調。
       每筆分貨保留編號、狀態和桶數，油種或碼頭不明可留空。導入後可按狀態、油種、品質和目的地交叉查詢。</p></div>`;
     return;
   }
@@ -101,9 +102,9 @@ function board(el, c) {
         `<tr><td><button class="btn" data-pick="${esc(k)}">${esc(k)}</button></td>
         <td class="cargo-share"><span class="cargo-bar"><i style="width:${100*size(m)/max}%"></i></span>${amount(size(m))}</td>
         ${[...STATES.keys()].map((s) => `<td class="n">${amount(m.get(s) || 0)}</td>`).join("")}</tr>`).join("")}</table>`;
-    el.querySelectorAll("[data-pick]").forEach((b) => b.onclick = () => {
+    el.querySelectorAll("[data-pick]").forEach((b) => b.addEventListener("click", () => {
       by(`[data-field="${group}"]`).value = b.dataset.pick; refresh();
-    });
+    }));
     function page(n) {
       const limit = 50;
       by("#lines").innerHTML = `<table><tr><th>目的地日 / ETA</th><th>船名 / IMO</th><th>狀態</th><th class="n">萬桶</th>
@@ -115,16 +116,16 @@ function board(el, c) {
         <td>${esc(value(r,"refinery"))}</td><td>${esc(r.id)} · ${r.row}</td><td>${change(r)}</td></tr>`).join("")}</table>`;
       by("#pages").innerHTML = rows.length > limit ? `<button class="btn" id="prev" ${n ? "" : "disabled"}>上一頁</button>
         第 ${n+1} / ${Math.ceil(rows.length/limit)} 頁<button class="btn" id="next" ${(n+1)*limit >= rows.length ? "disabled" : ""}>下一頁</button>` : "";
-      if (by("#prev")) by("#prev").onclick = () => page(n-1);
-      if (by("#next")) by("#next").onclick = () => page(n+1);
+      by("#prev")?.addEventListener("click", () => page(n - 1));
+      by("#next")?.addEventListener("click", () => page(n + 1));
     }
     page(0);
   }
-  el.querySelectorAll("select,input").forEach((input) => input.oninput = refresh);
-  by("#clear").onclick = () => {
+  el.querySelectorAll("select,input").forEach((input) => input.addEventListener("input", refresh));
+  by("#clear").addEventListener("click", () => {
     for (const s of [...selects, by("#window"), by("#lookup")]) s.value = "";
     refresh();
-  };
+  });
   refresh();
 }
 

@@ -1,11 +1,11 @@
-"""逐筆、彙總、周度觀測分開核對。只用合成的分貨。"""
+"""赴華逐筆船貨清單：導入、快照對比、撤銷；山東供需那一塊。逐筆、匯總、周度觀測分開核對。只用合成的分貨。"""
 import io
 from datetime import date
 
 import pytest
 from openpyxl import load_workbook
 
-from crudelab import arrivals, cargo
+from crudelab import arrivals
 from crudelab.connectors.china_trades import template
 from crudelab.import_revert import revert_batch
 from crudelab.imports import ImportFlowError, commit_batch, preview_file
@@ -24,6 +24,11 @@ def workbook(*rows, data=None):
     return stream.getvalue()
 
 
+def shown(session):
+    """頁面上的逐筆船貨那一塊（最新一批，帶省份）。"""
+    return arrivals.summary(session)["cargo"]
+
+
 def add(session, settings, *rows):
     result = preview_file(session, settings, workbook(*rows), "trades.xlsx", "auto")
     assert result["source_code"] == "kpler_xls" and result["importable"] == len(rows)
@@ -36,17 +41,17 @@ def test_full_snapshots_revisions_and_revert(session, settings):
     revised[0], revised[10], revised[11], revised[12] = "2025-01-05 01:00", "Port B", "Dalian", "2025-01-11"
     latest = add(session, settings, revised, [revised[0], "C-3", *revised[2:]])
     add(session, settings, BASE)  # 晚導入的舊表不能蓋掉新表
-    data = cargo.summary(session)
+    data = shown(session)
     assert data["batch"] == latest and [r["id"] for r in data["rows"]] == ["C-1", "C-3"]
     assert data["rows"][0]["province"] == "遼寧"
     assert data["rows"][0]["before"] == {"port": "Port A", "terminal": "Rizhao", "day": "2025-01-09"}
     assert data["rows"][1]["new"] and data["missing"] == []
     assert revert_batch(session, latest, "test", dry_run=True)["arrival_cells"] == 2
-    assert cargo.summary(session)["batch"] == latest
+    assert shown(session)["batch"] == latest
     revert_batch(session, latest, "test")
-    assert cargo.summary(session)["rows"][0]["province"] == "山東"
+    assert shown(session)["rows"][0]["province"] == "山東"
     assert original != latest and arrivals.purge(session) == 2
-    assert cargo.summary(session) is None
+    assert shown(session) is None
 
 
 def test_trade_template_api_and_missing(admin, client, session, settings):
@@ -90,7 +95,7 @@ def test_shandong_only_compares_seven_days(session):
                                 value=value, source_code="manual"))
     session.add(Observation(series_code="CN_PORT_CRUDE_SD", obs_date=date(2025, 1, 9),
                             value=99, source_code="manual"))
-    metrics = cargo.shandong(session)["metrics"]
+    metrics = arrivals.shandong(session)["metrics"]
     assert metrics["CN_SD_TEAPOT_RUNS"] == {"date": "2025-01-10", "value": 30, "prior": 20}
     assert metrics["CN_PORT_CRUDE_SD"]["prior"] is None
 
@@ -131,7 +136,7 @@ def test_direct_workbook_without_template(session, settings):
     assert result["arrivals"]["barrels"]["In Transit"] == 715500
     assert "Trades export" in result["warnings"][0]
     commit_batch(session, result["batch_id"])
-    snapshot = cargo.summary(session)
+    snapshot = shown(session)
     row = snapshot["rows"][0]
     assert snapshot["captured"] == "2025-01-02T10:00:00Z" and not snapshot["received"]
     assert row["id"] == "T01" and row["province"] == "山東" and row["day"] == "2025-01-06" and row["row"] == 3
@@ -146,7 +151,7 @@ def test_csv_first_received_is_stable(session, settings):
         p = preview_file(session, settings, CSV_SAMPLE.encode("utf-8-sig"), "abc.csv", "auto")
         assert "首次預覽" in p["warnings"][0]
         commit_batch(session, p["batch_id"])
-        return cargo.summary(session)
+        return shown(session)
 
     first = upload()
     assert first["rows"][0]["day"] == "2025-01-01" and first["rows"][0]["barrels"] == 700000
@@ -161,7 +166,7 @@ def test_csv_first_received_is_stable(session, settings):
 def test_csv_ambiguous_columns_are_not_guessed(session, settings, original, replacement, reason):
     with pytest.raises(ImportFlowError, match=reason):
         preview_file(session, settings, CSV_SAMPLE.replace(original, replacement).encode(), "test.csv", "auto")
-    assert cargo.summary(session) is None
+    assert shown(session) is None
 
 
 def test_generic_vessel_notes_are_not_trades(session, settings):

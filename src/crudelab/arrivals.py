@@ -19,15 +19,18 @@
 """
 from __future__ import annotations
 
-from datetime import date, timedelta
+import hashlib
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from sqlalchemy import delete, func, insert, select
 from sqlalchemy.orm import Session
 
+from . import cargo
+from .connectors import china_trades, kpler_arrivals
 from .connectors.china_trades import TradeFile
-from .connectors.kpler_arrivals import SPLIT_NAMES, ArrivalFile
-from .models import ImportBatch, KplerArrival, KplerArrivalSnapshot, KplerCargo
+from .connectors.kpler_arrivals import SPLIT_NAMES, TRADES, ArrivalFile, ArrivalFileError
+from .models import ImportBatch, KplerArrival, KplerArrivalSnapshot
 
 SOURCE = "kpler_xls"
 PAST_DAYS = 30                # 已到港看下載日之前這麼多天
@@ -60,6 +63,10 @@ STOCK_SERIES = {              # 頁面並排放的周度序列（千桶）
     "china_onshore": "KPLER_ONSHORE_CHINA", "china_capacity": "KPLER_CAPACITY_CHINA",
     "iran_afloat": "KPLER_COW_IRAN", "iran_onshore": "KPLER_ONSHORE_IRAN",
 }
+# 「山東供需」那一塊並排放的周度序列（鋼聯）：地煉加工量、地煉開工率、主營開工率、港口原油庫存、地煉原油庫容率
+SHANDONG_SERIES = ("CN_SD_TEAPOT_RUNS", "CN_SD_TEAPOT_UTIL", "CN_SD_MAJOR_UTIL", "CN_PORT_CRUDE_SD",
+                   "CN_SD_TEAPOT_TANK")
+SHANDONG_WEEKS = (-14, -7, 0, 7)      # 山東到港按七天一段看：下載日前兩段、後兩段（各段從下載日算起第幾天開始）
 
 
 def _split_name(split: str) -> str:
@@ -112,6 +119,7 @@ def store(session: Session, batch: ImportBatch, parsed: ArrivalFile) -> dict:
 
 
 MARK = "__arrivals__"          # 預覽時記在批次的 mapping 裡：入庫、撤銷時據此走這裡，不走序列那一套
+RECEIVED = "received_utc"      # 逐筆清單裡沒有快照時間的：平台第一次收到這個文件的時間，也記在 mapping 裡
 
 
 def is_arrival_batch(batch: ImportBatch) -> bool:
@@ -120,8 +128,7 @@ def is_arrival_batch(batch: ImportBatch) -> bool:
 
 def revert(session: Session, batch: ImportBatch, dry_run: bool) -> dict:
     """撤銷：這一批存的那份快照整份刪掉（快照之間互不覆蓋，不用恢復什麼）。回傳刪了多少格。"""
-    if session.scalar(select(KplerCargo.id).where(KplerCargo.batch_id == batch.id).limit(1)) is not None:
-        from . import cargo
+    if cargo.has_snapshot(session, batch):     # 逐筆清單的批次
         return cargo.revert(session, batch, dry_run)
     ids = list(session.scalars(select(KplerArrivalSnapshot.id).where(KplerArrivalSnapshot.batch_id == batch.id)))
     cells = session.scalar(select(func.count()).select_from(KplerArrival).where(
@@ -135,10 +142,9 @@ def revert(session: Session, batch: ImportBatch, dry_run: bool) -> dict:
 
 
 def purge(session: Session) -> int:
-    """刪掉全部到港快照（crudelab purge-source kpler_xls 用）。回傳刪了幾份。"""
+    """刪掉全部到港快照和逐筆快照（crudelab purge-source kpler_xls 用）。回傳刪了幾份。"""
     n = session.scalar(select(func.count()).select_from(KplerArrivalSnapshot)) or 0
-    n += session.scalar(select(func.count(func.distinct(KplerCargo.batch_id)))) or 0
-    session.execute(delete(KplerCargo), execution_options={"synchronize_session": False})
+    n += cargo.purge(session)
     session.execute(delete(KplerArrival), execution_options={"synchronize_session": False})
     session.execute(delete(KplerArrivalSnapshot), execution_options={"synchronize_session": False})
     return int(n)
@@ -400,13 +406,54 @@ def _stocks(session: Session) -> dict:
     return out
 
 
+def shandong(session: Session) -> dict:
+    """「山東供需」那一塊：山東的周度序列（最新值和七天前的值），和卸貨碼頭表裡歸到山東的到港量（按七天一段）。
+    序列各按自己的最新觀測日比，正好七天前沒有值就留空；到港只算整七天都在表裡的段，碼頭認不出省的單列、不攤給山東。"""
+    from .ingest import load_points, to_series
+    observations = load_points(session, list(SHANDONG_SERIES))
+    metrics = {}
+    for code in SHANDONG_SERIES:
+        series = to_series(observations, code)
+        if not series.empty:
+            at = series.index[-1]
+            prior = series.get(at - timedelta(days=7))
+            metrics[code] = {"date": at.date().isoformat(), "value": float(series.iloc[-1]),
+                             "prior": float(prior) if prior is not None else None}
+    snapshot = _latest(session, "China", "destination_installation")
+    if snapshot is None:
+        return {"metrics": metrics, "supply": None}
+    cells = _cells(session, snapshot.id)
+    windows = []
+    for offset in SHANDONG_WEEKS:
+        start = snapshot.as_of + timedelta(days=offset)
+        end = start + timedelta(days=6)
+        if start < snapshot.first_date or end > snapshot.last_date:
+            continue
+        span = [(PROVINCE_OF.get(key), v) for day, key, v in cells if start <= day <= end]
+        windows.append({"start": start.isoformat(), "end": end.isoformat(), "forecast": offset >= 0,
+                        "sd": sum(v for region, v in span if region == "山東"),
+                        "unmapped": sum(v for region, v in span if not region), "total": sum(v for _, v in span)})
+    return {"metrics": metrics, "supply": {"downloaded": snapshot.downloaded, "batch": snapshot.batch_id,
+                                          "windows": windows}}
+
+
+def _cargo(session: Session) -> dict | None:
+    """逐筆船貨最新一批（cargo.summary），每筆加上省份：按卸貨碼頭歸，碼頭沒填或是 Unknown 的按目的港。"""
+    data = cargo.summary(session)
+    if data is None:
+        return None
+    for row in data["rows"] + data["missing"]:
+        place = row["terminal"] if row["terminal"].lower() not in ("", "unknown") else row["port"]
+        row["province"] = PROVINCE_OF.get(place, NO_PROVINCE)
+    return data
+
+
 def summary(session: Session, zone: str | None = None) -> dict:
     """頁面的全部內容：有哪些卸貨地；選中的那個卸貨地的總覽（到港、在途、當月預判）和每種拆分最新一份快照；
-    配套的庫存序列。"""
+    配套的庫存序列；逐筆船貨最新一批；山東供需。"""
     available = zones(session)
     stocks = _stocks(session)
-    from . import cargo
-    empty = {"cargo": cargo.summary(session), "shandong": cargo.shandong(session),
+    empty = {"cargo": _cargo(session), "shandong": shandong(session),
              "past_days": PAST_DAYS, "weeks": WEEKS, "near_days": NEAR_DAYS, "stocks": stocks}
     if not available:
         return {"zones": [], "zone": None, "overview": None, "splits": [], **empty}
@@ -441,15 +488,16 @@ def summary(session: Session, zone: str | None = None) -> dict:
 
 
 def read_stored(batch: ImportBatch) -> ArrivalFile | TradeFile | None:
-    import hashlib
-    from datetime import datetime
-
-    from .connectors.kpler_arrivals import ArrivalFileError, read
+    """入庫時把預覽存下的原文件重讀一遍：預覽時認成逐筆清單的按逐筆清單讀，其餘按到港表讀。
+    原文件讀不到、或者內容和預覽時不一樣了（SHA-256 對不上）拋 ArrivalFileError。"""
     path = Path(batch.stored_path)
+    mapping = batch.mapping or {}
     try:
         if hashlib.sha256(path.read_bytes()).hexdigest() != batch.sha256:
-            raise ArrivalFileError("快照內容和預覽不一致，請重新上傳")
-        received = (batch.mapping or {}).get("received_utc")
-        return read(path, batch.filename, received=datetime.fromisoformat(received) if received else None)
+            raise ArrivalFileError("存下的原文件和預覽時不一樣了，沒有入庫；請重新上傳、預覽")
     except OSError:
-        raise ArrivalFileError("快照原文件無法讀取，請重新上傳") from None
+        raise ArrivalFileError("存下的原文件讀不到了，沒有入庫；請重新上傳、預覽") from None
+    if mapping.get(MARK) == TRADES:
+        received = mapping.get(RECEIVED)
+        return china_trades.read(path, datetime.fromisoformat(received) if received else None)
+    return kpler_arrivals.read(path, batch.filename)

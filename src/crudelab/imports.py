@@ -6,7 +6,7 @@ import os
 import re
 import tempfile
 from dataclasses import replace
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 from sqlalchemy import select
@@ -45,6 +45,7 @@ class ImportHoldError(ImportFlowError):
 CONTRACTS_HEADER = "日期,序列代碼,RIC,到期日,合約月"      # scripts/lseg_export.py 寫的合約對照文件的表頭
 AUTO = "auto"                 # 數據源寫 auto：按文件內容認（見 detect_source）
 REUTERS, MOMR, OTHER = "reuters_xls", "opec_momr", "excel_other"
+MOMR_TEMPLATE_SHEETS = {"貼上", "手填"}                # 平台給的 OPEC 月報產量導入模板的兩張工作表
 LSEG_CODE = re.compile(r"^[A-Z][A-Z0-9_]{1,63}$")
 OTHER_SOURCE_MIN = 3          # 這麼多條以上的序列以前都記在別的數據源名下、又佔這個文件的一半以上：多半是數據源選錯了
 
@@ -70,11 +71,46 @@ def detect_source(stored: Path, content: bytes, filename: str, previews: list[Sh
     from .connectors import iea_omr
     if iea_omr.is_omr_page(stored) or iea_omr.is_omr_pdf(stored):
         return iea_omr.SOURCE
-    if stored.suffix.lower() == ".pdf" or {"貼上", "手填"} <= {p.name.strip() for p in previews}:
+    if stored.suffix.lower() == ".pdf" or MOMR_TEMPLATE_SHEETS <= {p.name.strip() for p in previews}:
         return MOMR                                  # 月報 PDF，或者平台給的月報產量導入模板（工作表「貼上」「手填」）
     if is_lseg_export(content, filename):
         return REUTERS
     return None
+
+
+def _known_workbook(stored: Path) -> bool:
+    """Excel 文件本身看得出是鋼聯導出、Kpler 的表或 OPEC 月報產量模板（和 detect_source 同一套規則，
+    只是不用先把整個文件讀出來）。這些文件的附表、備註裡碰巧有船名、狀態之類的表頭，也不拿去認赴華逐筆清單。"""
+    if stored.suffix.lower() not in (".xlsx", ".xlsm"):
+        return False
+    from openpyxl import load_workbook
+
+    from .connectors import mysteel
+    from .connectors.kpler import ON_WATER as KPLER_ON_WATER
+    from .connectors.kpler import SHEET as KPLER_SHEET
+    try:
+        wb = load_workbook(stored, read_only=True)
+    except Exception:                 # 打不開的文件交給一般的導入流程去報錯
+        return False
+    try:
+        names = {ws.title.strip() for ws in wb.worksheets}
+    finally:
+        wb.close()
+    return (any(KPLER_SHEET.match(n) or KPLER_ON_WATER.match(n) for n in names) or MOMR_TEMPLATE_SHEETS <= names
+            or mysteel.is_export(stored))
+
+
+def _read_snapshot(stored: Path, content: bytes, filename: str):
+    """不進序列、另存快照的兩種文件：Kpler 到港表（按日匯總）和赴華逐筆船貨清單。都不是回傳 None，走一般的導入流程。
+    先按原有的規則認已知的數據源（路透導出、到港表、鋼聯、Kpler 的表、OPEC 模板），都不是才按表頭去認逐筆清單。
+    是、但內容不能用的拋 ArrivalFileError。"""
+    from .connectors import china_trades, kpler_arrivals
+    if is_lseg_export(content, filename):
+        return None
+    arrival = kpler_arrivals.read(stored, filename)
+    if arrival is not None or _known_workbook(stored):
+        return arrival
+    return china_trades.read(stored)
 
 
 def _check_source(chosen: str, detected: str | None) -> None:
@@ -339,14 +375,14 @@ def _preview_arrivals(session: Session, arrival, filename: str, digest: str, sto
     from . import cargo
     from .connectors.china_trades import TradeFile
     meta = {arrivals.MARK: arrival.split}
-    if isinstance(arrival, TradeFile) and arrival.received:
+    if isinstance(arrival, TradeFile) and arrival.platform_time:
+        # 文件裡沒有快照時間：用平台第一次收到這個文件的時間，記在批次上；同一個文件再傳，沿用第一次的，先後順序不變
         previous = session.scalar(select(ImportBatch).where(
             ImportBatch.sha256 == digest, ImportBatch.source_code == arrivals.SOURCE
         ).order_by(ImportBatch.id).limit(1))
-        if previous and (previous.mapping or {}).get("received_utc"):
-            from datetime import datetime
-            arrival.captured = datetime.fromisoformat((previous.mapping or {})["received_utc"])
-        meta["received_utc"] = arrival.captured.isoformat()
+        if previous and (previous.mapping or {}).get(arrivals.RECEIVED):
+            arrival.captured = datetime.fromisoformat((previous.mapping or {})[arrivals.RECEIVED])
+        meta[arrivals.RECEIVED] = arrival.captured.isoformat()
     batch = ImportBatch(source_code=arrivals.SOURCE, filename=filename, sha256=digest, stored_path=str(stored),
                         status="previewed", created_by=actor, vintage=None, mapping=meta)
     info, warnings = cargo.describe(arrival) if isinstance(arrival, TradeFile) else arrivals.describe(session, arrival)
@@ -358,7 +394,7 @@ def _preview_arrivals(session: Session, arrival, filename: str, digest: str, sto
         warnings.append(f"同一個文件之前已導入過（批次 {', '.join(map(str, earlier))}），"
                         "再導入會多存一份一樣的快照，不用重複導")
     if vintage is not None:
-        warnings.append("到港表按快照時間記錄，報告期不會起作用")
+        warnings.append("填了報告發佈日期，但到港表和逐筆清單按下載日 / 快照時間記，報告期不會起作用")
     return {"batch_id": batch.id, "filename": filename, "source_code": arrivals.SOURCE,
             "source_name": getattr(session.get(DataSource, arrivals.SOURCE), "name", arrivals.SOURCE),
             "source_detected": True, "vintage": None, "importable": len(arrival.points), "hold": [],
@@ -377,7 +413,7 @@ def _commit_arrivals(session: Session, batch: ImportBatch, actor: str) -> dict:
     from . import cargo
     from .connectors.china_trades import TradeFile
     if parsed.split != (batch.mapping or {}).get(arrivals.MARK):
-        raise ImportFlowError("快照類型和預覽不一致，請重新上傳")
+        raise ImportFlowError(f"批次 {batch.id} 的原文件重讀出來和預覽時不是同一種表，沒有入庫；請重新上傳、預覽")
     batch.stats = (cargo.store(session, batch, parsed) if isinstance(parsed, TradeFile)
                    else arrivals.store(session, batch, parsed))
     batch.status = "committed"
@@ -412,12 +448,12 @@ def preview_file(session: Session, settings: Settings, content: bytes, filename:
         except BaseException:
             Path(tmp).unlink(missing_ok=True)
             raise
-    from .connectors import kpler_arrivals
+    from .connectors.kpler_arrivals import ArrivalFileError
     try:
-        arrival = None if is_lseg_export(content, filename) else kpler_arrivals.read(stored, filename)
-    except kpler_arrivals.ArrivalFileError as exc:
+        arrival = _read_snapshot(stored, content, filename)
+    except ArrivalFileError as exc:
         raise ImportFlowError(str(exc)) from exc
-    if arrival is not None:                    # Kpler 到港表：不進序列，另存快照（arrivals.py）
+    if arrival is not None:                    # Kpler 到港表、赴華逐筆清單：不進序列，另存快照（arrivals.py、cargo.py）
         return _preview_arrivals(session, arrival, filename, digest, stored, source_code, actor, vintage)
     try:
         previews, observations = parse_workbook(stored, make_resolver(session), {})   # {}：按自動識別取出數據點

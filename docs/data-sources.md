@@ -190,6 +190,8 @@ python lseg_export.py export --days 3700
 
 **赴華到港（前台同名頁面）**：Cargo → Flows，To 選 China、From 留空、Imports、Crude/Co、**Predictive**、粒度 D（按日）、日期 3 months、單位 kbd、Include intra-country flows 關着，Split 分別選 Trade status（船貨狀態）、Crude quality（品質）、Grades（油種）、Origin countries（來源國）、Destination installations（卸貨碼頭），一周兩次各下載一份，文件名不要改，和上面四個文件一樣上傳或放進收件夾。每次下載另存一份快照，不進指標。下完把 Predictive 切回 Actual。配套每周各下一份：Oil Inventories 的 Locations 改成 China（下完改回 World），和 Cargo → Fleet metrics 的 Origins 選 Iran、Metric 選 Commodities on water；這兩份進序列。逐步操作見 `docs/kpler數據獲取流程.txt` 第八節。
 
+**赴華逐筆船貨（「赴華到港」頁的「逐筆船貨」分頁）**：一行一筆分貨（船名或 IMO、貨號、狀態、桶數、油種、目的港、日期）的清單，Excel 或 CSV 原樣上傳，平台按表頭認每一列；也可以填後台導入頁的 China Trades 模板。每份文件是某一刻的完整清單，另存一批快照，不進序列和指標，和上面按日匯總的到港表不相加。什麼時候有新的清單什麼時候導，沒有固定頻率。**還沒有拿真實的 Kpler 逐筆導出文件驗過**：在 Kpler 終端哪個頁面導出、表頭叫什麼都沒核實，第一次導入先看預覽裡認出的列和各狀態的合計對不對，被拒收就把文件和提示發給開發的人。怎麼用、怎麼判讀見 `docs/china-cargo.md`。
+
 ## OPEC 月報
 
 **怎麼拿**：每月中旬月報（MOMR）發佈後，在瀏覽器裡從 opec.org 下載 PDF，原樣放進 `data/inbox/` 或在後台上傳。OPEC 官網有防爬蟲，平台不自己下載。

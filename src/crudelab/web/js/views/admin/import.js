@@ -13,7 +13,7 @@ export async function render(main) {
       <p class="sub">數據源一般不用選：鋼聯終端導出的表、Kpler 下載的表、OPEC 月報 PDF、路透導出腳本寫的文件，平台按內容認得出來；選錯了會直接拒絕。只有自己整理的表要手動選。</p>
       <p class="sub">OPEC 月報產量：直接上傳月報 PDF（數據源選「OPEC 月報（二手來源）」）；PDF 讀不出時用 <a href="/api/imports/templates/opec_production.xlsx" download>導入模板</a> 貼上</p>
       <p class="sub">Kpler（出口、進口、庫存）：在 Kpler 網頁終端把圖下載成 Excel，原樣上傳（數據源選「Kpler（終端下載）」），下載時怎麼選見 README 的 Kpler 一節</p>
-      <p class="sub">赴華原油逐筆明細可直接上傳 Excel 或 CSV，自動辨識表頭、欄序與桶數單位。預覽會列出識別結果。<a href="/api/imports/templates/china_trades.xlsx" download>選用空白模板</a></p>
+      <p class="sub">赴華原油逐筆明細：直接上傳 Excel 或 CSV，平台按表頭認每一列和桶數單位，列的順序不用調，預覽會列出認出了什麼。<a href="/api/imports/templates/china_trades.xlsx" download>選用空白模板</a></p>
       <p class="sub">Kpler 赴華到港（按日、Predictive，文件名像 China daily imports Crude_Co, by trade status - 日期）：同樣原樣上傳，另存一份快照，在前台「赴華到港」頁看；配套的中國庫存、伊朗水上原油（周度）也原樣上傳，怎麼下見 docs/kpler數據獲取流程.txt 第八節</p>
       <div class="row"><input type="file" id="file" accept=".xlsx,.xlsm,.xls,.csv,.txt,.pdf,.html,.htm">
         <label title="鋼聯、Kpler、OPEC 月報、路透導出腳本的文件能按內容認出來；自己整理的表要手動選">數據源 <select id="src"><option value="auto">自動識別（按文件內容）</option>${sources.filter((s) => s.kind === "excel").map((s) => `<option value="${s.code}">${esc(s.name)}</option>`).join("")}</select></label>

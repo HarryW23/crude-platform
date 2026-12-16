@@ -47,7 +47,7 @@ export async function render(main) {
     const o = data.overview;
     if (!o) { main.innerHTML = '<h2>赴華到港</h2><div class="panel"><p class="muted">這個卸貨地的數據剛被撤銷，請重新整理。</p></div>'; return; }
     main.innerHTML = `<h2>赴華到港</h2><div id="research"></div><section id="flows">
-      <p class="sub">Kpler Flows · 船貨狀態、品質、油種、來源國和碼頭分別彙總。表頭百分比只適用於全周合計，不能推算個別油種的在途量。</p>
+      <p class="sub">Kpler Flows · 船貨狀態、品質、油種、來源國和碼頭分別匯總。表頭百分比只適用於全周合計，不能推算個別油種的在途量。</p>
       ${data.zones.length > 1 ? `<div class="tabs" style="margin-bottom:12px">${data.zones.map((z) =>
         `<button data-zone="${esc(z.zone)}" class="${z.zone === data.zone ? "on" : ""}">${esc(z.zone)}</button>`).join("")}</div>` : ""}
       <div class="panel" id="arr-head"></div>
