@@ -769,7 +769,8 @@ def cmd_backup(args) -> int:
                 print("請給出要校驗的備份文件", file=sys.stderr)
                 return 1
             result = backup.verify(_backup_file(settings, cfg, args.file))
-            print(f"校驗通過：{result['name']}，{result['files']} 個文件的校驗碼都一致")
+            print(f"校驗通過：{result['name']}，{result['files']} 個文件的校驗碼都一致"
+                  + (f"，原始文件庫裡對應的 {result['raw_files']} 個原始文件也都在、內容一致" if result["raw_files"] else ""))
             return 0
         if args.action == "prune":
             removed = backup.prune(settings, cfg)
@@ -781,6 +782,12 @@ def cmd_backup(args) -> int:
         if backup.same_disk(settings, cfg):
             print("注意：備份和數據在同一塊磁盤上，防不了硬盤損壞。正式使用時把 config/backup.yaml 的 directory "
                   "指到另一塊硬盤、NAS 或雲同步文件夾")
+        if made.get("raw_damaged"):
+            print(f"注意：data/raw 裡有 {len(made['raw_damaged'])} 個原始文件已損壞（內容和文件名裡的校驗碼對不上），"
+                  f"例如 {made['raw_damaged'][0]}；備份裡保留的是之前完好的那份")
+        if made.get("raw_files"):
+            print(f"原始文件 {made['raw_files']} 個不在這個包裡，在 {backup.directory(settings, cfg) / backup.RAW_STORE} 只存一份："
+                  "搬備份時要把整個備份目錄一起搬")
         print("備份裡不含密鑰：換機器恢復後要用 crudelab secret set 重新錄入")
         return 0
     except backup.BackupError as exc:
@@ -798,7 +805,9 @@ def cmd_restore(args) -> int:
         manifest = backup.read_manifest(path)
         counts = manifest.get("counts", {})
         print(f"備份：{path.name}\n  做於 {manifest['created_at']}（UTC），程序版本 {manifest.get('version')}，"
-              f"數據點 {counts.get('observation')} 個，文件 {len(manifest['files'])} 個")
+              f"數據點 {counts.get('observation')} 個，文件 {len(manifest['files'])} 個"
+              + (f"，另有原始文件 {len(manifest['raw_store'])} 個從 {path.parent / backup.RAW_STORE} 取"
+                 if manifest.get("raw_store") else ""))
         print(f"將覆蓋：{settings.safe_database_url} 和 {settings.data_dir} 下的同名文件"
               + ("，以及配置文件" if args.with_config else "（配置文件不動，要一起恢復加 --with-config）"))
         if not args.yes:
@@ -809,7 +818,9 @@ def cmd_restore(args) -> int:
         print(exc, file=sys.stderr)
         return 1
     print("恢復完成。" + (f"恢復前的數據已備份為 {result['safety_backup']}，需要時可以再恢復回去。"
-                        if result["safety_backup"] else ""))
+                        if result["safety_backup"] else "")
+          + (f"\n注意：有 {result['raw_missing']} 個原始文件在原始文件庫裡缺失或已損壞，沒有放回；數據庫已恢復。"
+             if result.get("raw_missing") else ""))
     print("密鑰不在備份裡：如果是在新機器上恢復，用 crudelab secret list 檢查並重新錄入。")
     return 0
 

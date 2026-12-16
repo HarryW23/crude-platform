@@ -7,7 +7,8 @@
 #   keep_daily     定時備份：最近幾天每天保留最後一份
 #   keep_weekly    再往前幾周每周保留最後一份
 #   keep_monthly   再往前幾個月每月保留最後一份。手動備份和恢復前的自動備份不會被清理
-#   include_raw    是否包含 data/raw（導入時原樣保存的文件，數字追溯的依據）
+#   include_raw    是否備份 data/raw（導入時原樣保存的文件，數字追溯的依據）。它們導入後不會再變，所以不進每天的包，
+#                  在備份目錄的 raw-store/ 裡只存一份，每次備份只補新增的。搬備份時整個備份目錄一起搬
 #   max_age_hours  最近一次成功備份超過這麼久，後台顯示警告
 #
 # 什麼時候備份：schedule.yaml 裡的 BACKUP_DAILY 任務（預設每天 02:30），也可以在後台「備份」頁或用 crudelab backup 手動備份。
