@@ -41,14 +41,21 @@ def test_backup_contents_and_exclusions(loaded, settings, cfg):
     names = members(path)
     db_arc = backup.DB_SQLITE if backup.database_kind(settings) == "sqlite" else backup.DB_PG
     assert names[0] == "manifest.json" and db_arc in names
-    assert "data/inbox/note.csv" in names and any(n.startswith("data/raw/") for n in names)
+    assert "data/inbox/note.csv" in names
+    assert not any(n.startswith("data/raw/") for n in names)              # 原始文件不進包：在 raw-store/ 裡只存一份
     assert any(n == "config/backup.yaml" for n in names)
     assert not any(n.endswith(("secrets.env", ".pem", "test.db", "-wal", "-shm")) for n in names)
     assert not any("backups/" in n for n in names)                        # 不把備份目錄自己打包進去
     manifest = backup.read_manifest(path)
     assert manifest["version"] == crudelab.__version__ and manifest["secrets_included"] is False
     assert manifest["counts"]["observation"] == obs_count(loaded) > 0
-    assert manifest["revision"]
+    assert manifest["revision"] and manifest["format"] == 2
+    raw = sorted(p for p in (settings.data_dir / "raw").rglob("*") if p.is_file())
+    store = backup.directory(settings, cfg) / backup.RAW_STORE
+    assert raw and [e["path"] for e in manifest["raw_store"]] == [
+        "data/" + p.relative_to(settings.data_dir).as_posix() for p in raw]
+    assert all((store / p.relative_to(settings.data_dir / "raw")).read_bytes() == p.read_bytes() for p in raw)
+    assert made["raw_files"] == len(raw) and made["raw_in_archive"] is False
     if os.name == "posix":
         assert path.stat().st_mode & 0o777 == 0o600
         assert backup.directory(settings, cfg).stat().st_mode & 0o777 == 0o700
@@ -65,6 +72,98 @@ def test_raw_files_can_be_left_out(loaded, settings, cfg):
     finally:
         cfg.backup = original
     assert not any(n.startswith("data/raw/") for n in members(backup.directory(settings, cfg) / made["name"]))
+    assert backup.read_manifest(backup.directory(settings, cfg) / made["name"])["raw_store"] == []
+    assert not (backup.directory(settings, cfg) / backup.RAW_STORE).exists()
+
+
+def test_raw_files_are_stored_once_and_only_new_ones_are_added(loaded, settings, cfg):
+    folder = backup.directory(settings, cfg)
+    first = backup.create(settings, cfg, "manual", now=datetime(2026, 12, 1, tzinfo=UTC))
+    store = folder / backup.RAW_STORE
+    stamps = {p: p.stat().st_mtime_ns for p in store.rglob("*") if p.is_file()}
+    assert stamps and not list(store.rglob("*.partial"))
+    added = settings.data_dir / "raw" / "zz" / "0123456789abcdef_report.pdf"
+    added.parent.mkdir(parents=True, exist_ok=True)
+    added.write_bytes(os.urandom(200_000))                                # 壓不小的內容，像 PDF
+    second = backup.create(settings, cfg, "manual", now=datetime(2026, 12, 2, tzinfo=UTC))
+    assert {p: p.stat().st_mtime_ns for p in stamps} == stamps             # 已經有的沒有被重抄
+    assert (store / "zz" / added.name).read_bytes() == added.read_bytes()
+    assert second["raw_files"] == first["raw_files"] + 1
+    assert second["size"] < first["size"] + 50_000                         # 新增的 200 KB 沒有進每天的包
+    older = backup.read_manifest(folder / first["name"])                   # 舊的那份只認它自己當時的原始文件
+    assert "data/raw/zz/" + added.name not in [e["path"] for e in older["raw_store"]]
+    assert backup.verify(folder / first["name"])["raw_files"] == first["raw_files"]
+
+
+def test_damaged_raw_store_is_detected_and_repaired(loaded, settings, cfg):
+    folder = backup.directory(settings, cfg)
+    made = backup.create(settings, cfg, "manual", now=datetime(2026, 12, 1, tzinfo=UTC))
+    path = folder / made["name"]
+    victim = next(p for p in (folder / backup.RAW_STORE).rglob("*") if p.is_file())
+    good = victim.read_bytes()
+    victim.write_bytes(good[:-1] + bytes([good[-1] ^ 1]))                  # 大小不變，內容壞了一位
+    with pytest.raises(backup.BackupError, match="原始文件庫.*缺失或已損壞"):
+        backup.verify(path)
+    with pytest.raises(backup.BackupError, match="數據沒有改動"):
+        backup.restore(settings, cfg, path)
+    victim.unlink()
+    with pytest.raises(backup.BackupError, match="原始文件庫"):
+        backup.verify(path)
+    backup.create(settings, cfg, "manual", now=datetime(2026, 12, 2, tzinfo=UTC))   # 下一次備份把它補回來
+    assert victim.read_bytes() == good and backup.verify(path)["ok"]
+
+
+def test_restore_with_force_skips_missing_raw_files(loaded, settings, cfg):
+    before = obs_count(loaded)
+    folder = backup.directory(settings, cfg)
+    made = backup.create(settings, cfg, "manual")
+    victim = next(p for p in (folder / backup.RAW_STORE).rglob("*") if p.is_file())
+    victim.unlink()
+    loaded.execute(Observation.__table__.delete())
+    loaded.commit()
+    loaded.close()
+    result = backup.restore(settings, cfg, folder / made["name"], force=True)
+    assert result["raw_missing"] == 1
+    session = db.get_session()
+    assert obs_count(session) == before
+    session.close()
+
+
+def test_old_format_backup_with_raw_inside_still_restores(loaded, settings, cfg):
+    """格式 1：原始文件在包裡。把一份新備份改寫成舊格式，拿走 raw-store，仍然能校驗和恢復。"""
+    before = obs_count(loaded)
+    folder = backup.directory(settings, cfg)
+    made = backup.create(settings, cfg, "manual", now=datetime(2026, 12, 1, tzinfo=UTC))
+    new = folder / made["name"]
+    manifest = backup.read_manifest(new)
+    raw = {e["path"]: backup._store_path(folder, e["path"]).read_bytes() for e in manifest["raw_store"]}
+    manifest["format"] = 1
+    manifest["files"] += manifest.pop("raw_store")
+    old = folder / "crudelab-20261101-000000-manual.tar.gz"
+    with tarfile.open(new, "r:gz") as tin, tarfile.open(old, "w:gz") as tout:
+        for m in tin:
+            data = json.dumps(manifest).encode() if m.name == "manifest.json" else tin.extractfile(m).read()
+            m.size = len(data)
+            tout.addfile(m, io.BytesIO(data))
+        for name, data in raw.items():
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            tout.addfile(info, io.BytesIO(data))
+    import shutil
+    shutil.rmtree(folder / backup.RAW_STORE)
+    new.unlink()
+    assert backup.verify(old) == {"ok": True, "name": old.name, "files": len(manifest["files"]), "raw_files": 0}
+    described = backup.describe(old)
+    assert described["raw_files"] == len(raw) and described["raw_in_archive"] is True
+    gone = next((settings.data_dir / "raw").rglob("*.*"))
+    gone.unlink()
+    loaded.execute(Observation.__table__.delete())
+    loaded.commit()
+    loaded.close()
+    backup.restore(settings, cfg, old)
+    session = db.get_session()
+    assert obs_count(session) == before and gone.exists()
+    session.close()
 
 
 def _rewrite(src: Path, dest: Path, change) -> None:

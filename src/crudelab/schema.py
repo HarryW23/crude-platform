@@ -1077,7 +1077,7 @@ class BackupSettings(Strict):
     keep_daily: int = Field(default=14, ge=1, le=366)
     keep_weekly: int = Field(default=8, ge=0, le=520)
     keep_monthly: int = Field(default=12, ge=0, le=240)
-    include_raw: bool = True                 # 是否包含導入時保存的原始文件（data/raw）。它們是追溯的依據，建議保留
+    include_raw: bool = True                 # 是否備份原始文件（data/raw；在備份目錄 raw-store/ 只存一份）
     max_age_hours: int = Field(default=36, ge=1, le=24 * 31)   # 最近一次成功備份超過這個時間，後台顯示警告
 
 

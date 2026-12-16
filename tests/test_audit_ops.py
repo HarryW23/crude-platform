@@ -253,8 +253,13 @@ def test_restore_on_a_new_machine_without_data_dir(loaded, settings, cfg, tmp_pa
     drop_engine()
     fresh = tmp_path / "newmachine" / "data"
     new = replace(settings, data_dir=fresh, database_url=f"sqlite:///{fresh / 'crudelab.db'}")
+    with pytest.raises(backup.BackupError, match="連同 raw-store 文件夾一起搬"):     # 只拷了 .tar.gz：說清楚少了什麼
+        backup.restore(new, cfg, copy)
+    assert not (fresh / "crudelab.db").exists()
+    shutil.copytree(backup.directory(settings, cfg) / backup.RAW_STORE, usb / backup.RAW_STORE)
     result = backup.restore(new, cfg, copy)
     assert result["safety_backup"] is None and (fresh / "crudelab.db").exists()
+    assert result["raw_missing"] == 0 and any(p.is_file() for p in (fresh / "raw").rglob("*"))
     check = db.get_session()
     assert count(check, Observation) == before
     check.close()

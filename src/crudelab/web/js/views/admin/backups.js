@@ -29,10 +29,12 @@ export async function render(main) {
       <div class="stat">
         <div>備份目錄<b class="mono" style="font-size:13px;word-break:break-all">${esc(s.directory)}</b></div>
         <div>數據庫<b>${esc(s.database === "postgresql" ? "PostgreSQL（pg_dump）" : s.database === "sqlite" ? "SQLite（在線快照）" : "不支持")}</b></div>
-        <div>原始文件<b>${k.include_raw ? "包含" : "不包含"}</b></div>
+        <div>原始文件<b>${k.include_raw ? "包含（只存一份，在備份目錄的 raw-store 文件夾）" : "不包含"}</b></div>
       </div>
       <p class="muted" style="margin:0">定時備份保留：最近 ${k.keep_daily} 天每天一份，再往前 ${k.keep_weekly} 周每周一份、${k.keep_monthly} 個月每月一份。
-        手動備份和恢復前的自動備份不會被自動清理，不需要時自己刪除。</p></div>
+        手動備份和恢復前的自動備份不會被自動清理，不需要時自己刪除。<br>
+        導入時保存的原始文件（PDF、Excel、CSV）導入後不會再變，所以不放進每天的包，在備份目錄的 raw-store 文件夾裡只存一份，
+        每次備份只補新增的。搬備份時要把整個備份目錄一起搬；raw-store 不要刪。</p></div>
     <div class="panel"><h2>備份記錄</h2><div class="scroll"><table>
       <tr><th>時間（${esc(zoneLabel())}）</th><th>類型</th><th class="n">大小</th><th class="n">數據點</th><th class="n">原始文件</th><th>程序版本</th><th>文件名</th><th></th></tr>
       ${s.backups.map((b) => `<tr><td class="nw">${time(b.created_at)}</td>

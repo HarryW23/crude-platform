@@ -8,7 +8,14 @@ pre-restore（恢復前自動做的）。裡面：
   database/crudelab.sqlite   SQLite：用 SQLite 的在線備份接口做的一致快照（服務開著也可以備份，含 WAL 裡的內容）
   database/postgres.dump     PostgreSQL：pg_dump -Fc 的輸出
   config/…               配置文件（YAML）
-  data/…                 數據目錄裡除數據庫和備份本身以外的文件：導入時保存的原始文件（raw/）、收件夾等
+  data/…                 數據目錄裡除數據庫、原始文件和備份本身以外的文件：收件夾等
+
+導入時保存的原始文件（data/raw/，PDF、Excel、CSV）不進每天的包：它們導入後永遠不變，每天再抄一遍只是白佔地方
+（2026-12 補導歷年 IEA 月報後，每份備份從 30 多 MB 變成 200 MB）。它們在備份目錄下的 raw-store/ 裡只存一份，
+每次備份只補上新增的；清單的 raw_store 記下這份備份對應哪些原始文件（大小和 SHA-256），
+校驗和恢復時按它去 raw-store/ 找。
+所以搬備份時要把整個備份目錄一起搬（.tar.gz 和 raw-store/）。raw-store/ 只增不刪：原始文件是數字追溯的依據。
+格式 1 的舊備份（原始文件在包裡的 data/raw/）照樣能校驗和恢復。
 
 不包含密鑰：密鑰在 ~/.crudelab/secrets.env，不在數據目錄；看起來像密鑰的文件名（secrets*、*.env、*.pem、*.key）
 即使出現在配置或數據目錄裡也一律跳過。換機器恢復後用 crudelab secret set 重新錄入。
@@ -16,16 +23,19 @@ pre-restore（恢復前自動做的）。裡面：
 
 做法：
   1. 先把要備份的東西全部複製到備份目錄下的臨時文件夾（數據庫做快照），之後只讀這份副本，
-     所以打包期間文件被改動也不會造成清單和內容不一致。
+     所以打包期間文件被改動也不會造成清單和內容不一致。原始文件則和 raw-store/ 裡的那份逐個比對 SHA-256，
+     沒有的補上，壞了的重抄。
   2. 算校驗碼、寫清單、打包成 .partial，寫完再改名：任何時候備份目錄裡要麼是完整的備份，要麼沒有。
-  3. 立刻完整校驗一遍（逐個文件核對 SHA-256，SQLite 再做 integrity_check），不通過就刪掉並報錯。
+  3. 立刻完整校驗一遍（逐個文件核對 SHA-256，包括 raw-store/ 裡的，SQLite 再做 integrity_check），
+     不通過就刪掉並報錯。
 
 恢復（只能用命令行，見 cli.py 的 restore）：
   1. 校驗備份；數據庫類型必須和現在的一致；表結構版本必須是這個程序認識的（更新版本程序做的備份要先升級程序）。
   2. 調度器心跳顯示服務還開著時拒絕（--force 可以跳過，但服務開著時替換數據庫文件會出問題）。
   3. 先把現在的狀態做一份 pre-restore 備份，恢復錯了還能回去。
   4. 替換數據庫（SQLite 原子替換文件；PostgreSQL 用 pg_restore --clean），把 data/ 下的文件放回去
-     （只覆蓋同名文件，不刪多出來的）；配置文件預設不動（它們在 git 裡），加 --with-config 才覆蓋。
+     （原始文件從 raw-store/ 取；只覆蓋同名文件，不刪多出來的）；
+     配置文件預設不動（它們在 git 裡），加 --with-config 才覆蓋。
   5. 升級表結構到當前版本，記一條日誌。
 
 PostgreSQL 的連接信息（含密碼）通過環境變量交給 pg_dump / pg_restore，不出現在命令行參數裡（命令行參數別的用戶看得到）；
@@ -55,11 +65,13 @@ from . import __version__, credentials, db
 from .config import Config
 from .settings import Settings
 
-FORMAT = 1
+FORMAT = 2            # 2：原始文件不進包，在 raw-store/ 裡只存一份（清單的 raw_store）
 NAME = re.compile(r"^crudelab-(?P<stamp>\d{8}-\d{6})-(?P<label>scheduled|manual|pre-restore)\.tar\.gz$")
 LABELS = {"scheduled": "定時", "manual": "手動", "pre-restore": "恢復前自動"}
 DB_SQLITE, DB_PG = "database/crudelab.sqlite", "database/postgres.dump"
 ROOTS = ("config/", "data/", "database/")
+RAW_PREFIX = "data/raw/"
+RAW_STORE = "raw-store"
 SECRET_LIKE = re.compile(r"(^secrets|\.env$|^\.env|\.pem$|\.key$|\.p12$|\.pfx$|^id_rsa|^credentials.*\.json$)", re.I)
 CHUNK = 1 << 20
 log = logging.getLogger("crudelab.backup")
@@ -278,6 +290,60 @@ def _sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+# ------------------------------ 原始文件庫 ------------------------------
+
+def _store_path(folder: Path, arc: str) -> Path:
+    """清單裡的 data/raw/ab/x.pdf 在原始文件庫裡的位置。路徑不安全或不在 data/raw/ 下就拒絕。"""
+    if not arc.startswith(RAW_PREFIX) or len(arc) == len(RAW_PREFIX):
+        raise BackupError(f"備份裡有不安全的路徑：{arc}")
+    return folder / RAW_STORE / _safe(arc).relative_to(RAW_PREFIX)
+
+
+def _sync_raw(files: list[tuple[Path, str]], folder: Path) -> list[dict]:
+    """讓 raw-store/ 裡有這些原始文件各一份，回清單條目。已經有且內容一樣的不動；沒有的、內容不對的（抄到一半、
+    盤上壞了）重抄。抄完再讀一遍核對，確保清單記的是原件的校驗碼，而庫裡那份確實和它一樣。"""
+    entries: list[dict] = []
+    for src, arc in files:
+        dest = _store_path(folder, arc)
+        try:
+            digest, size = _sha256(src), src.stat().st_size
+        except FileNotFoundError:
+            continue
+        if not (dest.is_file() and dest.stat().st_size == size and _sha256(dest) == digest):
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            _private(folder / RAW_STORE, 0o700)
+            partial = dest.with_name(dest.name + ".partial")
+            try:
+                shutil.copyfile(src, partial)
+                if _sha256(partial) != digest:
+                    raise BackupError(f"原始文件 {src.name} 複製後校驗碼不符：備份盤可能有問題，或文件正在被改動")
+                _private(partial, 0o600)
+                os.replace(partial, dest)
+            finally:
+                partial.unlink(missing_ok=True)
+        entries.append({"path": arc, "size": size, "sha256": digest})
+    return entries
+
+
+def _raw_problems(path: Path, manifest: dict) -> list[str]:
+    """這份備份的清單上列的原始文件，在它旁邊的 raw-store/ 裡缺了或壞了哪些（清單路徑）。"""
+    bad = []
+    for entry in manifest.get("raw_store") or []:
+        stored = _store_path(path.parent, entry["path"])
+        try:
+            ok = stored.is_file() and stored.stat().st_size == entry["size"] and _sha256(stored) == entry["sha256"]
+        except OSError:
+            ok = False
+        if not ok:
+            bad.append(entry["path"])
+    return bad
+
+
+def _raw_error(path: Path, bad: list[str]) -> BackupError:
+    return BackupError(f"原始文件庫（{path.parent / RAW_STORE}）裡有 {len(bad)} 個這份備份要用的原始文件缺失或已損壞，"
+                       f"例如 {PurePosixPath(bad[0]).name}。備份要連同 {RAW_STORE} 文件夾一起搬")
+
+
 # ------------------------------ 備份 ------------------------------
 
 def create(settings: Settings, cfg: Config, label: str = "manual", now: datetime | None = None) -> dict:
@@ -312,7 +378,11 @@ def _create(settings: Settings, cfg: Config, label: str, now: datetime | None) -
             _run_pg(["pg_dump", "--format=custom", "--no-owner", f"--file={db_file}"], settings)
             revision, counts = _live_facts()
         staged = [(db_file, db_arc)]
-        for src, arc in collect_files(settings, cfg):        # 先複製一份，之後只讀副本
+        collected = collect_files(settings, cfg)
+        raw_store = _sync_raw([f for f in collected if f[1].startswith(RAW_PREFIX)], target)
+        for src, arc in collected:        # 先複製一份，之後只讀副本
+            if arc.startswith(RAW_PREFIX):                     # 原始文件不進包：上面已經在 raw-store/ 裡備好
+                continue
             dest = stage / arc
             dest.parent.mkdir(parents=True, exist_ok=True)
             try:
@@ -323,7 +393,8 @@ def _create(settings: Settings, cfg: Config, label: str, now: datetime | None) -
         manifest = {"format": FORMAT, "app": "crudelab", "version": __version__, "label": label,
                     "created_at": now.astimezone(UTC).isoformat(timespec="seconds"), "database": kind,
                     "revision": revision, "counts": counts, "secrets_included": False,
-                    "files": [{"path": arc, "size": p.stat().st_size, "sha256": _sha256(p)} for p, arc in staged]}
+                    "files": [{"path": arc, "size": p.stat().st_size, "sha256": _sha256(p)} for p, arc in staged],
+                    "raw_store": raw_store}
         partial = Path(tmp) / (name + ".partial")       # 放在這次備份自己的臨時目錄裡：同一秒的兩次備份不會寫同一個文件
         try:
             with tarfile.open(partial, "w:gz") as tar:
@@ -385,8 +456,9 @@ def _members(path: Path):
             yield member, tar.extractfile(member)
 
 
-def verify(path: Path) -> dict:
-    """逐個文件核對大小和 SHA-256；SQLite 快照再做一次 integrity_check。不通過就拋 BackupError。"""
+def verify(path: Path, *, raw_store: bool = True) -> dict:
+    """逐個文件核對大小和 SHA-256；SQLite 快照再做一次 integrity_check；清單列的原始文件在 raw-store/ 裡也逐個核對
+    （raw_store=False 時跳過這一步，恢復時自己另查）。不通過就拋 BackupError。"""
     manifest = read_manifest(path)
     expected = {f["path"]: f for f in manifest["files"]}
     seen: set[str] = set()
@@ -426,7 +498,10 @@ def verify(path: Path) -> dict:
         raise BackupError(f"備份裡缺少 {len(missing)} 個清單上的文件，例如 {sorted(missing)[0]}")
     if not any(name.startswith("database/") for name in seen):
         raise BackupError("備份裡沒有數據庫")
-    return {"ok": True, "name": path.name, "files": len(seen)}
+    listed = manifest.get("raw_store") or []
+    if raw_store and (bad := _raw_problems(path, manifest)):
+        raise _raw_error(path, bad)
+    return {"ok": True, "name": path.name, "files": len(seen), "raw_files": len(listed)}
 
 
 def describe(path: Path) -> dict:
@@ -439,10 +514,11 @@ def describe(path: Path) -> dict:
     try:
         manifest = read_manifest(path)
         counts = manifest.get("counts", {})
+        inside = sum(f["path"].startswith(RAW_PREFIX) for f in manifest["files"])      # 格式 1：原始文件在包裡
         out.update(version=manifest.get("version"), database=manifest.get("database"),
                    revision=manifest.get("revision"), files=len(manifest["files"]),
-                   observations=counts.get("observation"), raw_files=sum(
-                       f["path"].startswith("data/raw/") for f in manifest["files"]))
+                   observations=counts.get("observation"),
+                   raw_files=inside + len(manifest.get("raw_store") or []), raw_in_archive=inside > 0)
     except BackupError as exc:
         out["error"] = str(exc)
     return out
@@ -522,7 +598,11 @@ def _service_running() -> bool:
 def restore(settings: Settings, cfg: Config, path: Path, *, with_config: bool = False, force: bool = False,
             actor: str = "local") -> dict:
     manifest = read_manifest(path)
-    verify(path)
+    verify(path, raw_store=False)
+    raw_bad = _raw_problems(path, manifest)
+    if raw_bad and not force:
+        raise BackupError(f"{_raw_error(path, raw_bad)}。數據沒有改動。"
+                          "只想先恢復數據庫、原始文件之後再補，可以加 --force")
     kind = database_kind(settings)
     if manifest["database"] != kind:
         raise BackupError(f"這份備份是 {manifest['database']} 數據庫的，現在用的是 {kind}，不能直接恢復")
@@ -594,11 +674,19 @@ def restore(settings: Settings, cfg: Config, path: Path, *, with_config: bool = 
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(root / arc, dest)
             restored_files += 1
+        for entry in manifest.get("raw_store") or []:          # 原始文件從 raw-store/ 取（--force 時缺的、壞的跳過）
+            if entry["path"] in raw_bad:
+                continue
+            dest = settings.data_dir / PurePosixPath(entry["path"]).relative_to("data")
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(_store_path(path.parent, entry["path"]), dest)
+            restored_files += 1
 
     db.init_engine(settings)                 # 升級表結構到當前版本
     from .models import AuditLog
     detail = {"backup": path.name, "created_at": manifest["created_at"], "revision": manifest.get("revision"),
-              "safety_backup": safety, "files": restored_files, "with_config": with_config}
+              "safety_backup": safety, "files": restored_files, "with_config": with_config,
+              "raw_missing": len(raw_bad)}
     with db.session_scope() as session:
         session.add(AuditLog(actor=actor, action="restore", entity="backup", entity_id=path.name, detail=detail))
     return detail
