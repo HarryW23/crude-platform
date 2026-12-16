@@ -13,7 +13,10 @@ from .models import ImportBatch, KplerCargo
 def describe(trades: TradeFile) -> tuple[dict, list[str]]:
     totals = {state: sum(p["barrels"] for p in trades.points if p["status"] == state) for state in STATES}
     summary = "、".join(f"{key} {v / 10000:,.2f} 萬桶" for key, v in totals.items())
+    clock = ("缺少來源快照時間，以本平台首次預覽時間排列，舊表補傳可能影響先後順序。"
+             if trades.received else "採用來源 UTC 快照時間。")
     return {"split": trades.split, "zone": "China", "barrels": totals}, [
+        f"自動識別：{trades.source}。{clock}",
         f"赴華船貨 {trades.captured} UTC，{len(trades.points)} 筆分貨。{summary}。",
         "請確認這是完整快照。前台顯示快照時間最新的一批，不會和前一批或 Flows 相加。同一時刻取最後導入的一批。"]
 
@@ -61,7 +64,9 @@ def summary(session: Session) -> dict | None:
         old = previous.pop(key, None)
         row["new"] = old is None and len(snapshots) > 1
         row["before"] = {f: old[f] for f in fields if row[f] != old[f]} if old else {}
-    return {"captured": captured.isoformat() + "Z", "batch": batch_id, "rows": list(now.values()),
+    batch = session.get(ImportBatch, batch_id)
+    received = bool(batch and (batch.mapping or {}).get("received_utc"))
+    return {"received": received, "captured": captured.isoformat() + "Z", "batch": batch_id, "rows": list(now.values()),
             "previous": snapshots[1][0].isoformat() + "Z" if len(snapshots) > 1 else None,
             "previous_batch": snapshots[1][1] if len(snapshots) > 1 else None, "missing": list(previous.values())}
 

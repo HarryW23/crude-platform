@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -76,8 +76,14 @@ def _normalize(filename: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", Path(filename).name.lower())
 
 
-def read(path: Path, filename: str, today: date | None = None) -> ArrivalFile | TradeFile | None:
+def read(path: Path, filename: str, today: date | None = None,
+         received: datetime | None = None) -> ArrivalFile | TradeFile | None:
     """是赴華到港的表就讀出來；不是（別的 Kpler 表、別的文件）回傳 None。是、但下載時選錯了的拋 ArrivalFileError。"""
+    from . import china_trades, trade_columns
+    if path.suffix.lower() == ".csv":
+        csv_rows = trade_columns.csv_rows(path)
+        header = trade_columns.detect(csv_rows)
+        return china_trades.parse_rows(csv_rows, header, received, "CSV") if header else None
     if path.suffix.lower() not in (".xlsx", ".xlsm"):
         return None
     try:
@@ -88,15 +94,26 @@ def read(path: Path, filename: str, today: date | None = None) -> ArrivalFile | 
         if not wb.worksheets:
             return None
         ws = wb.worksheets[0]
-        from . import china_trades
+        candidates = []
+        for tab in wb.worksheets:
+            header = trade_columns.detect(tab.iter_rows(values_only=True, max_row=20))
+            if header:
+                candidates.append((tab, header))
+        if len(candidates) > 1:
+            raise ArrivalFileError("多張表都含船貨明細，無法確認是否重複，未合併入庫")
+        if candidates:
+            tab, header = candidates[0]
+            # 沒有快取結果的公式不能悄悄當成空白欄。
+            raw_book = load_workbook(path, read_only=True, data_only=False)
+            try:
+                originals = raw_book[tab.title].iter_rows(min_row=header[0] + 1, values_only=True)
+                values = tab.iter_rows(min_row=header[0] + 1, values_only=True)
+                records = trade_columns.checked_rows(originals, values, header)
+                return china_trades.parse_rows(records, header, received, tab.title)
+            finally:
+                raw_book.close()
         if ws.title == china_trades.SHEET:
-            # 明細模板只允許常量。不能把沒有緩存結果的公式當作空值。
-            with path.open("rb") as stream:
-                trades = load_workbook(stream, read_only=True, data_only=False)
-                try:
-                    return china_trades.parse(trades.worksheets[0])
-                finally:
-                    trades.close()
+            raise ArrivalFileError("China Trades 缺少可辨認的逐筆欄位，未入庫")
         m = SHEET.match(ws.title.strip())
         if m is None or m.group("zone").strip().lower() == "world" or m.group("kind").lower() != "imports":
             return None

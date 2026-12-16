@@ -38,7 +38,7 @@ function board(el, c) {
   if (!c) {
     el.innerHTML = `<div class="panel"><h2>尚未導入逐筆船貨</h2>
       <p>現有 Flows 按日彙總，不能辨認哪艘船載了哪種油、準備卸在哪個港。</p>
-      <p class="sub">到${adminLink("import", "數據導入")}下載船貨模板，貼入同一時間的赴華原油明細。
+      <p class="sub">到${adminLink("import", "數據導入")}直接上傳赴華原油逐筆 Excel 或 CSV，系統按表頭辨識，不需調整欄序。
       每筆分貨保留編號、狀態和桶數，油種或碼頭不明可留空。導入後可按狀態、油種、品質和目的地交叉查詢。</p></div>`;
     return;
   }
@@ -47,7 +47,7 @@ function board(el, c) {
     return `<label>${label} <select data-field="${k}"><option value="">全部</option>
       ${options.map((v) => `<option value="${esc(v)}">${display(k, v)}</option>`).join("")}</select></label>`;
   }).join("");
-  el.innerHTML = `<div class="panel"><h2>赴華原油分貨 <span class="muted">批次 #${c.batch} · ${stamp(c.captured)}</span></h2>
+  el.innerHTML = `<div class="panel"><h2>赴華原油分貨 <span class="muted">批次 #${c.batch} · ${c.received ? "首次接收" : "快照"} ${stamp(c.captured)}</span></h2>
     <p class="sub">本批次單獨計量。Delivered 代表已到，未必已入廠。省份按碼頭或港名匹配，煉廠僅列填報值。</p>
     <div class="cargo-filters">${filters}
       <label>到港窗口 <select id="window"><option value="">全部日期</option><option value="-7">近 7 日已到</option>
@@ -56,7 +56,7 @@ function board(el, c) {
       <label>船舶或分貨<input type="search" aria-label="船名、IMO 或貨號" placeholder="船名、IMO 或貨號" id="lookup"></label>
       <button class="btn" id="clear">重設</button>
     </div><div class="stat" id="totals" aria-live="polite" style="margin-top:18px"></div>
-    <p class="muted">日期窗口含快照當天，按 UTC 日曆日。無 ETA 或已過期的在途貨物不計入未來窗口。數量單位為萬桶。</p>
+    <p class="muted">日期窗口含${c.received ? "首次接收當天（原表缺快照時間）" : "快照當天"}，按 UTC 日曆日。無 ETA 或已過期的在途貨物不計入未來窗口。數量單位為萬桶。</p>
     </div>
     <div class="panel"><div class="row"><h2>供應結構</h2><label>按 <select id="group">
     ${Object.entries(fields).filter(([k]) => k !== "status").map(([k, label]) => `<option value="${k}">${label}</option>`).join("")}

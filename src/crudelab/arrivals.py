@@ -442,12 +442,14 @@ def summary(session: Session, zone: str | None = None) -> dict:
 
 def read_stored(batch: ImportBatch) -> ArrivalFile | TradeFile | None:
     import hashlib
+    from datetime import datetime
 
     from .connectors.kpler_arrivals import ArrivalFileError, read
     path = Path(batch.stored_path)
     try:
         if hashlib.sha256(path.read_bytes()).hexdigest() != batch.sha256:
             raise ArrivalFileError("快照內容和預覽不一致，請重新上傳")
-        return read(path, batch.filename)
+        received = (batch.mapping or {}).get("received_utc")
+        return read(path, batch.filename, received=datetime.fromisoformat(received) if received else None)
     except OSError:
         raise ArrivalFileError("快照原文件無法讀取，請重新上傳") from None

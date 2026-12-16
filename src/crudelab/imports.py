@@ -338,9 +338,18 @@ def _preview_arrivals(session: Session, arrival, filename: str, digest: str, sto
     _require_file_source(session, arrivals.SOURCE)
     from . import cargo
     from .connectors.china_trades import TradeFile
-    info, warnings = cargo.describe(arrival) if isinstance(arrival, TradeFile) else arrivals.describe(session, arrival)
+    meta = {arrivals.MARK: arrival.split}
+    if isinstance(arrival, TradeFile) and arrival.received:
+        previous = session.scalar(select(ImportBatch).where(
+            ImportBatch.sha256 == digest, ImportBatch.source_code == arrivals.SOURCE
+        ).order_by(ImportBatch.id).limit(1))
+        if previous and (previous.mapping or {}).get("received_utc"):
+            from datetime import datetime
+            arrival.captured = datetime.fromisoformat((previous.mapping or {})["received_utc"])
+        meta["received_utc"] = arrival.captured.isoformat()
     batch = ImportBatch(source_code=arrivals.SOURCE, filename=filename, sha256=digest, stored_path=str(stored),
-                        status="previewed", created_by=actor, vintage=None, mapping={arrivals.MARK: arrival.split})
+                        status="previewed", created_by=actor, vintage=None, mapping=meta)
+    info, warnings = cargo.describe(arrival) if isinstance(arrival, TradeFile) else arrivals.describe(session, arrival)
     session.add(batch)
     session.flush()
     earlier = session.scalars(select(ImportBatch.id).where(

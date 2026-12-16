@@ -60,23 +60,25 @@ class TradeFile:
     captured: datetime
     points: list[dict]
     split = "china_trades"
+    received: bool = False
+    source: str = ""
 
 
-def parse(sheet) -> TradeFile:
-    rows = sheet.iter_rows(values_only=True)
-    header = tuple(str(x or "").strip() for x in next(rows, ()))
-    if header[:len(HEADERS)] != HEADERS or any(header[len(HEADERS):]):
-        raise ArrivalFileError("China Trades 表頭不符，請使用後台的赴華船貨模板，保留原欄序和桶數單位")
+def parse_rows(rows, header, received: datetime | None, title: str) -> TradeFile:
+    from .trade_columns import project
+
+    line_no, cols = header
+    fallback = (received or datetime.now(UTC).replace(tzinfo=None)).isoformat()
     points: list[dict] = []
     seen: set[str] = set()
     captured = None
-    for line, raw in enumerate(rows, 2):
-        cells = [str(x).strip() if x is not None else "" for x in raw]
-        if not any(cells):
+    for line, raw in enumerate(rows, line_no + 1):
+        if not any(x is not None and str(x).strip() for x in raw):
             continue
-        where = f"China Trades 第 {line} 行："
-        if line > 20001 or any(cells[len(HEADERS):]):
-            raise ArrivalFileError(where + "超出模板範圍（最多兩萬行），請核對")
+        where = f"{title} 第 {line} 行："
+        cells = project(raw, cols, HEADERS, fallback, where)
+        if line - line_no > 20000:
+            raise ArrivalFileError(where + "超出單份上限（最多兩萬行），請核對")
         if any(len(v) > 128 or "\x00" in v or v.startswith("=") for v in cells):
             raise ArrivalFileError(where + "只接受不超過 128 字的值，請勿貼公式")
         stamp, key, vessel, imo, state, volume, grade, quality, origin, country, port, terminal, day, plant = (
@@ -89,17 +91,17 @@ def parse(sheet) -> TradeFile:
             if arrival and arrival.tzinfo:
                 raise ValueError
         except ValueError:
-            raise ArrivalFileError(where + "請按模板填 UTC 快照時間和目的地日期，快照不得晚於現在") from None
+            raise ArrivalFileError(where + "日期格式不明或快照時間在未來，未入庫") from None
         if captured is not None and captured != at:
             raise ArrivalFileError(where + "同一文件不能混入不同快照時間")
         captured = at
         if not key or key.lower() == "unknown" or key in seen:
-            raise ArrivalFileError(where + "Cargo ID 缺失或重複，分貨請分配獨立編號和數量")
+            raise ArrivalFileError(where + "分貨編號缺失或重複，無法判斷是否重複計量，未入庫")
         seen.add(key)
         if (not vessel and not imo) or (imo and not (imo.isascii() and imo.isdigit() and len(imo) == 7)):
             raise ArrivalFileError(where + "請核對船名或七位 IMO")
         if country.lower() != "china" or state not in STATES:
-            raise ArrivalFileError(where + "僅接受目的地 China 及模板列出的四種狀態")
+            raise ArrivalFileError(where + "無法確認目的地為中國或辨認船貨狀態，未入庫")
         dest: date | None = arrival.date() if arrival else None
         if state == "Delivered" and (dest is None or dest > at.date()):
             raise ArrivalFileError(where + "已到港須有不晚於快照日的目的地日期")
@@ -113,5 +115,7 @@ def parse(sheet) -> TradeFile:
                            grade=grade, quality=quality, origin=origin, port=port, terminal=terminal,
                            destination_date=dest, refinery=plant, source_row=line))
     if not captured:
-        raise ArrivalFileError("China Trades 沒有明細，請先填寫模板")
-    return TradeFile(captured, points)
+        raise ArrivalFileError("船貨表沒有明細，未入庫")
+    source = f"{title} 第 {line_no} 行表頭，" + ("Cargo ID" if "Cargo ID" in cols else "Trade ID")
+    source += "，桶" if "Volume (bbl)" in cols else "，千桶已換算成桶"
+    return TradeFile(captured, points, "Snapshot UTC" not in cols, source)

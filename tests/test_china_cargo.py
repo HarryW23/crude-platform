@@ -113,3 +113,52 @@ def test_migration_preserves_existing_tables(settings):
         assert before["series"]
         for name, rows in before.items():
             assert conn.exec_driver_sql(f'SELECT * FROM "{name}"').all() == rows
+
+
+def test_direct_workbook_without_template(session, settings):
+    from openpyxl import Workbook
+    book = Workbook()
+    book.active.append(["Report"])
+    tab = book.create_sheet("Trades export")
+    tab.append(["As at 2025-01-02"])
+    tab.append(["Grade", "Vessel Name", "Trade Id", "Quantity (kbbl)", "Status", "Country (destination)",
+                "ETA (destination)", "Product", "Unused", "Installation (destination)", "As Of UTC"])
+    tab.append(["ESPO", "Vessel A", "T01", 715.5, "IN_TRANSIT", "CN", "2025-01-07T02:00:00+08:00",
+                "Crude Oil", "ignored", "Yantai", "2025-01-02T10:00:00Z"])
+    stream = io.BytesIO()
+    book.save(stream)
+    result = preview_file(session, settings, stream.getvalue(), "export.xlsx", "auto")
+    assert result["arrivals"]["barrels"]["In Transit"] == 715500
+    assert "Trades export" in result["warnings"][0]
+    commit_batch(session, result["batch_id"])
+    snapshot = cargo.summary(session)
+    row = snapshot["rows"][0]
+    assert snapshot["captured"] == "2025-01-02T10:00:00Z" and not snapshot["received"]
+    assert row["id"] == "T01" and row["province"] == "山東" and row["day"] == "2025-01-06" and row["row"] == 3
+
+
+CSV_SAMPLE = ("Vessel IMO,Trade Status,Cargo Id,Destination Country,Volume (bbl),Grade,Start (destination),ETA\n"
+              '1234567,Delivered,C1,China,"700,000",ESPO,2025-01-01,2024-12-30\n')
+
+
+def test_csv_first_received_is_stable(session, settings):
+    def upload():
+        p = preview_file(session, settings, CSV_SAMPLE.encode("utf-8-sig"), "abc.csv", "auto")
+        assert "首次預覽" in p["warnings"][0]
+        commit_batch(session, p["batch_id"])
+        return cargo.summary(session)
+
+    first = upload()
+    assert first["rows"][0]["day"] == "2025-01-01" and first["rows"][0]["barrels"] == 700000
+    assert first["received"] and upload()["captured"] == first["captured"]
+
+
+@pytest.mark.parametrize("original,replacement,reason", [
+    ("(bbl)", "(tonnes)", "日均量"), ("(bbl)", "(kbd)", "日均量"),
+    ("Grade", "Quantity (kbbl)", "重複"), ("Grade", "Quantity (bbl)", "重複"), ("Cargo Id", "Random ID", "穩定"),
+    ("Start (destination)", "Unused", "目的地日期"),
+])
+def test_csv_ambiguous_columns_are_not_guessed(session, settings, original, replacement, reason):
+    with pytest.raises(ImportFlowError, match=reason):
+        preview_file(session, settings, CSV_SAMPLE.replace(original, replacement).encode(), "test.csv", "auto")
+    assert cargo.summary(session) is None
