@@ -6,6 +6,8 @@
 //   散點                     歷史樣本中性灰，最新一點 --series-2，擬合線 --series-1
 //   期貨曲線                 今天 --series-1 實線；1 周前 --series-2 虛線；1 個月前中性灰點線
 //   到港柱                   已到 --series-1 實心；已裝船在途同色斜紋（和 Kpler 圖上一樣）；排期未裝中性灰斜紋；7 天平均 --series-2 線
+//   按周堆疊柱（各項分色）   前 7 項依次 --series-1 … --series-7（順序固定，跟着那一項走，不跟着排名變），其餘合成「其他」中性灰；
+//                            還沒到的幾周同色斜紋。七個顏色在淺色、深色底上都用色盲模擬驗過相鄰兩色分得開
 // 數值一律同時用文字或提示標出，不只靠顏色區分。
 import { esc, num } from "./ui.js";
 
@@ -217,6 +219,88 @@ export function arrivalBars(bars, { height = 260 } = {}) {
           <text x="${L + slot * firstAhead + 5}" y="${T - 3}">${esc(bars[firstAhead].date.slice(5))} 起還沒到</text>` : ""}
         <path d="${line}" fill="none" stroke="var(--series-2)" stroke-width="2"/>
         <line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--axis)"/></svg>`;
+  });
+}
+
+// ------------------------------ 按周堆疊柱（到港量按品質 / 油種 / 來源國 / 省分色） ------------------------------
+// weeks: [{from, to, ahead, firm_share, values: {名字: 千桶}}]；series: [{name, label}]，順序就是配色順序（最多 7 個，其餘歸「其他」）。
+// focus：只看這一項（柱只畫它，提示裡給它佔當周合計的比例）。onPick(name | null)：點圖例時回調。
+// 單位萬桶。只有一個縱軸：佔比不畫成第二條線，寫在提示框裡。
+const STACK_COLORS = 7;
+export function weeklyStack(weeks, series, { height = 260, focus = null, onPick = null, focusLabel = null } = {}) {
+  if (!weeks.length) return empty("這份表排的日子不夠一整周，畫不出按周的圖。");
+  const id = `stack${hatchSeq++}`;
+  const top = series.slice(0, STACK_COLORS);
+  const named = new Set(top.map((s) => s.name));
+  const color = (i) => `var(--series-${i + 1})`;
+  const whole = (w) => Object.values(w.values).reduce((a, v) => a + v, 0);
+  const other = (w) => Object.entries(w.values).reduce((a, [k, v]) => a + (named.has(k) ? 0 : v), 0);
+  const hasOther = weeks.some((w) => other(w) > 0);
+  // 每根柱從下往上的各段：[名字, 顯示名, 顏色序號（-1 = 其他）, 千桶]
+  const parts = (w) => focus != null
+    ? [[focus, focusLabel ?? focus, Math.max(top.findIndex((s) => s.name === focus), 0), w.values[focus] || 0]]
+    : [...top.map((s, i) => [s.name, s.label, i, w.values[s.name] || 0]), ...(hasOther ? [["", "其他", -1, other(w)]] : [])];
+  const heights = weeks.map((w) => parts(w).reduce((a, p) => a + p[3], 0));
+  return responsive((box, W) => {
+    const H = height, L = 58, R = 10, T = 24, B = 30;
+    // 縱軸頂取整（1、1.5、2、2.5、3、4、5 × 10 的幾次方的 4 倍）：刻度是 500、1,000 這樣的整數，不是 1,586
+    const raw = Math.max(...heights, 1) / 10 / 4, unit = 10 ** Math.floor(Math.log10(raw));
+    const hi = 4 * unit * [1, 1.5, 2, 2.5, 3, 4, 5, 10].find((m) => m * unit >= raw);                  // 萬桶
+    const slot = (W - L - R) / weeks.length, bw = Math.min(Math.max(slot * 0.72, 3), 46);
+    const y = (v) => T + (H - T - B) * (1 - v / hi);
+    const every = Math.ceil(weeks.length / Math.max(Math.floor((W - L - R) / 64), 1));
+    const fill = (i, ahead) => i < 0 ? (ahead ? `url(#${id}-o)` : "var(--neutral-bar)") : ahead ? `url(#${id}-${i})` : color(i);
+    const pattern = (suffix, c) => `<pattern id="${id}-${suffix}" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="5" height="5" fill="${c}" opacity="0.28"/><rect width="2" height="5" fill="${c}"/></pattern>`;
+    const firstAhead = weeks.findIndex((w) => w.ahead);
+    const chip = (name, label, i) => {
+      const swatch = `<i style="background:${i < 0 ? "var(--neutral-bar)" : color(i)}"></i>`;
+      if (!onPick || i < 0) return `<span>${swatch}${esc(label)}</span>`;
+      const state = focus == null ? "" : focus === name ? "on" : "off";
+      return `<button type="button" class="${state}" data-focus="${esc(name)}" aria-pressed="${focus === name}">${swatch}${esc(label)}</button>`;
+    };
+    box.innerHTML = `<div class="legend">${top.map((s, i) => chip(s.name, s.label, i)).join("")}${hasOther ? chip("", "其他", -1) : ""}
+        ${focus != null && !named.has(focus) ? `<button type="button" class="on" data-focus="${esc(focus)}"><i style="background:${color(0)}"></i>${esc(focusLabel ?? focus)}</button>` : ""}
+        ${firstAhead >= 0 ? `<span><i style="background:repeating-linear-gradient(45deg,var(--ink-2) 0 2px,transparent 2px 4px)"></i>還沒到的（斜紋）</span>` : ""}
+        ${focus != null && onPick ? `<button type="button" data-focus="">看全部</button>` : ""}<span>萬桶 / 周</span></div>
+      <svg width="${W}" height="${H}" role="img" aria-label="按周到港量${focus != null ? "：" + esc(focusLabel ?? focus) : "，各項堆疊"}">
+        <defs>${top.map((_, i) => pattern(i, color(i))).join("")}${pattern("o", "var(--neutral-bar)")}</defs>
+        ${ticks(0, hi).map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--hairline)"/>
+          <text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${num(v, 0)}</text>`).join("")}
+        <rect class="mark" y="${T}" width="${slot}" height="${H - T - B}" fill="var(--band)" opacity="0.55" visibility="hidden"/>
+        ${weeks.map((w, i) => {
+          const x0 = L + slot * i + (slot - bw) / 2;
+          let base = 0;
+          const rects = parts(w).map(([, , ci, kb]) => {
+            const v = kb / 10;
+            if (!(v > 0)) return "";
+            const top_ = y(base + v), h = Math.max(y(base) - top_, 0);
+            base += v;                       // 段與段之間留一條底色的縫，相鄰兩色不靠顏色硬分
+            return `<rect x="${x0}" y="${top_}" width="${bw}" height="${h}" fill="${fill(ci, w.ahead)}" stroke="var(--surface)" stroke-width="${h > 3 ? 1 : 0}"/>`;
+          }).join("");
+          const label = i % every === 0 ? `<text x="${L + slot * (i + 0.5)}" y="${H - B + 16}" text-anchor="middle">${esc(w.from.slice(5))}</text>` : "";
+          return `<g>${rects}</g>${label}`;
+        }).join("")}
+        ${firstAhead > 0 ? `<line x1="${L + slot * firstAhead}" x2="${L + slot * firstAhead}" y1="${T - 12}" y2="${H - B}" stroke="var(--axis)" stroke-dasharray="3 3"/>
+          <text x="${L + slot * firstAhead + 5}" y="${T - 3}">${esc(weeks[firstAhead].from.slice(5))} 下載，往右還沒到</text>` : ""}
+        <line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--axis)"/>
+        <rect class="hit" x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent"/>
+      </svg><div class="tip" hidden></div>`;
+    const tip = box.querySelector(".tip"), mark = box.querySelector(".mark"), hit = box.querySelector(".hit");
+    hit.addEventListener("pointermove", (ev) => {
+      const px = ev.clientX - box.getBoundingClientRect().left;
+      const i = Math.max(0, Math.min(weeks.length - 1, Math.floor((px - L) / slot)));
+      const w = weeks[i], all = whole(w);
+      mark.setAttribute("x", L + slot * i); mark.setAttribute("visibility", "visible");
+      const lines = parts(w).filter((p) => p[3] > 0).reverse().map(([, label, ci, kb]) =>
+        `<i style="display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;background:${ci < 0 ? "var(--neutral-bar)" : color(ci)}"></i>${esc(label)}　<b>${num(kb / 10, 0)}</b>　<span class="muted">${all > 0 ? num(kb / all * 100, 0) + "%" : ""}</span>`);
+      tip.innerHTML = `${esc(w.from.slice(5))} 至 ${esc(w.to.slice(5))}${w.ahead ? "（還沒到）" : ""}　合計 <b>${num(all / 10, 0)}</b> 萬桶`
+        + (w.firm_share != null ? `<br><span class="muted">這一周已到加已裝船的佔 ${num(w.firm_share * 100, 0)}%</span>` : "")
+        + (lines.length ? "<br>" + lines.join("<br>") : "<br><span class=\"muted\">沒有量</span>");
+      placeTip(tip, box, L + slot * (i + 0.5), y(heights[i] / 10));
+    });
+    hit.addEventListener("pointerleave", () => { mark.setAttribute("visibility", "hidden"); tip.hidden = true; });
+    box.querySelectorAll("[data-focus]").forEach((b) => b.addEventListener("click", () => onPick?.(b.dataset.focus || null)));
   });
 }
 

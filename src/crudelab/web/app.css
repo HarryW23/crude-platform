@@ -4,6 +4,7 @@
   --page: #f9f9f7; --surface: #fcfcfb; --ink: #0b0b0b; --ink-2: #52514e; --muted: #898781;
   --hairline: #e1e0d9; --axis: #c3c2b7; --soft: #efeee9;
   --series-1: #2a78d6; --series-2: #eb6834; --neutral-bar: #898781; --band: #e4e3dd;
+  --series-3: #00b894; --series-4: #f2a600; --series-5: #ee7fac; --series-6: #008a17; --series-7: #6a4ce2;
   --accent: #1c5cab; --accent-ink: #fff;
   --good: #006300; --warn: #8a5a00; --bad: #b3261e;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -13,6 +14,7 @@
     --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
     --hairline: #2c2c2a; --axis: #383835; --soft: #262624;
     --series-1: #3987e5; --series-2: #d95926; --neutral-bar: #898781; --band: #30302d;
+    --series-3: #00a888; --series-4: #d28e05; --series-5: #e24d8b; --series-6: #0aac23; --series-7: #9887ef;
     --accent: #5598e7; --accent-ink: #0d0d0d;
     --good: #0ca30c; --warn: #fab219; --bad: #e66767;
   }
@@ -162,6 +164,14 @@ textarea { font: inherit; color: var(--ink); background: var(--surface); border:
   border-radius: 6px; padding: 4px 8px; font-size: 12px; white-space: nowrap; box-shadow: 0 2px 8px rgb(0 0 0 / .12);
   font-variant-numeric: tabular-nums; }
 .legend { display: flex; gap: 14px; flex-wrap: wrap; color: var(--ink-2); font-size: 12px; margin: 4px 0 8px; }
+.legend button { font: inherit; color: inherit; background: none; border: 1px solid transparent; border-radius: 99px;
+  padding: 1px 8px 1px 6px; cursor: pointer; }
+.legend button:hover { border-color: var(--axis); }
+.legend button.on { border-color: var(--ink-2); color: var(--ink); }
+.legend button.off { opacity: .45; }
+tr.pick { cursor: pointer; }
+tr.pick:hover td { background: var(--band); }
+tr.pick.on td:first-child { box-shadow: inset 3px 0 0 var(--ink-2); }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
 pre.mono { background: var(--soft); padding: 8px 10px; border-radius: 6px; overflow-x: auto; margin: 6px 0; }
 

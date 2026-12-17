@@ -320,3 +320,21 @@ def test_daily_flows_has_priority_over_notes(session, settings, header):
     data = arrivals.summary(session)
     assert data["cargo"] is None
     assert data["overview"]["month"]["estimate_kbd"] == pytest.approx(291000 / 31)
+
+
+def test_weekly_buckets_for_the_chart(session, settings):
+    """圖用的按周分段：從下載日往兩邊每 7 天一段，和表裡的第 1 周、第 2 周同一個分法；只給整 7 天都在表裡的段；
+    每段各項分開；還沒到的幾周帶上船貨狀態表算的「已到加已裝船」佔比（同一天下載的才有）。"""
+    _store(session, settings, STATUS, STATUS_NAME)
+    daily = {**{d: [6000.0, 4000.0] for d in range(-30, 0)}, 0: [700.0, 0], 3: [0, 2100.0], 8: [1400.0, 0]}
+    _store(session, settings, table(["ESPO", "Tupi"], daily), STATUS_NAME.replace("trade status", "grade"))
+    split = arrivals.summary(session)["splits"][0]
+    weekly = split["weekly"]
+    assert [w["ahead"] for w in weekly] == [False] * 4 + [True] * 8     # 表從下載日前 30 天排到後 56 天：前面整 4 周
+    assert weekly[0]["from"] == (AS_OF - timedelta(days=28)).isoformat()
+    assert weekly[3]["to"] == (AS_OF - timedelta(days=1)).isoformat()
+    assert weekly[3]["kb"] == {"ESPO": 42000.0, "Tupi": 28000.0}
+    assert weekly[4]["from"] == AS_OF.isoformat() and weekly[4]["kb"] == {"ESPO": 700.0, "Tupi": 2100.0}
+    assert weekly[5]["kb"] == {"ESPO": 1400.0} and weekly[6]["kb"] == {}
+    assert [w["kb"].get("ESPO", 0) + w["kb"].get("Tupi", 0) for w in weekly[4:8]] == split["weeks_kb"]      # 和表對得上
+    assert weekly[3]["firm_share"] is None and weekly[4]["firm_share"] == split["weeks_firm_share"][0]

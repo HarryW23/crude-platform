@@ -1,7 +1,7 @@
 // 赴華到港：Kpler 到港表的最新一份快照。口徑見 arrivals.py 開頭：可信的邊界跟着「船裝了沒有」走，
 // 當月預判 = 已到 + 已裝船在途；其他拆分按到港周分；配套看中國庫存和伊朗水上原油。
 import { api } from "../../api.js";
-import { arrivalBars, lineChart } from "../../charts.js";
+import { arrivalBars, lineChart, weeklyStack } from "../../charts.js";
 import { adminLink } from "../../site.js";
 import { errorBox, esc, num, signed } from "../../ui.js";
 
@@ -108,7 +108,21 @@ function mountSplit(panel, s, data) {
     : s.split === "origin_country" && key === "Unknown" ? '來源不明<span class="muted"> Unknown</span>' : esc(key);
   const weeks = s.weeks_kb.map((_, i) => i);
   const firm = s.weeks_firm_share ?? [];
-  const row = (r, bold = false) => { const b = (t) => bold ? `<b>${t}</b>` : t; return `<tr><td>${b(r.label ?? label(r.key))}</td>
+  // 圖：每周一根柱，各項分色堆疊。卸貨碼頭那張按省堆（四十個碼頭堆不出東西），點某個碼頭時只看那個碼頭
+  const plain = (key) => s.split === "crude_quality" && QUALITY[key] ? QUALITY[key]
+    : s.split === "origin_country" && key === "Unknown" ? "來源不明" : key;
+  const groupOf = s.groups ? Object.fromEntries(s.rows.map((r) => [r.key, r.group])) : null;
+  const stacked = (s.weekly ?? []).map((w) => {
+    const values = {};
+    for (const [key, kb] of Object.entries(w.kb)) { const name = groupOf ? groupOf[key] ?? key : key; values[name] = (values[name] ?? 0) + kb; }
+    return { ...w, values };
+  });
+  const byKey = (s.weekly ?? []).map((w) => ({ ...w, values: w.kb }));
+  // 配色順序跟表的順序走（按量從大到小）：同一份表裡一項始終是一個顏色
+  const series = (s.groups ?? s.rows).map((r) => ({ name: r.key, label: plain(r.key) }));
+  let focus = null;                    // {name, grouped}：只看這一項；grouped = 是省（或沒有分組的拆分裡的一項）
+  const pickAttr = (r, grouped) => r.key == null ? "" : ` class="pick" data-focus="${esc(r.key)}" data-grouped="${grouped ? 1 : 0}" tabindex="0" title="點一下：圖上只看這一項；再點一下看全部"`;
+  const row = (r, bold = false, grouped = !s.groups) => { const b = (t) => bold ? `<b>${t}</b>` : t; return `<tr${bold ? "" : pickAttr(r, grouped)}><td>${b(r.label ?? label(r.key))}</td>
     <td class="n">${b(wan(r.arrived_kb))}</td><td class="n">${r.arrived_share == null ? "" : pct1(r.arrived_share)}</td>
     ${weeks.map((i) => `<td class="n">${b(wan(r.weeks_kb[i]))}</td>`).join("")}
     <td class="n muted">${wan(r.beyond_kb)}</td>
@@ -123,14 +137,37 @@ function mountSplit(panel, s, data) {
   const detail = `<div class="scroll"><table>${headRow(s.split_name)}${shown.map((r) => row(r)).join("")}${total}</table></div>
     ${rest.length ? `<details><summary class="muted">其餘 ${rest.length} 個</summary>
       <div class="scroll"><table>${headRow(s.split_name)}${rest.map((r) => row(r)).join("")}</table></div></details>` : ""}`;
-  const groups = s.groups ? `<div class="scroll"><table>${headRow("省")}${s.groups.map((g) => row({ ...g, label: esc(g.key), change_kb: null })).join("")}${total}</table></div>` : "";
+  const groups = s.groups ? `<div class="scroll"><table>${headRow("省")}${s.groups.map((g) => row({ ...g, label: esc(g.key), change_kb: null }, false, true)).join("")}${total}</table></div>` : "";
   panel.innerHTML = `<h2>按${esc(s.groups ? "省和卸貨碼頭" : s.split_name)}
       ${s.stale ? `<span class="tag warn">這份是 ${esc(s.as_of)} 下載的，比其他的舊</span>` : ""}</h2>
     <p class="sub">${esc(CAVEATS[s.split] ?? "")} 按到港日期統計，未核實每筆狀態。歷史為下載日之前 ${s.past_days} 天（日均 ${kbd(s.arrived_kbd)} 千桶/日）；
       還沒到的按到港周分，下載日 ${esc(md(s.as_of))} 起每 7 天一周${firm.some((v) => v != null) ? "，表頭為全周已到加在途的比例，含未裝船的預排量只列在各行總數中" : "；和船貨狀態的表不是同一天下載的，沒法標每周裝船的比例"}。
       下載時間 ${esc(s.downloaded)}。</p>
     ${s.compare ? compareLine(s.compare) : ""}
+    <div data-chart></div>
+    <p class="muted" data-chart-note></p>
     ${s.groups ? `${groups}<details><summary class="muted">各碼頭（${s.rows.length} 個）</summary>${detail}</details>` : detail}`;
+  const slot = panel.querySelector("[data-chart]"), note = panel.querySelector("[data-chart-note]");
+  const drawChart = () => {
+    const data = focus && !focus.grouped ? byKey : stacked;
+    slot.replaceChildren(weeklyStack(data, series, { focus: focus?.name ?? null, focusLabel: focus ? plain(focus.name) : null,
+      onPick: (name) => { focus = name == null || focus?.name === name ? null : { name, grouped: true }; drawChart(); } }));
+    const past = stacked.filter((w) => !w.ahead).length, ahead = stacked.length - past;
+    note.textContent = !stacked.length ? "" : `每根柱是 7 天的到港量，從下載日往兩邊數（和表裡的第 1 周、第 2 周是同一個分法）：往回 ${past} 周，往後 ${ahead} 周。`
+      + "斜紋的幾周還沒到，越往後越不全（沒裝船的貨多半還沒出現），不要和左邊的柱比高矮。"
+      + (focus ? `現在只看「${plain(focus.name)}」，佔比在提示框裡；點圖例裡的「看全部」回到堆疊。` : "點圖例或表裡的一行，只看那一項。");
+    panel.querySelectorAll("tr.pick").forEach((tr) => tr.classList.toggle("on", !!focus && tr.dataset.focus === focus.name && (tr.dataset.grouped === "1") === focus.grouped));
+  };
+  const pick = (tr) => {
+    const name = tr.dataset.focus, grouped = tr.dataset.grouped === "1";
+    focus = focus && focus.name === name && focus.grouped === grouped ? null : { name, grouped };
+    drawChart();
+  };
+  panel.querySelectorAll("tr.pick").forEach((tr) => {
+    tr.addEventListener("click", () => pick(tr));
+    tr.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); pick(tr); } });
+  });
+  drawChart();
 }
 
 function compareLine(c) {
