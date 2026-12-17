@@ -1,6 +1,6 @@
 // 指標看板：按 group 分組的表格 + 點選後的詳情（走勢、追溯）。地域價差、煉廠、資金持倉幾個前台頁面共用。
 import { api } from "./api.js";
-import { lineChart } from "./charts.js";
+import { timeChart } from "./timechart.js";
 import { adminLink } from "./site.js";
 import { deltaCell, esc, num, pendingLine, statusTag } from "./ui.js";
 
@@ -70,8 +70,12 @@ export async function showIndicator(box, summary) {
       : "各輸入序列的日期沒有重疊。";
     panel.insertAdjacentHTML("beforeend", `<p class="muted">目前算不出結果。${why}</p>`);
   } else {
-    panel.append(lineChart(data, { unit: unitName(summary.unit), markers: rolls.map((r) => ({ date: r.date, label: `${r.curve_name}換月` })) }));
-    if (rolls.length) panel.insertAdjacentHTML("beforeend", '<p class="muted">灰色豎虛線是換月日（新合約當上 M1 的第一天）。走勢圖畫的是連續合約的原始值，換月日的跳動在圖上保留；表格裡的變化量已剔除。</p>');
+    panel.append(timeChart(data, { unit: unitName(summary.unit), markers: rolls.map((r) => ({ date: r.date, label: `${r.curve_name}換月` })) }));
+    if (rolls.length) {
+      const latest = rolls.at(-1);                    // 接口按日期排好了
+      panel.insertAdjacentHTML("beforeend", `<p class="muted">走勢圖畫的是連續合約的原始值，換月日（新合約當上 M1 的第一天）的跳動在圖上保留；表格裡的變化量已剔除。
+        鼠標移到換月日，圖上方的讀數會寫明。最近一次：${esc(latest.date)}（${esc(latest.curve_name)}）。</p>`);
+    }
     const trace = await api(`/indicators/${summary.code}/trace`);
     panel.insertAdjacentHTML("beforeend",
       `<h3>計算追溯 <span class="muted" style="font-weight:400">${trace.date}</span></h3><ul class="tree root">${traceNode(trace.tree)}</ul>`);
