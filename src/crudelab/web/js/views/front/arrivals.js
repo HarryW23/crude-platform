@@ -120,6 +120,7 @@ function mountSplit(panel, s, data) {
   const byKey = (s.weekly ?? []).map((w) => ({ ...w, values: w.kb }));
   // 配色順序跟表的順序走（按量從大到小）：同一份表裡一項始終是一個顏色
   const series = (s.groups ?? s.rows).map((r) => ({ name: r.key, label: plain(r.key) }));
+  let share = false;                   // 圖上看量還是看佔比
   let focus = null;                    // {name, grouped}：只看這一項；grouped = 是省（或沒有分組的拆分裡的一項）
   const pickAttr = (r, grouped) => r.key == null ? "" : ` class="pick" data-focus="${esc(r.key)}" data-grouped="${grouped ? 1 : 0}" tabindex="0" title="點一下：圖上只看這一項；再點一下看全部"`;
   const row = (r, bold = false, grouped = !s.groups) => { const b = (t) => bold ? `<b>${t}</b>` : t; return `<tr${bold ? "" : pickAttr(r, grouped)}><td>${b(r.label ?? label(r.key))}</td>
@@ -144,18 +145,22 @@ function mountSplit(panel, s, data) {
       還沒到的按到港周分，下載日 ${esc(md(s.as_of))} 起每 7 天一周${firm.some((v) => v != null) ? "，表頭為全周已到加在途的比例，含未裝船的預排量只列在各行總數中" : "；和船貨狀態的表不是同一天下載的，沒法標每周裝船的比例"}。
       下載時間 ${esc(s.downloaded)}。</p>
     ${s.compare ? compareLine(s.compare) : ""}
+    <div class="tabs" style="margin:10px 0 4px" role="group" aria-label="圖上看什麼">
+      <button type="button" data-measure="amount" class="on">到港量</button><button type="button" data-measure="share">佔比</button></div>
     <div data-chart></div>
     <p class="muted" data-chart-note></p>
     ${s.groups ? `${groups}<details><summary class="muted">各碼頭（${s.rows.length} 個）</summary>${detail}</details>` : detail}`;
   const slot = panel.querySelector("[data-chart]"), note = panel.querySelector("[data-chart-note]");
   const drawChart = () => {
     const data = focus && !focus.grouped ? byKey : stacked;
-    slot.replaceChildren(weeklyStack(data, series, { focus: focus?.name ?? null, focusLabel: focus ? plain(focus.name) : null,
+    slot.replaceChildren(weeklyStack(data, series, { share, focus: focus?.name ?? null, focusLabel: focus ? plain(focus.name) : null,
       onPick: (name) => { focus = name == null || focus?.name === name ? null : { name, grouped: true }; drawChart(); } }));
     const past = stacked.filter((w) => !w.ahead).length, ahead = stacked.length - past;
-    note.textContent = !stacked.length ? "" : `每根柱是 7 天的到港量，從下載日往兩邊數（和表裡的第 1 周、第 2 周是同一個分法）：往回 ${past} 周，往後 ${ahead} 周。`
-      + "斜紋的幾周還沒到，越往後越不全（沒裝船的貨多半還沒出現），不要和左邊的柱比高矮。"
-      + (focus ? `現在只看「${plain(focus.name)}」，佔比在提示框裡；點圖例裡的「看全部」回到堆疊。` : "點圖例或表裡的一行，只看那一項。");
+    note.textContent = !stacked.length ? "" : `每根柱是 7 天，從下載日往兩邊數（和表裡的第 1 周、第 2 周是同一個分法）：往回 ${past} 周，往後 ${ahead} 周。`
+      + (share ? "現在看的是佔比：每一項佔那一周合計的百分之幾。斜紋的幾周還沒到，船少、又不全，佔比跳得很厲害，只看左邊實心的幾周。"
+        : "斜紋的幾周還沒到，越往後越不全（沒裝船的貨多半還沒出現），不要和左邊的柱比高矮。")
+      + (focus ? `現在只看「${plain(focus.name)}」；點圖例裡的「看全部」回到堆疊。` : "點圖例或表裡的一行，只看那一項。");
+    panel.querySelectorAll("[data-measure]").forEach((b) => b.classList.toggle("on", (b.dataset.measure === "share") === share));
     panel.querySelectorAll("tr.pick").forEach((tr) => tr.classList.toggle("on", !!focus && tr.dataset.focus === focus.name && (tr.dataset.grouped === "1") === focus.grouped));
   };
   const pick = (tr) => {
@@ -163,6 +168,10 @@ function mountSplit(panel, s, data) {
     focus = focus && focus.name === name && focus.grouped === grouped ? null : { name, grouped };
     drawChart();
   };
+  panel.querySelectorAll("[data-measure]").forEach((b) => b.addEventListener("click", () => {
+    share = b.dataset.measure === "share";
+    drawChart();
+  }));
   panel.querySelectorAll("tr.pick").forEach((tr) => {
     tr.addEventListener("click", () => pick(tr));
     tr.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); pick(tr); } });

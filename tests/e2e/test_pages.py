@@ -271,6 +271,13 @@ def test_arrival_tables_have_a_weekly_chart_that_can_focus_on_one_item(servers, 
         box = chart.locator("svg rect.hit").bounding_box()
         page.mouse.move(box["x"] + box["width"] * 0.3, box["y"] + 40)
         assert "合計" in chart.locator(".tip").inner_text() and "萬桶" in chart.locator(".tip").inner_text()
+        page.locator('[data-split] [data-measure="share"]').first.click()     # 切到佔比：每根柱到 100%
+        chart.locator("svg text", has_text="100%").first.wait_for()
+        assert "佔當周合計 %" in chart.locator(".legend").inner_text()
+        page.locator("[data-split] tr.pick", has_text="Tupi").first.click()     # 佔比 + 只看一項
+        chart.locator("svg g rect[fill='var(--series-2)']").first.wait_for()
+        assert chart.locator("svg g rect[fill='var(--series-1)']").count() == 0
+        assert "現在看的是佔比" in page.locator("[data-split] [data-chart-note]").first.inner_text()
     finally:
         with urlopen(f"{servers['admin']}/api/imports") as response:
             mine = [b["id"] for b in json.load(response) if b["filename"] == path.name and b["status"] != "reverted"]
