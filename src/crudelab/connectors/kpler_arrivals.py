@@ -46,6 +46,9 @@ HOW = ("Kpler 終端 Cargo analytics → Flows：To 選卸貨地（例如 China�
 TRADES = "china_trades"
 
 
+EXCEL_ERRORS = {"#NAME?", "#N/A", "#REF!", "#VALUE!", "#DIV/0!", "#NUM!", "#NULL!"}       # Excel 算不出來時格子裡的字
+
+
 class ArrivalFileError(ValueError):
     """認出是到港表或赴華逐筆清單，但內容不能用（下載時選錯了、缺關鍵的列……）。說明照原樣給用戶看。"""
 
@@ -143,7 +146,12 @@ def read(path: Path, filename: str, today: date | None = None) -> ArrivalFile | 
             continue
         days.append(day_)
         for i, key in columns:
-            value = parse_number(row[i]) if i < len(row) else None
+            cell = row[i] if i < len(row) else None
+            if isinstance(cell, str) and cell.strip().upper() in EXCEL_ERRORS:
+                # Excel 的錯誤值（文件被打開改過、公式壞了）：不能當成那天沒有到港
+                raise ArrivalFileError(f"Kpler 的表「{title}」：{day_} 的 {key} 是 Excel 的錯誤值（{cell.strip()}），"
+                                       "不是數。重新下載一份，文件不要改。這個文件沒有導入")
+            value = parse_number(cell)
             if value is None or value == 0:
                 continue
             if value < 0:

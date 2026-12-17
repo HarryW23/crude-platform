@@ -154,13 +154,14 @@ class IndicatorEngine:
         frame = self._versions.get(key)
         return frame["value"].astype(float) if frame is not None else _empty()
 
-    def _shifted(self, name: str, values: pd.Series) -> pd.Series:
-        """套用情境裡針對 name 的加減。"""
+    def _shifted(self, name: str, values: pd.Series, like: pd.DatetimeIndex | None = None) -> pd.Series:
+        """套用情境裡針對 name 的加減。like：判斷「是不是一期一個數」時看的日期（不給就看 values 自己的）。"""
         out = values + self.scenario.shifts.get(name, 0.0)
         # 按期間攤算只用於真的一期一個數的（日期都在月初）。引用了月度官價的日度指標（例如到岸成本）
         # 頻率算月度，但每天都有值：照日度處理，區間內加足、區間外不動
+        dates = values.index if like is None else like
         periodic = (self.cfg.has(name) and self.cfg.frequency_of(name) in PERIODIC
-                    and bool(len(values)) and bool((values.index.day == 1).all()))
+                    and bool(len(dates)) and bool((dates.day == 1).all()))
         for r in self.scenario.ranged:
             if r.target != name or not len(out):
                 continue
@@ -215,6 +216,7 @@ class IndicatorEngine:
         if rule is not None and rule.fallback:
             raw = self._raw(rule.fallback)
             fallback = pd.Series(raw.to_numpy(dtype=float), index=raw.index.to_period(freq))
+            fallback = fallback[~fallback.index.duplicated(keep="last")]    # 同一期存了兩個日子的取後一個，和主序列一樣
         last = pd.Timestamp(self._today()).to_period(freq)     # 只補到今天所在的期間
         total = s.kind == "flow" and "/d" not in s.unit        # 月度總量（萬噸 / 月）：沿用的是日均，不是總量
         filled: dict[pd.Timestamp, dict] = {}
@@ -561,7 +563,8 @@ class IndicatorEngine:
             else:
                 env[name] = self.parameter_values(name)
 
-        dynamic = [name for name in env if name not in self._step]
+        # 用不到的輸入不決定結果落在哪些日子：剩下的全是參數時，結果和參數一樣是階梯函數（不然日期集是空的，整條沒有數）
+        dynamic = [name for name in env if name not in self._step and name not in unused]
         if not dynamic:
             self._step.add(code)
         # 只寫在 gate(x, 開關) 第一個參數裡的名字，沒有數也不算「缺輸入」：gate 的用處就是開關為 0 的日子不看 x
@@ -635,7 +638,12 @@ class IndicatorEngine:
             value = self.value_at(name, on)
             return value, (on if value is not None else None)
         ts = pd.Timestamp(on)
-        part = values[(values.index <= ts) & (values.index >= ts - pd.Timedelta(days=tolerance))]
+        if (period := self._period_of(name, values)) is not None:
+            # 一期一個數的指標：上一層用的是 on 所在那一期的值（見 compute 裡的 _within_period），不是「最近幾天內的」
+            freq = "Q" if period == "quarterly" else "M"
+            part = values[values.index.to_period(freq) == ts.to_period(freq)]
+        else:
+            part = values[(values.index <= ts) & (values.index >= ts - pd.Timedelta(days=tolerance))]
         if part.empty:
             return None, None
         return float(part.iloc[-1]), part.index[-1].date()
@@ -751,7 +759,18 @@ class IndicatorEngine:
 
     def _scenario_delta(self, name: str, on: date) -> float:
         """情境在 on 那天給 name（序列或指標）加了多少。沒有情境、或情境沒有動它：0。"""
-        return float(self._shifted(name, pd.Series([0.0], index=pd.DatetimeIndex([pd.Timestamp(on)]))).iloc[0])
+        # 只拿一天去問的話，on 正好是 1 日時，每天都有值的指標（引用了月度官價的到岸成本）會被當成一期一個數、
+        # 區間調整按天數攤：追溯顯示的就和實際算的不一樣。所以按它真實的日期判斷
+        if not self.scenario.ranged or not any(r.target == name for r in self.scenario.ranged):
+            like = None
+        elif name in self.cfg.indicators:
+            like = pd.DatetimeIndex(self.compute(name).index)
+        elif name in self.cfg.series:
+            like = pd.DatetimeIndex(self._raw(name).index)
+        else:
+            like = None
+        point = pd.Series([0.0], index=pd.DatetimeIndex([pd.Timestamp(on)]))
+        return float(self._shifted(name, point, like if like is not None and len(like) else None).iloc[0])
 
     def _trace_parameter(self, key: str, on: date) -> dict:
         node = self._trace_parameter_base(key, on)

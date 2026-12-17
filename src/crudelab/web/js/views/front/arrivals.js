@@ -151,13 +151,13 @@ function mountStocks(panel, stocks) {
   const yi = (kb) => kb == null ? "—" : num(kb / 100000, 2);                         // 千桶 → 億桶
   const rate = (now, then, days) => then == null ? "—" : signed((now - then) / days, 0);   // 千桶/日
   const card = (title, s, extra = "") => s ? `<div>${title}（${esc(md(s.date))} 那一周）<b>${yi(s.kb)} 億桶</b>
-      4 周 ${signed((s.kb - (s.kb_4w ?? s.kb)) / 10, 0)} 萬桶（${rate(s.kb, s.kb_4w, 28)} 千桶/日），13 周 ${s.kb_13w == null ? "—" : signed((s.kb - s.kb_13w) / 10, 0)} 萬桶，
+      4 周 ${s.kb_4w == null ? "—" : signed((s.kb - s.kb_4w) / 10, 0)} 萬桶（${rate(s.kb, s.kb_4w, 28)} 千桶/日），13 周 ${s.kb_13w == null ? "—" : signed((s.kb - s.kb_13w) / 10, 0)} 萬桶，
       比一年前 ${s.kb_52w == null ? "—" : signed((s.kb - s.kb_52w) / 10, 0)} 萬桶${extra}</div>` : "";
   panel.innerHTML = `<h2>配套：中國庫存和伊朗水上原油 <span class="muted">Kpler 周度，沒過完的這一周不算</span></h2>
     <p class="sub">中國岸上庫存和進口放一起看：同時參考加工量和其他進出流量，不能單憑庫存不變推斷進口油全部被加工。這裡不合成「實際加工量」，缺國產和管道油，算出來誤差太大。
       伊朗水上原油是按來源算的（裝着伊朗原油的船，不管在哪片海），Kpler 稱它是伊朗還能供多少的關鍵指標；伊朗岸上庫存是伊朗境內的罐。</p>
     <div class="stat">
-      ${card("中國岸上原油庫存", cn, cap ? `；庫容 ${yi(cap.kb)} 億桶，用了 ${pct(cn.kb / cap.kb)}` : "")}
+      ${card("中國岸上原油庫存", cn, cn && cap && cap.kb > 0 ? `；庫容 ${yi(cap.kb)} 億桶，用了 ${pct(cn.kb / cap.kb)}` : "")}
       ${card("伊朗原油水上存量", afloat, afloat ? `；兩年內最高 ${yi(afloat.peak_kb)} 億桶（${esc(afloat.peak_date)}）` : "")}
       ${card("伊朗岸上原油庫存", iran)}
     </div><div id="arr-stock-charts"></div>`;

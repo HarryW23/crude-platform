@@ -17,7 +17,7 @@ from .kpler_arrivals import ArrivalFileError
 
 Header = tuple[int, dict[str, int]]   # (表頭在第幾行（從 1 數）, {模板裡的列名: 在文件的第幾列（從 0 數）})
 SEARCH_ROWS = 20                      # 表頭只在每張表的前這麼多行裡找
-CRUDE = {"crude", "crudeoil", "crude/co", "原油"}       # 商品那一列（有的話）只認這幾種寫法，寫法已經過 norm
+CRUDE = {"crude", "crudeoil", "crude/co", "crudeco", "原油"}       # 商品那一列（有的話）只認這幾種寫法，寫法已經過 norm
 CHINA = {"cn", "chn", "中國", "中国"}                   # 目的國的這幾種寫法當成 China
 # 模板裡的列名 → 別的叫法。比較前先過 norm：不分大小寫，空格、下劃線、括號、句點、連字號都不算
 ALIASES = {

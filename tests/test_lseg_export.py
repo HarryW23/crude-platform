@@ -549,3 +549,48 @@ def test_watch_runs_on_iea_release_days_and_reminds_before_the_list_runs_out():
     note = script.release_reminder(date(2027, 11, 1), None)
     assert note and "2027-12-15" in note and "Release schedule" in note
     assert script.release_reminder(date(2027, 11, 1), "2027-12-15") is None    # 同一份清單只提醒一次
+
+
+def test_watch_news_first_run_that_fails_stays_a_first_run(fake_lseg, tmp_path, monkeypatch):
+    """第一次運行時新聞沒查到（接口出錯）：原來照樣寫下空的 seen，下次就不算第一次，把這幾天的舊新聞全當新的發到群裡。
+    現在第一次要查成功才算數；一篇正文取不到也不擋住後面幾篇。"""
+    script = load_script()
+    for name in ("WATCH_DIR", "WATCH_STATE", "WATCH_LOG"):
+        monkeypatch.setattr(script, name, tmp_path / getattr(script, name).name if name != "WATCH_DIR" else tmp_path)
+    monkeypatch.setattr(script, "release_reminder", lambda today, reminded: None)
+    monkeypatch.setattr(script, "in_watch_window", lambda now=None: True)
+    monkeypatch.setattr(script, "PAUSE_SECONDS", 0)
+    monkeypatch.setenv("NOTIFY_DINGTALK_WEBHOOK", "https://oapi.dingtalk.com/robot/send?access_token=fake")
+    data = sys.modules["lseg.data"]
+    rows = [("2026-12-11 12:00:00", "Second story, IEA says", "urn:s2"),
+            ("2026-12-11 11:00:00", "First story, IEA says", "urn:s1")]
+    broken = [True]
+
+    def get_headlines(query, count, start):
+        if broken[0]:
+            raise RuntimeError("backend down")
+        return pd.DataFrame({"headline": [r[1] for r in rows], "storyId": [r[2] for r in rows],
+                             "sourceCode": ["NS:RTRS"] * len(rows)},
+                            index=pd.Index(pd.to_datetime([r[0] for r in rows]), name="versionCreated"))
+
+    def get_story(story_id, format):
+        if story_id == "urn:s1":
+            raise RuntimeError("no permission")
+        return "Body two."
+    data.news = types.SimpleNamespace(get_headlines=get_headlines, Format=types.SimpleNamespace(TEXT="text"),
+                                      get_story=get_story)
+    sent = []
+
+    def urlopen(request, timeout=None):
+        sent.append(json.loads(request.data.decode())["text"]["content"])
+        return _Reply({"errcode": 0})
+    monkeypatch.setattr(script.urllib.request, "urlopen", urlopen)
+
+    assert script.main(["watch-news"]) == 1 and sent == []
+    assert "seen" not in json.loads((tmp_path / "lseg_news_seen.json").read_text(encoding="utf-8"))
+    broken[0] = False
+    assert script.main(["watch-news"]) == 0 and sent == []               # 這才是第一次：只記錄，不發
+    rows.insert(0, ("2026-12-11 13:00:00", "Third story, IEA says", "urn:s3"))
+    rows.insert(0, ("2026-12-11 12:30:00", "Another first story, IEA says", "urn:s1"))
+    assert script.main(["watch-news"]) == 1                              # s1 的正文取不到：算失敗，但 s3 照發
+    assert len(sent) == 1 and "Third story" in sent[0]

@@ -6,7 +6,7 @@ import os
 import re
 import tempfile
 from dataclasses import replace
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from sqlalchemy import select
@@ -470,7 +470,7 @@ def preview_file(session: Session, settings: Settings, content: bytes, filename:
         vintage = iea_published(stored)
         if vintage is not None:
             cover_note = f"報告期按頁面上的發佈日期（Published）記為 {vintage}（補錄舊報告也不用另填）"
-    if vintage is not None and vintage > date.today():
+    if vintage is not None and vintage > date.today() + timedelta(days=1):       # 差一天以內是時區，和入庫時一樣
         raise ImportFlowError(f"報告期 {vintage} 晚於今天：期號是報告的發佈日期")
     detected = detect_source(stored, content, filename, previews)
     if source_code == AUTO and detected is None and fallback_source is not None:
@@ -583,7 +583,10 @@ def commit_batch(session: Session, batch_id: int, mapping: dict[str, str | None]
     if bad:
         raise ImportFlowError(f"未知的序列代碼：{', '.join(bad)}")
 
-    previews, observations = parse_workbook(Path(batch.stored_path), make_resolver(session), mapping)
+    try:
+        previews, observations = parse_workbook(Path(batch.stored_path), make_resolver(session), mapping)
+    except (ValueError, OSError) as exc:        # 預覽之後存下的原文件壞了、被刪了
+        raise ImportFlowError(f"批次 {batch.id} 存下的原文件重讀不出來，沒有入庫；請重新上傳、預覽（{exc}）") from exc
     parsed = len(observations)
     observations, _ = screen(session, observations, batch.source_code)
     if parsed and not observations:

@@ -41,6 +41,7 @@ import csv
 import getpass
 import hashlib
 import hmac
+import http.client
 import json
 import os
 import re
@@ -519,6 +520,8 @@ def english_only(rows: list[tuple[str, str, str, str]]) -> list[tuple[str, str, 
     for row in rows:
         title = row[2]
         plain = title.replace("’", "'").replace("‘", "'").replace("“", '"').replace("”", '"').replace("–", "-")
+        for mark in "—…€£":                # 英文標題裡也常見的符號：不能因為它們就當成不是英文
+            plain = plain.replace(mark, " ")
         if not plain.isascii() or (row[0], title) in seen:
             continue
         seen.add((row[0], title))
@@ -670,7 +673,7 @@ def ding_send(title: str, body: str) -> None:
             reply = json.loads(response.read().decode("utf-8") or "{}")
     except urllib.error.HTTPError as exc:
         raise Fail(f"釘釘回報 {exc.code}") from None
-    except (urllib.error.URLError, OSError, ValueError) as exc:
+    except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as exc:
         raise Fail(f"發不出去（{type(exc).__name__}）：這台機器連不上釘釘，或者地址不對") from None
     code = reply.get("errcode", 0) if isinstance(reply, dict) else 0
     if code not in (0, None):
@@ -692,7 +695,7 @@ def watch_log(line: str) -> None:
 def beijing(stamp: str) -> str:
     """接口給的時間是 UTC（2026-11-13 09:00:00）：換成北京時間的 月-日 時:分。"""
     try:
-        when = datetime.strptime(stamp[:19], "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)  # noqa: UP017  路透那台機器可能是 Python 3.9
+        when = datetime.strptime(stamp[:19].replace("T", " "), "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)  # noqa: UP017  路透那台機器可能是 Python 3.9
     except ValueError:
         return stamp[:16]
     return when.astimezone(BEIJING).strftime("%m-%d %H:%M")
@@ -730,10 +733,15 @@ def watch_news(queries: list[str], days: int, test: bool = False, any_time: bool
     if not first_run and not any_time and not in_watch_window():       # 第一次運行（只記錄）不管時段
         print("今天不是 IEA 月報發佈日（或不在北京時間 15:30–23:30），不查。要現在查加 --any-time")
         return 0
-    require_proxy()
-    client = Client(app_key(interactive=False))
+    try:
+        require_proxy()
+        client = Client(app_key(interactive=False))
+    except Fail as exc:                    # 定時任務在後台跑、沒有窗口：連不上也要在記錄裡留一行，不然無跡可查
+        watch_log(f"失敗：{exc}")
+        raise
     start = date.today() - timedelta(days=days)
     sent_total, problems = 0, []
+    finished = False                       # 每個題目都走到了（沒有中途拋出別的錯）
     try:
         for query in queries:
             name = WATCH_TOPICS.get(query, query)
@@ -767,7 +775,11 @@ def watch_news(queries: list[str], days: int, test: bool = False, any_time: bool
                 for row in stories:
                     when, _, title, story_id = row
                     time.sleep(PAUSE_SECONDS)
-                    text = client.story(story_id).strip()
+                    try:
+                        text = client.story(story_id).strip()
+                    except Fail as exc:    # 這一篇取不到正文：不記成發過（下次再試），也不擋住後面幾篇
+                        problems.append(f"{name}：《{title[:40]}》的正文取不到（{exc}）")
+                        continue
                     ding_send(f"{name}：路透正文（{beijing(when)}）", f"{title}\n\n{text}")
                     seen.append(news_key(row))
                     known.add(news_key(row))
@@ -775,11 +787,14 @@ def watch_news(queries: list[str], days: int, test: bool = False, any_time: bool
             except Fail as exc:
                 problems.append(f"{name}：{exc}")
             print(f"{name}：新快訊 {len(flashes)} 條、新正文 {len(stories)} 篇")
+        finished = True
     finally:
         client.close()
         WATCH_DIR.mkdir(parents=True, exist_ok=True)
-        WATCH_STATE.write_text(json.dumps({"seen": seen[-WATCH_KEEP:], "reminded": state.get("reminded")}),
-                               encoding="utf-8")
+        # 第一次運行要每個題目都查成功才算數（寫下 seen）。有一個沒查到就寫的話，下次不再算第一次，
+        # 會把這幾天沒記下的舊新聞當成新的，一口氣全發到群裡
+        kept = {} if first_run and (problems or not finished) else {"seen": seen[-WATCH_KEEP:]}
+        WATCH_STATE.write_text(json.dumps({**kept, "reminded": state.get("reminded")}), encoding="utf-8")
     if problems:
         watch_log("失敗：" + "；".join(problems))
         print("✗ " + "\n✗ ".join(problems))

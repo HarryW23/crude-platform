@@ -73,7 +73,7 @@ function draw(panel, m, trial, note = "") {
       if (raw === "") { if (shares.has(key)) throw new Error("配比不能留空，不用的油種填 0。"); continue; }
       let v = Number(raw);
       if (!Number.isFinite(v)) throw new Error("請填有效的數字。");
-      if (shares.has(key)) v = Math.round(v * 1e4) / 1e6;
+      if (shares.has(key)) v = Math.round(v * 1e6) / 1e8;      // 百分數 → 小數；留夠位數，33.33333 這樣的三份加起來才是 100%
       values[key] = v;
       if (field.dataset.base === "" || v !== Number(field.dataset.base)) changed += 1;
     }

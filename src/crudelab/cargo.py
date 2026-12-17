@@ -43,9 +43,14 @@ def revert(session: Session, batch: ImportBatch, dry_run: bool) -> dict:
     return {"arrival_snapshots": int(bool(n)), "arrival_cells": n}
 
 
+def count(session: Session) -> int:
+    """逐筆快照一共幾批。"""
+    return int(session.scalar(select(func.count(func.distinct(KplerCargo.batch_id)))) or 0)
+
+
 def purge(session: Session) -> int:
     """刪掉全部逐筆快照（crudelab purge-source kpler_xls 用，見 arrivals.purge）。回傳刪了幾批。"""
-    n = session.scalar(select(func.count(func.distinct(KplerCargo.batch_id)))) or 0
+    n = count(session)
     session.execute(delete(KplerCargo), execution_options={"synchronize_session": False})
     return int(n)
 

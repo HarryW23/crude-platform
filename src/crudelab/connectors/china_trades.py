@@ -21,7 +21,7 @@ from openpyxl.styles import Font, PatternFill
 from openpyxl.worksheet.datavalidation import DataValidation
 
 from . import trade_columns
-from .kpler_arrivals import TRADES, ArrivalFileError
+from .kpler_arrivals import EXCEL_ERRORS, TRADES, ArrivalFileError
 
 SHEET = "China Trades"        # 模板第一張表的名字
 MAX_ROWS = 20000              # 一份清單最多這麼多行
@@ -139,6 +139,9 @@ def parse_rows(rows: Iterable[Sequence], header: trade_columns.Header, received:
             raise ArrivalFileError(where + f"一份清單最多 {MAX_ROWS:,} 行，超了。看看是不是把幾份拼在一起了")
         if any(len(v) > TEXT_MAX or "\x00" in v or v.startswith("=") for v in cells):
             raise ArrivalFileError(where + f"每一格最多 {TEXT_MAX} 個字，也不能是公式。這個文件沒有導入")
+        if broken := next((v for v in cells if v.upper() in EXCEL_ERRORS), None):
+            raise ArrivalFileError(where + f"有一格是 Excel 的錯誤值（{broken}），不是數據。"
+                                   "在原來的電腦上把公式貼上為數值再導入")
         stamp, key, vessel, imo, state, volume, grade, quality, origin, country, port, terminal, day, plant = (
             cells[:len(HEADERS)])
         try:

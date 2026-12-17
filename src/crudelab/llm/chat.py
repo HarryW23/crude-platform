@@ -413,6 +413,8 @@ def answer(provider: LLMProvider, session: Session, cfg: Config, question: str,
     turns = turns[-2 * MAX_HISTORY_TURNS:]
     while turns and turns[0]["role"] != "user":     # 對話必須從使用者開始（截斷後可能以助手開頭，Claude 會拒絕）
         turns = turns[1:]
+    while turns and turns[-1]["role"] == "user":    # 末尾沒等到回答的問題（等回答時刷新了頁面）：後面緊跟新問題，不留
+        turns = turns[:-1]
     history_text = "".join(f"{'使用者' if t['role'] == 'user' else '助手'}：{t['content']}\n" for t in turns)
     if protocol_for(provider, protocol) == "native":
         return _answer_native(provider, ctx, question, turns, history_text)

@@ -142,7 +142,7 @@ function renderTables(root, m, base, scenario, state = { shifts: {} }) {
   const lineRows = (baseLines, scenLines, weightLabel) => baseLines.map((p, i) => {
     const q = scenLines?.[i];
     return `<tr><td>${esc(p.name_zh)}${p.grade ? gradeCell(p, q) : `<div class="mono muted">${esc(p.price_formula)}</div>`}</td>
-      <td class="n"><input class="num" data-param="${p.weight_param}" data-base="${p.weight}" value="${q?.weight ?? p.weight}" inputmode="decimal" aria-label="${esc(p.name_zh)}${weightLabel}"></td>
+      <td class="n"><input class="num" data-param="${p.weight_param}" data-base="${p.weight ?? ""}" value="${q?.weight ?? p.weight ?? ""}" inputmode="decimal" aria-label="${esc(p.name_zh)}${weightLabel}"></td>
       <td class="n">${num(p.price)}${p.date && p.date !== base.date ? `<div class="muted" title="當天沒有報價，毛利沿用了這一天的價格">${p.date.slice(5)} 的</div>` : ""}</td>
       <td class="n">${SIMPLE.test(p.price_formula)
         ? `<input class="num" data-price="${p.price_formula}" value="${state.shifts[p.price_formula] ?? ""}" placeholder="0" inputmode="decimal" aria-label="${esc(p.name_zh)}價格變動">`
@@ -168,7 +168,7 @@ function renderTables(root, m, base, scenario, state = { shifts: {} }) {
         const diff = v != null && w != null ? w - v : null;      // 有一邊算不出來就不給差異：null 當 0 減會畫出假的數
         const prefix = c.category === "subtotal" || c.category === "total" ? "" : c.sign > 0 ? "＋ " : "－ ";
         return `<tr class="${c.category === "total" ? "total" : ""}"><td>${prefix}${esc(c.label)}
-          ${c.ref_kind === "parameter" ? `<input class="num" style="margin-left:8px" data-param="${c.ref}" data-base="${v}" value="${w ?? v ?? ""}" inputmode="decimal" aria-label="${esc(c.label)}">` : ""}</td>
+          ${c.ref_kind === "parameter" ? `<input class="num" style="margin-left:8px" data-param="${c.ref}" data-base="${v ?? ""}" value="${w ?? v ?? ""}" inputmode="decimal" aria-label="${esc(c.label)}">` : ""}</td>
           <td class="n">${num(v)}</td>${cmp ? `<td class="n">${num(w)}</td><td class="n ${diff > 0 ? "up" : diff < 0 ? "down" : ""}">${diff == null ? "—" : signed(diff)}</td>` : ""}</tr>`;
       }).join("")}${variantRows}</table></div></div>
     <div><h3>產品</h3><div class="scroll"><table><tr><th>產品</th><th class="n">收率</th><th class="n">價格</th><th class="n">價格變動</th><th class="n">消費稅</th><th class="n">收入</th>${cmp ? '<th class="n">試算</th>' : ""}</tr>

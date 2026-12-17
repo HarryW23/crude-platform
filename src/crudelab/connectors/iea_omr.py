@@ -168,6 +168,8 @@ def _check(rows: dict[str, list[float | None]], kinds: dict[int, tuple[str, date
     if "Total OPEC-8" not in rows and not any(k.startswith("Total OPEC-") for k in rows):
         raise IeaOmrError("表裡沒有 Total OPEC-8 這一行：IEA 可能改了表的樣子，這個文件沒有導入")
     eight = next(k for k in order if k.startswith("Total OPEC-"))
+    if "Total OPEC" not in rows:
+        raise IeaOmrError("表裡沒有 Total OPEC 這一行：頁面可能沒存全，或者 IEA 改了表的樣子。這個文件沒有導入")
     members = order[:order.index(eight)]
     non_opec = order[order.index("Total OPEC") + 1:order.index("Total Non-OPEC")] if "Total Non-OPEC" in rows else []
     sums = {eight: members, "Total OPEC": [eight, "Iran", "Libya", "Venezuela"],
@@ -194,7 +196,7 @@ def read_html(path: Path) -> dict[str, list[list]]:
         raise IeaOmrError(f"文件打不開：{exc}") from None
     parser = _Tables()
     parser.feed(raw)
-    found = [rows for caption, rows in parser.tables if CAPTION.search(caption)]
+    found = [rows for caption, rows in parser.tables if CAPTION.search(caption) and rows]
     if not found:
         raise IeaOmrError("這個網頁裡沒有找到「OPEC+ crude oil production」表。要存的是 IEA 月報某一期的報告頁"
                           "（等表格加載出來再存，保存類型選「網頁，僅 HTML」；存下來沒有表就改選「網頁，全部」）")
@@ -283,10 +285,17 @@ def is_omr_pdf(path: Path) -> bool:
     return "Oil Market Report" in head and PDF_MARK in head
 
 
+# 行名後面隔着空格的一位註腳編號（「Iran 4 2.30 …」）：後面跟着帶小數的數
+FOOTNOTE = re.compile(r"^\d\s+(?=-?\s*\d+\.\d)")
+
+
 def _numbers(text: str) -> list[float | None]:
-    """一行裡的數字。PDF 抽字會把負號、小數拆開（「- 0.01」「1. 95」）：先接回去；n/a 記成 None。"""
+    """一行裡的數字。PDF 抽字會把負號、小數拆開（「- 0.01」「1. 95」「0 .4」）：先接回去；n/a 記成 None。
+    開頭單獨一位、不帶小數的數字是行名的註腳編號，不是數據（表裡的數都帶小數）：去掉。"""
+    text = FOOTNOTE.sub("", text.strip())
     text = re.sub(r"(?<![\d.])-\s+(?=\d)", "-", text)
     text = re.sub(r"(\d)\.\s+(\d)", r"\1.\2", text)
+    text = re.sub(r"(\d)\s+\.(\d)", r"\1.\2", text)
     out: list[float | None] = []
     for token in text.split():
         if token.lower() == "n/a":
@@ -386,7 +395,8 @@ def _opec_plus_pdf(pages: list[str]) -> list[list] | None:
                 if order and "Total OPEC+" in rows:
                     break
                 continue
-            raw = match.group(2).split()
+            # 執行率那一格也可能被拆成「- 135%」：和數字一樣先把註腳編號去掉、負號接回去，再數第幾格帶 %
+            raw = re.sub(r"(?<![\d.])-\s+(?=\d)", "-", FOOTNOTE.sub("", match.group(2).strip())).split()
             values = _numbers(match.group(2).replace("%", ""))
             name = _name(match.group(1))
             if len(values) < 3 or values[0] is None or values[1] is None or name in rows:
@@ -490,7 +500,9 @@ def _capacity_points(session, observations=(),
 
     from ..models import ObservationVintage
     newest: dict[str, dict[date, tuple[date, float]]] = {}
-    for row in session.scalars(select(ObservationVintage).where(ObservationVintage.series_code.in_(CAPACITY_PARAMS))):
+    # 只看 IEA 月報這個數據源記下的：演示數據、手動錄入的同名序列不能拿來改產能參數
+    for row in session.scalars(select(ObservationVintage).where(
+            ObservationVintage.series_code.in_(CAPACITY_PARAMS), ObservationVintage.source_code == SOURCE)):
         months = newest.setdefault(row.series_code, {})
         if row.obs_date not in months or row.vintage > months[row.obs_date][0]:
             months[row.obs_date] = (row.vintage, row.value)
@@ -511,7 +523,8 @@ def drop_known_capacity(session, observations: list, vintage: date | None) -> li
 
     from ..models import ObservationVintage
     known = set(session.execute(select(ObservationVintage.series_code, ObservationVintage.obs_date).where(
-        ObservationVintage.series_code.like("IEA_CAPACITY_%"), ObservationVintage.vintage == vintage)).all())
+        ObservationVintage.series_code.like("IEA_CAPACITY_%"), ObservationVintage.vintage == vintage,
+        ObservationVintage.source_code == SOURCE)).all())
     return [o for o in observations if (o.series_code, o.obs_date) not in known]
 
 

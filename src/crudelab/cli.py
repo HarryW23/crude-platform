@@ -784,7 +784,7 @@ def cmd_backup(args) -> int:
                   "指到另一塊硬盤、NAS 或雲同步文件夾")
         if made.get("raw_damaged"):
             print(f"注意：data/raw 裡有 {len(made['raw_damaged'])} 個原始文件已損壞（內容和文件名裡的校驗碼對不上），"
-                  f"例如 {made['raw_damaged'][0]}；備份裡保留的是之前完好的那份")
+                  f"例如 {made['raw_damaged'][0]}；" + backup.damaged_note(made))
         if made.get("raw_files"):
             print(f"原始文件 {made['raw_files']} 個不在這個包裡，在 {backup.directory(settings, cfg) / backup.RAW_STORE} 只存一份："
                   "搬備份時要把整個備份目錄一起搬")
@@ -1058,19 +1058,21 @@ def cmd_purge(args) -> int:
     with db.session_scope() as session:
         counts = {name: session.scalar(select(func.count()).where(column == args.source)) or 0
                   for name, column in columns.items()}
+        from . import arrivals
+        snapshots = arrivals.count(session) if args.source == arrivals.SOURCE else 0
+        extra = f"、{snapshots} 份到港 / 逐筆船貨快照" if snapshots else ""
         if not args.yes:
             print(f"數據源 {args.source} 共有 {counts['deleted']} 個數據點、{counts['deleted_issues']} 條按期記錄、"
-                  f"{counts['deleted_revisions']} 條修訂歷史。確認刪除請加 --yes")
+                  f"{counts['deleted_revisions']} 條修訂歷史{extra}。確認刪除請加 --yes")
             return 1
         for column in columns.values():
             session.execute(delete(column.class_).where(column == args.source))
-        from . import arrivals
         if args.source == arrivals.SOURCE:               # Kpler 的到港快照也記在這個數據源名下：一起刪
             counts["deleted_arrival_snapshots"] = arrivals.purge(session)
         session.add(AuditLog(actor="local", action="purge", entity="data_source", entity_id=args.source,
                              detail=counts))
     print(f"已刪除 {counts['deleted']} 個數據點、{counts['deleted_issues']} 條按期記錄、"
-          f"{counts['deleted_revisions']} 條修訂歷史")
+          f"{counts['deleted_revisions']} 條修訂歷史{extra}")
     return 0
 
 

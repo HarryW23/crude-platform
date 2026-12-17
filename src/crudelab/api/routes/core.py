@@ -107,6 +107,10 @@ def health(require: str | None = None, state: AppState = Depends(get_state)):
                                else "stale" if beat is not None else "never_ran")
     except Exception:                           # 不回傳異常原文：裡面可能有連接串
         checks["database"], checks["scheduler"] = "error", "unknown"
+    try:
+        _ = state.cfg                           # 順便看一眼配置文件改了沒有：只被監控調用時，改好的配置也要能恢復成 ok
+    except Exception:                           # 重新載入出錯已記在 config_error 或日誌裡
+        pass
     checks["config"] = "error" if state.config_error else "ok"
     required = ["database", "config", *(["scheduler"] if require == "scheduler" else [])]
     ok = all(checks[k] == "ok" for k in required)

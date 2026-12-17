@@ -31,6 +31,8 @@ def _values(text: str) -> set[float]:
 def _half_up(value: float, digits: int) -> float:
     """四捨五入（逢五進一）。先按 10 位小數取整，消掉 0.145 * 100 = 14.499999… 這類浮點誤差。"""
     scale = 10 ** digits
+    if not math.isfinite(value * scale) or value >= 1e15:      # 大到乘不動、或者已經沒有小數位可言：原樣
+        return value
     return float(int(round(value * scale, 8) + 0.5)) / scale
 
 

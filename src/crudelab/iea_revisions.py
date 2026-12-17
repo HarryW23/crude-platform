@@ -50,16 +50,28 @@ def compute(session: Session) -> list[Obs]:
             ObservationVintage.series_code.in_((DEMAND, SUPPLY, NON_OPEC, STOCKS)),
             ObservationVintage.source_code == SOURCE)):
         issues[row.series_code][row.vintage][row.obs_date] = row.value
+    # 一個月只算一期：同一個月有兩個報告期的（更正版；官網頁和 PDF 記的發佈日差一天），合成一期，同一個數取後發佈的。
+    # 不合的話，這個月的修訂會被「更正版 − 原版」那一對蓋掉（多半是 0），真正的「這一期 − 上一期」就丟了
+    # 合出來的那一期，日期用那個月最後一個報告期（各條序列用同一個日期，供應和需求才對得上同一期）
+    latest: dict[date, date] = {}
+    for by_vintage in issues.values():
+        for vintage in by_vintage:
+            latest[vintage.replace(day=1)] = max(vintage, latest.get(vintage.replace(day=1), vintage))
+    for code, by_vintage in list(issues.items()):
+        merged: dict[date, Points] = {}
+        for vintage in sorted(by_vintage):
+            merged.setdefault(vintage.replace(day=1), {}).update(by_vintage[vintage])
+        issues[code] = defaultdict(dict, {latest[month]: points for month, points in merged.items()})
     out: dict[tuple[str, date], float] = {}
 
     def pairs(code: str):
         dates = sorted(issues[code])
         for before, now in zip(dates, dates[1:], strict=False):
             if (now - before).days <= MAX_GAP_DAYS:
-                yield now, issues[code][now], issues[code][before]
+                yield now, issues[code][now], issues[code][before], before
 
     for code, name in ((DEMAND, "IEA_REV_DEMAND"), (SUPPLY, "IEA_REV_SUPPLY"), (NON_OPEC, "IEA_REV_NONOPEC")):
-        for issue, now, before in pairs(code):
+        for issue, now, before, _ in pairs(code):
             month = issue.replace(day=1)
             current = _year_mean(now, before, issue.year)
             if code == NON_OPEC and month in RECLASSIFIED:
@@ -69,18 +81,17 @@ def compute(session: Session) -> list[Obs]:
             following = _year_mean(now, before, issue.year + 1) if code == DEMAND else None
             if following is not None:
                 out["IEA_REV_DEMAND_NY", month] = following
-    for issue, demand, demand_before in pairs(DEMAND):
-        supply, supply_before = issues[SUPPLY].get(issue), None
-        earlier = [d for d in issues[SUPPLY] if d < issue]
-        if supply is None or not earlier or (issue - max(earlier)).days > MAX_GAP_DAYS:
+    for issue, demand, demand_before, previous in pairs(DEMAND):
+        # 供應和需求要是同樣的兩期相減：哪一邊缺了這一期或上一期（只導了一半）就不算
+        supply, supply_before = issues[SUPPLY].get(issue), issues[SUPPLY].get(previous)
+        if supply is None or supply_before is None:
             continue
-        supply_before = issues[SUPPLY][max(earlier)]
         common = [d for d in demand
                   if d.year == issue.year and d in demand_before and d in supply and d in supply_before]
         if common:
             out["IEA_REV_BALANCE_CY", issue.replace(day=1)] = sum(
                 (supply[d] - supply_before[d]) - (demand[d] - demand_before[d]) for d in common) / len(common)
-    for issue, now, before in pairs(STOCKS):
+    for issue, now, before, _ in pairs(STOCKS):
         latest = max(before)
         if latest in now:
             out["IEA_REV_OECD_STOCKS", issue.replace(day=1)] = now[latest] - before[latest]

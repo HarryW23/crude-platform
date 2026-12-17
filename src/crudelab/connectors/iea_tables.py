@@ -125,7 +125,7 @@ def read_table(table: Table, pages: list[str]) -> dict[str, dict[str, float]] | 
         seen: dict[tuple[str, str], int] = {}
         section = ""
         for line in lines[start + 1 :]:
-            match = re.match(r"^(.*?[A-Za-z)&:+.]\d?)\s+(-?\s*[\d.].*|n/a.*)$", line)
+            match = re.match(r"^(.*?[A-Za-z)&:+.]\d?)\s+(-?\s*[\d.].*|(?i:n/a).*)$", line)
             values = numbers(match.group(2)) if match else None
             label = norm(match.group(1) if match and values is not None else line)
             if table.stop and label.startswith(table.stop):

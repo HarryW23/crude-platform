@@ -276,6 +276,9 @@ def collect_files(settings: Settings, cfg: Config) -> list[tuple[Path, str]]:
         for p in sorted(settings.data_dir.rglob("*")):
             if not p.is_file() or p.is_symlink() or _inside(p, target) or p.resolve() in skip:
                 continue
+            if (p.name.startswith(".upload-") and p.suffix == ".tmp") or p.suffix == ".restoring" \
+                    or any(part.startswith(".crudelab-restore-") for part in p.parts):
+                continue                      # 上傳、恢復做到一半的臨時文件：不是數據，轉眼就沒了
             rel = p.relative_to(settings.data_dir)
             if (not cfg.backup.include_raw and rel.parts[0] == "raw") or _is_secret_like(p) or p.resolve() == secrets:
                 continue
@@ -307,12 +310,14 @@ def _matches_name(name: str, digest: str) -> bool | None:
     return None if m is None else digest.startswith(m[1])
 
 
-def _sync_raw(files: list[tuple[Path, str]], folder: Path) -> tuple[list[dict], list[str]]:
-    """讓 raw-store/ 裡有這些原始文件各一份，回（清單條目, 原件已損壞的文件名）。已經有且內容一樣的不動；
+def _sync_raw(files: list[tuple[Path, str]], folder: Path) -> tuple[list[dict], list[str], list[str]]:
+    """讓 raw-store/ 裡有這些原始文件各一份，回（清單條目, 原件已損壞的文件名, 其中庫裡也沒有完好份可留的）。
+    已經有且內容一樣的不動；
     沒有的、內容不對的（抄到一半、盤上壞了）重抄。抄完再讀一遍核對，確保清單記的校驗碼和庫裡那份一致。
     原件自己壞了（內容對不上文件名裡的校驗碼）而庫裡那份是好的：絕不拿壞的蓋掉好的，清單記庫裡那份，恢復時能救回來。"""
     entries: list[dict] = []
     damaged: list[str] = []
+    unrescued: list[str] = []
     for src, arc in files:
         dest = _store_path(folder, arc)
         try:
@@ -325,10 +330,14 @@ def _sync_raw(files: list[tuple[Path, str]], folder: Path) -> tuple[list[dict], 
             if dest.is_file() and _matches_name(dest.name, kept := _sha256(dest)):
                 entries.append({"path": arc, "size": dest.stat().st_size, "sha256": kept})
                 continue
+            unrescued.append(src.name)        # 庫裡沒有完好的那份可留：備份裡這個文件也是壞的
         if not (dest.is_file() and dest.stat().st_size == size and _sha256(dest) == digest):
             dest.parent.mkdir(parents=True, exist_ok=True)
             _private(folder / RAW_STORE, 0o700)
-            partial = dest.with_name(dest.name + ".partial")
+            # 臨時文件名每次不一樣：定時備份和手動備份同時抄同一個文件時，不會互相蓋掉、刪掉對方抄到一半的
+            fd, tmp_name = tempfile.mkstemp(dir=dest.parent, prefix=dest.name + ".", suffix=".partial")
+            os.close(fd)
+            partial = Path(tmp_name)
             try:
                 shutil.copyfile(src, partial)
                 if _sha256(partial) != digest:
@@ -338,7 +347,7 @@ def _sync_raw(files: list[tuple[Path, str]], folder: Path) -> tuple[list[dict], 
             finally:
                 partial.unlink(missing_ok=True)
         entries.append({"path": arc, "size": size, "sha256": digest})
-    return entries, damaged
+    return entries, damaged, unrescued
 
 
 def _raw_problems(path: Path, manifest: dict) -> list[str]:
@@ -395,7 +404,8 @@ def _create(settings: Settings, cfg: Config, label: str, now: datetime | None) -
             revision, counts = _live_facts()
         staged = [(db_file, db_arc)]
         collected = collect_files(settings, cfg)
-        raw_store, raw_damaged = _sync_raw([f for f in collected if f[1].startswith(RAW_PREFIX)], target)
+        raw_store, raw_damaged, raw_unrescued = _sync_raw(
+            [f for f in collected if f[1].startswith(RAW_PREFIX)], target)
         for src, arc in collected:        # 先複製一份，之後只讀副本
             if arc.startswith(RAW_PREFIX):                     # 原始文件不進包：上面已經在 raw-store/ 裡備好
                 continue
@@ -429,7 +439,18 @@ def _create(settings: Settings, cfg: Config, label: str, now: datetime | None) -
     except BackupError:
         final.unlink(missing_ok=True)
         raise
-    return {**describe(final), "raw_damaged": raw_damaged}
+    return {**describe(final), "raw_damaged": raw_damaged, "raw_unrescued": raw_unrescued}
+
+
+def damaged_note(made: dict) -> str:
+    """做完備份後提醒原件損壞時的後半句：損壞的那些，備份裡留的是不是完好的。"""
+    lost = made.get("raw_unrescued") or []
+    if not lost:
+        return "備份裡保留的是之前完好的那份"
+    if len(lost) == len(made.get("raw_damaged") or []):
+        return f"之前沒有備份過完好的，備份裡這 {len(lost)} 個也是壞的，要重新導入原文件"
+    return (f"其中 {len(lost)} 個（例如 {lost[0]}）之前沒有備份過完好的，備份裡也是壞的，要重新導入原文件；"
+            "其餘保留的是之前完好的那份")
 
 
 # ------------------------------ 讀取與校驗 ------------------------------
@@ -446,7 +467,11 @@ def read_manifest(path: Path) -> dict:
             manifest = json.load(handle)
     except (tarfile.TarError, OSError, EOFError, json.JSONDecodeError, UnicodeDecodeError):
         raise BackupError(f"{path.name} 無法讀取：文件損壞或不是備份文件") from None
-    if manifest.get("app") != "crudelab" or not isinstance(manifest.get("files"), list):
+    if (not isinstance(manifest, dict) or manifest.get("app") != "crudelab"
+            or not isinstance(manifest.get("files"), list)
+            or not isinstance(manifest.get("raw_store") or [], list)
+            or not all(isinstance(f, dict) and isinstance(f.get("path"), str)
+                       for f in [*manifest["files"], *(manifest.get("raw_store") or [])])):
         raise BackupError(f"{path.name} 的清單不完整")
     if manifest.get("format", 0) > FORMAT:
         raise BackupError(f"{path.name} 是更新版本的程序做的備份（格式 {manifest['format']}），請先升級程序")
@@ -455,7 +480,7 @@ def read_manifest(path: Path) -> dict:
 
 def _safe(name: str) -> PurePosixPath:
     p = PurePosixPath(name)
-    if p.is_absolute() or ".." in p.parts or not name.startswith(ROOTS):
+    if p.is_absolute() or ".." in p.parts or "\\" in name or not name.startswith(ROOTS):
         raise BackupError(f"備份裡有不安全的路徑：{name}")
     return p
 
@@ -524,9 +549,15 @@ def describe(path: Path) -> dict:
     m = NAME.match(path.name)
     if m is None:                                  # 調用處都先篩過文件名；這裡防止以後有人漏篩
         raise BackupError(f"{path.name} 不是 crudelab 的備份文件名")
-    stamp = datetime.strptime(m["stamp"], "%Y%m%d-%H%M%S").replace(tzinfo=UTC)
+    try:
+        created: str | None = datetime.strptime(m["stamp"], "%Y%m%d-%H%M%S").replace(tzinfo=UTC).isoformat()
+    except ValueError:                             # 文件名裡的時間不是一個日子（20269999）：照列出來，標成有問題
+        created = None
     out = {"name": path.name, "label": m["label"], "label_zh": LABELS[m["label"]],
-           "created_at": stamp.isoformat(), "size": path.stat().st_size, "error": None}
+           "created_at": created, "size": path.stat().st_size,
+           "error": None if created else "文件名裡的時間不對，不是 crudelab 做的備份"}
+    if created is None:
+        return out
     try:
         manifest = read_manifest(path)
         counts = manifest.get("counts", {})

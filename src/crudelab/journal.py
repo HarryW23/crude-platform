@@ -229,7 +229,9 @@ def overview(session: Session, cfg: Config, today: date | None = None) -> dict:
     for v in views:
         if v.series_code not in cache:
             known = cfg.has(v.series_code)
-            raw = engine.series_values(v.series_code) if known else pd.Series(dtype=float)
+            # 觀點記的序列後來從配置裡拿掉了：空的也要是日期型索引，不然和日期一比就出錯
+            raw = (engine.series_values(v.series_code) if known
+                   else pd.Series(dtype=float, index=pd.DatetimeIndex([])))
             adjusted = engine.adjusted_series(v.series_code)[0] if known else raw
             cache[v.series_code] = (raw, adjusted)
         rows.append(evaluate(cfg, v, *cache[v.series_code], today))

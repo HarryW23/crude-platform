@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import hashlib
+import math
 import re
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -110,7 +111,7 @@ def number(text) -> float | None:
     if text is None:
         return None
     if isinstance(text, (int, float)) and not isinstance(text, bool):
-        return float(text)
+        return float(text) if math.isfinite(text) else None       # NaN、無窮大不是數：進了庫會讓整批寫不進去
     found = _NUMBER.findall(str(text).replace(",", ""))
     return float(found[0]) if len(found) == 1 else None
 
@@ -422,6 +423,8 @@ def close_on(jin: Jin10, code: str, day: date) -> tuple[float, datetime] | None:
     stamp = close_stamp(day)
     data = jin.call("get_kline", code=code, time=stamp, count=3)
     payload = data.get("data", data) if isinstance(data, dict) else {}
+    if not isinstance(payload, dict):          # {"data": null}、{"data": []}：當作那天沒有 K 線
+        payload = {}
     bars = []
     for b in payload.get("klines") or []:
         if isinstance(b, dict):

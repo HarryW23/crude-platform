@@ -27,6 +27,8 @@ def run() -> tuple[Counter, list[str]]:
     if done.returncode not in (0, 1) or "error: " in done.stderr:
         raise SystemExit(f"mypy 本身運行失敗：\n{done.stderr[-2000:]}")
     errors = [ln for ln in done.stdout.replace("\\", "/").splitlines() if LINE.match(ln)]      # Windows 上路徑是反斜線
+    if done.returncode == 1 and not errors:        # mypy 說有錯，卻沒有一行認得出來（不帶行號的錯）：不能當成通過
+        raise SystemExit(f"mypy 報了錯，但輸出認不出來：\n{(done.stdout + done.stderr)[-2000:]}")
     return Counter(LINE.match(ln).group(1) for ln in errors), errors
 
 

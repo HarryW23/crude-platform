@@ -189,7 +189,10 @@ def _write_vintages(session: Session, observations: list[Obs], source_code: str,
             prev.confirmed_at = max(prev.confirmed_at or prev.vintage, v)      # 每天取數，數字沒變：延長確認期
             continue
         row = add(o, v, float(o.value), ref=o.source_ref, batch=batch_id)
-        if prev is not None and prev.confirmed_at is not None and prev.confirmed_at > v:
+        if prev is not None and prev.confirmed_at is not None and prev.confirmed_at == v:
+            keep(prev)                                # 確認期的最後一天當天改了數：舊數只確認到前一天
+            prev.confirmed_at = v - one_day if v - one_day > prev.vintage else None
+        elif prev is not None and prev.confirmed_at is not None and prev.confirmed_at > v:
             keep(prev)
             rest = prev.confirmed_at                                          # 補錄落在一段確認期間的中間
             prev.confirmed_at = v - one_day if v - one_day > prev.vintage else None

@@ -161,6 +161,8 @@ def save_feed_mix(code: str, body: FeedMixRequest, session: Session = DB, actor:
              for key in spec.feed_params}
     every = sorted(set().union(*dates.values()))
     on = body.valid_from or max((d for d in every if d <= date.today()), default=parameter_service.EPOCH)
+    if engine.as_of is not None:               # 保存是改現在的設定：不能拿某個歷史時點看到的值當「目前的值」去比、去釘
+        engine = IndicatorEngine(session, state.cfg)
     current = {key: engine.value_at(key, on) for key in spec.feed_params}
     problems = check_feed_mix(spec, current, body.values)
     if problems:

@@ -86,7 +86,7 @@ def _import_folder(session: Session, cfg: Config, settings: Settings, job: JobDe
     if not ready:
         return "skipped", "收件夾裡沒有待導入的文件", {}
     stamp = utcnow().strftime("%Y%m%d-%H%M%S")
-    files, failed = [], 0
+    files, failed, stuck = [], 0, 0
     for path in ready:
         entry: dict = {"file": path.name}
         try:
@@ -120,10 +120,13 @@ def _import_folder(session: Session, cfg: Config, settings: Settings, job: JobDe
         try:
             shutil.move(str(path), str(target / f"{stamp}_{path.name}"))
         except OSError as exc:        # 文件被人移走、沒有權限：只記在這個文件上，後面的文件照常導入
+            if "error" not in entry:  # 數據已經入庫、文件卻還留在收件夾：下一輪會再導一遍。算失敗，要有人去看
+                entry["stuck"] = True
+                stuck += 1
             entry.setdefault("error", f"文件沒能移走（{type(exc).__name__}）")
             log.warning("收件夾任務 %s：%s 沒能移到 %s（%s）", job.code, path.name, target.name, type(exc).__name__)
         files.append(entry)
-    done = [f for f in files if "error" not in f]
+    done = [f for f in files if "error" not in f or f.get("stuck")]
     message = (f"導入 {len(done)} 個文件，新增 {sum(f['inserted'] for f in done)}，"
                f"更新 {sum(f['updated'] for f in done)}")
     unmapped = sum(f["unmapped"] for f in done)
@@ -135,7 +138,10 @@ def _import_folder(session: Session, cfg: Config, settings: Settings, job: JobDe
                     "（要改用文件裡的：到「數據導入」頁把文件再上傳一次，在預覽裡選）")
     if failed:
         message += f"；{failed} 個文件失敗，已移到 failed/"
-    return ("failed" if failed else "ok"), message, {"files": files}
+    if stuck:
+        message += (f"；{stuck} 個文件已經入庫，但沒能從收件夾移到 done/（文件被佔用或沒有權限）："
+                    "請手動移走，不然下一輪會再導一遍")
+    return ("failed" if failed or stuck else "ok"), message, {"files": files}
 
 
 def _report(session: Session, cfg: Config, settings: Settings, job: JobDef) -> Result:
@@ -220,7 +226,7 @@ def _backup(session: Session, cfg: Config, settings: Settings, job: JobDef) -> R
     if made.get("raw_damaged"):
         message += (f"。注意：data/raw 裡有 {len(made['raw_damaged'])} 個原始文件已損壞"
                     "（內容和文件名裡的校驗碼對不上），"
-                    f"例如 {made['raw_damaged'][0]}；備份裡保留的是之前完好的那份")
+                    f"例如 {made['raw_damaged'][0]}；" + backup.damaged_note(made))
     if backup.same_disk(settings, cfg):
         message += "。注意：備份和數據在同一塊磁盤上，防不了硬盤損壞（見 backup.yaml）"
     return "ok", message, {"backup": made["name"], "size": made["size"], "removed": removed}
@@ -281,6 +287,8 @@ def _flash_alerts(cfg: Config, job: JobDef, alerts: dict[str, list[list[str]]]) 
             continue
         body = "\n".join(f"{stamp}  {text}" for stamp, text in rows)
         targets = list(rule.notify) if rule.notify is not None else default     # 沒指定就只發默認渠道，和任務通知一樣
+        if not targets:                         # notify: [] 的規則不發，也不留一條沒有去處的通知記錄
+            continue
         results = notifications.send(cfg, f"{rule.name_zh}：金十快訊 {len(rows)} 條", body, event="news",
                                      job_code=job.code, channels=targets)
         ok = sum(1 for r in results.values() if r == "ok")

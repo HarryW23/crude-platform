@@ -22,7 +22,11 @@ defaults:
 
 watch: has_data
 required: []
-ignore: []
+# IEA 月報裡已經不再出現的行（阿聯酋 2026-05 退出、安哥拉 2024-01 退出 OPEC 之前的報告才有）：補錄完歷史月報就不會再有新數，
+# 不檢查，不然 40 天後天天報斷更
+ignore: [IEA_CRUDE_PROD_UAE, IEA_CRUDE_PROD_OPEC9, IEA_CRUDE_PROD_ANGOLA, IEA_CRUDE_PROD_OPEC10,
+         IEA_TARGET_UAE, IEA_TARGET_OPEC9, IEA_TARGET_ANGOLA, IEA_TARGET_OPEC10,
+         IEA_CAPACITY_UAE, IEA_CAPACITY_OPEC9, IEA_CAPACITY_ANGOLA]
 # ignore：航煤出廠價每月調一次；山東到岸升貼水按成交評估，幾周不變是常態（ESPO 2023 年有連續 48 天都是 −5.7）；
 #         山東渣油一掛幾個月（2026 年有連續 78 個點不變）；
 #         最後三條（口徑不明的山東柴油、山東丙烷、鹿特丹航煤）只存不用，不查；

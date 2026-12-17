@@ -203,13 +203,15 @@ def read_grids(path: Path) -> tuple[dict[str, list[list]], dict[str, str]]:
             for ws in wb.worksheets:
                 rows: list[list] = []
                 width = 0
+                cut = False                 # 文件裡沒寫表有多大（max_row 是空的）時，靠這個知道後面還有沒讀的行
                 for row in ws.iter_rows(values_only=True):       # 不指定 max_col：只讀實際有內容的寬度
                     if len(rows) >= MAX_ROWS:
+                        cut = True
                         break
                     width = max(width, len(row))
                     rows.append(list(row[:MAX_COLS]))
                 grids[ws.title] = _fill_merges(rows, merges.get(ws.title, []))
-                if (ws.max_row or len(rows)) > MAX_ROWS or width > MAX_COLS:
+                if cut or (ws.max_row or len(rows)) > MAX_ROWS or width > MAX_COLS:
                     truncated[ws.title] = (f"這張表有 {ws.max_row or len(rows)} 行 × {width} 列，超過讀取上限"
                                            f"（{MAX_ROWS} 行 × {MAX_COLS} 列），超出的部分沒有讀入")
             live.blank_missing(grids)       # 公式是 =NA() 的格子是空值，不是 0

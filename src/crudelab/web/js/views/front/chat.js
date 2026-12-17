@@ -68,7 +68,7 @@ export async function render(main) {
     $("q").value = "";
     draw();
     try {
-      const r = await api("/chat", { json: { question, history: before.map((t) => ({ role: t.role, content: t.content })) } });
+      const r = await api("/chat", { json: { question, history: before.map((t) => ({ role: t.role, content: String(t.content ?? "").slice(0, 8000) })) } });   // 接口每輪最多收 8000 字
       save([...load(), { role: "assistant", content: r.answer, steps: r.steps, guard_passed: r.guard_passed,
                          unknown_numbers: r.unknown_numbers, provider: r.provider, model: r.model, protocol: r.protocol }]);
     } catch (e) {

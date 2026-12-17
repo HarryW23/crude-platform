@@ -23,6 +23,7 @@ import hashlib
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+import pandas as pd
 from sqlalchemy import delete, func, insert, select
 from sqlalchemy.orm import Session
 
@@ -137,6 +138,11 @@ def revert(session: Session, batch: ImportBatch, dry_run: bool) -> dict:
         session.execute(delete(KplerArrivalSnapshot).where(KplerArrivalSnapshot.id.in_(ids)),
                         execution_options={"synchronize_session": False})
     return {"arrival_snapshots": len(ids), "arrival_cells": int(cells or 0)}
+
+
+def count(session: Session) -> int:
+    """到港快照和逐筆快照一共幾份（清除數據源之前先告訴用戶要刪多少）。"""
+    return int((session.scalar(select(func.count()).select_from(KplerArrivalSnapshot)) or 0) + cargo.count(session))
 
 
 def purge(session: Session) -> int:
@@ -393,14 +399,16 @@ def _stocks(session: Session) -> dict:
         if series.empty:
             continue
 
+        # 按日期往回找，不按行數：中間缺過一周的話，往回數 4 行就不是 4 周前了。正好那一周沒有數的留空
         def back(weeks: int, series=series) -> float | None:
-            return float(series.iloc[-1 - weeks]) if len(series) > weeks else None
+            at = series.index[-1] - pd.Timedelta(weeks=weeks)
+            return float(series[at]) if at in series.index else None
+        recent = series[series.index > series.index[-1] - pd.Timedelta(weeks=104)]      # 最近兩年
         out[name] = {"code": code, "date": series.index[-1].date().isoformat(), "kb": float(series.iloc[-1]),
                      "kb_4w": back(4), "kb_13w": back(13), "kb_52w": back(52),
-                     "peak_kb": float(series.iloc[-104:].max()),
-                     "peak_date": series.iloc[-104:].idxmax().date().isoformat(),
-                     "history": [{"date": d.date().isoformat(), "value": float(v)}
-                                 for d, v in series.iloc[-104:].items()]}
+                     "peak_kb": float(recent.max()),
+                     "peak_date": recent.idxmax().date().isoformat(),
+                     "history": [{"date": d.date().isoformat(), "value": float(v)} for d, v in recent.items()]}
     return out
 
 
@@ -442,7 +450,8 @@ def _cargo(session: Session) -> dict | None:
         return None
     for row in data["rows"] + data["missing"]:
         place = row["terminal"] if row["terminal"].lower() not in ("", "unknown") else row["port"]
-        row["province"] = PROVINCE_OF.get(place, NO_PROVINCE)
+        # 碼頭名不在表裡時再按目的港找一次：表裡有些名字就是港口名（日照、煙台、大連）
+        row["province"] = PROVINCE_OF.get(place) or PROVINCE_OF.get(row["port"], NO_PROVINCE)
     return data
 
 
@@ -469,8 +478,11 @@ def summary(session: Session, zone: str | None = None) -> dict:
     if not overview["earlier_months"]:              # 這份表往前排得短（日期選了 1 month）：用排得最長的那份算前幾個月
         longest = min(snapshots, key=lambda s: (s.first_date, -s.id))
         if longest.id != base.id:
-            overview["earlier_months"] = _overview(session, chosen["zone"], longest)["earlier_months"]
-            overview["earlier_from"] = longest.split
+            # 那份表的下載日可能比這份晚：它眼裡的「前幾個月」可能含這份的當月，只留真的更早的
+            borrowed = [m for m in _overview(session, chosen["zone"], longest)["earlier_months"]
+                        if m["month"] < overview["month"]["month"]]
+            if borrowed:
+                overview["earlier_months"], overview["earlier_from"] = borrowed, longest.split
     firm = {w["from"]: w["firm_share"] for w in overview["weeks"]} if overview["has_status"] else {}
     splits = []
     for snapshot in snapshots:
