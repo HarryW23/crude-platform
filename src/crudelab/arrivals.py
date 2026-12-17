@@ -36,6 +36,7 @@ from .models import ImportBatch, KplerArrival, KplerArrivalSnapshot
 SOURCE = "kpler_xls"
 PAST_DAYS = 30                # 已到港看下載日之前這麼多天
 WEEKS = 4                     # 下載日起按周看幾周；再遠的另列
+CHART_WEEKS_BACK = 13         # 圖上往回畫幾周（表只帶三個月的歷史）
 NEAR_DAYS = 14                # 和上一次下載比、預覽說明用的近端窗口：頭兩周
 FIRM_SHARE = 0.8              # 一周裡已到加已裝船的佔到這麼多，才算「基本定了」
 SPLIT_ORDER = ("trade_status", "crude_quality", "grade", "origin_country", "destination_installation",
@@ -205,6 +206,21 @@ def _add(row: dict, bucket: str | int, kb: float) -> None:
         row[bucket] += kb
 
 
+def _weekly(cells: list[tuple[date, str, float]], snapshot: KplerArrivalSnapshot) -> list[dict]:
+    """畫圖用：每 7 天一段的到港量，各項分開（千桶）。分段從下載日往兩邊數（和表裡「第 1 周、第 2 周」同一個分法），
+    下載日之前最多 CHART_WEEKS_BACK 段；只給整 7 天都在表裡的段，湊不滿一周的頭尾不畫（不然那根柱會矮一截）。"""
+    as_of = snapshot.as_of
+    first_k = max(-((as_of - snapshot.first_date).days // 7), -CHART_WEEKS_BACK)
+    last_k = ((snapshot.last_date - as_of).days + 1) // 7 - 1          # 下載日當天算第 1 周的第一天
+    sums: dict[int, dict[str, float]] = {k: {} for k in range(first_k, last_k + 1)}
+    for day, key, kb in cells:
+        slot = sums.get((day - as_of).days // 7)
+        if slot is not None:
+            slot[key] = slot.get(key, 0.0) + kb
+    return [{"from": (as_of + timedelta(days=7 * k)).isoformat(), "to": (as_of + timedelta(days=7 * k + 6)).isoformat(),
+             "ahead": k >= 0, "kb": sums[k]} for k in sorted(sums)]
+
+
 def _split_summary(session: Session, snapshot: KplerArrivalSnapshot) -> dict:
     as_of = snapshot.as_of
     past_from = max(snapshot.first_date, as_of - timedelta(days=PAST_DAYS))
@@ -283,7 +299,7 @@ def _split_summary(session: Session, snapshot: KplerArrivalSnapshot) -> dict:
            "past_days": past_days, "arrived_kb": total["arrived"],
            "arrived_kbd": total["arrived"] / past_days if past_days else None,
            "weeks_kb": total["weeks"], "near_kb": sum(total["weeks"][:NEAR_DAYS // 7]),
-           "beyond_kb": total["beyond"], "compare": compare, "rows": table}
+           "beyond_kb": total["beyond"], "compare": compare, "rows": table, "weekly": _weekly(cells, snapshot)}
     if snapshot.split == "destination_installation":           # 卸貨碼頭按省加總
         groups: dict[str, dict] = {}
         for key, r in rows.items():
@@ -493,6 +509,8 @@ def summary(session: Session, zone: str | None = None) -> dict:
         # 每一周有多少是已到加已裝船的：只有和船貨狀態的表同一天下載的才對得上
         s["weeks_firm_share"] = [firm.get((snapshot.as_of + timedelta(days=7 * k)).isoformat())
                                  if base.as_of == snapshot.as_of else None for k in range(WEEKS)]
+        for week in s["weekly"]:                    # 圖上還沒到的幾周也標這個比例（船貨狀態的表只算到第 WEEKS + 2 周）
+            week["firm_share"] = firm.get(week["from"]) if week["ahead"] and base.as_of == snapshot.as_of else None
         splits.append(s)
     return {"zones": available, "zone": chosen["zone"], "overview": overview, "splits": splits, **empty}
 

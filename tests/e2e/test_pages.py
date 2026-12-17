@@ -233,3 +233,58 @@ def test_china_trade_filters_only_count_matching_cargo(servers, browser, tmp_pat
     assert "地煉加工量" in page.inner_text("#sd")
     assert not errors
     page.close()
+
+
+def test_arrival_tables_have_a_weekly_chart_that_can_focus_on_one_item(servers, browser, tmp_path):
+    """赴華到港的每張拆分表上面有一張按周的堆疊柱圖；點表裡的一行或圖例，圖上只看那一項，再點回到堆疊。"""
+    import json
+    import sys
+    from urllib.request import Request, urlopen
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from test_kpler_arrivals import STATUS_NAME, table
+    daily = {**{d: [6000.0, 4000.0, 1000.0] for d in range(-30, 0)}, 0: [700.0, 0, 0], 3: [0, 2100.0, 500.0]}
+    path = tmp_path / STATUS_NAME.replace("trade status", "grade")
+    path.write_bytes(table(["ESPO", "Tupi", "Oman"], daily))
+    page = browser.new_page(viewport={"width": WIDTH, "height": 900})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(f"{servers['admin']}/#import")
+    page.wait_for_selector("#file")
+    page.set_input_files("#file", str(path))
+    page.click("#go")
+    page.click("#commit")
+    page.wait_for_selector(".msg.ok")
+    try:
+        page.goto(f"{servers['front']}/#arrivals")
+        page.click('[data-view="flows"]')
+        chart = page.locator("[data-split] [data-chart]").first
+        chart.locator("svg").wait_for()
+        assert chart.locator(".legend button").count() == 3
+        assert chart.locator("svg g rect[fill='var(--series-1)']").count() > 0
+        assert chart.locator("svg g rect[fill='var(--series-2)']").count() > 0           # 堆疊：第二項也在
+        page.locator("[data-split] tr.pick", has_text="Tupi").first.click()
+        chart.locator("svg g rect[fill='var(--series-2)']").first.wait_for()            # 圖是重畫的，等它畫出來
+        assert chart.locator("svg g rect[fill='var(--series-1)']").count() == 0          # 只看 Tupi：別的顏色不見了
+        assert "只看「Tupi」" in page.locator("[data-split] [data-chart-note]").first.inner_text()
+        chart.locator('[data-focus=""]').click()
+        chart.locator("svg g rect[fill='var(--series-1)']").first.wait_for()
+        box = chart.locator("svg rect.hit").bounding_box()
+        page.mouse.move(box["x"] + box["width"] * 0.3, box["y"] + 40)
+        assert "合計" in chart.locator(".tip").inner_text() and "萬桶" in chart.locator(".tip").inner_text()
+        page.locator('[data-split] [data-measure="share"]').first.click()     # 切到佔比：每根柱到 100%
+        chart.locator("svg text", has_text="100%").first.wait_for()
+        assert "佔當周合計 %" in chart.locator(".legend").inner_text()
+        page.locator("[data-split] tr.pick", has_text="Tupi").first.click()     # 佔比 + 只看一項
+        # 單項的佔比是折線，不是柱（水平的線沒有高度，等它出現在頁面裡就行）
+        chart.locator("svg g.trace path[stroke='var(--series-2)']").first.wait_for(state="attached")
+        assert chart.locator("svg g rect[fill^='var(--series-']").count() == 0
+        assert chart.locator("svg g.trace path[stroke-dasharray]").count() == 1            # 還沒到的幾周是虛線
+        assert chart.locator("svg g.trace circle").count() >= 4
+        assert "現在看的是佔比" in page.locator("[data-split] [data-chart-note]").first.inner_text()
+    finally:
+        with urlopen(f"{servers['admin']}/api/imports") as response:
+            mine = [b["id"] for b in json.load(response) if b["filename"] == path.name and b["status"] != "reverted"]
+        for batch in mine:
+            urlopen(Request(f"{servers['admin']}/api/imports/{batch}/revert", method="POST")).close()
+        page.close()
+    assert not errors, errors
