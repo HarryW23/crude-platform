@@ -594,3 +594,30 @@ def test_watch_news_first_run_that_fails_stays_a_first_run(fake_lseg, tmp_path, 
     rows.insert(0, ("2026-12-11 12:30:00", "Another first story, IEA says", "urn:s1"))
     assert script.main(["watch-news"]) == 1                              # s1 的正文取不到：算失敗，但 s3 照發
     assert len(sent) == 1 and "Third story" in sent[0]
+
+
+def test_watch_news_sends_a_story_repeated_within_one_batch_once(fake_lseg, tmp_path, monkeypatch):
+    """路透同一批裡給了兩條同稿號、同標題、時間差一秒的記錄：原來兩條都當新的，同一篇正文發兩次。"""
+    script = load_script()
+    for name in ("WATCH_DIR", "WATCH_STATE", "WATCH_LOG"):
+        monkeypatch.setattr(script, name, tmp_path / getattr(script, name).name if name != "WATCH_DIR" else tmp_path)
+    monkeypatch.setattr(script, "release_reminder", lambda today, reminded: None)
+    monkeypatch.setattr(script, "in_watch_window", lambda now=None: True)
+    monkeypatch.setattr(script, "PAUSE_SECONDS", 0)
+    monkeypatch.setenv("NOTIFY_DINGTALK_WEBHOOK", "https://oapi.dingtalk.com/robot/send?access_token=fake")
+    (tmp_path / "lseg_news_seen.json").write_text(json.dumps({"seen": []}), encoding="utf-8")      # 不是第一次運行
+    rows = [("2026-12-11 12:00:01", "World oil market is returning to surplus, IEA says", "urn:s1"),
+            ("2026-12-11 12:00:00", "World oil market is returning to surplus, IEA says", "urn:s1")]
+    data = sys.modules["lseg.data"]
+    data.news = types.SimpleNamespace(
+        get_headlines=lambda query, count, start: pd.DataFrame(
+            {"headline": [r[1] for r in rows], "storyId": [r[2] for r in rows], "sourceCode": ["NS:RTRS"] * 2},
+            index=pd.Index(pd.to_datetime([r[0] for r in rows]), name="versionCreated")),
+        Format=types.SimpleNamespace(TEXT="text"), get_story=lambda story_id, format: "Body.")
+    sent = []
+
+    def urlopen(request, timeout=None):
+        sent.append(request)
+        return _Reply({"errcode": 0})
+    monkeypatch.setattr(script.urllib.request, "urlopen", urlopen)
+    assert script.main(["watch-news"]) == 0 and len(sent) == 1

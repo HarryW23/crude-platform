@@ -126,7 +126,7 @@ def render(cfg: Config) -> str:
             key = "期貨和掉期（整條曲線按合約月份取）"
         elif s.kind == "freight":
             key = "油輪運價和運費期貨"
-        elif s.kind == "osp":
+        elif s.kind == "osp" or s.provider == "osp":         # 按當日基準折算的官價類型是 spot，數據源是官價
             key = "官方售價（升貼水和按當日基準折算的價格）"
         elif s.kind == "position":
             key = "ICE 持倉"
@@ -199,8 +199,9 @@ def render(cfg: Config) -> str:
     for s in by["kpler"]:
         kp["EXP" if "_EXP_" in s.code else "IMP" if "_IMP_" in s.code else "STK"].append(s)
     listed = lambda rows: "、".join(s.name_zh for s in rows)  # noqa: E731
-    europe = [s for s in kp["IMP"] if "EUROPE" in s.code]
-    countries = [s for s in kp["IMP"] if "EUROPE" not in s.code]
+    continent = ("ASIA", "EUROPE", "AMERICAS", "AFRICA", "OCEANIA")           # 按大洲拆的那張表裡的
+    europe = [s for s in kp["IMP"] if s.code.removeprefix("KPLER_IMP_") in continent]
+    countries = [s for s in kp["IMP"] if s.code.removeprefix("KPLER_IMP_") not in continent]
     w(f"| 出口 | Flows → Crude → Exports → Monthly → kbd → 按 Origin 的 Country 拆分 | {listed(kp['EXP'])} |")
     w("| 進口（國家） | Flows → Crude → Imports → Monthly → kbd → 按 **Destination** 的 Country 拆分 | "
       f"{listed(countries)} |")

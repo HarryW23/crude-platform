@@ -758,6 +758,7 @@ def watch_news(queries: list[str], days: int, test: bool = False, any_time: bool
                     continue
             rows = [r for r in english_only(rows) if r[3] and r[2]]
             fresh = [r for r in reversed(rows) if news_key(r) not in known]     # 舊的在前
+            fresh = list({news_key(r): r for r in fresh}.values())     # 同一批裡同一條（時間差一秒的重複）只發一次
             if first_run:
                 seen += [news_key(r) for r in fresh]
                 known.update(news_key(r) for r in fresh)

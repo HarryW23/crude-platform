@@ -60,7 +60,8 @@ export async function render(main) {
   const ask = async () => {
     const question = $("q").value.trim();
     if (!question || busy || !llm.configured) return;
-    const before = load();
+    // 沒等到回答的問題（等回答時刷新了頁面）不帶上：一問一答要交替，連着兩個問題接口會報錯
+    const before = load().filter((t, i, all) => t.role !== "user" || all[i + 1]?.role === "assistant");
     // 先存再動畫面：問題和回答都以 sessionStorage 為準，中途切走也不會丟
     save([...before, { role: "user", content: question }]);
     busy = true;

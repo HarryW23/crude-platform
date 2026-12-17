@@ -575,6 +575,7 @@ def _validate_projection(cfg: Config) -> list[str]:
 def _validate_indicators(cfg: Config) -> list[str]:
     errors: list[str] = []
     known = set(cfg.series) | set(cfg.parameters) | set(cfg.indicators) | set(cfg.views)
+    broken_views = {code for code, view in cfg.views.items() if view.curve not in cfg.curves}   # 已在引用檢查裡報過
     deps: dict[str, list[str]] = {}
     for ind in cfg.indicators.values():
         owner = f"指標 {ind.code}" + (f"（由模型 {ind.model} 生成）" if ind.model else "")
@@ -586,6 +587,8 @@ def _validate_indicators(cfg: Config) -> list[str]:
         unknown = [n for n in deps[ind.code] if n not in known]
         if unknown:
             errors.append(f"{owner}：公式引用了不存在的名字 {', '.join(unknown)}")
+            continue
+        if broken_views.intersection(deps[ind.code]):    # 計價視角的曲線寫錯了：單位推不出來，錯誤已經報過一次
             continue
         if not deps[ind.code]:       # 只有常數：結果沒有日期可言，計算時會出錯。固定的數應該做成參數
             errors.append(f"{owner}：公式沒有引用任何序列、參數或指標（只有常數）。固定的數請做成參數")

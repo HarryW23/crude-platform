@@ -341,3 +341,48 @@ def test_long_history_charts_are_zoomable_everywhere(servers, browser):
     assert page.locator('footer.site-foot a[href="https://www.tradingview.com/"]').count() == 1
     assert not errors, errors
     page.close()
+
+
+def test_zoomable_chart_edge_cases(servers, browser):
+    """可縮放走勢圖的邊界（第四輪審計）：一個點都沒有、夾着空值、上次看的那一段和這次的數據不重疊，都不出錯，
+    後兩種照樣畫成可縮放的圖（原來會退回舊圖）；圖表庫第一次沒載入成功，下一張圖會再試一次。"""
+    page = browser.new_page(viewport={"width": WIDTH, "height": 900})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(f"{servers['front']}/#overview")
+    failed = {"n": 0}
+
+    def flaky(route):                                   # 第一次載入圖表庫失敗（例如服務正在重啟），之後正常
+        if failed["n"] == 0:
+            failed["n"] += 1
+            route.abort()
+        else:
+            route.continue_()
+    page.route("**/vendor/lightweight-charts/**", flaky)
+    result = page.evaluate("""async () => {
+      const { timeChart, timeLines } = await import('/static/js/timechart.js');
+      const host = document.createElement('div'); host.style.width = '600px'; document.body.prepend(host);
+      const days = (from, n) => Array.from({ length: n }, (_, i) => {
+        const d = new Date(from + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + i);
+        return d.toISOString().slice(0, 10); });
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const out = {};
+      host.append(timeChart([]));                                                     // 一個點都沒有
+      out.empty = host.lastElementChild.textContent;
+      const first = timeChart(days('2025-01-01', 50).map((date, i) => ({ date, value: i })));
+      host.append(first); await wait(800);                                            // 庫載入失敗：退回舊圖
+      out.firstIsOld = !host.querySelector('.chart.tv') && !!host.querySelector('svg');
+      const withNull = days('2025-01-01', 50).map((date, i) => ({ date, value: i % 7 ? i : null }));
+      host.append(timeLines([{ name: 'a', points: withNull }]));                     // 夾着空值：再試一次，載入成功
+      const memory = { label: null, range: { from: '2018-01-01', to: '2018-06-01' } }; // 和數據不重疊
+      host.append(timeChart(days('2025-01-01', 400).map((date, i) => ({ date, value: i })), { memory }));
+      await wait(1500);
+      out.canvasCharts = [...host.querySelectorAll('.chart.tv')].filter((c) => c.querySelector('canvas')).length;
+      out.memoryButton = host.querySelectorAll('.chart.tv')[1]?.querySelector('[data-range].on')?.textContent;
+      host.remove();
+      return out;
+    }""")
+    assert "數據點不足" in result["empty"]
+    assert result["firstIsOld"] and result["canvasCharts"] == 2 and result["memoryButton"] == "1 年"
+    assert failed["n"] == 1 and not errors, errors
+    page.close()

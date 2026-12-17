@@ -313,6 +313,9 @@ def _split_summary(session: Session, snapshot: KplerArrivalSnapshot) -> dict:
             row["group"] = UNKNOWN_PLACE if key.strip().lower() == "unknown" else PROVINCE_OF.get(key, NO_PROVINCE)
         out["groups"] = [line(name, groups[name], total) for name in sorted(
             groups, key=lambda n: (n in (UNKNOWN_PLACE, NO_PROVINCE), -size(groups[n])))]
+        # 圖往回畫 13 周，比表（30 天）長：只在更早幾周到過的碼頭也要知道它歸哪個省，不然會被算進「其他」
+        out["group_of"] = {key: UNKNOWN_PLACE if key.strip().lower() == "unknown" else PROVINCE_OF.get(key, NO_PROVINCE)
+                           for week in out["weekly"] for key in week["kb"]}
     return out
 
 

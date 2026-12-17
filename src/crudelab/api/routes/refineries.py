@@ -145,7 +145,8 @@ def preview_feed_mix(code: str, body: FeedMixRequest, session: Session = DB, sta
         raise HTTPException(400, f"{'、'.join(unknown)} 不是這個模型的進料參數")
     on = _on(base, spec, None)
     trial = IndicatorEngine(session, state.cfg, as_of=base.as_of, scenario=Scenario(dict(body.values), {}))
-    current = {key: base.value_at(key, on or date.today()) for key in spec.feed_params}
+    # 和保存時同一個基準日：填了生效日期就按那天的設定比，不然按今天的
+    current = {key: base.value_at(key, body.valid_from or date.today()) for key in spec.feed_params}
     return {"base": _mix(base, spec, on), "scenario": _mix(trial, spec, on or _on(trial, spec, None)),
             "problems": check_feed_mix(spec, current, body.values)}
 

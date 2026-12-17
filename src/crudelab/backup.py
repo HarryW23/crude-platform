@@ -471,7 +471,10 @@ def read_manifest(path: Path) -> dict:
             or not isinstance(manifest.get("files"), list)
             or not isinstance(manifest.get("raw_store") or [], list)
             or not all(isinstance(f, dict) and isinstance(f.get("path"), str)
-                       for f in [*manifest["files"], *(manifest.get("raw_store") or [])])):
+                       and isinstance(f.get("size"), int) and not isinstance(f.get("size"), bool)
+                       and isinstance(f.get("sha256"), str)
+                       for f in [*manifest["files"], *(manifest.get("raw_store") or [])])
+            or not isinstance(manifest.get("format", 0), int) or isinstance(manifest.get("format"), bool)):
         raise BackupError(f"{path.name} 的清單不完整")
     if manifest.get("format", 0) > FORMAT:
         raise BackupError(f"{path.name} 是更新版本的程序做的備份（格式 {manifest['format']}），請先升級程序")
@@ -480,7 +483,8 @@ def read_manifest(path: Path) -> dict:
 
 def _safe(name: str) -> PurePosixPath:
     p = PurePosixPath(name)
-    if p.is_absolute() or ".." in p.parts or "\\" in name or not name.startswith(ROOTS):
+    # 「data/」「data/.」這種只有一層的是目錄，不是文件：恢復時會寫不進去
+    if p.is_absolute() or ".." in p.parts or "\\" in name or not name.startswith(ROOTS) or len(p.parts) < 2:
         raise BackupError(f"備份裡有不安全的路徑：{name}")
     return p
 
@@ -560,7 +564,8 @@ def describe(path: Path) -> dict:
         return out
     try:
         manifest = read_manifest(path)
-        counts = manifest.get("counts", {})
+        raw_counts = manifest.get("counts")
+        counts: dict = raw_counts if isinstance(raw_counts, dict) else {}
         inside = sum(f["path"].startswith(RAW_PREFIX) for f in manifest["files"])      # 格式 1：原始文件在包裡
         out.update(version=manifest.get("version"), database=manifest.get("database"),
                    revision=manifest.get("revision"), files=len(manifest["files"]),

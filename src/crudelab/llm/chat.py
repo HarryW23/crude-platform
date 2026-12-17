@@ -409,7 +409,16 @@ def answer(provider: LLMProvider, session: Session, cfg: Config, question: str,
     steps 是完整的取數過程：每一步調了什麼工具、參數是什麼、結果是什麼。protocol 見文件開頭。
     """
     ctx = _Ctx(session, cfg, IndicatorEngine(session, cfg))
-    turns = [t for t in (history or []) if t.get("role") in ("user", "assistant") and t.get("content")]
+    turns: list[dict] = []
+    for t in (history or []):
+        if t.get("role") not in ("user", "assistant") or not t.get("content"):
+            continue
+        if turns and turns[-1]["role"] == t["role"]:
+            # 連着兩條同一方的話（等回答時刷新了頁面，那個問題沒等到回答，之後又問了別的）：只留後一條。
+            # Claude 要求一問一答交替，不交替的話每次都報錯，直到清空對話
+            turns[-1] = t
+        else:
+            turns.append(t)
     turns = turns[-2 * MAX_HISTORY_TURNS:]
     while turns and turns[0]["role"] != "user":     # 對話必須從使用者開始（截斷後可能以助手開頭，Claude 會拒絕）
         turns = turns[1:]

@@ -276,7 +276,7 @@ export function weeklyStack(weeks, series, { height = 260, focus = null, onPick 
       const state = focus == null ? "" : focus === name ? "on" : "off";
       return `<button type="button" class="${state}" data-focus="${esc(name)}" aria-pressed="${focus === name}">${swatch}${esc(label)}</button>`;
     };
-    box.innerHTML = `<div class="legend">${top.map((s, i) => chip(s.name, s.label, i)).join("")}${hasOther ? chip("", "其他", -1) : ""}
+    box.innerHTML = `<div class="legend">${top.map((s, i) => chip(s.name, s.label, i)).join("")}${hasOther && focus == null ? chip("", "其他", -1) : ""}
         ${focus != null && !named.has(focus) ? `<button type="button" class="on" data-focus="${esc(focus)}"><i style="background:${color(0)}"></i>${esc(focusLabel ?? focus)}</button>` : ""}
         ${firstAhead >= 0 ? (asLine ? `<span><i style="height:0;border-top:2px dashed var(--ink-2);border-radius:0;vertical-align:3px"></i>還沒到的（虛線）</span>`
           : `<span><i style="background:repeating-linear-gradient(45deg,var(--ink-2) 0 2px,transparent 2px 4px)"></i>還沒到的（斜紋）</span>`) : ""}
@@ -315,7 +315,8 @@ export function weeklyStack(weeks, series, { height = 260, focus = null, onPick 
         `<i style="display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;background:${ci < 0 ? "var(--neutral-bar)" : color(ci)}"></i>${esc(label)}　<b>${num(kb / 10, 0)}</b>　<span class="muted">${all > 0 ? num(kb / all * 100, 0) + "%" : ""}</span>`);
       tip.innerHTML = `${esc(w.from.slice(5))} 至 ${esc(w.to.slice(5))}${w.ahead ? "（還沒到）" : ""}　合計 <b>${num(all / 10, 0)}</b> 萬桶`
         + (w.firm_share != null ? `<br><span class="muted">這一周已到加已裝船的佔 ${num(w.firm_share * 100, 0)}%</span>` : "")
-        + (lines.length ? "<br>" + lines.join("<br>") : "<br><span class=\"muted\">沒有量</span>");
+        + (lines.length ? "<br>" + lines.join("<br>")
+          : `<br><span class="muted">${focus != null ? `${esc(focusLabel ?? focus)}這一周沒有到港` : "沒有量"}</span>`);
       placeTip(tip, box, L + slot * (i + 0.5), y(heights[i]));
     });
     hit.addEventListener("pointerleave", () => { mark.setAttribute("visibility", "hidden"); tip.hidden = true; });

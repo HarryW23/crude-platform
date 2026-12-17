@@ -10,7 +10,7 @@ IEA 每期報告都重給一遍歷史和預測。同一個季度的需求、同�
     IEA_REV_NONOPEC_CY   當年非 OPEC 供應
     IEA_REV_BALANCE_CY   當年平衡（供應 − 需求）的修訂：正 = 比上期看得更寬鬆
     IEA_REV_OECD_STOCKS  上一期報告裡最新那個月的 OECD 商業庫存，這一期改了多少（初值修訂）
-「當年」是報告發佈的那一年。上一期指緊挨著的前一期：中間缺了報告（隔了 45 天以上）就不算，
+「當年」是報告發佈的那一年。上一期指緊挨著的上一個月那一期：中間缺了一個月的報告就不算，
 免得把兩三個月的修訂算在一期頭上。
 
 每次導入 IEA 月報後全部重算（refresh）：結果只取決於庫裡有哪些期的報告，和先導哪一期無關；後補的舊報告會把
@@ -28,7 +28,6 @@ from .ingest import Obs, utcnow, write_observations
 from .models import Observation, ObservationRevision, ObservationVintage
 
 SOURCE = "iea_omr"
-MAX_GAP_DAYS = 45
 DEMAND, SUPPLY, NON_OPEC, STOCKS = "IEA_WORLD_DEMAND", "IEA_WORLD_SUPPLY", "IEA_SUP_NON_OPEC", "IEA_STK_OECD_TOTAL"
 SERIES = ("IEA_REV_DEMAND_CY", "IEA_REV_DEMAND_NY", "IEA_REV_SUPPLY_CY", "IEA_REV_NONOPEC_CY", "IEA_REV_BALANCE_CY",
           "IEA_REV_OECD_STOCKS")
@@ -65,9 +64,11 @@ def compute(session: Session) -> list[Obs]:
     out: dict[tuple[str, date], float] = {}
 
     def pairs(code: str):
+        # 上一期是緊挨着的上一個月才算：中間缺了一個月的報告就不算，免得把兩個月的修訂算在一期頭上。
+        # 按月判斷，不按天數：一個月合成一期後日期記的是那個月最後一個報告期，月底發的更正會把兩期拉開到 45 天以上
         dates = sorted(issues[code])
         for before, now in zip(dates, dates[1:], strict=False):
-            if (now - before).days <= MAX_GAP_DAYS:
+            if (now.year * 12 + now.month) - (before.year * 12 + before.month) == 1:
                 yield now, issues[code][now], issues[code][before], before
 
     for code, name in ((DEMAND, "IEA_REV_DEMAND"), (SUPPLY, "IEA_REV_SUPPLY"), (NON_OPEC, "IEA_REV_NONOPEC")):

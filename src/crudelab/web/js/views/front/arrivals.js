@@ -111,7 +111,7 @@ function mountSplit(panel, s, data) {
   // 圖：每周一根柱，各項分色堆疊。卸貨碼頭那張按省堆（四十個碼頭堆不出東西），點某個碼頭時只看那個碼頭
   const plain = (key) => s.split === "crude_quality" && QUALITY[key] ? QUALITY[key]
     : s.split === "origin_country" && key === "Unknown" ? "來源不明" : key;
-  const groupOf = s.groups ? Object.fromEntries(s.rows.map((r) => [r.key, r.group])) : null;
+  const groupOf = s.groups ? (s.group_of ?? Object.fromEntries(s.rows.map((r) => [r.key, r.group]))) : null;
   const stacked = (s.weekly ?? []).map((w) => {
     const values = {};
     for (const [key, kb] of Object.entries(w.kb)) { const name = groupOf ? groupOf[key] ?? key : key; values[name] = (values[name] ?? 0) + kb; }
@@ -120,6 +120,7 @@ function mountSplit(panel, s, data) {
   const byKey = (s.weekly ?? []).map((w) => ({ ...w, values: w.kb }));
   // 配色順序跟表的順序走（按量從大到小）：同一份表裡一項始終是一個顏色
   const series = (s.groups ?? s.rows).map((r) => ({ name: r.key, label: plain(r.key) }));
+  const rowSeries = s.rows.map((r) => ({ name: r.key, label: plain(r.key) }));     // 點了某個碼頭：圖例是碼頭，不是省
   let share = false;                   // 圖上看量還是看佔比
   let focus = null;                    // {name, grouped}：只看這一項；grouped = 是省（或沒有分組的拆分裡的一項）
   const pickAttr = (r, grouped) => r.key == null ? "" : ` class="pick" data-focus="${esc(r.key)}" data-grouped="${grouped ? 1 : 0}" tabindex="0" title="點一下：圖上只看這一項；再點一下看全部"`;
@@ -152,8 +153,8 @@ function mountSplit(panel, s, data) {
     ${s.groups ? `${groups}<details><summary class="muted">各碼頭（${s.rows.length} 個）</summary>${detail}</details>` : detail}`;
   const slot = panel.querySelector("[data-chart]"), note = panel.querySelector("[data-chart-note]");
   const drawChart = () => {
-    const data = focus && !focus.grouped ? byKey : stacked;
-    slot.replaceChildren(weeklyStack(data, series, { share, focus: focus?.name ?? null, focusLabel: focus ? plain(focus.name) : null,
+    const data = focus && !focus.grouped ? byKey : stacked, names = focus && !focus.grouped ? rowSeries : series;
+    slot.replaceChildren(weeklyStack(data, names, { share, focus: focus?.name ?? null, focusLabel: focus ? plain(focus.name) : null,
       onPick: (name) => { focus = name == null || focus?.name === name ? null : { name, grouped: true }; drawChart(); } }));
     const past = stacked.filter((w) => !w.ahead).length, ahead = stacked.length - past;
     note.textContent = !stacked.length ? "" : `${share && focus ? "每個點" : "每根柱"}是 7 天，從下載日往兩邊數（和表裡的第 1 周、第 2 周是同一個分法）：往回 ${past} 周，往後 ${ahead} 周。`
