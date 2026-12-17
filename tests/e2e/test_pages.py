@@ -288,3 +288,30 @@ def test_arrival_tables_have_a_weekly_chart_that_can_focus_on_one_item(servers, 
             urlopen(Request(f"{servers['admin']}/api/imports/{batch}/revert", method="POST")).close()
         page.close()
     assert not errors, errors
+
+
+def test_indicator_chart_can_zoom_to_recent_history(servers, browser):
+    """指標詳情的走勢圖能縮放：打開時看最近一年，按鈕切到近 1 月 / 全部，滾輪縮放後按鈕不再算選中；
+    鼠標移上去上方的讀數跟着變；圖下方保留圖表庫的署名鏈接（許可要求）。"""
+    page = browser.new_page(viewport={"width": WIDTH, "height": 900})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(f"{servers['front']}/#spreads")
+    page.locator("tr[data-ind]").first.click()
+    chart = page.locator(".chart.tv")
+    chart.locator("canvas").first.wait_for()
+    chart.locator("[data-range].on").wait_for()
+    assert chart.locator("[data-range].on").inner_text() in ("1 年", "全部")
+    assert chart.locator('a[href="https://www.tradingview.com/"]').count() >= 1
+    latest = chart.locator(".tv-read").inner_text()
+    chart.locator("[data-range]:not([hidden])").first.click()                # 最短的一段
+    assert chart.locator("[data-range].on").count() == 1
+    box = chart.locator(".tv-plot").bounding_box()
+    page.mouse.move(box["x"] + box["width"] * 0.3, box["y"] + box["height"] * 0.5)
+    page.wait_for_function("(old) => document.querySelector('.tv-read').textContent !== old", arg=latest)
+    page.mouse.wheel(0, 400)
+    page.wait_for_function("() => !document.querySelector('.chart.tv [data-range].on')")
+    page.locator("tr[data-ind]").nth(1).click()                              # 換一個指標：舊圖收掉，只剩一張
+    page.wait_for_function("() => document.querySelectorAll('.chart.tv').length === 1")
+    assert not errors, errors
+    page.close()
