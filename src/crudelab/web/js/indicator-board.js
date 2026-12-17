@@ -71,7 +71,11 @@ export async function showIndicator(box, summary) {
     panel.insertAdjacentHTML("beforeend", `<p class="muted">目前算不出結果。${why}</p>`);
   } else {
     panel.append(timeChart(data, { unit: unitName(summary.unit), markers: rolls.map((r) => ({ date: r.date, label: `${r.curve_name}換月` })) }));
-    if (rolls.length) panel.insertAdjacentHTML("beforeend", '<p class="muted">線上的灰點是換月日（新合約當上 M1 的第一天）。走勢圖畫的是連續合約的原始值，換月日的跳動在圖上保留；表格裡的變化量已剔除。</p>');
+    if (rolls.length) {
+      const latest = rolls.at(-1);                    // 接口按日期排好了
+      panel.insertAdjacentHTML("beforeend", `<p class="muted">走勢圖畫的是連續合約的原始值，換月日（新合約當上 M1 的第一天）的跳動在圖上保留；表格裡的變化量已剔除。
+        鼠標移到換月日，圖上方的讀數會寫明。最近一次：${esc(latest.date)}（${esc(latest.curve_name)}）。</p>`);
+    }
     const trace = await api(`/indicators/${summary.code}/trace`);
     panel.insertAdjacentHTML("beforeend",
       `<h3>計算追溯 <span class="muted" style="font-weight:400">${trace.date}</span></h3><ul class="tree root">${traceNode(trace.tree)}</ul>`);

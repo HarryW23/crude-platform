@@ -166,8 +166,9 @@ textarea { font: inherit; color: var(--ink); background: var(--surface); border:
 .chart.tv .tv-bar { justify-content: space-between; align-items: center; gap: 12px; margin: 4px 0 6px; flex-wrap: wrap; }
 .chart.tv .tv-bar .tabs { margin: 0; }
 .chart.tv .tv-bar .tabs button { padding: 3px 10px; font-size: 12px; }
-.chart.tv .tv-read { margin-left: auto; font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.chart.tv .tv-read { margin-left: auto; font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .chart.tv .tv-note { font-size: 12px; margin: 4px 0 0; }
+.chart.tv .tv-credit { font-size: 11px; }
 .legend { display: flex; gap: 14px; flex-wrap: wrap; color: var(--ink-2); font-size: 12px; margin: 4px 0 8px; }
 .legend button { font: inherit; color: inherit; background: none; border: 1px solid transparent; border-radius: 99px;
   padding: 1px 8px 1px 6px; cursor: pointer; }

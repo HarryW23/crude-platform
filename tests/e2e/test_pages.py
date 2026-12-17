@@ -138,7 +138,7 @@ def test_key_interactions(servers, browser):
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(f"{servers['front']}/#spreads")
     page.locator("tr[data-ind=\"SPR_BRENT_WTI\"]").click()      # 指標詳情：有數據才畫得出走勢圖，順帶證明數據導入了
-    page.wait_for_selector("#board svg")
+    page.wait_for_selector("#board .chart.tv canvas")                  # 可縮放的走勢圖畫在畫布上，不是 svg
     page.wait_for_selector("#curves svg")                               # 期貨曲線
     page.goto(f"{servers['front']}/#outlook")
     page.locator("tr[data-module]").first.click()                        # 信號明細
