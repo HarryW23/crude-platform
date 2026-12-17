@@ -1,5 +1,5 @@
 import { api } from "../../api.js";
-import { pairChart } from "../../charts.js";
+import { timeLines } from "../../timechart.js";
 import { adminLink } from "../../site.js";
 import { errorBox, esc, num, signed } from "../../ui.js";
 
@@ -130,10 +130,10 @@ async function renderFairValues(box, fvs) {
     if (f.fair == null) continue;
     const detail = await api(`/fair-value/${f.code}?days=500`);
     const rows = detail.history.filter((h) => h.price != null);
-    box.querySelector(`[data-fv="${f.code}"] .fv-chart`).replaceChildren(pairChart([
-      { name: f.target_name, color: "var(--series-1)", points: rows.map((h) => ({ date: h.date, value: h.price })) },
-      { name: "公允價值", color: "var(--series-2)", points: rows.filter((h) => h.fair != null).map((h) => ({ date: h.date, value: h.fair })) },
-    ], { unit: f.unit, height: 300 }));
+    box.querySelector(`[data-fv="${f.code}"] .fv-chart`).replaceChildren(timeLines([
+      { name: f.target_name, unit: f.unit, points: rows.map((h) => ({ date: h.date, value: h.price })) },
+      { name: "公允價值", unit: f.unit, dashed: true, points: rows.filter((h) => h.fair != null).map((h) => ({ date: h.date, value: h.fair })) },
+    ], { height: 300 }));
   }
 }
 

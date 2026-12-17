@@ -73,8 +73,7 @@ export async function showIndicator(box, summary) {
     panel.append(timeChart(data, { unit: unitName(summary.unit), markers: rolls.map((r) => ({ date: r.date, label: `${r.curve_name}換月` })) }));
     if (rolls.length) {
       const latest = rolls.at(-1);                    // 接口按日期排好了
-      panel.insertAdjacentHTML("beforeend", `<p class="muted">走勢圖畫的是連續合約的原始值，換月日（新合約當上 M1 的第一天）的跳動在圖上保留；表格裡的變化量已剔除。
-        鼠標移到換月日，圖上方的讀數會寫明。最近一次：${esc(latest.date)}（${esc(latest.curve_name)}）。</p>`);
+      panel.insertAdjacentHTML("beforeend", `<p class="muted">最近一次換月：${esc(latest.date)}（${esc(latest.curve_name)}）。換月的跳動在圖上保留，表格裡的變化量已剔除。</p>`);
     }
     const trace = await api(`/indicators/${summary.code}/trace`);
     panel.insertAdjacentHTML("beforeend",

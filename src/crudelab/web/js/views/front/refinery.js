@@ -1,5 +1,6 @@
 import { api } from "../../api.js";
-import { lineChart, waterfall } from "../../charts.js";
+import { waterfall } from "../../charts.js";
+import { timeChart } from "../../timechart.js";
 import { mountBoard } from "../../indicator-board.js";
 import { adminLink } from "../../site.js";
 import { errorBox, esc, num, signed, statusTag } from "../../ui.js";
@@ -67,7 +68,8 @@ async function renderModel(box, code) {
     <div><h3>毛利拆解 <span class="muted" style="font-weight:400">${b.date}　當天口徑</span></h3><div id="fall"></div></div></div>
     <div id="tables"></div><div id="attr"></div>`);
   const hist = body.querySelector("#hist");
-  const draw = (points) => hist.replaceChildren(lineChart(points, { unit: m.unit, height: 290 }));
+  const memory = {};                   // 切換口徑時沿用上次看的那一段
+  const draw = (points) => hist.replaceChildren(timeChart(points, { unit: m.unit, height: 290, memory }));
   draw(m.history);
   const notes = Object.fromEntries(variants.map((v) => [v.code, `${v.name_zh}：${v.note ?? ""}`]));
   const note = body.querySelector("#basis-note");

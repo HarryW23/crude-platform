@@ -1,5 +1,6 @@
 import { api } from "../../api.js";
-import { lineChart, scatterChart } from "../../charts.js";
+import { scatterChart } from "../../charts.js";
+import { timeLines } from "../../timechart.js";
 import { errorBox, esc, num, signed, time } from "../../ui.js";
 
 const state = { run: null, horizon: "M1", focus: "OVERALL", timer: null };
@@ -136,8 +137,9 @@ function renderResults(view, r) {
   const price = s.dates.map((d, i) => ({ date: d, value: s.price[i] })).filter((x) => x.value != null);
   const overall = s.dates.map((d, i) => ({ date: d, value: s.overall[i] })).filter((x) => x.value != null);
   const box = view.querySelector("#series");
-  box.append(lineChart(price, { unit: "價格", height: 150 }));
-  if (overall.length >= 2) box.append(lineChart(overall, { unit: "綜合分數", height: 130 }));
+  // 價格和綜合分數上下兩格、共用一條時間軸：縮放、拖動一起動，對着看分數領先不領先價格
+  box.append(timeLines([{ name: "價格", points: price }, { name: "綜合分數", points: overall.length >= 2 ? overall : [], pane: 1 }],
+    { panes: overall.length >= 2 ? [170, 130] : [170] }));
 }
 
 // 輸入有明顯趨勢（回看期內斜率 |t| > 2）時提示：z 分數會長期偏一邊，可以考慮在信號配置裡加 detrend: linear
