@@ -218,6 +218,7 @@
 # （Brent 當天還沒有收盤、或者歐美休市時，沿用它最近的收盤），再往前取一行，取到的就是「評估日之前最近的一個收盤」。
 # 2026-12-14 以前是先單獨算「Brent 前一日收盤」再相減：那樣 Brent 當天沒數的日子（每天下午導入鋼聯時、歐美假日）
 # 取到的是再往前一天的收盤，等 Brent 收盤入庫後數字又會自己變。
+# 邦尼輕質例外，減當天的（見它的 notes）。沙特、巴士拉三條是新加坡收盤的 Dubai / Oman 口徑，前一日、當日都不完全對，維持前一日。
 - {code: LANDED_PREM_ESPO, name_zh: ESPO 到岸實貨升水, module: spread, group: 到岸實貨升水（對齊到港月）, unit: USD/bbl, ffill_limit: 3,
    formula: "CIF_CN_ESPO - curve_at(1 + CN_LAND_K_ESPO, lag(BRENT_M1, 1), lag(BRENT_M2, 1), lag(BRENT_M3, 1), lag(BRENT_M4, 1), lag(BRENT_M5, 1), lag(BRENT_M6, 1))"}
 - {code: LANDED_PREM_OMAN, name_zh: 阿曼 到岸實貨升水, module: spread, group: 到岸實貨升水（對齊到港月）, unit: USD/bbl, ffill_limit: 3,
@@ -235,7 +236,9 @@
 - {code: LANDED_PREM_BASRAH_MEDIUM, name_zh: 巴士拉中質（當日口徑） 到岸實貨升水, module: spread, group: 到岸實貨升水（對齊到港月）, unit: USD/bbl, ffill_limit: 3,
    formula: "CIF_CN_BASRAH_MEDIUM_DAILY - curve_at(1 + CN_LAND_K_ARAB, lag(BRENT_M1, 1), lag(BRENT_M2, 1), lag(BRENT_M3, 1), lag(BRENT_M4, 1), lag(BRENT_M5, 1), lag(BRENT_M6, 1))"}
 - {code: LANDED_PREM_BONNY_LIGHT, name_zh: 邦尼輕質 到岸實貨升水, module: spread, group: 到岸實貨升水（對齊到港月）, unit: USD/bbl, ffill_limit: 3,
-   formula: "CIF_CN_BONNY_LIGHT - curve_at(1 + CN_LAND_K_BONNY, lag(BRENT_M1, 1), lag(BRENT_M2, 1), lag(BRENT_M3, 1), lag(BRENT_M4, 1), lag(BRENT_M5, 1), lag(BRENT_M6, 1))"}
+   formula: "CIF_CN_BONNY_LIGHT - curve_at(1 + CN_LAND_K_BONNY, BRENT_M1, BRENT_M2, BRENT_M3, BRENT_M4, BRENT_M5, BRENT_M6)",
+   notes: 減當天的 Brent（2026-12-17 他定的）。到岸成本是 Dated Brent + 升貼水 + TD15 運費，三樣都是倫敦當天收盤，
+     和 Brent 期貨同一個時間點；「前一日」的規矩是給北京下午評估的隆眾到岸價定的，12-12 改的時候把這一條也順帶套上了}
 - {code: LANDED_PREM_SD, name_zh: 山東到岸實貨升水（五油種平均）, module: spread, group: 到岸實貨升水（對齊到港月）, unit: USD/bbl, ffill_limit: 3,
    formula: "(LANDED_PREM_ESPO + LANDED_PREM_OMAN + LANDED_PREM_TUPI + LANDED_PREM_DJENO + LANDED_PREM_JS) / 5",
    notes: ESPO、阿曼、Tupi、Djeno、Johan Sverdrup 到山東的到岸價，各自減去到港時對應的 Brent 合約，再簡單平均。不是按實際進口結構加權}
