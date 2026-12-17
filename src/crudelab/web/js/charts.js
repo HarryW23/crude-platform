@@ -227,6 +227,8 @@ export function arrivalBars(bars, { height = 260 } = {}) {
 // focus：只看這一項（柱只畫它，提示裡給它佔當周合計的比例）。onPick(name | null)：點圖例時回調。
 // share：false 畫量（萬桶 / 周），true 畫佔比（每段是它佔當周合計的百分比；堆疊時每根柱都是 100%）。
 // 量和佔比是兩種看法，切換着看，不疊在一張圖上：一張圖只有一個縱軸。
+// 只看一項的佔比畫成折線（一個比例隨時間怎麼走，線比柱順眼）：已到的幾周實線實心點，還沒到的幾周虛線空心點；
+// 那一周全國合計是 0 的沒有點。
 const STACK_COLORS = 7;
 export function weeklyStack(weeks, series, { height = 260, focus = null, onPick = null, focusLabel = null, share = false } = {}) {
   if (!weeks.length) return empty("這份表排的日子不夠一整周，畫不出按周的圖。");
@@ -244,6 +246,7 @@ export function weeklyStack(weeks, series, { height = 260, focus = null, onPick 
   // 柱高用的數：量是萬桶，佔比是百分數（那一周合計是 0 就沒有柱）
   const size = (w, kb) => share ? (whole(w) > 0 ? kb / whole(w) * 100 : 0) : kb / 10;
   const heights = weeks.map((w) => parts(w).reduce((a, p) => a + size(w, p[3]), 0));
+  const asLine = share && focus != null;
   return responsive((box, W) => {
     const H = height, L = 58, R = 10, T = 24, B = 30;
     // 縱軸頂取整（1、1.5、2、2.5、3、4、5 × 10 的幾次方的 4 倍）：刻度是 500、1,000 這樣的整數，不是 1,586
@@ -257,6 +260,16 @@ export function weeklyStack(weeks, series, { height = 260, focus = null, onPick 
     const pattern = (suffix, c) => `<pattern id="${id}-${suffix}" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
       <rect width="5" height="5" fill="${c}" opacity="0.28"/><rect width="2" height="5" fill="${c}"/></pattern>`;
     const firstAhead = weeks.findIndex((w) => w.ahead);
+    // 折線（只看一項的佔比）：實線連已到的幾周，虛線從最後一個已到的點接着連到還沒到的幾周
+    const trace = () => {
+      const ink = color(Math.max(top.findIndex((s) => s.name === focus), 0));
+      const pts = weeks.map((w, i) => whole(w) > 0 ? { x: L + slot * (i + 0.5), y: y(heights[i]), ahead: w.ahead } : null).filter(Boolean);
+      const path = (list) => list.map((q, k) => `${k ? "L" : "M"}${q.x.toFixed(1)},${q.y.toFixed(1)}`).join("");
+      const past = pts.filter((q) => !q.ahead), ahead = pts.filter((q) => q.ahead);
+      return `<g class="trace"><path d="${path(past)}" fill="none" stroke="${ink}" stroke-width="2" stroke-linejoin="round"/>
+        <path d="${path([...past.slice(-1), ...ahead])}" fill="none" stroke="${ink}" stroke-width="2" stroke-dasharray="5 4"/>
+        ${pts.map((q) => `<circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="4" fill="${q.ahead ? "var(--surface)" : ink}" stroke="${q.ahead ? ink : "var(--surface)"}" stroke-width="2"/>`).join("")}</g>`;
+    };
     const chip = (name, label, i) => {
       const swatch = `<i style="background:${i < 0 ? "var(--neutral-bar)" : color(i)}"></i>`;
       if (!onPick || i < 0) return `<span>${swatch}${esc(label)}</span>`;
@@ -265,7 +278,8 @@ export function weeklyStack(weeks, series, { height = 260, focus = null, onPick 
     };
     box.innerHTML = `<div class="legend">${top.map((s, i) => chip(s.name, s.label, i)).join("")}${hasOther ? chip("", "其他", -1) : ""}
         ${focus != null && !named.has(focus) ? `<button type="button" class="on" data-focus="${esc(focus)}"><i style="background:${color(0)}"></i>${esc(focusLabel ?? focus)}</button>` : ""}
-        ${firstAhead >= 0 ? `<span><i style="background:repeating-linear-gradient(45deg,var(--ink-2) 0 2px,transparent 2px 4px)"></i>還沒到的（斜紋）</span>` : ""}
+        ${firstAhead >= 0 ? (asLine ? `<span><i style="height:0;border-top:2px dashed var(--ink-2);border-radius:0;vertical-align:3px"></i>還沒到的（虛線）</span>`
+          : `<span><i style="background:repeating-linear-gradient(45deg,var(--ink-2) 0 2px,transparent 2px 4px)"></i>還沒到的（斜紋）</span>`) : ""}
         ${focus != null && onPick ? `<button type="button" data-focus="">看全部</button>` : ""}<span>${share ? "佔當周合計 %" : "萬桶 / 周"}</span></div>
       <svg width="${W}" height="${H}" role="img" aria-label="按周到港${share ? "佔比" : "量"}${focus != null ? "：" + esc(focusLabel ?? focus) : "，各項堆疊"}">
         <defs>${top.map((_, i) => pattern(i, color(i))).join("")}${pattern("o", "var(--neutral-bar)")}</defs>
@@ -275,7 +289,7 @@ export function weeklyStack(weeks, series, { height = 260, focus = null, onPick 
         ${weeks.map((w, i) => {
           const x0 = L + slot * i + (slot - bw) / 2;
           let base = 0;
-          const rects = parts(w).map(([, , ci, kb]) => {
+          const rects = asLine ? "" : parts(w).map(([, , ci, kb]) => {
             const v = size(w, kb);
             if (!(v > 0)) return "";
             const top_ = y(base + v), h = Math.max(y(base) - top_, 0);
@@ -285,6 +299,7 @@ export function weeklyStack(weeks, series, { height = 260, focus = null, onPick 
           const label = i % every === 0 ? `<text x="${L + slot * (i + 0.5)}" y="${H - B + 16}" text-anchor="middle">${esc(w.from.slice(5))}</text>` : "";
           return `<g>${rects}</g>${label}`;
         }).join("")}
+        ${asLine ? trace() : ""}
         ${firstAhead > 0 ? `<line x1="${L + slot * firstAhead}" x2="${L + slot * firstAhead}" y1="${T - 12}" y2="${H - B}" stroke="var(--axis)" stroke-dasharray="3 3"/>
           <text x="${L + slot * firstAhead + 5}" y="${T - 3}">${esc(weeks[firstAhead].from.slice(5))} 下載，往右還沒到</text>` : ""}
         <line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--axis)"/>

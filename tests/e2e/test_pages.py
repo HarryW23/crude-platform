@@ -275,8 +275,11 @@ def test_arrival_tables_have_a_weekly_chart_that_can_focus_on_one_item(servers, 
         chart.locator("svg text", has_text="100%").first.wait_for()
         assert "佔當周合計 %" in chart.locator(".legend").inner_text()
         page.locator("[data-split] tr.pick", has_text="Tupi").first.click()     # 佔比 + 只看一項
-        chart.locator("svg g rect[fill='var(--series-2)']").first.wait_for()
-        assert chart.locator("svg g rect[fill='var(--series-1)']").count() == 0
+        # 單項的佔比是折線，不是柱（水平的線沒有高度，等它出現在頁面裡就行）
+        chart.locator("svg g.trace path[stroke='var(--series-2)']").first.wait_for(state="attached")
+        assert chart.locator("svg g rect[fill^='var(--series-']").count() == 0
+        assert chart.locator("svg g.trace path[stroke-dasharray]").count() == 1            # 還沒到的幾周是虛線
+        assert chart.locator("svg g.trace circle").count() >= 4
         assert "現在看的是佔比" in page.locator("[data-split] [data-chart-note]").first.inner_text()
     finally:
         with urlopen(f"{servers['admin']}/api/imports") as response:

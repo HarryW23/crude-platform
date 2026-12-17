@@ -156,8 +156,8 @@ function mountSplit(panel, s, data) {
     slot.replaceChildren(weeklyStack(data, series, { share, focus: focus?.name ?? null, focusLabel: focus ? plain(focus.name) : null,
       onPick: (name) => { focus = name == null || focus?.name === name ? null : { name, grouped: true }; drawChart(); } }));
     const past = stacked.filter((w) => !w.ahead).length, ahead = stacked.length - past;
-    note.textContent = !stacked.length ? "" : `每根柱是 7 天，從下載日往兩邊數（和表裡的第 1 周、第 2 周是同一個分法）：往回 ${past} 周，往後 ${ahead} 周。`
-      + (share ? "現在看的是佔比：每一項佔那一周合計的百分之幾。斜紋的幾周還沒到，船少、又不全，佔比跳得很厲害，只看左邊實心的幾周。"
+    note.textContent = !stacked.length ? "" : `${share && focus ? "每個點" : "每根柱"}是 7 天，從下載日往兩邊數（和表裡的第 1 周、第 2 周是同一個分法）：往回 ${past} 周，往後 ${ahead} 周。`
+      + (share ? `現在看的是佔比：每一項佔那一周合計的百分之幾。${focus ? "虛線" : "斜紋"}的幾周還沒到，船少、又不全，佔比跳得很厲害，只看左邊${focus ? "實線" : "實心"}的幾周。`
         : "斜紋的幾周還沒到，越往後越不全（沒裝船的貨多半還沒出現），不要和左邊的柱比高矮。")
       + (focus ? `現在只看「${plain(focus.name)}」；點圖例裡的「看全部」回到堆疊。` : "點圖例或表裡的一行，只看那一項。");
     panel.querySelectorAll("[data-measure]").forEach((b) => b.classList.toggle("on", (b.dataset.measure === "share") === share));
