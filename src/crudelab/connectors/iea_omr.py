@@ -289,13 +289,18 @@ def is_omr_pdf(path: Path) -> bool:
 FOOTNOTE = re.compile(r"^\d\s+(?=-?\s*\d+\.\d)")
 
 
-def _numbers(text: str) -> list[float | None]:
-    """一行裡的數字。PDF 抽字會把負號、小數拆開（「- 0.01」「1. 95」「0 .4」）：先接回去；n/a 記成 None。
-    開頭單獨一位、不帶小數的數字是行名的註腳編號，不是數據（表裡的數都帶小數）：去掉。"""
-    text = FOOTNOTE.sub("", text.strip())
-    text = re.sub(r"(?<![\d.])-\s+(?=\d)", "-", text)
+def _joined(text: str) -> str:
+    """PDF 抽字會把負號、小數拆開（「- 0.01」「1. 95」「0 .4」）：先接回去，再去掉開頭的註腳編號
+    （順序不能反：「4 2. 30」要先把 2. 30 接成 2.30，才認得出前面的 4 是註腳）。"""
+    text = re.sub(r"(?<![\d.])-\s+(?=\d)", "-", text.strip())
     text = re.sub(r"(\d)\.\s+(\d)", r"\1.\2", text)
     text = re.sub(r"(\d)\s+\.(\d)", r"\1.\2", text)
+    return FOOTNOTE.sub("", text)
+
+
+def _numbers(text: str) -> list[float | None]:
+    """一行裡的數字（見 _joined）；n/a 記成 None。開頭單獨一位、不帶小數的數字是行名的註腳編號，不是數據：去掉。"""
+    text = _joined(text)
     out: list[float | None] = []
     for token in text.split():
         if token.lower() == "n/a":
@@ -395,8 +400,8 @@ def _opec_plus_pdf(pages: list[str]) -> list[list] | None:
                 if order and "Total OPEC+" in rows:
                     break
                 continue
-            # 執行率那一格也可能被拆成「- 135%」：和數字一樣先把註腳編號去掉、負號接回去，再數第幾格帶 %
-            raw = re.sub(r"(?<![\d.])-\s+(?=\d)", "-", FOOTNOTE.sub("", match.group(2).strip())).split()
+            # 執行率那一格也可能被拆成「- 135%」、前面的數拆成「0. 19」：和數字一樣先接回去、去掉註腳，再數第幾格帶 %
+            raw = _joined(match.group(2)).split()
             values = _numbers(match.group(2).replace("%", ""))
             name = _name(match.group(1))
             if len(values) < 3 or values[0] is None or values[1] is None or name in rows:

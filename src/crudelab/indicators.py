@@ -563,10 +563,6 @@ class IndicatorEngine:
             else:
                 env[name] = self.parameter_values(name)
 
-        # 用不到的輸入不決定結果落在哪些日子：剩下的全是參數時，結果和參數一樣是階梯函數（不然日期集是空的，整條沒有數）
-        dynamic = [name for name in env if name not in self._step and name not in unused]
-        if not dynamic:
-            self._step.add(code)
         # 只寫在 gate(x, 開關) 第一個參數裡的名字，沒有數也不算「缺輸入」：gate 的用處就是開關為 0 的日子不看 x
         # （例如已退出協議的成員，配額、產量從來沒填過）。它在那些日子記 0；開關不是 0 的日子照樣沒有結果。
         # 同一個名字在 gate 外面也用到時，空值照常傳下去，那幾天沒有結果，和原來一樣
@@ -576,6 +572,13 @@ class IndicatorEngine:
                  | set(fx.names_inside(ind.formula, "pick", first=1, last=None))
                  # curve_at(n, M1, M2, …) 的各個合約同理：n 沒有落到的遠月從來沒有數也照算
                  | set(fx.names_inside(ind.formula, "curve_at", first=1, last=None)))
+        # 用不到的輸入不決定結果落在哪些日子：剩下的全是參數時，結果和參數一樣是階梯函數
+        # （不然日期集是空的，整條沒有數）。
+        # 上面那幾種函數裡從來沒有數的名字也一樣：before_start(x, 參數) 的 x 還沒有數，結果就是那個參數
+        dynamic = [name for name in env if name not in self._step and name not in unused
+                   and not (name in gated and env[name].empty)]
+        if not dynamic:
+            self._step.add(code)
         if any(values.empty for name, values in env.items() if name not in gated):
             result = _empty()
         else:

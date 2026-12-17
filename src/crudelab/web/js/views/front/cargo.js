@@ -14,7 +14,7 @@ const stamp = (s) => esc(s.replace("T", " ").replace("Z", " UTC"));
 const change = (r) => r.new ? "新增" : Object.entries(r.before)
   .map(([k, v]) => names[k] + "原為 " + (k === "barrels" ? amount(v) + " 萬桶" : display(k, v))).join("、") || "—";
 
-let chosen = null;            // 上次看的是哪個分頁：換卸貨地重畫時留在原來的分頁，不跳回逐筆船貨
+let chosen = null;            // 用戶自己點過的分頁：換卸貨地重畫時留在那裡。沒點過就按有沒有逐筆船貨決定
 
 export function research(main, data) {
   const flows = main.querySelector("#flows");
@@ -28,13 +28,13 @@ export function research(main, data) {
     <section id="cargo" hidden></section><section id="sd" hidden></section>`;
   const buttons = main.querySelectorAll("[data-view]");
   function select(id) {
-    chosen = id;
     buttons.forEach((b) => b.classList.toggle("on", b.dataset.view === id));
     for (const view of [flows, main.querySelector("#cargo"), main.querySelector("#sd")]) view.hidden = view.id !== id;
   }
-  buttons.forEach((b) => b.addEventListener("click", () => select(b.dataset.view)));
+  buttons.forEach((b) => b.addEventListener("click", () => { chosen = b.dataset.view; select(chosen); }));
   board(main.querySelector("#cargo"), c);
   shandong(main.querySelector("#sd"), data.shandong);
+  if (chosen === "cargo" && !c) chosen = null;          // 逐筆船貨被清掉了：不停在空分頁
   select(chosen ?? (c ? "cargo" : "flows"));
 }
 

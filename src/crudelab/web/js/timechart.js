@@ -8,7 +8,8 @@ import { esc, num } from "./ui.js";
 
 const LIBRARY = "/static/vendor/lightweight-charts/lightweight-charts-5.3.0.mjs";
 let library = null;
-const load = () => (library ??= import(LIBRARY));
+// 載入失敗（服務正在重啟、網絡斷了一下）不記住：下一張圖再試一次，不然整次瀏覽都只剩舊圖
+const load = () => (library ??= import(LIBRARY).catch((error) => { library = null; throw error; }));
 
 const RANGES = [["1 月", 31], ["3 月", 92], ["1 年", 366], ["3 年", 1096], ["全部", null]];
 const DEFAULT_RANGE = "1 年";            // 打開時先看最近一年：歷史長的序列全畫出來，近端擠成幾個像素
@@ -16,7 +17,10 @@ const MIN_POINTS = 6;                    // 一段裡少於這麼多個點的按
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const day = (iso, offset) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + offset); return d.toISOString().slice(0, 10); };
 // 小數位按量級：幾百以上不要小數；1 以下（持倉佔比這類）留三位，不然 0.178 和 0.182 看起來一樣
-const digitsFor = (values) => { const peak = Math.max(...values.map(Math.abs)); return peak >= 200 ? 0 : peak >= 1 ? 2 : 3; };
+const digitsFor = (values) => {
+  const peak = values.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+  return peak >= 200 ? 0 : peak >= 1 ? 2 : 3;
+};
 
 // 一條線。points: [{date: "YYYY-MM-DD", value}]（日期從早到晚）；
 // markers: [{date, label}]：不在線上畫東西，鼠標移到那天時讀數裡寫出 label（例如換月日）。
@@ -30,7 +34,9 @@ export function timeChart(points, { unit = "", height = 320, markers = [], memor
 //   一格一個縱軸，上下對齊着看，不在一格裡疊兩個縱軸。
 // panes：各格的高度（像素），不給就是一格、height 高。
 export function timeLines(lines, { height = 320, panes = null, markers = [], memory = null } = {}) {
-  lines = lines.filter((l) => l.points.length);
+  // 空值、非數字的點不畫（圖表庫遇到會報錯，整張圖退回舊圖）；一個點都沒有的線不要
+  lines = lines.map((l) => ({ ...l, points: l.points.filter((p) => p.value != null && Number.isFinite(p.value)) }))
+    .filter((l) => l.points.length);
   const dates = [...new Set(lines.flatMap((l) => l.points.map((p) => p.date)))].sort();
   const heights = panes ?? [height];
   if (dates.length < 2) return fallback(lines, heights, markers);
@@ -65,6 +71,7 @@ export function timeLines(lines, { height = 320, panes = null, markers = [], mem
   };
   show(last);
   load().then((lwc) => {
+    if (!box.isConnected) return;         // 庫還沒載入完就切走了（換指標、換口徑）：這張圖不用畫了
     const theme = () => ({
       layout: { background: { type: lwc.ColorType.Solid, color: "transparent" }, textColor: css("--muted"), fontSize: 11,
         // 圖上不放 TradingView 的標誌（壓在線上）：每頁最下面的署名已經滿足許可的要求（見 vendor 目錄的 README）
@@ -109,10 +116,14 @@ export function timeLines(lines, { height = 320, panes = null, markers = [], mem
       b.hidden = d != null && (d >= span || dates.filter((x) => x >= day(last, -d)).length < MIN_POINTS);
     });
     const usable = (label) => buttons.some((b) => b.dataset.range === label && !b.hidden);
+    // 上次看的那一段和這次的數據有沒有重疊（換了個歷史起點晚得多的口徑時可能沒有）：沒有就按預設的看
+    const iso = (t) => typeof t === "string" ? t : `${t.year}-${String(t.month).padStart(2, "0")}-${String(t.day).padStart(2, "0")}`;
+    const overlaps = (range) => iso(range.from) <= last && iso(range.to) >= first;
     // 重畫時沿用上次看的那一段：上次按了按鈕就照那個按鈕（按這次數據的最後一天算），上次是自己拖的就照原來的日期
     if (memory?.label && usable(memory.label)) zoom(memory.label);
-    else if (memory?.range && !memory.label) chart.timeScale().setVisibleRange(memory.range);
-    else zoom(usable(DEFAULT_RANGE) ? DEFAULT_RANGE : "全部");
+    else if (memory?.range && !memory.label && overlaps(memory.range)) {
+      try { chart.timeScale().setVisibleRange(memory.range); } catch { zoom(usable(DEFAULT_RANGE) ? DEFAULT_RANGE : "全部"); }
+    } else zoom(usable(DEFAULT_RANGE) ? DEFAULT_RANGE : "全部");
     if (memory) chart.timeScale().subscribeVisibleTimeRangeChange((range) => { if (range) memory.range = range; });
     // 自己滾輪縮放、按住拖動之後，哪個按鈕都不算選中（只是點一下看讀數不算）
     const release = () => select(null);
@@ -134,6 +145,7 @@ export function timeLines(lines, { height = 320, panes = null, markers = [], mem
 
 // 原來那幾張固定寬度的圖：一條線用 lineChart，同一格的兩條用 pairChart，分格的上下各一張
 function fallback(lines, heights, markers) {
+  if (!lines.length) return lineChart([], { height: heights[0] });          // 一個點都沒有：顯示「數據點不足」
   if (lines.length === 1) return lineChart(lines[0].points, { unit: lines[0].unit, height: Math.min(heights[0], 260), markers });
   if (heights.length === 1) {
     return pairChart(lines.map((l, i) => ({ name: l.name, color: `var(--series-${i + 1})`, points: l.points })),
