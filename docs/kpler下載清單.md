@@ -26,7 +26,8 @@
 - **商品一律 Crude/Co**（原油和凝析油）。
 - **文件名不要改**。平台靠文件名認是哪種表、按什麼拆分、哪天下載的。後面多了 `(1)` 不影響。
 - **不要用 Excel 打開後保存**。看過就選「不保存」。
-- **下完赴華到港的五份，把開關切回去**（見下文第 4 步）。這是唯一一處平台攔不住的錯。
+- **下完赴華到港的五份，把四個開關改回全球文件要的狀態**：Actual、粒度 M、日期 All data、From 和 To 都是 World
+  （見下文第 4 步）。忘了改，平台從文件上看不出來。
 - 上傳：後台「數據導入」頁一次一個，數據源不用選；或者原樣放進 `data/inbox/`，十分鐘內自動導入。
 
 ## 每個工作日：四個全球文件
@@ -67,7 +68,7 @@
 | Locations | World |
 | Commodities-on-water | 開着 |
 | Split by | Onshore/Offshore status |
-| 浮倉天數門檻 | 保持 Kpler 的預設，不要改 |
+| 浮倉天數門檻 | 7 天（Kpler 的預設值），不要改 |
 | 粒度 | W（周度） |
 | 單位 | **kb**（千桶）。不要選 mmbbl，差 1000 倍，平台會攔下 |
 | 日期 | All data |
@@ -91,6 +92,8 @@ Revisit Rate。Level 在 4,500,000–4,800,000 之間。
    | 方向 | Imports |
    | Products | Crude/Co |
    | Actual / Predictive | **Predictive**（只有這一節選它：還沒到的船只有 Predictive 才有） |
+   | Destination forecast | 開着 |
+   | Include intra-region flows | 開着 |
    | Include intra-country flows | **關着**。每次看一眼：開了的話國內港口之間轉運的油會被算成進口 |
    | 粒度 | D（按日） |
    | 日期 | 3 months |
@@ -110,8 +113,17 @@ Revisit Rate。Level 在 4,500,000–4,800,000 之間。
    完整的文件名像 `China daily imports Crude_Co, by trade status - 2026-12-15 00h46.xlsx`，
    後面是下載那台電腦的當地時間，平台靠它分已到和還沒到。
 
-4. **下完切回去**：Predictive 改回 Actual，粒度改回 M，日期改回 All data，To 清掉。
-   不切回去，下次下四個全球文件會帶着 Predictive 口徑；文件名和表頭都一樣，平台認不出來，
+4. **下完把這幾項改回全球文件要的狀態**（下次下四個全球文件時就是對的）：
+
+   | 項目 | 下赴華到港時 | 下完改成 |
+   |---|---|---|
+   | Actual / Predictive | Predictive | **Actual** |
+   | 粒度 | D | **M** |
+   | 日期 | 3 months | **All data** |
+   | To | China | **World** |
+   | From | 留空 | **World** |
+
+   不改回去，下次下四個全球文件會帶着 Predictive 口徑；文件名和表頭都一樣，平台認不出來，
    最近幾個月的數會被當成 Kpler 的修訂存下來。
 
 預覽時這五份不列一列一列的對應，只有一段說明。看「日均」是不是 10,000 千桶/日上下，是就入庫。
@@ -120,7 +132,18 @@ Revisit Rate。Level 在 4,500,000–4,800,000 之間。
 
 ### B1 中國原油庫存
 
-和文件 4 同一個頁面、同樣的設置，只改一處：**Locations 從 World 改成 China**。下完改回 World。
+在 Oil Inventories 頁（和文件 4 同一個頁面）：
+
+| 項目 | 選什麼 |
+|---|---|
+| Products | Crude/Co |
+| Locations | **China**（下完改回 **World**，文件 4 要的是 World） |
+| Commodities-on-water | 開着 |
+| Split by | Onshore/Offshore status |
+| 浮倉天數門檻 | 7 天，不要改 |
+| 粒度 | W（周度） |
+| 單位 | kb |
+| 日期 | All data |
 
 文件名：`China weekly inventories including commodities-on-water by onshore_offshore status.xlsx`。
 Onshore 在 1,100,000–1,300,000 之間（千桶）。
