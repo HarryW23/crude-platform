@@ -443,3 +443,48 @@ def test_chart_credit_only_shows_on_pages_with_a_zoomable_chart(servers, browser
     page.wait_for_selector("#file")
     page.locator("footer.site-foot").wait_for(state="hidden")
     page.close()
+
+
+def test_other_is_hidden_when_it_is_most_of_the_chart(servers, browser, tmp_path):
+    """按周堆疊圖最多 8 種顏色，其餘歸「其他」。「其他」佔一半以上（例如九十個油種）時默認不畫，
+    圖例上寫它佔多少，點一下畫出來；提示框裡照樣列出「其他」和它裡面最大的幾項。"""
+    import json
+    import sys
+    from urllib.request import Request, urlopen
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from test_kpler_arrivals import STATUS_NAME, table
+    names = [f"Grade {chr(65 + i)}" for i in range(20)]                 # 20 個一樣大：前 8 個 40%，「其他」60%
+    daily = {d: [500.0] * 20 for d in range(-30, 5)}
+    path = tmp_path / STATUS_NAME.replace("trade status", "grade")
+    path.write_bytes(table(names, daily))
+    page = browser.new_page(viewport={"width": WIDTH, "height": 900})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(f"{servers['admin']}/#import")
+    page.wait_for_selector("#file")
+    page.set_input_files("#file", str(path))
+    page.click("#go")
+    page.click("#commit")
+    page.wait_for_selector(".msg.ok")
+    try:
+        page.goto(f"{servers['front']}/#arrivals")
+        page.click('[data-view="flows"]')
+        chart = page.locator("[data-split] [data-chart]").first
+        chart.locator("svg").wait_for()
+        assert chart.locator(".legend button:not([data-other]):not([data-focus=''])").count() == 8
+        other = chart.locator("[data-other]")
+        assert "其他 60%" in other.inner_text() and "off" in other.get_attribute("class")
+        assert chart.locator("svg g rect[fill='var(--other-fill)']").count() == 0       # 默認不畫
+        chart.scroll_into_view_if_needed()
+        box = chart.locator("svg rect.hit").bounding_box()
+        page.mouse.move(box["x"] + box["width"] * 0.1, box["y"] + 100)
+        chart.locator(".tip", has_text="其他 12 項（沒畫）").wait_for()
+        other.click()
+        chart.locator("svg g rect[fill='var(--other-fill)']").first.wait_for()          # 點一下畫出來
+    finally:
+        with urlopen(f"{servers['admin']}/api/imports") as response:
+            mine = [b["id"] for b in json.load(response) if b["filename"] == path.name and b["status"] != "reverted"]
+        for batch in mine:
+            urlopen(Request(f"{servers['admin']}/api/imports/{batch}/revert", method="POST")).close()
+        page.close()
+    assert not errors, errors

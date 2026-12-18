@@ -122,6 +122,7 @@ function mountSplit(panel, s, data) {
   const series = (s.groups ?? s.rows).map((r) => ({ name: r.key, label: plain(r.key) }));
   const rowSeries = s.rows.map((r) => ({ name: r.key, label: plain(r.key) }));     // 點了某個碼頭：圖例是碼頭，不是省
   let share = false;                   // 圖上看量還是看佔比
+  let hideOther = null;                // 畫不畫「其他」：null = 自動（佔一半以上就不畫），點圖例「其他」切換
   let focus = null;                    // {name, grouped}：只看這一項；grouped = 是省（或沒有分組的拆分裡的一項）
   const pickAttr = (r, grouped) => r.key == null ? "" : ` class="pick" data-focus="${esc(r.key)}" data-grouped="${grouped ? 1 : 0}" tabindex="0" title="點一下：圖上只看這一項；再點一下看全部"`;
   const row = (r, bold = false, grouped = !s.groups) => { const b = (t) => bold ? `<b>${t}</b>` : t; return `<tr${bold ? "" : pickAttr(r, grouped)}><td>${b(r.label ?? label(r.key))}</td>
@@ -156,6 +157,7 @@ function mountSplit(panel, s, data) {
     const single = Boolean(focus && !focus.grouped);          // 正在看某個碼頭（卸貨碼頭那張表），不是某個省
     const data = single ? byKey : stacked, names = single ? rowSeries : series;
     slot.replaceChildren(weeklyStack(data, names, { share, focus: focus?.name ?? null, focusLabel: focus ? plain(focus.name) : null,
+      hideOther, labelOf: plain, onToggleOther: (hide) => { hideOther = hide; drawChart(); },
       // 點圖例換一項時留在原來的層級：看碼頭時圖例裡是碼頭，點了還是看碼頭（不然拿碼頭名去省的數裡找，整張圖是空的）
       onPick: (name) => { focus = name == null || focus?.name === name ? null : { name, grouped: !single }; drawChart(); } }));
     const past = stacked.filter((w) => !w.ahead).length, ahead = stacked.length - past;
