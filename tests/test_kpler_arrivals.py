@@ -340,6 +340,9 @@ def test_weekly_buckets_for_the_chart(session, settings):
     assert weekly[3]["firm_share"] is None and weekly[4]["firm_share"] == split["weeks_firm_share"][0]
 
 
-def test_hapco_refinery_is_in_liaoning():
-    """華錦阿美（盤錦）2026-12 起開始卸原油，Kpler 記成 HAPCO Refinery。"""
+def test_terminals_added_on_2026_12_18():
+    """華錦阿美（盤錦）2026-12 起開始卸原油，Kpler 記成 HAPCO Refinery；Xinhaiwan 在連雲港，Wanzijiao 在舟山。"""
     assert arrivals.PROVINCE_OF["HAPCO Refinery"] == "遼寧"
+    assert arrivals.PROVINCE_OF["Xinhaiwan Terminal"] == "江蘇"
+    assert arrivals.PROVINCE_OF["Wanzijiao"] == "浙江"
+    assert "Taidi Oil Terminal" not in arrivals.PROVINCE_OF            # 泰地在 4 個省都有碼頭，查不到是哪個
