@@ -386,3 +386,43 @@ def test_zoomable_chart_edge_cases(servers, browser):
     assert result["firstIsOld"] and result["canvasCharts"] == 2 and result["memoryButton"] == "1 年"
     assert failed["n"] == 1 and not errors, errors
     page.close()
+
+
+def test_switching_terminals_from_the_legend_keeps_the_terminal_view(servers, browser, tmp_path):
+    """卸貨碼頭那張圖：點了某個碼頭後，再點圖例裡另一個碼頭，原來會切回按省的數據去找碼頭名，整張圖變空（第四輪複查）。"""
+    import json
+    import sys
+    from urllib.request import Request, urlopen
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from test_kpler_arrivals import STATUS_NAME, table
+    daily = {d: [3000.0, 2000.0, 1000.0] for d in range(-30, 10)}
+    path = tmp_path / STATUS_NAME.replace("trade status", "destination installation")
+    path.write_bytes(table(["Rizhao", "Dalian", "Yantai"], daily))
+    page = browser.new_page(viewport={"width": WIDTH, "height": 900})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(f"{servers['admin']}/#import")
+    page.wait_for_selector("#file")
+    page.set_input_files("#file", str(path))
+    page.click("#go")
+    page.click("#commit")
+    page.wait_for_selector(".msg.ok")
+    try:
+        page.goto(f"{servers['front']}/#arrivals")
+        page.click('[data-view="flows"]')
+        panel = page.locator("[data-split]", has=page.locator("details")).first
+        panel.locator("[data-chart] svg").wait_for()
+        panel.locator("details summary").click()
+        panel.locator("details tr.pick", has_text="Rizhao").click()
+        chart = panel.locator("[data-chart]")
+        chart.locator('.legend [data-focus="Dalian"]').click()
+        chart.locator("svg g rect[fill^='var(--series-']").first.wait_for()            # 換成 Dalian 之後照樣有柱
+        assert "只看「Dalian」" in panel.locator("[data-chart-note]").inner_text()
+        assert chart.locator(".legend button", has_text="其他").count() == 0
+    finally:
+        with urlopen(f"{servers['admin']}/api/imports") as response:
+            mine = [b["id"] for b in json.load(response) if b["filename"] == path.name and b["status"] != "reverted"]
+        for batch in mine:
+            urlopen(Request(f"{servers['admin']}/api/imports/{batch}/revert", method="POST")).close()
+        page.close()
+    assert not errors, errors

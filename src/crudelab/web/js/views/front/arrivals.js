@@ -153,9 +153,11 @@ function mountSplit(panel, s, data) {
     ${s.groups ? `${groups}<details><summary class="muted">各碼頭（${s.rows.length} 個）</summary>${detail}</details>` : detail}`;
   const slot = panel.querySelector("[data-chart]"), note = panel.querySelector("[data-chart-note]");
   const drawChart = () => {
-    const data = focus && !focus.grouped ? byKey : stacked, names = focus && !focus.grouped ? rowSeries : series;
+    const single = Boolean(focus && !focus.grouped);          // 正在看某個碼頭（卸貨碼頭那張表），不是某個省
+    const data = single ? byKey : stacked, names = single ? rowSeries : series;
     slot.replaceChildren(weeklyStack(data, names, { share, focus: focus?.name ?? null, focusLabel: focus ? plain(focus.name) : null,
-      onPick: (name) => { focus = name == null || focus?.name === name ? null : { name, grouped: true }; drawChart(); } }));
+      // 點圖例換一項時留在原來的層級：看碼頭時圖例裡是碼頭，點了還是看碼頭（不然拿碼頭名去省的數裡找，整張圖是空的）
+      onPick: (name) => { focus = name == null || focus?.name === name ? null : { name, grouped: !single }; drawChart(); } }));
     const past = stacked.filter((w) => !w.ahead).length, ahead = stacked.length - past;
     note.textContent = !stacked.length ? "" : `${share && focus ? "每個點" : "每根柱"}是 7 天，從下載日往兩邊數（和表裡的第 1 周、第 2 周是同一個分法）：往回 ${past} 周，往後 ${ahead} 周。`
       + (share ? `現在看的是佔比：每一項佔那一周合計的百分之幾。${focus ? "虛線" : "斜紋"}的幾周還沒到，船少、又不全，佔比跳得很厲害，只看左邊${focus ? "實線" : "實心"}的幾周。`
