@@ -44,6 +44,8 @@ SPLIT_ORDER = ("trade_status", "crude_quality", "grade", "origin_country", "dest
 # 船貨狀態表的列 → 三類。不認得的列歸「未裝」（寧可少算，不把沒裝船的當成定了的）
 STATUS = {"delivered": "delivered", "in transit": "loaded", "loading": "planned", "scheduled": "planned"}
 # 卸貨碼頭 → 省。Claude 按碼頭名分的（2026-12-15 那份表裡的 41 個）；拿不準的不寫，歸「未分省」
+# 2026-12-18 查過、還是拿不準的（歸「未分省」）：Xinhaiwan Terminal、Wanzijiao 搜不到；Taidi Oil Terminal 是泰地石化，
+# 它在溫州、嘉興、連雲港、廈門、黃驊都有碼頭，查不到 Kpler 說的是哪一個
 PROVINCES = {
     "山東": ("Rizhao", "Qingdao Huangdao", "Dongjiakou Oil Terminal", "Yantai", "Dongying", "Shandong Yulong",
              "Longkou Chemicals", "Qingdao Haiye Oil Terminal", "Laizhou"),
@@ -51,7 +53,8 @@ PROVINCES = {
              "Sinochem Xingzhong Aoshan Oil Terminal", "Cezixiang", "Waidiao"),
     "廣東": ("Petrochina Jieyang Terminal", "Zhanjiang Terminal", "Sinopec Maoming Oil Terminal",
              "Sinopec Zhanjiang Zhongke Refinery", "Huizhou GPC Terminal", "Huizhou Refinery"),
-    "遼寧": ("Dalian", "Xian Ren Dao", "Jinzhou Port", "Dalian Changxing Oil Terminal"),
+    # HAPCO Refinery：華錦阿美（Huajin Aramco），盤錦，2026-12-18 查證（Aramco 公告、首船原油到港的報道）
+    "遼寧": ("Dalian", "Xian Ren Dao", "Jinzhou Port", "Dalian Changxing Oil Terminal", "HAPCO Refinery"),
     "江蘇": ("Shenghong Refinery and Petrochemical", "Sinochem Lianyungang"),
     "福建": ("Quanzhou Refinery", "FREP Plant", "Gulei"),
     "海南": ("SDIC Yangpu Terminal", "Sinopec Hainan"),

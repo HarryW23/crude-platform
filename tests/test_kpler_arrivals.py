@@ -338,3 +338,8 @@ def test_weekly_buckets_for_the_chart(session, settings):
     assert weekly[5]["kb"] == {"ESPO": 1400.0} and weekly[6]["kb"] == {}
     assert [w["kb"].get("ESPO", 0) + w["kb"].get("Tupi", 0) for w in weekly[4:8]] == split["weeks_kb"]      # 和表對得上
     assert weekly[3]["firm_share"] is None and weekly[4]["firm_share"] == split["weeks_firm_share"][0]
+
+
+def test_hapco_refinery_is_in_liaoning():
+    """華錦阿美（盤錦）2026-12 起開始卸原油，Kpler 記成 HAPCO Refinery。"""
+    assert arrivals.PROVINCE_OF["HAPCO Refinery"] == "遼寧"
