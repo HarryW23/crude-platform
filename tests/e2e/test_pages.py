@@ -260,14 +260,14 @@ def test_arrival_tables_have_a_weekly_chart_that_can_focus_on_one_item(servers, 
         chart = page.locator("[data-split] [data-chart]").first
         chart.locator("svg").wait_for()
         assert chart.locator(".legend button").count() == 3
-        assert chart.locator("svg g rect[fill='var(--series-1)']").count() > 0
-        assert chart.locator("svg g rect[fill='var(--series-2)']").count() > 0           # 堆疊：第二項也在
+        assert chart.locator("svg g rect[fill='var(--stack-1)']").count() > 0
+        assert chart.locator("svg g rect[fill='var(--stack-2)']").count() > 0           # 堆疊：第二項也在
         page.locator("[data-split] tr.pick", has_text="Tupi").first.click()
-        chart.locator("svg g rect[fill='var(--series-2)']").first.wait_for()            # 圖是重畫的，等它畫出來
-        assert chart.locator("svg g rect[fill='var(--series-1)']").count() == 0          # 只看 Tupi：別的顏色不見了
+        chart.locator("svg g rect[fill='var(--stack-2)']").first.wait_for()            # 圖是重畫的，等它畫出來
+        assert chart.locator("svg g rect[fill='var(--stack-1)']").count() == 0          # 只看 Tupi：別的顏色不見了
         assert "只看「Tupi」" in page.locator("[data-split] [data-chart-note]").first.inner_text()
         chart.locator('[data-focus=""]').click()
-        chart.locator("svg g rect[fill='var(--series-1)']").first.wait_for()
+        chart.locator("svg g rect[fill='var(--stack-1)']").first.wait_for()
         box = chart.locator("svg rect.hit").bounding_box()
         page.mouse.move(box["x"] + box["width"] * 0.3, box["y"] + 40)
         assert "合計" in chart.locator(".tip").inner_text() and "萬桶" in chart.locator(".tip").inner_text()
@@ -276,8 +276,8 @@ def test_arrival_tables_have_a_weekly_chart_that_can_focus_on_one_item(servers, 
         assert "佔當周合計 %" in chart.locator(".legend").inner_text()
         page.locator("[data-split] tr.pick", has_text="Tupi").first.click()     # 佔比 + 只看一項
         # 單項的佔比是折線，不是柱（水平的線沒有高度，等它出現在頁面裡就行）
-        chart.locator("svg g.trace path[stroke='var(--series-2)']").first.wait_for(state="attached")
-        assert chart.locator("svg g rect[fill^='var(--series-']").count() == 0
+        chart.locator("svg g.trace path[stroke='var(--stack-2)']").first.wait_for(state="attached")
+        assert chart.locator("svg g rect[fill^='var(--stack-']").count() == 0
         assert chart.locator("svg g.trace path[stroke-dasharray]").count() == 1            # 還沒到的幾周是虛線
         assert chart.locator("svg g.trace circle").count() >= 4
         assert "現在看的是佔比" in page.locator("[data-split] [data-chart-note]").first.inner_text()
@@ -417,7 +417,7 @@ def test_switching_terminals_from_the_legend_keeps_the_terminal_view(servers, br
         panel.locator("details tr.pick", has_text="Rizhao").click()
         chart = panel.locator("[data-chart]")
         chart.locator('.legend [data-focus="Dalian"]').click()
-        chart.locator("svg g rect[fill^='var(--series-']").first.wait_for()            # 換成 Dalian 之後照樣有柱
+        chart.locator("svg g rect[fill^='var(--stack-']").first.wait_for()            # 換成 Dalian 之後照樣有柱
         assert "只看「Dalian」" in panel.locator("[data-chart-note]").inner_text()
         assert chart.locator(".legend button", has_text="其他").count() == 0
     finally:
@@ -446,14 +446,14 @@ def test_chart_credit_only_shows_on_pages_with_a_zoomable_chart(servers, browser
 
 
 def test_other_is_hidden_when_it_is_most_of_the_chart(servers, browser, tmp_path):
-    """按周堆疊圖最多 8 種顏色，其餘歸「其他」。「其他」佔一半以上（例如九十個油種）時默認不畫，
+    """按周堆疊圖最多 9 種顏色，其餘歸「其他」。「其他」佔一半以上（例如九十個油種）時默認不畫，
     圖例上寫它佔多少，點一下畫出來；提示框裡照樣列出「其他」和它裡面最大的幾項。"""
     import json
     import sys
     from urllib.request import Request, urlopen
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from test_kpler_arrivals import STATUS_NAME, table
-    names = [f"Grade {chr(65 + i)}" for i in range(20)]                 # 20 個一樣大：前 8 個 40%，「其他」60%
+    names = [f"Grade {chr(65 + i)}" for i in range(20)]                 # 20 個一樣大：前 9 個 45%，「其他」55%
     daily = {d: [500.0] * 20 for d in range(-30, 5)}
     path = tmp_path / STATUS_NAME.replace("trade status", "grade")
     path.write_bytes(table(names, daily))
@@ -471,14 +471,14 @@ def test_other_is_hidden_when_it_is_most_of_the_chart(servers, browser, tmp_path
         page.click('[data-view="flows"]')
         chart = page.locator("[data-split] [data-chart]").first
         chart.locator("svg").wait_for()
-        assert chart.locator(".legend button:not([data-other]):not([data-focus=''])").count() == 8
+        assert chart.locator(".legend button:not([data-other]):not([data-focus=''])").count() == 9
         other = chart.locator("[data-other]")
-        assert "其他 60%" in other.inner_text() and "off" in other.get_attribute("class")
+        assert "其他 55%" in other.inner_text() and "off" in other.get_attribute("class")
         assert chart.locator("svg g rect[fill='var(--other-fill)']").count() == 0       # 默認不畫
         chart.scroll_into_view_if_needed()
         box = chart.locator("svg rect.hit").bounding_box()
         page.mouse.move(box["x"] + box["width"] * 0.1, box["y"] + 100)
-        chart.locator(".tip", has_text="其他 12 項（沒畫）").wait_for()
+        chart.locator(".tip", has_text="其他 11 項（沒畫）").wait_for()
         other.click()
         chart.locator("svg g rect[fill='var(--other-fill)']").first.wait_for()          # 點一下畫出來
     finally:

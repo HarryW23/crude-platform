@@ -6,9 +6,8 @@
 //   散點                     歷史樣本中性灰，最新一點 --series-2，擬合線 --series-1
 //   期貨曲線                 今天 --series-1 實線；1 周前 --series-2 虛線；1 個月前中性灰點線
 //   到港柱                   已到 --series-1 實心；已裝船在途同色斜紋（和 Kpler 圖上一樣）；排期未裝中性灰斜紋；7 天平均 --series-2 線
-//   按周堆疊柱（各項分色）   前 8 項依次 --series-1 … --series-8（順序固定，跟着那一項走，不跟着排名變），其餘合成「其他」，
-//                            用很淺的 --other-fill，退在背景裡；還沒到的幾周同色斜紋。八個顏色在淺色、深色底上都用色盲模擬驗過
-//                            相鄰兩色分得開（第 9、10 種只剩螢光色，和這套配色放在一起扎眼，所以到 8 為止）
+//   按周堆疊柱（各項分色）   前 9 項依次 --stack-1 … --stack-9（Tableau 10 配色；順序固定，跟着那一項走，不跟着排名變），其餘合成「其他」，
+//                            用很淺的 --other-fill，退在背景裡；還沒到的幾周同色斜紋
 // 數值一律同時用文字或提示標出，不只靠顏色區分。
 import { esc, num } from "./ui.js";
 
@@ -232,14 +231,14 @@ export function arrivalBars(bars, { height = 260 } = {}) {
 // 那一周全國合計是 0 的沒有點。
 // hideOther：不畫「其他」（null = 自動：「其他」佔過去各周合計一半以上就不畫，例如九十個油種）；onToggleOther(藏不藏)：點圖例「其他」時回調。
 // labelOf(名字)：提示框裡列「其他」裡最大的幾項時用的顯示名。
-const STACK_COLORS = 8;
+const STACK_COLORS = 9;
 export function weeklyStack(weeks, series, { height = 260, focus = null, onPick = null, focusLabel = null, share = false,
   hideOther = null, onToggleOther = null, labelOf = (name) => name } = {}) {
   if (!weeks.length) return empty("這份表排的日子不夠一整周，畫不出按周的圖。");
   const id = `stack${hatchSeq++}`;
   const top = series.slice(0, STACK_COLORS);
   const named = new Set(top.map((s) => s.name));
-  const color = (i) => `var(--series-${i + 1})`;
+  const color = (i) => `var(--stack-${i + 1})`;
   const whole = (w) => Object.values(w.values).reduce((a, v) => a + v, 0);
   const other = (w) => Object.entries(w.values).reduce((a, [k, v]) => a + (named.has(k) ? 0 : v), 0);
   const hasOther = weeks.some((w) => other(w) > 0);
