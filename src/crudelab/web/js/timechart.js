@@ -1,6 +1,6 @@
 // 可縮放的走勢圖：滾輪縮放、拖動平移、十字線、近 1 月 / 3 月 / 1 年 / 3 年 / 全部。
 // 用 TradingView 的 Lightweight Charts（見 web/vendor/lightweight-charts/README.md）。只用它的折線，不帶指標和畫線工具。
-// 許可要求的署名在每頁最下面（index.html、admin.html 的 footer），不在每張圖下面重複。
+// 許可要求的署名在頁面最下面（index.html、admin.html 的 footer），不在每張圖下面重複；頁面上有這種圖時才顯示（credit）。
 // 庫是用到時才載入的（約 200 KB，瀏覽器會緩存）；載入失敗就退回原來那幾張固定寬度的圖（charts.js）。
 // 顏色取平台自己的 CSS 變量，系統切換深淺色時跟着變。
 import { lineChart, pairChart } from "./charts.js";
@@ -16,6 +16,12 @@ const DEFAULT_RANGE = "1 年";            // 打開時先看最近一年：歷�
 const MIN_POINTS = 6;                    // 一段裡少於這麼多個點的按鈕不給（月度指標看「1 月」只有一兩個點）
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const day = (iso, offset) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + offset); return d.toISOString().slice(0, 10); };
+// 頁腳的署名：頁面上有可縮放的走勢圖才顯示，沒有就藏起來（後台大部分頁面、沒有走勢圖的前台頁面都不顯示）
+function credit() {
+  const foot = document.querySelector("footer.site-foot");
+  if (foot) foot.hidden = !document.querySelector(".chart.tv canvas");
+}
+
 // 小數位按量級：幾百以上不要小數；1 以下（持倉佔比這類）留三位，不然 0.178 和 0.182 看起來一樣
 const digitsFor = (values) => {
   const peak = values.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
@@ -96,6 +102,7 @@ export function timeLines(lines, { height = 320, panes = null, markers = [], mem
       return s;
     });
     chart.panes().forEach((pane, i) => { if (heights[i]) pane.setHeight(heights[i]); });
+    requestAnimationFrame(credit);                // 畫布是圖表庫自己加的，等它加進去再看
     chart.subscribeCrosshairMove((param) => show(typeof param.time === "string" ? param.time : last));
     const buttons = [...box.querySelectorAll("[data-range]")];
     const select = (label) => {
@@ -137,7 +144,7 @@ export function timeLines(lines, { height = 320, panes = null, markers = [], mem
     scheme.addEventListener("change", repaint);
     // 圖被換掉、頁面切走時收拾乾淨：不然每開一次就多留一張畫布
     new MutationObserver((_, observer) => {
-      if (!box.isConnected) { observer.disconnect(); scheme.removeEventListener("change", repaint); chart.remove(); }
+      if (!box.isConnected) { observer.disconnect(); scheme.removeEventListener("change", repaint); chart.remove(); credit(); }
     }).observe(document.body, { childList: true, subtree: true });
   }).catch(() => box.replaceWith(fallback(lines, heights, markers)));   // 庫載入不了（文件缺了、瀏覽器太舊）：不讓頁面空着
   return box;

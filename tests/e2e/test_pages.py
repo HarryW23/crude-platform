@@ -303,6 +303,7 @@ def test_indicator_chart_can_zoom_to_recent_history(servers, browser):
     chart.locator("[data-range].on").wait_for()
     assert chart.locator("[data-range].on").inner_text() in ("1 年", "全部")
     assert page.locator('footer.site-foot a[href="https://www.tradingview.com/"]').count() == 1
+    assert page.locator("footer.site-foot").is_visible()                    # 有走勢圖：頁腳顯示署名
     assert chart.locator('a[href="https://www.tradingview.com/"]').count() == 0
     latest = chart.locator(".tv-read").inner_text()
     chart.locator("[data-range]:not([hidden])").first.click()                # 最短的一段
@@ -426,3 +427,19 @@ def test_switching_terminals_from_the_legend_keeps_the_terminal_view(servers, br
             urlopen(Request(f"{servers['admin']}/api/imports/{batch}/revert", method="POST")).close()
         page.close()
     assert not errors, errors
+
+
+def test_chart_credit_only_shows_on_pages_with_a_zoomable_chart(servers, browser):
+    """頁腳那行圖表庫署名：頁面上有可縮放的走勢圖才顯示；後台的其他頁面、切走之後都不顯示。"""
+    page = browser.new_page(viewport={"width": WIDTH, "height": 900})
+    page.goto(f"{servers['admin']}/#import")
+    page.wait_for_selector("#file")
+    assert not page.locator("footer.site-foot").is_visible()
+    page.goto(f"{servers['admin']}/#series")
+    page.locator("#tbl tr.click").first.click()
+    page.locator("#detail .chart.tv canvas").first.wait_for()
+    page.locator("footer.site-foot").wait_for(state="visible")
+    page.goto(f"{servers['admin']}/#import")                               # 切到沒有走勢圖的頁面：又藏起來
+    page.wait_for_selector("#file")
+    page.locator("footer.site-foot").wait_for(state="hidden")
+    page.close()
