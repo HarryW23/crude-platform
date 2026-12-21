@@ -30,8 +30,8 @@
 - {key: CN_PORT_MISC, name_zh: 原油到廠雜費, value: 40, unit: CNY/t, group: 中國稅費,
    description: 港雜、商檢、短倒等。暫定值，請按實際情況修改,
    review: {days: 365, why: "港雜、商檢、短倒費用：按最近的實際發生額看一次"}}
-- {key: PTA_PX_RATIO, name_zh: PTA 的 PX 單耗, value: 0.655, group: 化工換算,
-   description: 每噸 PTA 消耗的 PX 噸數}
+- {key: PTA_PX_RATIO, name_zh: PTA 的 PX 單耗, value: 0.655, group: 化工換算, verified: true,
+   description: "每噸 PTA 消耗的 PX 噸數。核對（2026-12-21）：國內算 PTA 加工費通用的係數就是 0.655（PTA − 0.655 × PX，券商研報和行情報道都用它）；國外口徑略高（ICIS 0.658、Platts 0.67），老裝置實際單耗 0.66–0.67"}
 
 # ---------- 到岸價對齊到港月：這個油種今天買，要和 Brent 往後第幾個合約比 ----------
 # 0 = 近月合約（BRENT_M1），1 = 第二個合約，可以填小數（1.5 = 第二、第三個合約各一半）。
