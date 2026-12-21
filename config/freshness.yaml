@@ -66,6 +66,20 @@ spikes:
     # Brent 當天前後的波動有 5–10 美元。2026-12-15 他確認按行情算（沒有另找數據商逐日核對）
     BRENT_DUBAI_EFS: [2022-03-03, 2022-03-24, 2026-03-13, 2026-03-19, 2026-04-13, 2026-09-03, 2026-09-14]
 overrides:
+  # Kpler 的霍爾木茲過船記錄：手動下載，一周一次就夠；最新兩天不讀，所以剛導完也隔着兩三天
+  - {series: KPLER_HORMUZ_CRUDE_OUT, max_days: 12}
+  - {series: KPLER_HORMUZ_CRUDE_OUT_N, max_days: 12}
+  - {series: KPLER_HORMUZ_PRODUCT_OUT, max_days: 12}
+  - {series: KPLER_HORMUZ_LNG_OUT_N, max_days: 12}
+  - {series: KPLER_HORMUZ_BALLAST_IN_N, max_days: 12}
+  - {series: KPLER_HORMUZ_TRANSITS, max_days: 12}
+  - {series: KPLER_HORMUZ_IMO_ROUTE_N, max_days: 12}
+  - {series: KPLER_HORMUZ_CRUDE_OUT_SAUDI, max_days: 12}
+  - {series: KPLER_HORMUZ_CRUDE_OUT_IRAQ, max_days: 12}
+  - {series: KPLER_HORMUZ_CRUDE_OUT_UAE, max_days: 12}
+  - {series: KPLER_HORMUZ_CRUDE_OUT_KUWAIT, max_days: 12}
+  - {series: KPLER_HORMUZ_CRUDE_OUT_IRAN, max_days: 12}
+  - {series: KPLER_HORMUZ_CRUDE_OUT_QATAR, max_days: 12}
   # 隆眾的中東→中國運費在鋼聯終端裡比別的日度數據晚一周左右才有
   - {series: FRT_ME_CN, max_days: 10, count: weekdays}
   - {series: FRT_WAF_CN, max_days: 10, count: weekdays}

@@ -18,6 +18,8 @@
   - 伊朗原油在水上的量（Cargo → Fleet metrics，Origins 選 Iran，Crude/Co，Metric 選 Commodities on water，W）：
     工作表名「Weekly Commodities on water fro」，只有 date、Total 兩列。Kpler 的日期是周日，當作那一周的最後一天
     （推斷：最後一行是下載當天、倒數第二行是剛過的周日），記在那一周的周一，和庫存一樣。
+
+霍爾木茲海峽的過船記錄（工作表「SoH Crossing」，一行一次過船）按天匯總成序列，見 connectors/kpler_hormuz.py。
 """
 from __future__ import annotations
 
@@ -49,6 +51,13 @@ HOW = {
 
 class KplerFileError(ValueError):
     pass
+
+
+def is_sheet(title: str) -> bool:
+    """工作表名是不是 Kpler 終端下載的表（流量 / 庫存圖、水上原油、霍爾木茲過船記錄）。"""
+    from .kpler_hormuz import SHEET as HORMUZ
+    title = title.strip()
+    return bool(SHEET.match(title) or ON_WATER.match(title) or HORMUZ.match(title))
 
 
 def _current(period: date, granularity: str, today: date) -> bool:
@@ -87,7 +96,11 @@ def adapt(path: Path, grids: dict[str, list[list]], today: date | None = None) -
     today = today or date.today()
     notes: dict[str, str] = {}
     name = path.name.lower()
+    from . import kpler_hormuz
     for title, grid in grids.items():
+        if kpler_hormuz.SHEET.match(title.strip()):
+            notes[title] = kpler_hormuz.adapt(title, grid, name, today, KplerFileError, PREFIX)
+            continue
         dated = bool(grid and grid[0] and str(grid[0][0] or "").strip().lower() == "date")
         if dated and ON_WATER.match(title.strip()):
             note = _on_water(title, grid, name, today)

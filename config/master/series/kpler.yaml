@@ -320,3 +320,46 @@ series:
   - {code: KPLER_COW_IRAN, name_zh: 伊朗原油水上存量（Kpler）, commodity: CRUDE_FLOATING, location: IRAN, kind: stock,
      unit: kb, frequency: weekly, module: balance, provider: kpler, vintaged: true,
      aliases: ["kpler:afloat:Iran"], notes: 在途 + 浮倉，按來源國伊朗算}
+
+  # ---------- 霍爾木茲海峽過船記錄（日度；Strait of Hormuz 頁 Download，逐條過船按天匯總，見 connectors/kpler_hormuz.py） ----------
+  # 只作觀察，不進信號。單日的數跳得很大（一條 VLCC 就是 200 萬桶），看 7 天、30 天平均（指標在 indicators/balance.yaml）。
+  # 最新兩天 Kpler 標為初步數，不讀；再往前七天是暫定數，下次導入會往上修。沒有船過的日子記 0。
+  - {code: KPLER_HORMUZ_CRUDE_OUT, name_zh: 霍爾木茲：出海灣的原油（Kpler）, commodity: CRUDE_FLOWS, location: MEG, kind: flow,
+     unit: kb/d, frequency: daily, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:hormuz:crude out"], notes: "滿載、出海灣、貨種是原油 / 凝析油的船，桶數加總。2026 年 1–2 月約 1,600 萬桶/日"}
+  - {code: KPLER_HORMUZ_CRUDE_OUT_N, name_zh: 霍爾木茲：出海灣的滿載原油輪（Kpler）, commodity: CRUDE_FLOWS, location: MEG, kind: flow,
+     unit: ship, frequency: daily, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:hormuz:crude out vessels"]}
+  - {code: KPLER_HORMUZ_PRODUCT_OUT, name_zh: 霍爾木茲：出海灣的成品油（Kpler）, commodity: CRUDE_FLOWS, location: MEG, kind: flow,
+     unit: kb/d, frequency: daily, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:hormuz:products out"], notes: "貨種是 CPP（清潔油品）或 DPP（黑油）的滿載船"}
+  - {code: KPLER_HORMUZ_LNG_OUT_N, name_zh: 霍爾木茲：出海灣的滿載 LNG 船（Kpler）, commodity: CRUDE_FLOWS, location: MEG, kind: flow,
+     unit: ship, frequency: daily, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:hormuz:lng out vessels"]}
+  - {code: KPLER_HORMUZ_BALLAST_IN_N, name_zh: 霍爾木茲：進海灣的空載大型油輪（Kpler）, commodity: CRUDE_FLOWS, location: MEG, kind: flow,
+     unit: ship, frequency: daily, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:hormuz:ballast tankers in"], notes: "VLCC、蘇伊士型、阿芙拉型。進去裝油的船，幾天後滿載出來：出口量的先行數"}
+  - {code: KPLER_HORMUZ_TRANSITS, name_zh: 霍爾木茲：全部貨船過船數（Kpler）, commodity: CRUDE_FLOWS, location: MEG, kind: flow,
+     unit: ship, frequency: daily, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:hormuz:transits"], notes: "兩個方向、所有貨船（油輪、氣船、乾散貨；不含集裝箱船），和 Kpler 頁面的柱圖同一個數"}
+  - {code: KPLER_HORMUZ_IMO_ROUTE_N, name_zh: 霍爾木茲：走正常航道的過船數（Kpler）, commodity: CRUDE_FLOWS, location: MEG, kind: flow,
+     unit: ship, frequency: daily, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:hormuz:imo route transits"], notes: "Crossing Type 是 IMO Route 的。2026 年 1–2 月每天約 80 艘，3 月起接近 0（改走伊朗、阿曼一側或關掉定位）：回升就是通航在恢復正常"}
+  - {code: KPLER_HORMUZ_CRUDE_OUT_SAUDI, name_zh: 霍爾木茲：出海灣的沙特原油（Kpler）, commodity: CRUDE_FLOWS, location: SAUDI, kind: flow,
+     unit: kb/d, frequency: daily, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:hormuz:crude out:Saudi Arabia"], notes: "按 Last Cargo Country（上一次裝貨的國家）分"}
+  - {code: KPLER_HORMUZ_CRUDE_OUT_IRAQ, name_zh: 霍爾木茲：出海灣的伊拉克原油（Kpler）, commodity: CRUDE_FLOWS, location: IRAQ, kind: flow,
+     unit: kb/d, frequency: daily, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:hormuz:crude out:Iraq"]}
+  - {code: KPLER_HORMUZ_CRUDE_OUT_UAE, name_zh: 霍爾木茲：出海灣的阿聯酋原油（Kpler）, commodity: CRUDE_FLOWS, location: UAE, kind: flow,
+     unit: kb/d, frequency: daily, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:hormuz:crude out:United Arab Emirates"]}
+  - {code: KPLER_HORMUZ_CRUDE_OUT_KUWAIT, name_zh: 霍爾木茲：出海灣的科威特原油（Kpler）, commodity: CRUDE_FLOWS, location: KUWAIT, kind: flow,
+     unit: kb/d, frequency: daily, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:hormuz:crude out:Kuwait"]}
+  - {code: KPLER_HORMUZ_CRUDE_OUT_IRAN, name_zh: 霍爾木茲：出海灣的伊朗原油（Kpler）, commodity: CRUDE_FLOWS, location: IRAN, kind: flow,
+     unit: kb/d, frequency: daily, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:hormuz:crude out:Iran"]}
+  - {code: KPLER_HORMUZ_CRUDE_OUT_QATAR, name_zh: 霍爾木茲：出海灣的卡塔爾原油（Kpler）, commodity: CRUDE_FLOWS, location: QATAR, kind: flow,
+     unit: kb/d, frequency: daily, module: balance, provider: kpler, vintaged: true,
+     aliases: ["kpler:hormuz:crude out:Qatar"]}

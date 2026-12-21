@@ -227,3 +227,94 @@ def test_iranian_crude_on_water_from_fleet_metrics(session, settings):
                   "Weekly Commodities on water from Iran Crude_Co, by destination installation - 2026-12-15.xlsx"):
         with pytest.raises(ImportFlowError, match="只收伊朗原油在水上的合計"):
             preview_file(session, settings, content, wrong, "auto")
+
+
+# ---------- 霍爾木茲海峽過船記錄（Strait of Hormuz 頁的 Download） ----------
+SOH_HEADER = ["Vessel Name", "IMO", "Vessel Classification", "Flag Name", "Direction", "Crossing Date", "Crossing Type",
+              "Loading State", "Cargo Type", "Quantity", "Quantity Unit", "Last Cargo Zone", "Last Cargo Country",
+              "Next Port", "Next Port Country", "Deadweight", "Build Year", "Build Country"]
+
+
+def crossing(day, direction, state, cargo, quantity, unit, vessel="VLCC", route="Dark/Unknown Route", loaded=None):
+    """照真實導出的寫法：日期是 2026/12/5，數量是帶千分位的文字，空載的貨種是空的。"""
+    return ["SHIP", "9000000", vessel, "Panama", direction, f"{day.year}/{day.month}/{day.day}", route, state, cargo,
+            f"{quantity:,}", unit, "Zone", loaded, None, None, "300,000", "2,010", "China"]
+
+
+def soh_file(rows: list[list], header: list | None = None) -> bytes:
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "SoH Crossing"
+    ws.append(header or SOH_HEADER)
+    for row in rows:
+        ws.append(row)
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()
+
+
+def soh_rows(d0):
+    day = lambda n: d0 + timedelta(days=n)                   # noqa: E731
+    return [
+        crossing(day(0), "Exited MEG", "Laden", "Crude/Co", 2_000_000, "bbl", loaded="Saudi Arabia", route="IMO Route"),
+        crossing(day(0), "Exited MEG", "Laden", "Crude/Co", 1_000_000, "bbl", vessel="Suezmax/LR3", loaded="Iran"),
+        crossing(day(0), "Exited MEG", "Laden", "Crude/Co, DPP", 500_000, "bbl", vessel="Aframax/LR2", loaded="Oman"),
+        crossing(day(0), "Entered MEG", "Laden", "Crude/Co", 700_000, "bbl", loaded="Iraq"),       # 進海灣的不算出口
+        crossing(day(0), "Exited MEG", "Laden", "CPP", 300_000, "bbl", vessel="MR"),
+        crossing(day(0), "Exited MEG", "Laden", "DPP", 200_000, "bbl", vessel="MR"),
+        crossing(day(0), "Exited MEG", "Laden", "lng", 170_000, "cm", vessel="Q-Flex"),
+        crossing(day(0), "Entered MEG", "Ballast", None, 0, "bbl", vessel="VLCC"),
+        crossing(day(0), "Entered MEG", "Ballast", None, 0, "bbl", vessel="MR"),                   # 小船不算
+        crossing(day(0), "Exited MEG", "Ballast", None, 0, "bbl", vessel="VLCC"),                  # 出海灣的空船不算
+        crossing(day(0), "Entered MEG", "Laden", "Grains/Oilseeds", 60_000, "tons", vessel="Supramax"),
+        # 第 1 天沒有船；第 2 天一條；最後兩天（下載當天和前一天）是初步數
+        crossing(day(2), "Exited MEG", "Laden", "Crude/Co", 1_900_000, "bbl", loaded="Iraq"),
+        crossing(day(3), "Exited MEG", "Laden", "Crude/Co", 2_100_000, "bbl", loaded="Iraq"),
+        crossing(day(4), "Exited MEG", "Laden", "Crude/Co", 2_200_000, "bbl", loaded="Iraq"),
+    ]
+
+
+def test_hormuz_crossings_become_daily_series(session, settings):
+    """過船明細按天匯總：出海灣的滿載原油（桶數、船數、按裝貨國）、成品油、LNG 船、進海灣的空載大型油輪、
+    全部過船數和走 IMO 航道的；沒有船的日子記 0；最新兩天是初步數，不讀。"""
+    d0 = TODAY - timedelta(days=4)
+    name = f"{TODAY:%Y-%m-%d}_23_20_soh_crossing.xlsx"
+    preview = preview_file(session, settings, soh_file(soh_rows(d0)), name, "auto")
+    assert preview["source_code"] == "kpler_xls" and not preview.get("arrivals")
+    assert any("是 Kpler 的初步數" in w for w in preview["warnings"])
+    commit_batch(session, preview["batch_id"])
+    days = [str(d0 + timedelta(days=n)) for n in range(3)]
+    assert values(session, "KPLER_HORMUZ_CRUDE_OUT") == dict(zip(days, [3500.0, 0.0, 1900.0]))
+    assert values(session, "KPLER_HORMUZ_CRUDE_OUT_N") == dict(zip(days, [3.0, 0.0, 1.0]))
+    assert values(session, "KPLER_HORMUZ_CRUDE_OUT_SAUDI") == dict(zip(days, [2000.0, 0.0, 0.0]))
+    assert values(session, "KPLER_HORMUZ_CRUDE_OUT_IRAN") == dict(zip(days, [1000.0, 0.0, 0.0]))
+    assert values(session, "KPLER_HORMUZ_CRUDE_OUT_IRAQ") == dict(zip(days, [0.0, 0.0, 1900.0]))
+    assert values(session, "KPLER_HORMUZ_PRODUCT_OUT") == dict(zip(days, [500.0, 0.0, 0.0]))
+    assert values(session, "KPLER_HORMUZ_LNG_OUT_N") == dict(zip(days, [1.0, 0.0, 0.0]))
+    assert values(session, "KPLER_HORMUZ_BALLAST_IN_N") == dict(zip(days, [1.0, 0.0, 0.0]))
+    assert values(session, "KPLER_HORMUZ_TRANSITS") == dict(zip(days, [11.0, 0.0, 1.0]))
+    assert values(session, "KPLER_HORMUZ_IMO_ROUTE_N") == dict(zip(days, [1.0, 0.0, 0.0]))
+
+
+def test_hormuz_file_without_a_date_in_its_name_uses_today(session, settings):
+    """文件名被改過，看不出哪天下載的：按今天算最新兩天。"""
+    d0 = TODAY - timedelta(days=4)
+    preview = preview_file(session, settings, soh_file(soh_rows(d0)), "hormuz.xlsx", "kpler_xls")
+    commit_batch(session, preview["batch_id"])
+    assert list(values(session, "KPLER_HORMUZ_CRUDE_OUT")) == [str(d0 + timedelta(days=n)) for n in range(3)]
+
+
+def test_filtered_or_broken_hormuz_files_are_refused(session, settings):
+    """下載時篩過 Commodity（沒有空載船、沒有乾散貨船）的整份拒收：不然別的序列會悄悄變成 0。少列的也拒收。"""
+    d0 = TODAY - timedelta(days=10)
+    name = f"{TODAY:%Y-%m-%d}_23_20_soh_crossing.xlsx"
+    only_crude = [r for r in soh_rows(d0) if r[8] == "Crude/Co"]
+    with pytest.raises(ImportFlowError, match="像是篩過 Commodity"):
+        preview_file(session, settings, soh_file(only_crude), name, "auto")
+    short = [h for h in SOH_HEADER if h != "Loading State"]
+    with pytest.raises(ImportFlowError, match="少了這幾列：Loading State"):
+        preview_file(session, settings, soh_file([[c for c, h in zip(r, SOH_HEADER) if h != "Loading State"]
+                                                  for r in soh_rows(d0)], short), name, "auto")
+    fresh = soh_rows(TODAY - timedelta(days=1))[:11]                # 只有最新兩天
+    with pytest.raises(ImportFlowError, match="只有最新 2 天"):
+        preview_file(session, settings, soh_file(fresh), name, "auto")

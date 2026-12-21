@@ -2,7 +2,7 @@
 
 > 這份文檔由 `crudelab data-sources --output docs/data-sources.md` 從 `config/` 生成。不要手改；加了序列、改了定時任務之後重新生成。
 
-平台一共 **636 條序列**，來自 8 個地方。其中 3 個是平台自己定時去取的，不用管；另外 5 個要人動手。先看日程表，再看各來源的明細。
+平台一共 **649 條序列**，來自 8 個地方。其中 3 個是平台自己定時去取的，不用管；另外 5 個要人動手。先看日程表，再看各來源的明細。
 
 ## 日程表：什麼時候要做什麼
 
@@ -12,6 +12,7 @@
 | 每個工作日 | 導出「山東到岸原油」「其他日度」兩個模板 | 鋼聯數據終端 | [鋼聯](#鋼聯數據終端)，26 + 19 條 |
 | 每周（周四之後） | 導出「周度」模板 | 鋼聯數據終端 | [鋼聯](#鋼聯數據終端)，19 條 |
 | 每周，最好每天 | 下載出口、進口（國家）、進口（大洲）、庫存四張圖 | Kpler 網頁終端 | [Kpler](#kpler)，97 條 |
+| 每周 | 下載霍爾木茲海峽過船記錄 | Kpler 網頁終端 | [Kpler](#kpler)，13 條 |
 | 每月下旬 | 導出「月度」模板 | 鋼聯數據終端 | [鋼聯](#鋼聯數據終端)，22 條 |
 | 每月中旬 | 下載 OPEC 月報 PDF 上傳 | opec.org | [OPEC 月報](#opec-月報)，28 條 |
 | 每月，IEA 發佈日 | 報告頁存成 HTML 上傳 | iea.org | [IEA 月報](#iea-月報) |
@@ -187,6 +188,8 @@ python lseg_export.py export --days 3700
 | 庫存 | Inventories → Crude → 勾選含海上（commodities on water）→ Weekly → 按 onshore/offshore status 拆分 | 全球原油庫存合計（Kpler）、全球原油陸上庫存（Kpler）、全球原油浮倉（Kpler）、全球原油在途（Kpler）、全球原油陸上庫容（Kpler）、中國原油庫存合計（Kpler）、中國原油陸上庫存（Kpler）、中國原油浮倉（Kpler）、中國附近海上在途原油（Kpler）、中國原油陸上庫容（Kpler）、伊朗原油庫存合計（Kpler）、伊朗原油陸上庫存（Kpler）、伊朗原油浮倉（Kpler）、伊朗附近海上在途原油（Kpler）、伊朗原油陸上庫容（Kpler）、伊朗原油水上存量（Kpler） |
 
 進口一定按卸貨國（Destination）拆分；按來源國（Origin）拆分的進口表會被拒收。
+
+**霍爾木茲海峽過船記錄**：Strait of Hormuz 頁，Commodity、Deadweight 都不篩，日期範圍從當年 1 月 1 日起，點右上角 Download，文件名不要改（`2026-12-20_23_20_soh_crossing.xlsx`），一周一次。表裡一行一次過船，平台按天匯總成序列：霍爾木茲：出海灣的原油（Kpler）、霍爾木茲：出海灣的滿載原油輪（Kpler）、霍爾木茲：出海灣的成品油（Kpler）、霍爾木茲：出海灣的滿載 LNG 船（Kpler）、霍爾木茲：進海灣的空載大型油輪（Kpler）、霍爾木茲：全部貨船過船數（Kpler）、霍爾木茲：走正常航道的過船數（Kpler）、霍爾木茲：出海灣的沙特原油（Kpler）、霍爾木茲：出海灣的伊拉克原油（Kpler）、霍爾木茲：出海灣的阿聯酋原油（Kpler）、霍爾木茲：出海灣的科威特原油（Kpler）、霍爾木茲：出海灣的伊朗原油（Kpler）、霍爾木茲：出海灣的卡塔爾原油（Kpler）。Kpler 標為初步數的最新兩天不讀；再往前七天是暫定數，下次導入會更新。單日的數跳得很大，看指標裡的 7 天、30 天平均。
 
 **赴華到港（前台同名頁面）**：Cargo → Flows，To 選 China、From 留空、Imports、Crude/Co、**Predictive**、粒度 D（按日）、日期 3 months、單位 kbd、Include intra-country flows 關着，Split 分別選 Trade status（船貨狀態）、Crude quality（品質）、Grades（油種）、Origin countries（來源國）、Destination installations（卸貨碼頭），一周兩次各下載一份，文件名不要改，和上面四個文件一樣上傳或放進收件夾。每次下載另存一份快照，不進指標。下完把 Predictive 切回 Actual。配套每周各下一份：Oil Inventories 的 Locations 改成 China（下完改回 World），和 Cargo → Fleet metrics 的 Origins 選 Iran、Metric 選 Commodities on water；這兩份進序列。逐步操作見 `docs/kpler數據獲取流程.txt` 第八節。
 

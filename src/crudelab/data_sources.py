@@ -92,8 +92,10 @@ def render(cfg: Config) -> str:
     w(f"| 每個工作日 | 導出「山東到岸原油」「其他日度」兩個模板 | 鋼聯數據終端 | [鋼聯](#鋼聯數據終端)，"
       f"{g['A']} + {g['B']} 條 |")
     w(f"| 每周（周四之後） | 導出「周度」模板 | 鋼聯數據終端 | [鋼聯](#鋼聯數據終端)，{g['C']} 條 |")
+    hormuz = sum(1 for s in by["kpler"] if "_HORMUZ_" in s.code)
     w(f"| 每周，最好每天 | 下載出口、進口（國家）、進口（大洲）、庫存四張圖 | Kpler 網頁終端 | [Kpler](#kpler)，"
-      f"{n['kpler']} 條 |")
+      f"{n['kpler'] - hormuz} 條 |")
+    w(f"| 每周 | 下載霍爾木茲海峽過船記錄 | Kpler 網頁終端 | [Kpler](#kpler)，{hormuz} 條 |")
     w(f"| 每月下旬 | 導出「月度」模板 | 鋼聯數據終端 | [鋼聯](#鋼聯數據終端)，{g['D']} 條 |")
     w(f"| 每月中旬 | 下載 OPEC 月報 PDF 上傳 | opec.org | [OPEC 月報](#opec-月報)，{n['momr']} 條 |")
     w("| 每月，IEA 發佈日 | 報告頁存成 HTML 上傳 | iea.org | [IEA 月報](#iea-月報) |")
@@ -195,9 +197,10 @@ def render(cfg: Config) -> str:
       "還沒結束的這個月、這一周平台不讀。\n")
     w("| 下載 | 在終端裡怎麼選 | 拿到什麼 |")
     w("|---|---|---|")
-    kp: dict[str, list[SeriesDef]] = {"EXP": [], "IMP": [], "STK": []}
+    kp: dict[str, list[SeriesDef]] = {"EXP": [], "IMP": [], "STK": [], "HORMUZ": []}
     for s in by["kpler"]:
-        kp["EXP" if "_EXP_" in s.code else "IMP" if "_IMP_" in s.code else "STK"].append(s)
+        kp["HORMUZ" if "_HORMUZ_" in s.code else "EXP" if "_EXP_" in s.code else "IMP" if "_IMP_" in s.code
+           else "STK"].append(s)
     listed = lambda rows: "、".join(s.name_zh for s in rows)  # noqa: E731
     continent = ("ASIA", "EUROPE", "AMERICAS", "AFRICA", "OCEANIA")           # 按大洲拆的那張表裡的
     europe = [s for s in kp["IMP"] if s.code.removeprefix("KPLER_IMP_") in continent]
@@ -210,6 +213,11 @@ def render(cfg: Config) -> str:
       f"{listed(kp['STK'])} |")
     w("")
     w("進口一定按卸貨國（Destination）拆分；按來源國（Origin）拆分的進口表會被拒收。\n")
+    w("**霍爾木茲海峽過船記錄**：Strait of Hormuz 頁，Commodity、Deadweight 都不篩，日期範圍從當年 1 月 1 日起，"
+      "點右上角 Download，文件名不要改（`2026-12-20_23_20_soh_crossing.xlsx`），一周一次。"
+      "表裡一行一次過船，平台按天匯總成序列：" + listed(kp["HORMUZ"]) + "。"
+      "Kpler 標為初步數的最新兩天不讀；再往前七天是暫定數，下次導入會更新。"
+      "單日的數跳得很大，看指標裡的 7 天、30 天平均。\n")
     w("**赴華到港（前台同名頁面）**：Cargo → Flows，To 選 China、From 留空、Imports、Crude/Co、**Predictive**、"
       "粒度 D（按日）、日期 3 months、單位 kbd、Include intra-country flows 關着，"
       "Split 分別選 Trade status（船貨狀態）、"

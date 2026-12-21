@@ -62,11 +62,10 @@ def detect_source(stored: Path, content: bytes, filename: str, previews: list[Sh
     """文件本身看得出來自哪個數據源的：鋼聯終端導出的表（左上角「钢联数据」）、Kpler 終端下載的表（工作表名）、
     OPEC 月報 PDF 和導入模板、路透導出腳本寫的 CSV。看不出來的（自己整理的 Excel）回傳 None。"""
     from .connectors import mysteel
-    from .connectors.kpler import ON_WATER as KPLER_ON_WATER
-    from .connectors.kpler import SHEET as KPLER_SHEET
+    from .connectors.kpler import is_sheet as is_kpler_sheet
     if mysteel.is_export(stored):
         return mysteel.SOURCE
-    if any(KPLER_SHEET.match(p.name.strip()) or KPLER_ON_WATER.match(p.name.strip()) for p in previews):
+    if any(is_kpler_sheet(p.name) for p in previews):
         return "kpler_xls"
     from .connectors import iea_omr
     if iea_omr.is_omr_page(stored) or iea_omr.is_omr_pdf(stored):
@@ -86,8 +85,7 @@ def _known_workbook(stored: Path) -> bool:
     from openpyxl import load_workbook
 
     from .connectors import mysteel
-    from .connectors.kpler import ON_WATER as KPLER_ON_WATER
-    from .connectors.kpler import SHEET as KPLER_SHEET
+    from .connectors.kpler import is_sheet as is_kpler_sheet
     try:
         wb = load_workbook(stored, read_only=True)
     except Exception:                 # 打不開的文件交給一般的導入流程去報錯
@@ -96,7 +94,7 @@ def _known_workbook(stored: Path) -> bool:
         names = {ws.title.strip() for ws in wb.worksheets}
     finally:
         wb.close()
-    return (any(KPLER_SHEET.match(n) or KPLER_ON_WATER.match(n) for n in names) or MOMR_TEMPLATE_SHEETS <= names
+    return (any(is_kpler_sheet(n) for n in names) or MOMR_TEMPLATE_SHEETS <= names
             or mysteel.is_export(stored))
 
 
@@ -136,7 +134,7 @@ def _check_source(chosen: str, detected: str | None) -> None:
                               "（導出的表左上角是「钢联数据」；文件不要改，原樣上傳）")
     if chosen == "kpler_xls":
         raise ImportFlowError("數據源選了「Kpler（終端下載）」，但這個文件不是 Kpler 終端下載的表（工作表名應該像 "
-                              "World monthly exports (Crude-Co…，文件名不要改）")
+                              "World monthly exports (Crude-Co… 或 SoH Crossing，文件名不要改）")
 
 
 def _stale_export(session: Session, content: bytes) -> list[str]:
