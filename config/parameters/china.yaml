@@ -1,26 +1,31 @@
-# 中國稅費與化工換算。稅率是按我所知的現行政策填的，請核對後在後台標記為已核對。
+# 中國稅費與化工換算。
+# 稅費 2026-12-21 逐個對過官方文件，標成已核對（他說沒問題的直接標）；原油到廠雜費是估計值，公開資料對不了，仍是待核對。
+# 之後政策有變，在後台改值（帶生效日期），不要改這裡的歷史版本。
 
 - key: CN_VAT_RATE
   name_zh: 增值稅率（成品油、原油）
   group: 中國稅費
+  verified: true
+  description: "核對：財稅〔2018〕32 號（2018-05-01 起 17% → 16%）、財政部 稅務總局 海關總署公告 2019 年第 39 號（2019-04-01 起 16% → 13%）；2026-01-01 施行的增值稅法維持 13%"
   review: {days: 365, why: "稅費政策不定期調整：對照財政部、稅務總局的現行規定"}
   versions:
     - {valid_from: 1900-01-01, value: 0.17}
     - {valid_from: 2018-05-01, value: 0.16, note: 17% 下調至 16%}
     - {valid_from: 2019-04-01, value: 0.13, note: 16% 下調至 13%}
-- {key: CN_CT_GASOLINE, name_zh: 汽油消費稅, value: 2109.76, unit: CNY/t, group: 中國稅費,
-   description: 1.52 元/升 × 1388 升/噸（2015-01-13 起）。更早的稅額沒有錄入,
+- {key: CN_CT_GASOLINE, name_zh: 汽油消費稅, value: 2109.76, unit: CNY/t, group: 中國稅費, verified: true,
+   description: "1.52 元/升 × 1388 升/噸（2015-01-13 起）。更早的稅額沒有錄入。核對：財稅〔2015〕11 號；1 噸 = 1388 升出自消費稅暫行條例實施細則第十條；2026 年仍執行",
    review: {days: 365, why: "稅費政策不定期調整：對照財政部、稅務總局的現行規定"}}
-- {key: CN_CT_DIESEL, name_zh: 柴油消費稅, value: 1411.2, unit: CNY/t, group: 中國稅費,
-   description: 1.20 元/升 × 1176 升/噸（2015-01-13 起）。更早的稅額沒有錄入,
+- {key: CN_CT_DIESEL, name_zh: 柴油消費稅, value: 1411.2, unit: CNY/t, group: 中國稅費, verified: true,
+   description: "1.20 元/升 × 1176 升/噸（2015-01-13 起）。更早的稅額沒有錄入。核對：財稅〔2015〕11 號；1 噸 = 1176 升出自消費稅暫行條例實施細則第十條；2026 年仍執行",
    review: {days: 365, why: "稅費政策不定期調整：對照財政部、稅務總局的現行規定"}}
-- {key: CN_SURCHARGE_RATE, name_zh: 城建及教育附加稅率, value: 0.12, group: 中國稅費,
-   description: 城建 7% + 教育 3% + 地方教育 2%，計稅基礎為 增值稅 + 消費稅,
+- {key: CN_SURCHARGE_RATE, name_zh: 城建及教育附加稅率, value: 0.12, group: 中國稅費, verified: true,
+   description: "城建 7% + 教育 3% + 地方教育 2%，計稅基礎為 增值稅 + 消費稅。核對：城建稅法（市區 7%；縣城、鎮是 5%，那樣合計是 10%），計稅依據見財政部 稅務總局公告 2021 年第 28 號",
    review: {days: 365, why: "稅費政策不定期調整：對照財政部、稅務總局的現行規定"}}
-- {key: CN_CRUDE_TARIFF, name_zh: 原油進口關稅率, value: 0, group: 中國稅費,
-   description: 按零關稅處理,
+- {key: CN_CRUDE_TARIFF, name_zh: 原油進口關稅率, value: 0, group: 中國稅費, verified: true,
+   description: "按零關稅處理。核對：稅則號 27090000 石油原油的最惠國稅率是 0（普通稅率 85 元/噸，只對沒有最惠國待遇的來源）；個別來源國另有加徵的不在這裡",
    review: {yearly: "01-01", why: "進口關稅每年 1 月 1 日隨關稅調整方案更新：對照國務院關稅稅則委員會當年的公告"}}
-- {key: CN_PX_TARIFF, name_zh: PX 進口關稅率, value: 0.02, group: 中國稅費,
+- {key: CN_PX_TARIFF, name_zh: PX 進口關稅率, value: 0.02, group: 中國稅費, verified: true,
+   description: "核對：稅則號 29024300 對二甲苯的最惠國稅率是 2%。東盟來的按協定是 0，韓國、RCEP 成員另有 1.5–1.9% 的協定稅率：實際進口的平均稅負比 2% 低",
    review: {yearly: "01-01", why: "進口關稅每年 1 月 1 日隨關稅調整方案更新：對照國務院關稅稅則委員會當年的公告"}}
 - {key: CN_PORT_MISC, name_zh: 原油到廠雜費, value: 40, unit: CNY/t, group: 中國稅費,
    description: 港雜、商檢、短倒等。暫定值，請按實際情況修改,
