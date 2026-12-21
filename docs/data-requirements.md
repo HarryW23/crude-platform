@@ -2,7 +2,7 @@
 
 > 這份文檔由 `crudelab data-needs --output docs/data-requirements.md` 從 `config/` 生成。不要手改；改了配置後重新生成。
 
-系統目前定義了 **649 條序列**，供 339 個指標、5 個煉廠模型、3 張平衡表使用。下面按「從哪裡取得」分組。任何序列都可以用 Excel 導入或在後台手動錄入，接口只是省去人工。
+系統目前定義了 **649 條序列**，供 345 個指標、5 個煉廠模型、3 張平衡表使用。下面按「從哪裡取得」分組。任何序列都可以用 Excel 導入或在後台手動錄入，接口只是省去人工。
 
 ## 一覽
 
@@ -742,12 +742,12 @@ IEA / OPEC 的供需只用於和 EIA 口徑對照，不影響平衡表本身。O
 | `KPLER_HORMUZ_BALLAST_IN_N` | 霍爾木茲：進海灣的空載大型油輪（Kpler） | ship | 日（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
 | `KPLER_HORMUZ_TRANSITS` | 霍爾木茲：全部貨船過船數（Kpler） | ship | 日（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
 | `KPLER_HORMUZ_IMO_ROUTE_N` | 霍爾木茲：走正常航道的過船數（Kpler） | ship | 日（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
-| `KPLER_HORMUZ_CRUDE_OUT_SAUDI` | 霍爾木茲：出海灣的沙特原油（Kpler） | kb/d | 日（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
-| `KPLER_HORMUZ_CRUDE_OUT_IRAQ` | 霍爾木茲：出海灣的伊拉克原油（Kpler） | kb/d | 日（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
-| `KPLER_HORMUZ_CRUDE_OUT_UAE` | 霍爾木茲：出海灣的阿聯酋原油（Kpler） | kb/d | 日（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
-| `KPLER_HORMUZ_CRUDE_OUT_KUWAIT` | 霍爾木茲：出海灣的科威特原油（Kpler） | kb/d | 日（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
-| `KPLER_HORMUZ_CRUDE_OUT_IRAN` | 霍爾木茲：出海灣的伊朗原油（Kpler） | kb/d | 日（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
-| `KPLER_HORMUZ_CRUDE_OUT_QATAR` | 霍爾木茲：出海灣的卡塔爾原油（Kpler） | kb/d | 日（按報告期保存：補錄歷史報告時填發佈日期） | 供需 1 |
+| `KPLER_HORMUZ_CRUDE_OUT_SAUDI` | 霍爾木茲：出海灣的沙特原油（Kpler） | kb/d | 日（按報告期保存：補錄歷史報告時填發佈日期） | 供需 2 |
+| `KPLER_HORMUZ_CRUDE_OUT_IRAQ` | 霍爾木茲：出海灣的伊拉克原油（Kpler） | kb/d | 日（按報告期保存：補錄歷史報告時填發佈日期） | 供需 2 |
+| `KPLER_HORMUZ_CRUDE_OUT_UAE` | 霍爾木茲：出海灣的阿聯酋原油（Kpler） | kb/d | 日（按報告期保存：補錄歷史報告時填發佈日期） | 供需 2 |
+| `KPLER_HORMUZ_CRUDE_OUT_KUWAIT` | 霍爾木茲：出海灣的科威特原油（Kpler） | kb/d | 日（按報告期保存：補錄歷史報告時填發佈日期） | 供需 2 |
+| `KPLER_HORMUZ_CRUDE_OUT_IRAN` | 霍爾木茲：出海灣的伊朗原油（Kpler） | kb/d | 日（按報告期保存：補錄歷史報告時填發佈日期） | 供需 2 |
+| `KPLER_HORMUZ_CRUDE_OUT_QATAR` | 霍爾木茲：出海灣的卡塔爾原油（Kpler） | kb/d | 日（按報告期保存：補錄歷史報告時填發佈日期） | 供需 2 |
 
 ### CFTC / ICE 持倉報告
 

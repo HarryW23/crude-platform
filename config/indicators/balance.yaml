@@ -130,6 +130,8 @@
 
 # ---------- 霍爾木茲海峽（Kpler 過船記錄，日度） ----------
 # 單日的量跳得很大，都看滾動平均。最近一周多是 Kpler 的暫定數，之後常往上修。
+# 分國的 7 天平均跳得厲害（科威特六成、卡塔爾八成多的日子沒有船；沙特 9–12 月在 0–630 萬桶/日之間）：
+# 用來早點看出某國突然停了，看水平用 30 天的。
 - {code: HORMUZ_CRUDE_OUT_7D, name_zh: 霍爾木茲出海灣原油（7 天平均）, module: balance, group: 霍爾木茲海峽, unit: kb/d,
    formula: "ma(KPLER_HORMUZ_CRUDE_OUT, 7)", notes: "2026 年 1–2 月（中斷之前）約 1,600 萬桶/日"}
 - {code: HORMUZ_CRUDE_OUT_30D, name_zh: 霍爾木茲出海灣原油（30 天平均）, module: balance, group: 霍爾木茲海峽, unit: kb/d,
@@ -144,15 +146,27 @@
    formula: "ma(KPLER_HORMUZ_IMO_ROUTE_N, 7)", notes: "中斷之前每天約 80 艘，之後接近 0；回升就是通航在恢復正常"}
 - {code: HORMUZ_LNG_OUT_30D, name_zh: 出海灣的滿載 LNG 船（30 天平均）, module: balance, group: 霍爾木茲海峽, unit: ship,
    formula: "ma(KPLER_HORMUZ_LNG_OUT_N, 30)"}
+- {code: HORMUZ_CRUDE_OUT_SAUDI_7D, name_zh: 出海灣的沙特原油（7 天平均）, module: balance, group: 霍爾木茲海峽, unit: kb/d,
+   formula: "ma(KPLER_HORMUZ_CRUDE_OUT_SAUDI, 7)"}
 - {code: HORMUZ_CRUDE_OUT_SAUDI_30D, name_zh: 出海灣的沙特原油（30 天平均）, module: balance, group: 霍爾木茲海峽, unit: kb/d,
    formula: "ma(KPLER_HORMUZ_CRUDE_OUT_SAUDI, 30)"}
+- {code: HORMUZ_CRUDE_OUT_IRAQ_7D, name_zh: 出海灣的伊拉克原油（7 天平均）, module: balance, group: 霍爾木茲海峽, unit: kb/d,
+   formula: "ma(KPLER_HORMUZ_CRUDE_OUT_IRAQ, 7)"}
 - {code: HORMUZ_CRUDE_OUT_IRAQ_30D, name_zh: 出海灣的伊拉克原油（30 天平均）, module: balance, group: 霍爾木茲海峽, unit: kb/d,
    formula: "ma(KPLER_HORMUZ_CRUDE_OUT_IRAQ, 30)"}
+- {code: HORMUZ_CRUDE_OUT_UAE_7D, name_zh: 出海灣的阿聯酋原油（7 天平均）, module: balance, group: 霍爾木茲海峽, unit: kb/d,
+   formula: "ma(KPLER_HORMUZ_CRUDE_OUT_UAE, 7)"}
 - {code: HORMUZ_CRUDE_OUT_UAE_30D, name_zh: 出海灣的阿聯酋原油（30 天平均）, module: balance, group: 霍爾木茲海峽, unit: kb/d,
    formula: "ma(KPLER_HORMUZ_CRUDE_OUT_UAE, 30)"}
+- {code: HORMUZ_CRUDE_OUT_KUWAIT_7D, name_zh: 出海灣的科威特原油（7 天平均）, module: balance, group: 霍爾木茲海峽, unit: kb/d,
+   formula: "ma(KPLER_HORMUZ_CRUDE_OUT_KUWAIT, 7)"}
 - {code: HORMUZ_CRUDE_OUT_KUWAIT_30D, name_zh: 出海灣的科威特原油（30 天平均）, module: balance, group: 霍爾木茲海峽, unit: kb/d,
    formula: "ma(KPLER_HORMUZ_CRUDE_OUT_KUWAIT, 30)"}
+- {code: HORMUZ_CRUDE_OUT_IRAN_7D, name_zh: 出海灣的伊朗原油（7 天平均）, module: balance, group: 霍爾木茲海峽, unit: kb/d,
+   formula: "ma(KPLER_HORMUZ_CRUDE_OUT_IRAN, 7)"}
 - {code: HORMUZ_CRUDE_OUT_IRAN_30D, name_zh: 出海灣的伊朗原油（30 天平均）, module: balance, group: 霍爾木茲海峽, unit: kb/d,
    formula: "ma(KPLER_HORMUZ_CRUDE_OUT_IRAN, 30)"}
+- {code: HORMUZ_CRUDE_OUT_QATAR_7D, name_zh: 出海灣的卡塔爾原油（7 天平均）, module: balance, group: 霍爾木茲海峽, unit: kb/d,
+   formula: "ma(KPLER_HORMUZ_CRUDE_OUT_QATAR, 7)"}
 - {code: HORMUZ_CRUDE_OUT_QATAR_30D, name_zh: 出海灣的卡塔爾原油（30 天平均）, module: balance, group: 霍爾木茲海峽, unit: kb/d,
    formula: "ma(KPLER_HORMUZ_CRUDE_OUT_QATAR, 30)"}
