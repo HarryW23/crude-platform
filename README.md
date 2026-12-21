@@ -863,6 +863,7 @@ config/                 所有可調的東西
   schedule.yaml         定時任務
   notifications.yaml    通知渠道與規則
   freshness.yaml        數據斷更的判斷規則
+  menu.yaml             前台的標題欄和子菜單：每個指標放在哪、常顯還是收起
   releases.yaml         月度數據的發佈日曆（哪天該出、暫估怎麼補）
   fair_value.yaml       公允價值模型
   backtest.yaml         回測設定（發佈延遲等）

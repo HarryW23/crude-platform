@@ -1,0 +1,228 @@
+# 前台菜單：標題欄（一級）和每個標題下面的子菜單（二級）。
+#
+# 標題欄按分析方法分；子菜單按「看什麼問題」分，不按數據來源分（IEA、OPEC、隆眾只是每一行上的來源）。
+# 寫了 module 的頁面有指標看板，看板按這裡的子菜單排：
+#   core  常顯：打開就看到
+#   more  收起：點「其餘 N 個」才看到
+#   also  也放在這裡：主位置在別的子菜單（可以在別的頁面），這裡再出現一次，是同一個數
+# block: true 的子菜單是頁面上本來就有的區塊（平衡表、模型、圖），不放指標。
+# hint 是子菜單的一句話說明，給導航的下拉菜單用。
+#
+# 有看板的頁面，那個 module 下每個看得見的指標（煉廠模型、平衡表自己生成的除外）要在 core 或 more 裡出現一次，不多不少。
+# 新加的指標還沒在這裡給位置時，頁面把它排在最後的「未歸類」；倉庫裡的配置有沒有漏放由測試把關（tests/test_menu.py）。
+# 寫錯的（不存在的代碼、不屬於這一頁的指標、放了兩次）啟動時報錯。
+pages:
+  - key: overview
+    title: 總覽
+    sections:
+      - {key: status, title: 今日狀態, hint: 方向信號、數據更新到哪, block: true}
+      - {key: margins, title: 煉廠毛利, hint: 各模型最新毛利, block: true}
+      - {key: balances, title: 供需平衡, hint: 各平衡表最新一期, block: true}
+      - {key: spreads, title: 關鍵價差, hint: 最要緊的幾條價差, block: true}
+  - key: spreads
+    title: 地域價差
+    module: spread
+    sections:
+      - {key: curves, title: 期貨曲線, hint: 今天、一周前、一個月前, block: true}
+      - key: benchmarks
+        title: 基準與跨區價差
+        hint: 哪個地區的油更貴
+        core: [SPR_BRENT_WTI, SPR_BRENT_DUBAI, SPR_DATED_FRONTLINE, SPR_SC_BRENT]
+        more: [SPR_OMAN_DUBAI, SPR_MURBAN_BRENT, SC_M1_USD, SPR_SC_DUBAI]
+      - key: curve
+        title: 月差與曲線
+        hint: 現貨緊不緊
+        core: [TS_BRENT_M1_M3, TS_WTI_M1_M3, TS_DUBAI_M1_M3, TS_SC_M1_M3]
+        more: [TS_BRENT_M1_M2, TS_WTI_M1_M2, TS_BRENT_M1_M6, TS_BRENT_M1_M12, TS_BRENT_M6_M12, CRV_BRENT_FLY,
+          TS_WTI_M1_M6, TS_WTI_M1_M12, TS_WTI_M6_M12, CRV_WTI_FLY, TS_DUBAI_M1_M6, TS_DUBAI_M1_M12, TS_DUBAI_M6_M12,
+          CRV_DUBAI_FLY, TS_SC_M1_M6, TS_SC_M1_M12, TS_SC_M6_M12, CRV_SC_FLY]
+      - key: grades
+        title: 各油種現貨
+        hint: 輕重酸甜的差價
+        core: [QS_MARS_MEH, QS_ARAB_HEAVY_LIGHT, SPR_ESPO_FOB_BRENT, QS_URALS_ESPO]
+        more: [OUT_ARAB_LIGHT, OUT_ARAB_MEDIUM, OUT_BASRAH_MEDIUM, OUT_UPPER_ZAKUM, OUT_ESPO, OUT_URALS, OUT_FORTIES,
+          OUT_CPC, OUT_BONNY_LIGHT, OUT_WTI_MEH, OUT_MARS, OUT_WCS, SPR_ESPO_FOB_DUBAI]
+      - key: freight
+        title: 運費與套利
+        hint: 運費多少、套利開沒開
+        core: [FRT_TD3C_BBL, FRT_TD15_BBL, ARB_USGC_NWE, ARB_SC_VS_ARAB_MEDIUM]
+        more: [FLAT_TD3C_FFA, FLAT_TD15_FFA, FLAT_TD20_FFA, FLAT_TD25_FFA, FRT_TD3C_BBL_LZ, FRT_TD15_BBL_LZ,
+          FRT_TD20_BBL, FRT_TD25_BBL, ARB_WAF_EAST_VS_WEST, ARB_SC_VS_ARAB_MEDIUM_DAILY]
+      - key: china_landed
+        title: 到中國的成本
+        hint: 各油種運到中國要多少錢
+        core: [CIF_CN_ARAB_MEDIUM, CIF_CN_ESPO, LANDED_PREM_ESPO, LANDED_PREM_ARAB_MEDIUM, LANDED_PREM_SD]
+        more: [SPR_ESPO_DES_SD_BRENT, SPR_OMAN_DES_SD_BRENT, SPR_TUPI_DES_SD_BRENT, SPR_DJENO_DES_SD_BRENT,
+          SPR_JS_DES_SD_BRENT, SPR_ESPO_DES_FOB, SPR_ESPO_DES_SD_PROMPT, CIF_CN_ARAB_LIGHT, CIF_CN_BASRAH_MEDIUM,
+          CIF_CN_ARAB_LIGHT_DAILY, CIF_CN_ARAB_MEDIUM_DAILY, CIF_CN_ARAB_HEAVY_DAILY, CIF_CN_BASRAH_MEDIUM_DAILY,
+          CIF_CN_BONNY_LIGHT, CIF_CN_TUPI, LANDED_PREM_OMAN, LANDED_PREM_TUPI, LANDED_PREM_DJENO, LANDED_PREM_JS,
+          LANDED_PREM_ARAB_LIGHT, LANDED_PREM_BASRAH_MEDIUM, LANDED_PREM_BONNY_LIGHT, LANDED_PREM_SD_M1]
+        also: [CN_CRUDE_DES_SD_CNY_T, CN_CRUDE_DES_SD_VS_BRENT]
+  - key: balance
+    title: 供需平衡
+    module: balance
+    sections:
+      - {key: tables, title: 平衡表, hint: 全球、美國、中國，可加情境, block: true}
+      - {key: seasonal, title: 庫存季節性, hint: 庫存和月差的關係, block: true}
+      - key: outlook
+        title: 機構預測
+        hint: 過剩還是短缺、預測怎麼改
+        core: [GLB_SUPPLY, GLB_DEMAND, CMP_DEMAND_IEA_OPEC, CMP_IEA_BALANCE, IEA_REVISION_DEMAND,
+          IEA_REVISION_BALANCE]
+        more: [GLB_SUPPLY_YOY, GLB_DEMAND_YOY, IEA_REVISION_DEMAND_3M, IEA_REVISION_DEMAND_NEXT, IEA_REVISION_SUPPLY,
+          IEA_REVISION_NONOPEC, IEA_REVISION_BALANCE_3M, IEA_REVISION_STOCKS, IEA_REVISION_STOCKS_3M]
+      - key: opec
+        title: OPEC+ 供應
+        hint: 守不守配額、閒置產能
+        core: [GLB_OPEC_CRUDE_MOM, OPEC_OVER_TOTAL, OPEC_SPARE_GULF, IEA_OVER_TARGET_DEAL, IEA_VS_OPEC_PROD_NINE]
+        more: [OPEC_OVER_SAUDI, OPEC_OVER_IRAQ, OPEC_OVER_UAE, OPEC_OVER_KUWAIT, OPEC_OVER_RUSSIA,
+          OPEC_OVER_KAZAKHSTAN, OPEC_OVER_ALGERIA, OPEC_OVER_OMAN, OPEC_SPARE_SAUDI, OPEC_SPARE_IRAQ, OPEC_SPARE_UAE,
+          OPEC_SPARE_KUWAIT, OPEC_SPARE_DEAL, IEA_OVER_TARGET_SAUDI, IEA_OVER_TARGET_IRAQ, IEA_OVER_TARGET_KUWAIT,
+          IEA_OVER_TARGET_UAE, IEA_OVER_TARGET_RUSSIA, IEA_OVER_TARGET_KAZAKHSTAN, IEA_OVER_TARGET_NIGERIA,
+          IEA_OVER_TARGET_ALGERIA, IEA_OVER_TARGET_OMAN, IEA_OVER_TARGET_AZERBAIJAN, IEA_OVER_TARGET_CONGO,
+          IEA_OVER_TARGET_GABON, IEA_OVER_TARGET_EQ_GUINEA, IEA_VS_OPEC_PROD_SAUDI, IEA_VS_OPEC_PROD_IRAQ,
+          IEA_VS_OPEC_PROD_KUWAIT, IEA_VS_OPEC_PROD_UAE, IEA_VS_OPEC_PROD_IRAN, IEA_VS_OPEC_PROD_RUSSIA,
+          IEA_VS_OPEC_PROD_KAZAKHSTAN, IEA_VS_OPEC_PROD_NIGERIA, IEA_VS_OPEC_PROD_LIBYA, IEA_VS_OPEC_PROD_VENEZUELA]
+      - key: non_opec
+        title: 非 OPEC 供應
+        hint: 美洲增產多少
+        core: [US_RIGS_OIL, IEA_PROD_US_YOY, IEA_PROD_AMERICAS5_YOY, IEA_PROD_NON_OPEC_YOY]
+        more: [US_RIGS_OIL_YOY, IEA_PROD_CANADA_YOY, IEA_PROD_BRAZIL_YOY, IEA_PROD_GUYANA_YOY,
+          IEA_PROD_ARGENTINA_YOY, IEA_PROD_NORWAY_YOY, IEA_PROD_AMERICAS5]
+      - key: demand
+        title: 需求
+        hint: 表觀需求和加工量
+        core: [DEM_US_TOTAL_4W, DEM_US_TOTAL_YOY, CN_CRUDE_RUNS_LZ_KBD]
+        more: [DEM_US_GASOLINE_4W, DEM_US_GASOLINE_YOY, DEM_US_DISTILLATE_4W, DEM_US_DISTILLATE_YOY,
+          RUN_US_REFINERY_YOY]
+        also: [IEA_RUNS_WORLD_YOY]
+      - key: stocks
+        title: 庫存
+        hint: 美國、OECD、中國港口
+        core: [STK_US_CRUDE_VS_5Y, STK_US_CUSHING_VS_5Y, CN_CRUDE_PORT_STOCK, IEA_OECD_STK_VS_3Y, IEA_OECD_STK_COVER]
+        more: [STK_US_CRUDE_WOW, STK_US_GASOLINE_VS_5Y, STK_US_DISTILLATE_VS_5Y, COVER_US_CRUDE, STK_OECD_VS_5Y,
+          COVER_OECD, CN_CRUDE_PORT_STOCK_SD, CN_CRUDE_PORT_STOCK_HUANGDAO, CN_CRUDE_PORT_STOCK_LONGKOU,
+          CN_SC_WAREHOUSE, IEA_OECD_STK, IEA_OECD_STK_YOY, IEA_OECD_STK_CRUDE_VS_3Y, IEA_OECD_STK_PRODUCTS_VS_3Y,
+          IEA_OECD_STK_DISTILLATE_VS_3Y, IEA_OECD_STK_GASOLINE_VS_3Y, IEA_OECD_STK_AMERICAS_VS_3Y,
+          IEA_OECD_STK_EUROPE_VS_3Y, IEA_OECD_STK_ASIA_VS_3Y, IEA_OECD_GSTK_YOY, IEA_OECD_STK_ALL,
+          IEA_OECD_STK_ALL_YOY]
+        also: [CN_TEAPOT_TANK_RATE, CN_STOCK_GASDIESEL, TS_BRENT_M1_M3]
+      - key: flows
+        title: 貿易流
+        hint: 霍爾木茲、俄羅斯出口、中國進口
+        core: [CN_CRUDE_IMPORTS_KBD, CN_CRUDE_IMP_RUSSIA_SHARE, HORMUZ_CRUDE_OUT_7D, HORMUZ_CRUDE_OUT_30D,
+          HORMUZ_BALLAST_IN_7D, HORMUZ_IMO_ROUTE_7D, IEA_RU_EXP_TOTAL_YOY, IEA_RU_EXP_CHINA_INDIA]
+        more: [CN_CRUDE_EXPORTS_KBD, CN_CRUDE_IMP_SAUDI_SHARE, CN_CRUDE_IMP_KUWAIT_SHARE,
+          CN_CRUDE_IMP_KAZAKHSTAN_SHARE, CN_CRUDE_IMP_CANADA_SHARE, HORMUZ_PRODUCT_OUT_7D, HORMUZ_TRANSITS_7D,
+          HORMUZ_LNG_OUT_30D, HORMUZ_CRUDE_OUT_SAUDI_7D, HORMUZ_CRUDE_OUT_SAUDI_30D, HORMUZ_CRUDE_OUT_IRAQ_7D,
+          HORMUZ_CRUDE_OUT_IRAQ_30D, HORMUZ_CRUDE_OUT_UAE_7D, HORMUZ_CRUDE_OUT_UAE_30D, HORMUZ_CRUDE_OUT_KUWAIT_7D,
+          HORMUZ_CRUDE_OUT_KUWAIT_30D, HORMUZ_CRUDE_OUT_IRAN_7D, HORMUZ_CRUDE_OUT_IRAN_30D,
+          HORMUZ_CRUDE_OUT_QATAR_7D, HORMUZ_CRUDE_OUT_QATAR_30D, IEA_RU_EXP_CRUDE_YOY, IEA_RU_EXP_PRODUCTS_YOY,
+          IEA_RU_EXP_CHINA_INDIA_SHARE, IEA_RU_EXP_CHINA_YOY, IEA_RU_EXP_INDIA_YOY]
+        also: [FRT_TD3C_BBL, OPEC_SPARE_GULF, CN_EXPORTS_PRODUCT]
+  - key: arrivals
+    title: 赴華到港
+    sections:
+      - {key: flows, title: 到港總量與結構, hint: 已到、在途、按油種和來源, block: true}
+      - {key: cargo, title: 逐筆船貨, hint: 哪條船、什麼油, block: true}
+      - {key: sd, title: 山東供需, hint: 山東到港、加工和庫存, block: true}
+      - {key: stocks, title: 中國庫存和伊朗, hint: 岸上庫存、伊朗水上原油, block: true}
+  - key: refinery
+    title: 煉廠盈利
+    module: refinery
+    sections:
+      - {key: models, title: 毛利模型, hint: 五個煉廠模型的毛利和拆解, block: true}
+      - key: cracks
+        title: 裂解價差
+        hint: 哪個產品賺錢
+        core: [CRK_US_321, CRK_ICE_GASOIL, CRK_SG_GASOLINE, CRK_SG_GASOIL, CRK_SG_HSFO]
+        more: [CRK_US_RBOB, CRK_US_HO, CRK_NWE_GASOLINE, CRK_NWE_DIESEL, CRK_NWE_JET, CRK_NWE_NAPHTHA, CRK_NWE_HSFO,
+          CRK_SG_JET, CRK_SG_NAPHTHA, CRK_SG_VLSFO, SPR_SG_REGRADE, SPR_SG_HILO]
+        also: [CRK_SD_GASOLINE, CRK_SD_DIESEL]
+      - key: margins
+        title: 毛利對照
+        hint: 和隆眾、IEA 差多少
+        core: [CRK_SD_GASOLINE, CRK_SD_DIESEL, REF_SD_PROFIT_LZ, REF_SD_MODEL_VS_LZ]
+        more: [REF_NWE_MODEL_VS_IEA, REF_SG_MODEL_VS_IEA, SPR_SD_GASOLINE_DIESEL, REF_SD_PROFIT_LZ_FCC,
+          REF_SD_PROFIT_LZ_COKING, REF_SD_GM_GASOLINE_LZ, REF_SD_GM_DIESEL_LZ]
+      - key: feedstock
+        title: 中國原料成本
+        hint: 煉廠買油花多少
+        core: [CN_CRUDE_BRENT_CNY_T, CN_CRUDE_DES_SD_CNY_T, CN_CRUDE_DES_SD_VS_BRENT]
+        more: [CN_CRUDE_SC_CNY_T, CN_CRUDE_BRENT_M3_CNY_T, CN_CRUDE_ESPO_CNY_T, CN_CRUDE_ARAB_MEDIUM_CNY_T]
+        also: [LANDED_PREM_SD, CIF_CN_ARAB_MEDIUM, CIF_CN_ESPO, MAC_USD_CNH]
+      - key: runs
+        title: 加工量與開工
+        hint: 煉廠開得多不多
+        core: [IEA_RUNS_WORLD_YOY, RU_US_UTIL, RU_GLOBAL_OUTAGES, RU_CN_TEAPOT_UTIL, RU_CN_MAJOR_UTIL,
+          RU_CN_SD_TEAPOT_RUNS]
+        more: [IEA_RUNS_OECD_YOY, IEA_RUNS_NONOECD_YOY, IEA_RUNS_CHINA_YOY, IEA_RUNS_OECD_AMERICAS_YOY,
+          IEA_RUNS_OECD_EUROPE_YOY, IEA_RUNS_OECD_ASIA_YOY, IEA_RUNS_MIDEAST_YOY, IEA_RUNS_OTHER_ASIA_YOY,
+          RU_US_UTIL_VS_5Y, RU_US_PADD3_UTIL, RU_US_OFFLINE, RU_US_OFFLINE_VS_5Y, RU_GLOBAL_OUTAGES_VS_5Y,
+          RU_CN_TEAPOT_YOY, RU_CN_SD_MAJOR_UTIL, RU_CN_IND_RUNS, RU_CN_MAJOR_RUNS, RU_CN_MAINT_LOSS,
+          RU_CN_MAINT_LOSS_MAJOR, RU_CN_MAINT_LOSS_IND, CN_TEAPOT_TANK_RATE]
+        also: [RUN_US_REFINERY_YOY, CN_CRUDE_RUNS_LZ_KBD]
+      - key: cn_products
+        title: 中國成品油
+        hint: 產量、庫存、出口、價格
+        core: [CN_STOCK_GASDIESEL, CN_EXPORT_QUOTA_USED, CN_EXPORTS_PRODUCT]
+        more: [CN_TEAPOT_GASOLINE_OUTPUT, CN_TEAPOT_DIESEL_OUTPUT, CN_MAJOR_GASOLINE_OUT, CN_MAJOR_DIESEL_OUT,
+          CN_STOCK_DIESEL, CN_EXPORT_QUOTA, CN_EXPORTS_GASOLINE, CN_EXPORTS_DIESEL, SD_PX_NAPHTHA_SR,
+          SD_PX_NAPHTHA_HT, SD_PX_RESID, SD_PX_MTBE, SD_PX_BENZENE, SD_PX_DIESEL_BZ_VS_DY, SD_PX_BITUMEN_VS_BU]
+      - key: chem
+        title: 化工
+        hint: PX、PTA、乙烯
+        core: [SPR_PXN, PTA_PROCESSING_FEE]
+        more: [SPR_ETHYLENE_NAPHTHA, PX_CN_CNY_T]
+  - key: positioning
+    title: 資金與宏觀
+    module: positioning
+    sections:
+      - key: funds
+        title: 基金持倉
+        hint: 基金站哪邊、擠不擠
+        core: [POS_WTI_MM_NET_OI, POS_BRENT_MM_NET_OI, POS_CRUDE_MM_NET]
+        more: [POS_WTI_MM_NET, POS_WTI_MM_LS, POS_WTI_MM_NET_WOW, POS_BRENT_MM_NET, POS_BRENT_MM_LS,
+          POS_BRENT_MM_NET_WOW]
+      - key: macro
+        title: 宏觀
+        hint: 美元、利率、人民幣、黃金
+        core: [MAC_USD_CNH, MAC_OIL_GOLD, MAC_DXY, MAC_US_REAL10Y]
+        more: [MAC_USD_EUR, MAC_USD_JPY, MAC_CNH_CNY, MAC_GOLD, MAC_UST10Y, MAC_US_2S10S, MAC_US_BREAKEVEN10Y]
+  - key: events
+    title: 地緣事件
+    sections:
+      - {key: library, title: 事件庫, hint: 已記的事件和影響, block: true}
+      - {key: add, title: 新增事件, hint: 手填或從文字抽取, block: true}
+      - {key: analogs, title: 歷史類比, hint: 過去類似的事件, block: true}
+      - {key: flash, title: 原油快訊, hint: 金十快訊, block: true}
+  - key: calendar
+    title: 財經日曆
+    sections:
+      - {key: ahead, title: 之後四周, hint: 要公佈的數據, block: true}
+      - {key: recent, title: 最近一周, hint: 已公佈的和意外, block: true}
+      - {key: releases, title: 月度發佈日曆, hint: 月報什麼時候出, block: true}
+  - key: outlook
+    title: 推演
+    sections:
+      - {key: signals, title: 方向信號, hint: 各信號和綜合分數, block: true}
+      - {key: projection, title: 價格推演, hint: 公允價值和分支, block: true}
+  - key: journal
+    title: 觀點覆盤
+    sections:
+      - {key: add, title: 記一筆, hint: 記下判斷和理由, block: true}
+      - {key: score, title: 成績, hint: 對了多少, block: true}
+      - {key: log, title: 記錄, hint: 全部記錄, block: true}
+  - key: backtest
+    title: 回測
+    sections:
+      - {key: new, title: 新的回測, hint: 選時段跑一次, block: true}
+      - {key: runs, title: 記錄, hint: 跑過的回測, block: true}
+  - key: reports
+    title: 報告
+    sections:
+      - {key: list, title: 已生成, hint: 周報、月報, block: true}
+      - {key: reading, title: 解讀, hint: 大模型的解讀, block: true}
+  - key: chat
+    title: 問答
+    sections: []

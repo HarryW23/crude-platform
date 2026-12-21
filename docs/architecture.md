@@ -190,7 +190,8 @@ config/*.yaml ──校驗──▶ Config ──同步──▶ 數據庫主數
 | 要做的事 | 改哪裡 | 要不要寫代碼 |
 |---|---|---|
 | 加一條序列 | `config/master/series/*.yaml` | 否 |
-| 加一個指標 | `config/indicators/*.yaml` | 否 |
+| 加一個指標 | `config/indicators/*.yaml`，再在 `config/menu.yaml` 給它一個位置（不給就排在頁面最後的「未歸類」，測試會攔） | 否 |
+| 改前台的子菜單、哪些指標常顯或收起 | `config/menu.yaml` | 否 |
 | 加 / 改一個參數 | `config/parameters/*.yaml` 加定義；數值在後台改 | 否 |
 | 加一個煉廠模型，或改原料、產品結構 | `config/refineries/*.yaml` | 否 |
 | 加一張平衡表，或改它的分項 | `config/balances/*.yaml` | 否 |

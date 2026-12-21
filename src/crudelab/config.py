@@ -18,6 +18,7 @@ config/ 的結構：
     schedule.yaml              定時任務
     notifications.yaml         通知渠道與規則
     freshness.yaml             數據斷更的判斷規則
+    menu.yaml                  前台的標題欄和子菜單：每個指標放在哪個子菜單、常顯還是收起
     releases.yaml              月度數據通常什麼時候發佈，最新一個月缺數時怎麼暫估
     backtest.yaml              回測設定
     fair_value.yaml            基本面公允價值模型
@@ -64,6 +65,7 @@ from .schema import (
     Jin10Settings,
     LLMSettings,
     LocationDef,
+    MenuDef,
     NotificationsDef,
     ParameterDef,
     PlaybookDef,
@@ -117,6 +119,7 @@ class Config:
     schedule: ScheduleDef = field(default_factory=ScheduleDef)
     notifications: NotificationsDef = field(default_factory=NotificationsDef)
     freshness: FreshnessDef = field(default_factory=FreshnessDef)
+    menu: MenuDef = field(default_factory=MenuDef)       # 前台的標題欄和子菜單（menu.yaml）
     releases: ReleasesDef = field(default_factory=ReleasesDef)
     backtest: BacktestSettings = field(default_factory=BacktestSettings)
     backup: BackupSettings = field(default_factory=BackupSettings)
@@ -320,6 +323,7 @@ def _load_sections(ld: _Loader, cfg: Config) -> None:
     cfg.llm = ld.section(LLMSettings, "llm.yaml") or LLMSettings()
     cfg.backup = ld.section(BackupSettings, "backup.yaml") or BackupSettings()
     cfg.freshness = ld.section(FreshnessDef, "freshness.yaml") or FreshnessDef()
+    cfg.menu = ld.section(MenuDef, "menu.yaml") or MenuDef()
     cfg.releases = ld.section(ReleasesDef, "releases.yaml") or ReleasesDef()
     ld.keyed(cfg.notifications.channels, "通知渠道")
     channel_codes = {c.code for c in cfg.notifications.channels}
@@ -362,7 +366,7 @@ def load_config(config_dir: Path) -> Config:
 
 def _validate(cfg: Config) -> list[str]:
     return (_validate_dictionary(cfg) + _validate_references(cfg) + _validate_projection(cfg)
-            + _validate_schedule(cfg) + _validate_freshness(cfg) + _validate_releases(cfg)
+            + _validate_schedule(cfg) + _validate_freshness(cfg) + _validate_menu(cfg) + _validate_releases(cfg)
             + _validate_indicators(cfg))
 
 
@@ -507,6 +511,44 @@ def _validate_freshness(cfg: Config) -> list[str]:
     missing = [f for f in ("daily", "weekly", "monthly", "quarterly") if f not in fr.defaults]
     if missing:
         errors.append(f"freshness.yaml 的 defaults 缺少：{'、'.join(missing)}")
+    return errors
+
+
+def board_indicators(cfg: Config, module: str) -> list[str]:
+    """一個 module 下放在看板上的指標：看得見的、不是煉廠模型或平衡表自己生成的。"""
+    return [code for code, ind in cfg.indicators.items() if ind.module == module and not ind.hidden and not ind.model]
+
+
+def _validate_menu(cfg: Config) -> list[str]:
+    """menu.yaml 自己寫錯的地方：頁面、子菜單重名，列了不存在或不屬於這一頁的指標，一個指標放了兩次。
+    指標還沒有位置不算錯（頁面把它排在最後的「未歸類」）：位置只管顯示，不該讓整份配置失效；
+    倉庫裡的配置有沒有漏放，由測試把關（tests/test_menu.py）。"""
+    errors: list[str] = []
+    pages = [p.key for p in cfg.menu.pages]
+    errors += [f"menu.yaml：頁面 {k} 寫了兩次" for k in sorted({k for k in pages if pages.count(k) > 1})]
+    modules = [p.module for p in cfg.menu.pages if p.module]
+    errors += [f"menu.yaml：module {m} 被兩個頁面用了" for m in sorted({m for m in modules if modules.count(m) > 1})]
+    shown = {code for m in modules for code in board_indicators(cfg, m)}
+    for page in cfg.menu.pages:
+        where = f"menu.yaml 的 {page.key}（{page.title}）"
+        keys = [s.key for s in page.sections]
+        errors += [f"{where}：子菜單 {k} 寫了兩次" for k in sorted({k for k in keys if keys.count(k) > 1})]
+        placed = [code for s in page.sections for code in (*s.core, *s.more)]
+        for s in page.sections:
+            listed = [*s.core, *s.more, *s.also]
+            if (s.block or not page.module) and listed:
+                errors.append(f"{where} › {s.title}：這個子菜單不放指標（block 或頁面沒有看板），卻列了 {listed[0]} 等")
+            errors += [f"{where} › {s.title}：{c} 在這個子菜單裡寫了兩次"
+                       for c in sorted({c for c in listed if listed.count(c) > 1})]
+            errors += [f"{where} › {s.title}：also 裡的 {c} 不是看板上的指標（不存在、隱藏，或它所在的頁面沒有看板）"
+                       for c in s.also if c not in shown]
+        if not page.module:
+            continue
+        mine = board_indicators(cfg, page.module)
+        errors += [f"{where}：{c} 不是這個頁面的指標（不存在、隱藏、由模型生成，或 module 不是 {page.module}）"
+                   for c in dict.fromkeys(placed) if c not in mine]
+        errors += [f"{where}：{c} 放了兩次（一個指標只有一個主位置；要再出現一次用 also）"
+                   for c in sorted({c for c in placed if placed.count(c) > 1})]
     return errors
 
 

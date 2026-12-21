@@ -985,6 +985,31 @@ class FreshnessDef(Strict):
     spikes: SpikeRule = SpikeRule()
 
 
+# ------------------------------ 前台菜單 ------------------------------
+
+class MenuSection(Strict):
+    """標題欄下面的一個子菜單。有看板的頁面裡，指標放在 core（常顯）或 more（收起）；
+    also 是主位置在別處、這裡再放一次的。"""
+    key: str = Field(pattern=r"^[a-z][a-z0-9_]*$", max_length=32)
+    title: str
+    hint: str = ""                 # 一句話說明，給導航的下拉菜單用
+    block: bool = False            # 頁面上本來就有的區塊（平衡表、模型、圖），不放指標
+    core: list[str] = []
+    more: list[str] = []
+    also: list[str] = []
+
+
+class MenuPage(Strict):
+    key: str = Field(pattern=r"^[a-z][a-z0-9_]*$", max_length=32)     # 前台頁面的代號（網址 # 後面那一段）
+    title: str
+    module: Module | None = None   # 寫了就是有指標看板的頁面：這個 module 的指標按 sections 排
+    sections: list[MenuSection] = []
+
+
+class MenuDef(Strict):
+    pages: list[MenuPage] = []
+
+
 # ------------------------------ 回測 ------------------------------
 
 DEFAULT_PUBLICATION_LAGS: dict[Frequency, int] = {"daily": 0, "weekly": 5, "monthly": 40, "quarterly": 60}

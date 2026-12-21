@@ -488,3 +488,42 @@ def test_other_is_hidden_when_it_is_most_of_the_chart(servers, browser, tmp_path
             urlopen(Request(f"{servers['admin']}/api/imports/{batch}/revert", method="POST")).close()
         page.close()
     assert not errors, errors
+
+
+def test_board_follows_the_menu_sections(servers, browser):
+    """指標頁按 config/menu.yaml 的子菜單排：常顯的在外面，其餘收起，主位置在別處的再放一次並標出來；
+    頁面頂上有子菜單的跳轉，網址 #頁面/子菜單 直接到那一塊。後台的指標頁沒有子菜單，照舊按 group 分組。"""
+    page = browser.new_page(viewport={"width": WIDTH, "height": 900})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(f"{servers['front']}/#balance")
+    page.wait_for_selector("#board .panel[data-section]")
+    assert page.locator(".subnav button").all_inner_texts() == [
+        "平衡表", "庫存季節性", "機構預測", "OPEC+ 供應", "非 OPEC 供應", "需求", "庫存", "貿易流"]
+    opec = page.locator('#board .panel[data-section="opec"]')
+    assert opec.locator(":scope > .scroll tr[data-ind]").count() == 5            # 常顯
+    assert opec.locator("details tr[data-ind]").count() == 36                    # 其餘收起
+    hidden = opec.locator('tr[data-ind="OPEC_OVER_SAUDI"]')
+    assert not hidden.is_visible()
+    opec.locator("details summary").click()
+    hidden.click()                                                               # 收起的點開之後照樣能看走勢
+    page.locator("#board .detail h2", has_text="沙特超產").wait_for()
+    flows = page.locator('#board .panel[data-section="flows"]')
+    also = flows.locator('tr[data-ind="FRT_TD3C_BBL"]')                          # 主位置在地域價差，這裡再放一次
+    assert also.is_visible() and also.locator(".tag[title='主位置：地域價差 › 運費與套利']").count() == 1
+    also.click()
+    page.locator("#board .detail h2", has_text="中東→中國 VLCC").wait_for()
+    page.locator('.subnav button[data-jump="stocks"]').click()
+    page.wait_for_function("location.hash === '#balance/stocks'")
+    page.wait_for_function("""() => { const r = document.querySelector('[data-section="stocks"]')
+                                .getBoundingClientRect(); return r.top >= 0 && r.top < 200; }""")
+    page.goto(f"{servers['front']}/#refinery/chem")                              # 直接開到某個子菜單
+    page.wait_for_selector('#board .panel[data-section="chem"]')
+    page.wait_for_function("""() => { const r = document.querySelector('[data-section="chem"]').getBoundingClientRect();
+                              return r.top >= 0 && r.top < window.innerHeight; }""")
+    assert page.locator("nav button.on").inner_text() == "煉廠盈利"
+    page.goto(f"{servers['admin']}/#indicators")
+    page.wait_for_selector("#board .panel")
+    assert page.locator("#board .panel[data-section]").count() == 0 and page.locator(".subnav").count() == 0
+    page.close()
+    assert not errors, errors

@@ -17,10 +17,27 @@ def _require(engine: IndicatorEngine, code: str) -> None:
 
 
 @router.get("/indicators")
-def list_indicators(module: str | None = None, include_hidden: bool = False,
+def list_indicators(module: str | None = None, include_hidden: bool = False, codes: str | None = None,
                     engine: IndicatorEngine = Depends(get_engine)):
+    """codes：逗號分隔的指標代碼，只要這幾個（看板上「也放在這裡」的指標在別的 module 裡，按代碼另取）。"""
+    if codes is not None:
+        wanted = [c for c in dict.fromkeys(codes.split(",")) if c in engine.cfg.indicators]
+        return [engine.summary(code) for code in wanted]
     return [engine.summary(code) for code, ind in engine.cfg.indicators.items()
             if (include_hidden or not ind.hidden) and (module is None or ind.module == module)]
+
+
+@router.get("/menu")
+def menu(engine: IndicatorEngine = Depends(get_engine)):
+    """前台的標題欄和子菜單（config/menu.yaml）。also 帶上主位置，頁面上標出來用。"""
+    cfg = engine.cfg
+    home = {code: f"{page.title} › {s.title}"
+            for page in cfg.menu.pages for s in page.sections for code in (*s.core, *s.more)}
+    return [{"key": page.key, "title": page.title, "board": page.module is not None,
+             "sections": [{"key": s.key, "title": s.title, "hint": s.hint, "block": s.block,
+                           "core": s.core, "more": s.more,
+                           "also": [{"code": c, "home": home.get(c, "")} for c in s.also]} for s in page.sections]}
+            for page in cfg.menu.pages]
 
 
 @router.get("/indicators/{code}/data")

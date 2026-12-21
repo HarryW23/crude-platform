@@ -1,18 +1,18 @@
 import { api } from "../../api.js";
-import { mountBoard } from "../../indicator-board.js";
+import { loadBoard, mountBoard } from "../../indicator-board.js";
 import { curveChart } from "../../charts.js";
 import { adminLink } from "../../site.js";
 import { esc, num, signed } from "../../ui.js";
 
 export async function render(main) {
-  const [list, curves, basis] = await Promise.all([api("/indicators?module=spread"), api("/curves"), api("/landed-basis")]);
+  const [board, curves, basis] = await Promise.all([loadBoard("spreads", "spread"), api("/curves"), api("/landed-basis")]);
   main.innerHTML = `<h2>地域價差</h2>
     <p class="sub">基準價差、月差結構、各油種現貨絕對價、運費、到岸成本與套利窗口。點任一行看走勢和計算追溯。
     升貼水與官價的計價期用 M1 或當日現貨近似。</p>
-    <div class="panel" id="curves"></div><div class="panel" id="basis"></div><div id="board"></div>`;
+    <div class="panel" id="curves" data-section="curves" data-title="期貨曲線"></div><div class="panel" id="basis"></div><div id="board"></div>`;
   mountCurves(main.querySelector("#curves"), curves);
   mountBasis(main.querySelector("#basis"), basis);
-  mountBoard(main.querySelector("#board"), list);
+  mountBoard(main.querySelector("#board"), board.list, board);
 }
 
 // 到岸實貨升水用的「對第幾個 Brent 合約」是人估的參數；這張表拿隆眾的到岸價和升貼水反推它實際對的合約，兩邊並排

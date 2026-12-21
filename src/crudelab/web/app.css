@@ -55,6 +55,16 @@ nav button { border: 0; background: none; color: var(--ink-2); padding: 13px 11p
   border-bottom: 2px solid transparent; white-space: nowrap; }
 nav button.on { color: var(--ink); border-color: var(--accent); font-weight: 600; }
 main { max-width: 1840px; margin: 0 auto; padding: 20px 28px 48px; }
+/* 頁內的子菜單跳轉：停在標題欄下面。有它的頁面，右邊的詳情欄和跳轉的落點都往下讓出它的高度 */
+.subnav { position: sticky; top: 47px; z-index: 4; display: flex; gap: 6px; flex-wrap: wrap; margin: -20px -28px 16px; padding: 8px 28px;
+  background: var(--page); border-bottom: 1px solid var(--hairline); }
+.subnav button { border: 1px solid var(--hairline); background: var(--surface); color: var(--ink-2); border-radius: 999px;
+  padding: 3px 12px; font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.subnav button:hover { color: var(--ink); border-color: var(--axis); }
+[data-section] { scroll-margin-top: 104px; }
+.page:has(> .subnav) .split > .detail { top: 104px; max-height: calc(100vh - 120px); }
+.panel > details > summary { cursor: pointer; padding: 8px 0 2px; }
+.panel > details[open] > summary { margin-bottom: 6px; }
 h2 { font-size: 16px; margin: 0 0 4px; }
 h3 { font-size: 14px; margin: 18px 0 6px; }
 .sub { color: var(--ink-2); margin: 0 0 14px; max-width: 78ch; }

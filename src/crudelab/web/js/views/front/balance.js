@@ -1,6 +1,6 @@
 import { api } from "../../api.js";
 import { balanceBars, scatterChart, seasonalChart } from "../../charts.js";
-import { mountBoard } from "../../indicator-board.js";
+import { loadBoard, mountBoard } from "../../indicator-board.js";
 import { errorBox, esc, num, signed, statusTag, time, zoneLabel } from "../../ui.js";
 
 const FREQ = { weekly: "周度", monthly: "月度", quarterly: "季度", daily: "日度" };
@@ -9,8 +9,8 @@ const state = { table: null, scenario: "", stock: null, relation: null };
 const periodLabel = (iso, frequency) => frequency === "weekly" ? iso.slice(5) : iso.slice(2, 7);
 
 export async function render(main) {
-  const [tables, scenarios, relations, series, indicators] = await Promise.all([
-    api("/balances"), api("/scenarios"), api("/relations"), api("/series"), api("/indicators?module=balance")]);
+  const [tables, scenarios, relations, series, board] = await Promise.all([
+    api("/balances"), api("/scenarios"), api("/relations"), api("/series"), loadBoard("balance", "balance")]);
   const stocks = series.filter((s) => s.kind === "stock");
   state.table = tables.some((t) => t.code === sessionStorage.getItem("balance-table"))
     ? sessionStorage.getItem("balance-table") : tables[0]?.code;
@@ -29,8 +29,8 @@ export async function render(main) {
         ${scenarios.map((s) => `<option value="${s.code}">情境：${esc(s.name_zh)}（${s.adjustments} 條調整）</option>`).join("")}</select></label>
       <button class="btn" id="new-scenario" data-write>新建情境</button></div>
     <div id="new-form"></div>
-    <div id="table"></div>
-    <div class="cols">
+    <div id="table" data-section="tables" data-title="平衡表"></div>
+    <div class="cols" data-section="seasonal" data-title="庫存季節性">
       <div class="panel"><h2>庫存季節性</h2><p class="sub">當前值對比前五年同期的區間和均值。</p>
         <select id="stock" aria-label="庫存序列">${stocks.map((s) => `<option value="${s.code}">${esc(s.name_zh)}${s.n ? "" : "（缺數據）"}</option>`).join("")}</select>
         <div id="seasonal" style="margin-top:10px"></div></div>
@@ -42,7 +42,7 @@ export async function render(main) {
   $("scenario").value = state.scenario;
   $("stock").value = state.stock;
   $("relation").value = state.relation;
-  mountBoard($("board"), indicators.filter((i) => !i.model));
+  mountBoard($("board"), board.list.filter((i) => !i.model), board);
 
   const safe = (box, job) => job().catch((e) => { box.innerHTML = errorBox(e); });
   const drawTable = () => safe($("table"), () => renderTable($("table"), main));

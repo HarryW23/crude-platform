@@ -16,9 +16,41 @@ const nav = document.getElementById("nav");
 
 // 每次切換頁面都給頁面一個新的容器，換掉 main 裡上一個容器。頁面只往自己的容器裡寫：
 // 切得快時，慢的那一頁（或它還沒回來的請求）之後寫的是已經拿掉的舊容器，不會蓋掉現在這一頁。
-export async function show(id) {
-  if (!IDS.includes(id)) id = IDS[0];
-  if (location.hash.slice(1) !== id) history.replaceState(null, "", "#" + id);
+// 網址是 #頁面 或 #頁面/子菜單（例如 #balance/stocks）：子菜單是頁面裡標了 data-section 的區塊，或頁面自己的分頁（data-view）。
+function jump(page, sub, smooth = true) {
+  const target = page.querySelector(`[data-section="${CSS.escape(sub)}"]`);
+  if (target) target.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
+  else page.querySelector(`[data-view="${CSS.escape(sub)}"]`)?.click();
+  return Boolean(target);
+}
+
+// 頁面裡有兩個以上的子菜單區塊時，頂上放一排跳轉（跟着滾動停在標題欄下面）。
+function subnav(page, id) {
+  const targets = [...page.querySelectorAll("[data-section]")];
+  if (targets.length < 2) return;
+  const bar = document.createElement("div");
+  bar.className = "subnav noprint";
+  bar.setAttribute("role", "navigation");
+  bar.setAttribute("aria-label", "這一頁的子菜單");
+  for (const t of targets) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.jump = t.dataset.section;
+    button.textContent = t.dataset.title;
+    button.addEventListener("click", () => {
+      history.replaceState(null, "", `#${id}/${t.dataset.section}`);
+      jump(page, t.dataset.section);
+    });
+    bar.append(button);
+  }
+  page.prepend(bar);
+}
+
+export async function show(route) {
+  let [id, sub] = String(route ?? "").split("/");
+  if (!IDS.includes(id)) { id = IDS[0]; sub = undefined; }
+  const hash = sub ? `${id}/${sub}` : id;
+  if (location.hash.slice(1) !== hash) history.replaceState(null, "", "#" + hash);
   nav.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.page === id));
   const page = document.createElement("div");
   page.className = "page";
@@ -28,6 +60,8 @@ export async function show(id) {
   try {
     const view = await import(`./views/${SITE.site}/${id}.js`);
     await view.render(page);
+    if (SITE.site === "front") subnav(page, id);
+    if (sub && page.isConnected) jump(page, sub, false);
   } catch (e) {
     page.innerHTML = errorBox(e);
   }

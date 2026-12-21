@@ -1,7 +1,7 @@
 import { api } from "../../api.js";
 import { waterfall } from "../../charts.js";
 import { timeChart } from "../../timechart.js";
-import { mountBoard } from "../../indicator-board.js";
+import { loadBoard, mountBoard } from "../../indicator-board.js";
 import { adminLink } from "../../site.js";
 import { errorBox, esc, num, signed, statusTag } from "../../ui.js";
 
@@ -9,10 +9,10 @@ const SIMPLE = /^[A-Z][A-Z0-9_]*$/;     // 價格直接就是一條序列或一�
 const KIND = { benchmark: "國際基準", fuel: "國內燃料型", integrated: "國內一體化" };
 
 export async function render(main) {
-  const [models, indicators] = await Promise.all([api("/refineries"), api("/indicators?module=refinery")]);
+  const [models, board] = await Promise.all([api("/refineries"), loadBoard("refinery", "refinery")]);
   main.innerHTML = `<h2>煉廠盈利</h2>
     <p class="sub">整廠毛利模型（收率 × 產品價 − 原料成本 − 稅費 − 加工費）和單品裂解價差。模型的收率、成本都是參數，可以在下面直接試算，不會保存。</p>
-    <div class="tiles" id="models">${models.map((m) => `<button class="tile" data-model="${m.code}">
+    <div class="tiles" id="models" data-section="models" data-title="毛利模型">${models.map((m) => `<button class="tile" data-model="${m.code}">
       <div class="k">${KIND[m.kind]}</div><div><b>${esc(m.name_zh)}</b></div>
       <div class="v">${m.margin.status === "ok" ? num(m.margin.last_value) : "—"}</div>
       <div class="d">${esc(m.unit)}${m.margin.chg_1d == null ? "" : "　日變化 " + signed(m.margin.chg_1d)}</div>
@@ -20,7 +20,7 @@ export async function render(main) {
     <div id="model"></div>
     <h2 style="margin-top:24px">裂解與價差</h2><p class="sub">單品對原油的價差，以及中國口徑的原油到廠成本和化工價差。</p>
     <div id="board"></div>`;
-  mountBoard(main.querySelector("#board"), indicators.filter((i) => !i.model));
+  mountBoard(main.querySelector("#board"), board.list.filter((i) => !i.model), board);
 
   const box = main.querySelector("#model");
   const select = async (code) => {

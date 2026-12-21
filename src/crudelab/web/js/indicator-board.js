@@ -1,4 +1,6 @@
-// 指標看板：按 group 分組的表格 + 點選後的詳情（走勢、追溯）。地域價差、煉廠、資金持倉幾個前台頁面共用。
+// 指標看板：分組的表格 + 點選後的詳情（走勢、追溯）。地域價差、供需、煉廠、資金持倉幾個前台頁面共用。
+// 前台按 config/menu.yaml 的子菜單排（常顯的在外面，其餘收起，主位置在別處的也可以再放一次）；
+// 沒有子菜單時（後台的指標頁、沒寫 menu.yaml 的配置）按指標自己的 group 分組。
 import { api } from "./api.js";
 import { timeChart } from "./timechart.js";
 import { adminLink } from "./site.js";
@@ -18,7 +20,7 @@ export function indicatorTable(list, { formula = false } = {}) {
       <th class="n" title="${ROLL_NOTE}">${u === "日" ? "日變化" : "上" + u + "變化"}</th><th class="n" title="${ROLL_NOTE}">5 ${u}</th><th class="n" title="${ROLL_NOTE}">20 ${u}</th><th class="n" title="最新值在過去一年裡的百分位">一年分位</th>
       <th>單位</th><th>狀態</th></tr>
     ${list.map((i) => `<tr class="click" data-ind="${i.code}">
-      <td>${esc(i.name_zh)}${freqs.size > 1 ? ` <span class="tag">${FREQ[i.frequency]}度</span>` : ""}<div class="mono muted">${i.code}</div></td>
+      <td>${esc(i.name_zh)}${freqs.size > 1 ? ` <span class="tag">${FREQ[i.frequency]}度</span>` : ""}${i.home ? ` <span class="tag" title="主位置：${esc(i.home)}">${esc(i.home.split(" › ")[0])}</span>` : ""}<div class="mono muted">${i.code}</div></td>
       ${formula ? `<td class="mono">${esc(i.formula)}</td>` : ""}
       <td class="nw">${i.last_date ?? ""}${i.forecast_until ? `<div class="muted" title="之後的期間是預測值">預測至 ${i.forecast_until.slice(0, 7)}</div>` : ""}${pendingLine(i)}</td><td class="n">${i.status === "ok" ? num(i.last_value) : "—"}</td>
       ${["chg_1d", "chg_5d", "chg_20d"].map((k) => deltaCell(i[k], 2, (i.chg_unadjusted ?? []).includes(k) ? UNADJUSTED : "")).join("")}
@@ -81,20 +83,53 @@ export async function showIndicator(box, summary) {
   }
 }
 
-// 在 root 裡渲染分組看板。list 是 /indicators 的結果。
-export function mountBoard(root, list, options = {}) {
-  const groups = new Map();
-  for (const i of list) {
-    if (!groups.has(i.group)) groups.set(i.group, []);
-    groups.get(i.group).push(i);
+// 一個前台頁面的看板要用的東西：這個 module 的指標、這一頁的子菜單（menu.yaml）、「也放在這裡」的別處指標。
+let menuCache = null;
+export const loadMenu = () => (menuCache ??= api("/menu").catch((e) => { menuCache = null; throw e; }));
+export async function loadBoard(pageKey, module) {
+  const [list, menu] = await Promise.all([api(`/indicators?module=${module}`), loadMenu()]);
+  const sections = (menu.find((p) => p.key === pageKey)?.sections ?? []).filter((s) => !s.block);
+  const have = new Set(list.map((i) => i.code));
+  const extra = [...new Set(sections.flatMap((s) => s.also.map((a) => a.code)).filter((c) => !have.has(c)))];
+  const also = extra.length ? await api(`/indicators?codes=${extra.join(",")}`) : [];
+  return { list, sections, also };
+}
+
+// 在 root 裡渲染分組看板。list 是 /indicators 的結果；sections、also 是 loadBoard 給的（沒有就按 group 分組）。
+export function mountBoard(root, list, { sections = [], also = [], ...options } = {}) {
+  const byCode = new Map([...also, ...list].map((i) => [i.code, i]));
+  const pick = (codes) => codes.map((c) => byCode.get(c)).filter((i) => i && !i.model);
+  let panels;
+  if (sections.length) {
+    panels = sections.map((s) => {
+      const shown = [...pick(s.core), ...s.also.map((a) => byCode.get(a.code) && { ...byCode.get(a.code), home: a.home }).filter(Boolean)];
+      const rest = pick(s.more);
+      return `<div class="panel" data-section="${esc(s.key)}" data-title="${esc(s.title)}"><h2>${esc(s.title)}</h2>
+        ${shown.length ? `<div class="scroll">${indicatorTable(shown, options)}</div>` : ""}
+        ${rest.length ? `<details${shown.length ? "" : " open"}><summary class="muted">其餘 ${rest.length} 個</summary>
+          <div class="scroll">${indicatorTable(rest, options)}</div></details>` : ""}</div>`;
+    });
+    // menu.yaml 裡還沒給位置的指標（剛加的）：排在最後，不讓它消失
+    const placed = new Set(sections.flatMap((s) => [...s.core, ...s.more]));
+    const unplaced = list.filter((i) => !i.model && !placed.has(i.code));
+    if (unplaced.length) {
+      panels.push(`<div class="panel" data-section="unplaced" data-title="未歸類"><h2>未歸類</h2>
+        <div class="scroll">${indicatorTable(unplaced, options)}</div></div>`);
+    }
+  } else {
+    const groups = new Map();
+    for (const i of list) {
+      if (!groups.has(i.group)) groups.set(i.group, []);
+      groups.get(i.group).push(i);
+    }
+    panels = [...groups].map(([name, items]) =>
+      `<div class="panel"><h2>${esc(name)}</h2><div class="scroll">${indicatorTable(items, options)}</div></div>`);
   }
-  root.innerHTML = `<div class="split"><div>${[...groups].map(([name, items]) =>
-    `<div class="panel"><h2>${esc(name)}</h2><div class="scroll">${indicatorTable(items, options)}</div></div>`).join("")}</div>
-    <div class="detail"></div></div>`;
+  root.innerHTML = `<div class="split"><div>${panels.join("")}</div><div class="detail"></div></div>`;
   const detail = root.querySelector(".detail");
   root.querySelectorAll("tr[data-ind]").forEach((tr) => tr.addEventListener("click", () => {
     root.querySelectorAll("tr.sel").forEach((r) => r.classList.remove("sel"));
     tr.classList.add("sel");
-    showIndicator(detail, list.find((i) => i.code === tr.dataset.ind)).catch((e) => { detail.textContent = e.message; });
+    showIndicator(detail, byCode.get(tr.dataset.ind)).catch((e) => { detail.textContent = e.message; });
   }));
 }
