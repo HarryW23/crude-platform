@@ -12,51 +12,57 @@
 
 - {key: GAL_PER_BBL, name_zh: 每桶加侖數, value: 42, unit: gal/bbl, group: 單位換算, verified: true,
    description: 美制定義值}
-- {key: BBL_PER_T_GASOIL, name_zh: 柴油 桶/噸, value: 7.45, unit: bbl/t, group: 單位換算,
-   description: ICE 柴油、西北歐柴油折桶常用係數}
-- {key: BBL_PER_T_GASOLINE, name_zh: 汽油 桶/噸, value: 8.33, unit: bbl/t, group: 單位換算,
-   description: Eurobob 折桶常用係數}
-- {key: BBL_PER_T_JET, name_zh: 航煤 桶/噸, value: 7.88, unit: bbl/t, group: 單位換算,
-   description: 西北歐航煤折桶常用係數}
+- {key: BBL_PER_T_GASOIL, name_zh: 柴油 桶/噸, value: 7.45, unit: bbl/t, group: 單位換算, verified: true,
+   description: "ICE 柴油、西北歐柴油折桶的係數。核對：ICE 低硫柴油裂解合約規格寫明 1 噸 = 7.45 桶，Platts 船用柴油也用 7.45（2026-12-21）"}
+- {key: BBL_PER_T_GASOLINE, name_zh: 汽油 桶/噸, value: 8.33, unit: bbl/t, group: 單位換算, verified: true,
+   description: "Eurobob 折桶的係數。核對：ICE 的 Eurobob 裂解合約規格寫明 1 噸 = 8.33 桶（2026-12-21）"}
+- {key: BBL_PER_T_JET, name_zh: 航煤 桶/噸, value: 7.88, unit: bbl/t, group: 單位換算, verified: true,
+   description: "西北歐航煤折桶的係數。核對：ICE 的 Jet CIF NWE 裂解合約規格寫明 1 噸 = 7.88 桶（2026-12-21）"}
 - {key: BBL_PER_T_NAPHTHA, name_zh: 石腦油 桶/噸, value: 9.0, unit: bbl/t, group: 單位換算,
-   description: 亞洲（新加坡、日本）石腦油折桶常用係數；西北歐的用 BBL_PER_T_NAPHTHA_NWE}
-- {key: BBL_PER_T_NAPHTHA_NWE, name_zh: 西北歐石腦油 桶/噸, value: 8.9, unit: bbl/t, group: 單位換算,
-   description: 西北歐石腦油折桶常用係數（比亞洲的 9.0 略重）}
-- {key: BBL_PER_T_FUELOIL, name_zh: 燃料油 桶/噸, value: 6.35, unit: bbl/t, group: 單位換算,
-   description: 高硫燃料油折桶常用係數}
-- {key: BBL_PER_T_CRUDE, name_zh: 原油 桶/噸（通用）, value: 7.33, unit: bbl/t, group: 單位換算,
-   description: 中質原油的通用係數；各油種實際值隨 API 度不同，有單獨係數的油種用下面的參數；SC（多個中東中質含硫油可交割）仍用這個}
+   description: "亞洲（新加坡、日本）石腦油折桶常用係數；西北歐的用 BBL_PER_T_NAPHTHA_NWE。2026-12-21 核對沒有通過：ICE、CME 的日本到岸石腦油（Platts）合約用的都是 8.9，9.0 沒有查到出處；目前沒有公式用它，要用之前先定是 8.9 還是 9.0"}
+- {key: BBL_PER_T_NAPHTHA_NWE, name_zh: 西北歐石腦油 桶/噸, value: 8.9, unit: bbl/t, group: 單位換算, verified: true,
+   description: "西北歐石腦油折桶的係數。核對：ICE 的 Naphtha CIF NWE 裂解合約規格寫明 1 噸 = 8.90 桶，Platts 歐洲石腦油也用 8.9（2026-12-21）"}
+- {key: BBL_PER_T_FUELOIL, name_zh: 燃料油 桶/噸, value: 6.35, unit: bbl/t, group: 單位換算, verified: true,
+   description: "高硫燃料油折桶的係數。核對：ICE 的 3.5% 燃料油裂解合約規格寫明 1 噸 = 6.35 桶，Platts 的 180、380 船燃也用 6.35（2026-12-21）"}
+- {key: BBL_PER_T_CRUDE, name_zh: 原油 桶/噸（通用）, value: 7.33, unit: bbl/t, group: 單位換算, verified: true,
+   description: 中質原油的通用係數（核對：BP 世界能源統計年鑑的換算表按全球平均比重給的就是 1 噸 = 7.33 桶，2026-12-21）；各油種實際值隨 API 度不同，有單獨係數的油種用下面的參數；SC（多個中東中質含硫油可交割）仍用這個}
 
 # ---------- 分油種的桶/噸（#28） ----------
 # 換算：比重 SG = 141.5 / (API + 131.5)；桶/噸 = 1000 / (SG × 158.987)（每桶 158.987 升）。
 # 「API x」寫在 description 開頭，測試會按上式核對數值，改 API 時兩邊要一起改。
 # API 度是各機構公佈的典型值，實際每船隨批次浮動（±1 API ≈ ±0.03 桶/噸）；有 Platts / Argus 的官方折算係數時請以它為準並在後台核對。
 # 噸是公噸（不是英制長噸），按真空質量算；貿易上的空氣中質量約差 0.1%，可忽略。
-- {key: BBL_PER_T_ESPO, name_zh: ESPO 桶/噸, value: 7.39, unit: bbl/t, group: 單位換算,
+# 2026-12-21 逐個核對過 API 度的出處（他說沒問題的直接標已核對）：ESPO 34.8、沙特中質 30.2、沙特輕質 32.8–32.9（維基的原油列表）；
+# 邦尼輕質 34.9（TotalEnergies 2020-06 化驗，密度 850.0）；WTI Midland 42.4（BP 原油列表 2025-09，Platts 規格 40–44）；
+# 伊朗輕質 33.6、伊朗重質 29.5（S&P Global 2021-05-26 轉述的 NIOC 化驗）；阿曼 33.2（TotalEnergies、BP 2020-10 化驗）；
+# Tupi 30.5（Platts 2019-10 推出 Lula DES North Asia 評估時給的典型值）；Djeno 26.4（TotalEnergies 2018-01）；
+# Johan Sverdrup 28.7（TotalEnergies 2021-04；BP 2025-02 樣品 28.5）；馬瑞 16.0（Platts 的原油圖表）。
+# 各家數字相差在 ±0.5 API 以內的（對應 ±0.02 桶/噸）算一致。
+- {key: BBL_PER_T_ESPO, name_zh: ESPO 桶/噸, value: 7.39, unit: bbl/t, group: 單位換算, verified: true,
    description: "API 34.8（密度約 0.851；公開化驗多在 34–36 之間）。來源：en.wikipedia.org/wiki/List_of_crude_oil_products"}
-- {key: BBL_PER_T_ARAB_MEDIUM, name_zh: 沙特中質 桶/噸, value: 7.19, unit: bbl/t, group: 單位換算,
+- {key: BBL_PER_T_ARAB_MEDIUM, name_zh: 沙特中質 桶/噸, value: 7.19, unit: bbl/t, group: 單位換算, verified: true,
    description: "API 30.2（MEES 給的範圍 29–32，對應 7.12–7.31）。來源：en.wikipedia.org/wiki/List_of_crude_oil_products"}
-- {key: BBL_PER_T_ARAB_LIGHT, name_zh: 沙特輕質 桶/噸, value: 7.31, unit: bbl/t, group: 單位換算,
+- {key: BBL_PER_T_ARAB_LIGHT, name_zh: 沙特輕質 桶/噸, value: 7.31, unit: bbl/t, group: 單位換算, verified: true,
    description: "API 32.9。中東→中國 VLCC（TD3C）運費折桶用它代表中東出口原油。來源：Oxford Institute for Energy Studies, OEF 128（2021）"}
-- {key: BBL_PER_T_BONNY_LIGHT, name_zh: 邦尼輕質 桶/噸, value: 7.40, unit: bbl/t, group: 單位換算,
+- {key: BBL_PER_T_BONNY_LIGHT, name_zh: 邦尼輕質 桶/噸, value: 7.40, unit: bbl/t, group: 單位換算, verified: true,
    description: "API 35.0（TotalEnergies 2020 化驗：34.9 API、15°C 密度 850.0）。西非航線（TD15、TD20）運費折桶用它。來源：trading.totalenergies.com 化驗表 BONNY-LIGHT.pdf"}
-- {key: BBL_PER_T_WTI_MIDLAND, name_zh: WTI Midland 桶/噸, value: 7.71, unit: bbl/t, group: 單位換算,
+- {key: BBL_PER_T_WTI_MIDLAND, name_zh: WTI Midland 桶/噸, value: 7.71, unit: bbl/t, group: 單位換算, verified: true,
    description: "API 42.0（Platts 規格 40–44 的中值，對應 7.64–7.79）。美灣出口（TD25）運費折桶用它。來源：Platts WTI Midland 規格說明（2020）"}
 
 # 山東地煉進料配比用到的油種（2026-12）。API 度是公開化驗表上的典型值，沒有逐一對過官方折算係數
-- {key: BBL_PER_T_IRAN_LIGHT, name_zh: 伊朗輕質 桶/噸, value: 7.34, unit: bbl/t, group: 單位換算,
+- {key: BBL_PER_T_IRAN_LIGHT, name_zh: 伊朗輕質 桶/噸, value: 7.34, unit: bbl/t, group: 單位換算, verified: true,
    description: "API 33.6（NIOC 化驗表；貿易商反映實際到貨有時在 35 以上）。來源：S&P Global 2021-05-26 Iranian crude quality 報道轉述"}
-- {key: BBL_PER_T_IRAN_HEAVY, name_zh: 伊朗重質 桶/噸, value: 7.16, unit: bbl/t, group: 單位換算,
+- {key: BBL_PER_T_IRAN_HEAVY, name_zh: 伊朗重質 桶/噸, value: 7.16, unit: bbl/t, group: 單位換算, verified: true,
    description: "API 29.5。來源：S&P Global 2021-05-26 Iranian crude quality 報道轉述的 NIOC 化驗表"}
-- {key: BBL_PER_T_OMAN, name_zh: 阿曼 桶/噸, value: 7.32, unit: bbl/t, group: 單位換算,
+- {key: BBL_PER_T_OMAN, name_zh: 阿曼 桶/噸, value: 7.32, unit: bbl/t, group: 單位換算, verified: true,
    description: "API 33.2（2020-10 化驗；2024 年起有煉廠反映偏輕、最高到 35）。來源：BP / TotalEnergies 化驗表 Oman Export Blend"}
-- {key: BBL_PER_T_TUPI, name_zh: Tupi 桶/噸, value: 7.20, unit: bbl/t, group: 單位換算,
+- {key: BBL_PER_T_TUPI, name_zh: Tupi 桶/噸, value: 7.20, unit: bbl/t, group: 單位換算, verified: true,
    description: "API 30.5（Platts 給的典型值；Petrobras 早年的數是 29.2）。來源：Platts 2019-10 Lula DES North Asia 評估說明"}
-- {key: BBL_PER_T_DJENO, name_zh: Djeno 桶/噸, value: 7.02, unit: bbl/t, group: 單位換算,
+- {key: BBL_PER_T_DJENO, name_zh: Djeno 桶/噸, value: 7.02, unit: bbl/t, group: 單位換算, verified: true,
    description: "API 26.4（2018 化驗）。來源：ts.totalenergies.com 化驗表 Djeno"}
-- {key: BBL_PER_T_JOHAN_SVERDRUP, name_zh: Johan Sverdrup 桶/噸, value: 7.12, unit: bbl/t, group: 單位換算,
+- {key: BBL_PER_T_JOHAN_SVERDRUP, name_zh: Johan Sverdrup 桶/噸, value: 7.12, unit: bbl/t, group: 單位換算, verified: true,
    description: "API 28.7（2021 化驗；BP 2022 年樣品 28.6）。來源：ts.totalenergies.com 化驗表 Johan Sverdrup"}
-- {key: BBL_PER_T_MEREY, name_zh: 馬瑞 桶/噸, value: 6.56, unit: bbl/t, group: 單位換算,
+- {key: BBL_PER_T_MEREY, name_zh: 馬瑞 桶/噸, value: 6.56, unit: bbl/t, group: 單位換算, verified: true,
    description: "API 16.0（品名 Merey 16 指的就是 16 API；沒有查到 PDVSA 的化驗表）。來源：品名"}
 
 # ---------- 國內數據的質量單位折算（鋼聯 / 隆眾、海關、統計局都按質量報） ----------

@@ -124,5 +124,5 @@ def test_trace_reaches_source_cell(loaded, cfg):
         [("series", "GASOIL_ICE_M1"), ("parameter", "BBL_PER_T_GASOIL"), ("series", "BRENT_M1")]
     leaf = tree["children"][0]
     assert leaf["source_ref"] == "期貨!K5" and leaf["filename"] == "sample.xlsx" and leaf["source_code"] == "demo"
-    assert tree["children"][1]["verified"] is False
+    assert tree["children"][1]["verified"] is True           # 2026-12-21 對過 ICE 合約規格
     assert tree["value"] == pytest.approx(leaf["value"] / 7.45 - tree["children"][2]["value"])

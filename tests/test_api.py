@@ -98,6 +98,8 @@ def test_parameters_api(loaded_client, admin):
     def crack():
         return {i["code"]: i for i in client.get("/api/indicators").json()}["CRK_ICE_GASOIL"]
 
+    # 這個係數在配置裡已經核對過；先改回待核對，看「人在後台改了值就算核對過」
+    assert admin.post("/api/parameters/BBL_PER_T_GASOIL/verify", json={"verified": False}).status_code == 200
     old = crack()
     assert "BBL_PER_T_GASOIL" in old["unverified_parameters"]
     r = admin.post("/api/parameters/BBL_PER_T_GASOIL/versions", json={"value": 7.6, "note": "測試"})

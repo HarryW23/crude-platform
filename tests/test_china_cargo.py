@@ -112,7 +112,7 @@ def test_migration_preserves_existing_tables(settings):
         command.downgrade(cfg, "0031")
         tables = set(inspect(conn).get_table_names()) - {"alembic_version"}
         before = {t: conn.exec_driver_sql(f'SELECT * FROM "{t}"').all() for t in tables}
-    db.migrate(engine)
+        command.upgrade(cfg, "0032")          # 只升這一步：之後的遷移有改數據的（0033 把一批換算係數標成已核對）
     with engine.connect() as conn:
         assert set(inspect(conn).get_table_names()) - tables == {"kpler_cargo", "alembic_version"}
         assert before["series"]
