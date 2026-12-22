@@ -67,7 +67,7 @@ PROVINCES = {
         "Sinochem Xingzhong Aoshan Oil Terminal": "中化興中岙山油碼頭",
         "Cezixiang": "冊子島",
         "Waidiao": "外釣島",
-        "Wanzijiao": "",      # 在舟山（他在 Kpler 裡看的）；中文地名沒查到
+        "Wanzijiao": "萬字礁",      # 在舟山（他在 Kpler 裡看的）；中文名是他 2026-12-22 告訴的
     },
     "廣東": {
         "Petrochina Jieyang Terminal": "中石油揭陽碼頭",

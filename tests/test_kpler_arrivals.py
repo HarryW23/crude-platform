@@ -356,7 +356,7 @@ def test_terminals_show_chinese_names_but_keep_kpler_keys(session, settings):
     _store(session, settings, table(["Rizhao", "Unknown", "Dalian", "Wanzijiao", "Some New Terminal"], daily), name)
     split = next(s for s in arrivals.summary(session)["splits"] if s["split"] == "destination_installation")
     assert [r["key"] for r in split["rows"]] == ["Unknown", "Rizhao", "Dalian", "Wanzijiao", "Some New Terminal"]
-    assert split["labels"] == {"Rizhao": "日照", "Unknown": "碼頭不明", "Dalian": "大連"}
+    assert split["labels"] == {"Rizhao": "日照", "Unknown": "碼頭不明", "Dalian": "大連", "Wanzijiao": "萬字礁"}
     assert split["group_of"]["Rizhao"] == "山東" and split["group_of"]["Wanzijiao"] == "浙江"       # 歸省不受影響
     assert set(split["weekly"][0]["kb"]) == {"Rizhao", "Unknown", "Dalian", "Wanzijiao", "Some New Terminal"}
     # 對照表本身：每個碼頭只歸一個省；中文名不重複（兩個碼頭顯示成同一個名字就分不清了）
