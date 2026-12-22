@@ -43,28 +43,85 @@ SPLIT_ORDER = ("trade_status", "crude_quality", "grade", "origin_country", "dest
                "destination_port")
 # 船貨狀態表的列 → 三類。不認得的列歸「未裝」（寧可少算，不把沒裝船的當成定了的）
 STATUS = {"delivered": "delivered", "in transit": "loaded", "loading": "planned", "scheduled": "planned"}
-# 卸貨碼頭 → 省。Claude 按碼頭名分的（2026-12-15 那份表裡的 41 個）；拿不準的不寫，歸「未分省」
-# 2026-12-18 補的：Xinhaiwan Terminal 在連雲港、Wanzijiao 在舟山（他在 Kpler 裡看的）。
-# 還是拿不準的（歸「未分省」）：Taidi Oil Terminal 是泰地石化，它在溫州、嘉興、連雲港、廈門、黃驊都有碼頭，
-# Kpler 上只寫「多用途進口碼頭」，沒寫在哪
+# 卸貨碼頭 → 省，和頁面上顯示的中文名。英文名是 Kpler 的原名，也是庫裡、接口裡、頁面邏輯裡用的鍵，一律不改；
+# 中文名只在顯示時換上（summary 的 labels），所以改中文名不影響任何數據。空字串 = 還沒有確定的中文名，照原樣顯示英文。
+# 省是 Claude 按碼頭名分的（2026-12-15 那份表裡的 41 個）；拿不準的不寫，歸「未分省」。
+# 中文名（2026-12-22）：港口、煉廠用通行的叫法；Kpler 的名字裡是公司名的照公司名寫（實華、興中、海業、國投、泰地）。
+# 加新碼頭：在它所在的省下面加一行「"Kpler 的英文名": "中文名"」。
 PROVINCES = {
-    "山東": ("Rizhao", "Qingdao Huangdao", "Dongjiakou Oil Terminal", "Yantai", "Dongying", "Shandong Yulong",
-             "Longkou Chemicals", "Qingdao Haiye Oil Terminal", "Laizhou"),
-    "浙江": ("Zhejiang Zhoushan Refinery and Petrochemical", "Ningbo Shihua Crude Oil Terminal", "Beilun Suansha",
-             "Sinochem Xingzhong Aoshan Oil Terminal", "Cezixiang", "Waidiao", "Wanzijiao"),
-    "廣東": ("Petrochina Jieyang Terminal", "Zhanjiang Terminal", "Sinopec Maoming Oil Terminal",
-             "Sinopec Zhanjiang Zhongke Refinery", "Huizhou GPC Terminal", "Huizhou Refinery"),
-    # HAPCO Refinery：華錦阿美（Huajin Aramco），盤錦，2026-12-18 查證（Aramco 公告、首船原油到港的報道）
-    "遼寧": ("Dalian", "Xian Ren Dao", "Jinzhou Port", "Dalian Changxing Oil Terminal", "HAPCO Refinery"),
-    "江蘇": ("Shenghong Refinery and Petrochemical", "Sinochem Lianyungang", "Xinhaiwan Terminal"),
-    "福建": ("Quanzhou Refinery", "FREP Plant", "Gulei"),
-    "海南": ("SDIC Yangpu Terminal", "Sinopec Hainan"),
-    "天津": ("Sinopec Tianjin",),
-    "河北": ("Caofeidian",),
-    "廣西": ("CNPC Qinzhou Refinery",),
+    "山東": {
+        "Rizhao": "日照",
+        "Qingdao Huangdao": "青島黃島",
+        "Dongjiakou Oil Terminal": "董家口油碼頭",
+        "Yantai": "煙台",
+        "Dongying": "東營",
+        "Shandong Yulong": "山東裕龍",
+        "Longkou Chemicals": "龍口化工碼頭",
+        "Qingdao Haiye Oil Terminal": "青島海業油碼頭",
+        "Laizhou": "萊州",
+    },
+    "浙江": {
+        "Zhejiang Zhoushan Refinery and Petrochemical": "浙江石化（舟山）",
+        "Ningbo Shihua Crude Oil Terminal": "寧波實華原油碼頭",
+        "Beilun Suansha": "北侖算山",
+        "Sinochem Xingzhong Aoshan Oil Terminal": "中化興中岙山油碼頭",
+        "Cezixiang": "冊子島",
+        "Waidiao": "外釣島",
+        "Wanzijiao": "",      # 在舟山（他在 Kpler 裡看的）；中文地名沒查到
+    },
+    "廣東": {
+        "Petrochina Jieyang Terminal": "中石油揭陽碼頭",
+        "Zhanjiang Terminal": "湛江港",
+        "Sinopec Maoming Oil Terminal": "中石化茂名油碼頭",
+        "Sinopec Zhanjiang Zhongke Refinery": "中科煉化（湛江）",
+        "Huizhou GPC Terminal": "惠州 GPC 碼頭",      # GPC 沒查到全稱，照字面留着
+        "Huizhou Refinery": "惠州煉廠",
+    },
+    "遼寧": {
+        "Dalian": "大連",
+        "Xian Ren Dao": "仙人島",
+        "Jinzhou Port": "錦州港",
+        "Dalian Changxing Oil Terminal": "大連長興島油碼頭",
+        "HAPCO Refinery": "華錦阿美（盤錦）",      # Huajin Aramco，2026-12-18 查證（Aramco 公告、首船到港的報道）
+    },
+    "江蘇": {
+        "Shenghong Refinery and Petrochemical": "盛虹煉化",
+        "Sinochem Lianyungang": "中化連雲港",
+        "Xinhaiwan Terminal": "新海灣碼頭",      # 在連雲港（他在 Kpler 裡看的）
+    },
+    "福建": {
+        "Quanzhou Refinery": "泉州煉廠",
+        "FREP Plant": "福建聯合石化",
+        "Gulei": "古雷",
+    },
+    "海南": {
+        "SDIC Yangpu Terminal": "國投洋浦碼頭",
+        "Sinopec Hainan": "海南煉化",
+    },
+    "天津": {
+        "Sinopec Tianjin": "天津石化",
+    },
+    "河北": {
+        "Caofeidian": "曹妃甸",
+    },
+    "廣西": {
+        "CNPC Qinzhou Refinery": "中石油欽州煉廠",
+    },
 }
 PROVINCE_OF = {name: province for province, names in PROVINCES.items() for name in names}
 UNKNOWN_PLACE, NO_PROVINCE = "碼頭不明", "未分省"
+# 還分不了省、但知道中文名的：Taidi 是泰地石化（它在溫州、嘉興、連雲港、廈門、黃驊都有碼頭，
+# Kpler 上只寫「多用途進口碼頭」，沒寫在哪）
+TERMINAL_NAMES = {
+    **{name: zh for names in PROVINCES.values() for name, zh in names.items() if zh},
+    "Taidi Oil Terminal": "泰地油碼頭",
+    "Unidentified discharges (adjustment)": "認不出的卸貨（Kpler 的調整項）",
+}
+
+
+def terminal_name(key: str) -> str | None:
+    """卸貨碼頭在頁面上顯示的中文名；沒有的回傳 None（照原樣顯示 Kpler 的英文名）。"""
+    return UNKNOWN_PLACE if key.strip().lower() == "unknown" else TERMINAL_NAMES.get(key)
 STOCK_SERIES = {              # 頁面並排放的周度序列（千桶）
     "china_onshore": "KPLER_ONSHORE_CHINA", "china_capacity": "KPLER_CAPACITY_CHINA",
     "iran_afloat": "KPLER_COW_IRAN", "iran_onshore": "KPLER_ONSHORE_IRAN",
@@ -320,6 +377,9 @@ def _split_summary(session: Session, snapshot: KplerArrivalSnapshot) -> dict:
         # 圖往回畫 13 周，比表（30 天）長：只在更早幾周到過的碼頭也要知道它歸哪個省，不然會被算進「其他」
         out["group_of"] = {key: UNKNOWN_PLACE if key.strip().lower() == "unknown" else PROVINCE_OF.get(key, NO_PROVINCE)
                            for week in out["weekly"] for key in week["kb"]}
+        # 顯示用的中文名：鍵還是 Kpler 的英文名（表、圖、和上次比都按它對），這裡只給出換哪個名字顯示
+        keys = dict.fromkeys([*rows, *(key for week in out["weekly"] for key in week["kb"])])
+        out["labels"] = {key: shown for key in keys if (shown := terminal_name(key))}
     return out
 
 

@@ -104,13 +104,16 @@ const SPLIT_LABEL = { trade_status: "船貨狀態", crude_quality: "品質", gra
 const splitName = (split) => SPLIT_LABEL[split] ?? split;
 
 function mountSplit(panel, s, data) {
+  // 卸貨碼頭顯示中文名（接口給的 labels）。鍵還是 Kpler 的英文名：點選、對省、和上次比都按鍵，這裡只換顯示
+  const zh = s.labels ?? {};
   const label = (key) => s.split === "crude_quality" && QUALITY[key] ? `${QUALITY[key]}<span class="muted"> ${esc(key)}</span>`
-    : s.split === "origin_country" && key === "Unknown" ? '來源不明<span class="muted"> Unknown</span>' : esc(key);
+    : s.split === "origin_country" && key === "Unknown" ? '來源不明<span class="muted"> Unknown</span>'
+    : zh[key] ? `<span title="Kpler 上的名字：${esc(key)}">${esc(zh[key])}</span>` : esc(key);
   const weeks = s.weeks_kb.map((_, i) => i);
   const firm = s.weeks_firm_share ?? [];
   // 圖：每周一根柱，各項分色堆疊。卸貨碼頭那張按省堆（四十個碼頭堆不出東西），點某個碼頭時只看那個碼頭
   const plain = (key) => s.split === "crude_quality" && QUALITY[key] ? QUALITY[key]
-    : s.split === "origin_country" && key === "Unknown" ? "來源不明" : key;
+    : s.split === "origin_country" && key === "Unknown" ? "來源不明" : zh[key] ?? key;
   const groupOf = s.groups ? (s.group_of ?? Object.fromEntries(s.rows.map((r) => [r.key, r.group]))) : null;
   const stacked = (s.weekly ?? []).map((w) => {
     const values = {};

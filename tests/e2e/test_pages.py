@@ -414,11 +414,15 @@ def test_switching_terminals_from_the_legend_keeps_the_terminal_view(servers, br
         panel = page.locator("[data-split]", has=page.locator("details")).first
         panel.locator("[data-chart] svg").wait_for()
         panel.locator("details summary").click()
-        panel.locator("details tr.pick", has_text="Rizhao").click()
+        row = panel.locator('details tr.pick[data-focus="Rizhao"]')          # 鍵是 Kpler 的英文名，顯示的是中文名
+        assert row.locator("td").first.inner_text() == "日照"
+        assert row.locator("td span").first.get_attribute("title") == "Kpler 上的名字：Rizhao"
+        row.click()
         chart = panel.locator("[data-chart]")
         chart.locator('.legend [data-focus="Dalian"]').click()
         chart.locator("svg g rect[fill^='var(--stack-']").first.wait_for()            # 換成 Dalian 之後照樣有柱
-        assert "只看「Dalian」" in panel.locator("[data-chart-note]").inner_text()
+        assert "只看「大連」" in panel.locator("[data-chart-note]").inner_text()
+        assert chart.locator('.legend [data-focus="Dalian"]').inner_text() == "大連"
         assert chart.locator(".legend button", has_text="其他").count() == 0
     finally:
         with urlopen(f"{servers['admin']}/api/imports") as response:

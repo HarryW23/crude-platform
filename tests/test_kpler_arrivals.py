@@ -346,3 +346,21 @@ def test_terminals_added_on_2026_12_18():
     assert arrivals.PROVINCE_OF["Xinhaiwan Terminal"] == "江蘇"
     assert arrivals.PROVINCE_OF["Wanzijiao"] == "浙江"
     assert "Taidi Oil Terminal" not in arrivals.PROVINCE_OF            # 泰地在 4 個省都有碼頭，查不到是哪個
+
+
+def test_terminals_show_chinese_names_but_keep_kpler_keys(session, settings):
+    """卸貨碼頭在頁面上顯示中文名：接口另給一份 labels（英文鍵 → 中文名），表、圖、歸省用的鍵還是 Kpler 的英文名。
+    沒有中文名的（新碼頭、還沒查到的）不在 labels 裡，頁面照原樣顯示英文。"""
+    daily = {i: [2000, 5000, 1000, 300, 200] for i in range(-30, 15)}
+    name = STATUS_NAME.replace("trade status", "destination installation")
+    _store(session, settings, table(["Rizhao", "Unknown", "Dalian", "Wanzijiao", "Some New Terminal"], daily), name)
+    split = next(s for s in arrivals.summary(session)["splits"] if s["split"] == "destination_installation")
+    assert [r["key"] for r in split["rows"]] == ["Unknown", "Rizhao", "Dalian", "Wanzijiao", "Some New Terminal"]
+    assert split["labels"] == {"Rizhao": "日照", "Unknown": "碼頭不明", "Dalian": "大連"}
+    assert split["group_of"]["Rizhao"] == "山東" and split["group_of"]["Wanzijiao"] == "浙江"       # 歸省不受影響
+    assert set(split["weekly"][0]["kb"]) == {"Rizhao", "Unknown", "Dalian", "Wanzijiao", "Some New Terminal"}
+    # 對照表本身：每個碼頭只歸一個省；中文名不重複（兩個碼頭顯示成同一個名字就分不清了）
+    listed = [name for names in arrivals.PROVINCES.values() for name in names]
+    assert len(listed) == len(set(listed)) == len(arrivals.PROVINCE_OF)
+    shown = list(arrivals.TERMINAL_NAMES.values())
+    assert len(shown) == len(set(shown)) and arrivals.UNKNOWN_PLACE not in shown
