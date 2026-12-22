@@ -16,9 +16,9 @@ export async function render(main) {
     ${d.configured ? "" : `<div class="msg warn">還沒有設定金十的 token（在服務器上運行 <span class="mono">crudelab secret set JIN10_TOKEN</span>），日曆不會更新。設好後可以在${adminLink("schedule", "定時任務")}點「同步財經日曆」立即取一次。</div>`}
     <div class="row" style="margin-bottom:12px"><span class="ink2">重要性</span><div class="tabs">${[[0, "全部"], [2, "★★ 以上"], [3, "★★★ 以上"], [4, "★★★★ 以上"]].map(([v, n]) => `<button data-star="${v}" class="${v === state.minStar ? "on" : ""}">${n}</button>`).join("")}</div>
       <span class="muted">時間按${esc(zoneLabel())}顯示</span></div>
-    <div class="panel"><h2>之後四周</h2>${table(upcoming, false)}</div>
-    <div class="panel"><h2>最近一周已公佈</h2>${table(recent, true)}</div>
-    <div class="panel"><h2>月度數據發佈日曆</h2>
+    <div class="panel" data-section="ahead" data-title="之後四周"><h2>之後四周</h2>${table(upcoming, false)}</div>
+    <div class="panel" data-section="recent" data-title="最近一周"><h2>最近一周已公佈</h2>${table(recent, true)}</div>
+    <div class="panel" data-section="releases" data-title="月度發佈日曆"><h2>月度數據發佈日曆</h2>
       <p class="sub">導入的月度數據（海關、統計局、隆眾、OPEC 月報）各自通常哪天發佈、下一期現在算什麼情況。還沒到發佈時間不算問題；過了平時的日子還沒導入才提醒。
       用到這些數據的指標，最新一期缺數時顯示最新的完整月份，另外給一個暫估（缺的數最多沿用 ${rel.max_carry} 期）。
       日子寫在 config/releases.yaml，標「待核對」的是初稿，還沒有對照過實際發佈時間。</p>${releaseTable(rel.rows)}</div>`;

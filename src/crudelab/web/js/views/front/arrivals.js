@@ -39,7 +39,7 @@ export async function render(main) {
       main.innerHTML = `<h2>赴華到港</h2><div id="research"></div><section id="flows">
         <div class="panel"><p class="muted">還沒有導入過 Kpler 的到港表。</p>
         <p class="sub">${HOW}，在${adminLink("import", "數據導入")}頁上傳或放進收件夾。逐步操作見 docs/kpler數據獲取流程.txt 第八節。</p></div>
-        <div class="panel" id="arr-stocks"></div></section>`;
+        <div class="panel" id="arr-stocks" data-section="stocks" data-title="中國庫存和伊朗"></div></section>`;
       mountStocks(main.querySelector("#arr-stocks"), data.stocks);
       research(main, data);
       return;
@@ -52,7 +52,7 @@ export async function render(main) {
         `<button data-zone="${esc(z.zone)}" class="${z.zone === data.zone ? "on" : ""}">${esc(z.zone)}</button>`).join("")}</div>` : ""}
       <div class="panel" id="arr-head"></div>
       ${data.splits.map((s, i) => `<div class="panel" data-split="${i}"></div>`).join("")}
-      <div class="panel" id="arr-stocks"></div></section>`;
+      <div class="panel" id="arr-stocks" data-section="stocks" data-title="中國庫存和伊朗"></div></section>`;
     main.querySelectorAll("[data-zone]").forEach((b) => b.addEventListener("click", () => draw(b.dataset.zone)
       .catch((e) => { main.querySelector("#arr-head").innerHTML = errorBox(e); })));
     mountOverview(main.querySelector("#arr-head"), data.zone, o);

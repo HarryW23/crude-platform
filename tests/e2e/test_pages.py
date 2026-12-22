@@ -527,3 +527,83 @@ def test_board_follows_the_menu_sections(servers, browser):
     assert page.locator("#board .panel[data-section]").count() == 0 and page.locator(".subnav").count() == 0
     page.close()
     assert not errors, errors
+
+
+def test_nav_dropdown_lists_submenus_and_jumps(servers, browser):
+    """鼠標停在標題上，標題欄下面滑出通欄的下拉菜單，列出那一頁的子菜單；橫着移到別的標題只換內容；
+    點子菜單到那一頁的那一塊（已經在那一頁就只滾過去，不重畫）；沒有子菜單的標題、Esc、移開都會關。後台沒有下拉。"""
+    page = browser.new_page(viewport={"width": WIDTH, "height": 900})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(f"{servers['front']}/#spreads")
+    page.wait_for_selector("#board .panel[data-section]")
+    sheet = page.locator(".nav-sheet")
+    assert not sheet.is_visible()
+    page.hover('nav button[data-page="balance"]')
+    page.wait_for_selector(".nav-sheet.open")
+    body = page.locator(".nav-sheet-body.on")
+    assert body.locator(".lead b").inner_text() == "供需平衡"
+    assert body.locator("a strong").all_inner_texts() == [
+        "平衡表", "庫存季節性", "機構預測", "OPEC+ 供應", "非 OPEC 供應", "需求", "庫存", "貿易流"]
+    assert body.locator("a", has_text="庫存").last.locator("small").inner_text() == "美國、OECD、中國港口"
+    assert page.locator('nav button[data-page="balance"]').get_attribute("aria-expanded") == "true"
+    page.hover('nav button[data-page="calendar"]')                               # 橫着移：不關，換內容
+    page.locator(".nav-sheet-body.on .lead b", has_text="財經日曆").wait_for()
+    assert "open" in sheet.get_attribute("class")
+    page.hover('nav button[data-page="chat"]')                                   # 沒有子菜單的標題：關掉
+    page.wait_for_selector(".nav-sheet:not(.open)", state="attached")
+    page.hover('nav button[data-page="balance"]')
+    page.wait_for_selector(".nav-sheet.open")
+    page.locator('.nav-sheet-body.on a[data-sub="stocks"]').click()              # 換頁並落到那一塊
+    page.wait_for_selector('#board .panel[data-section="stocks"]')
+    page.wait_for_function("location.hash === '#balance/stocks'")
+    page.wait_for_function("""() => { const r = document.querySelector('[data-section="stocks"]')
+                                .getBoundingClientRect(); return r.top >= 0 && r.top < 300; }""")
+    assert page.locator("nav button.on").inner_text() == "供需平衡" and "open" not in sheet.get_attribute("class")
+    page.evaluate("document.querySelector('.page').dataset.mark = 'same'")       # 已經在這一頁：只滾過去，不重畫
+    page.hover('nav button[data-page="balance"]')
+    page.wait_for_selector(".nav-sheet.open")
+    page.locator('.nav-sheet-body.on a[data-sub="opec"]').click()
+    page.wait_for_function("location.hash === '#balance/opec'")
+    assert page.evaluate("document.querySelector('.page').dataset.mark") == "same"
+    page.hover('nav button[data-page="refinery"]')
+    page.wait_for_selector(".nav-sheet.open")
+    page.keyboard.press("Escape")                                                # 焦點不在菜單裡時 Esc 不管；移開才關
+    page.mouse.move(600, 700)
+    page.wait_for_selector(".nav-sheet:not(.open)", state="attached")
+    page.locator('nav button[data-page="outlook"]').focus()                      # 鍵盤：↓ 進菜單，Esc 關並回到標題
+    page.keyboard.press("ArrowDown")
+    page.wait_for_selector(".nav-sheet.open")
+    assert page.evaluate("document.activeElement.dataset.sub") == "signals"
+    page.keyboard.press("Escape")
+    page.wait_for_selector(".nav-sheet:not(.open)", state="attached")
+    assert page.evaluate("document.activeElement.dataset.page") == "outlook"
+    page.goto(f"{servers['admin']}/#series")
+    page.wait_for_selector("nav button.on")
+    assert page.locator(".nav-sheet").count() == 0
+    page.close()
+    assert not errors, errors
+
+
+def test_every_submenu_has_a_landing_spot(servers, browser):
+    """config/menu.yaml 裡每個子菜單，在那一頁上都要有落點（data-section 的區塊，或頁面自己的分頁 data-view）：
+    不然下拉菜單裡點了只會換頁、落不到那一塊。"""
+    import json
+    from urllib.request import urlopen
+    with urlopen(f"{servers['front']}/api/menu") as response:
+        menu = json.load(response)
+    page = browser.new_page(viewport={"width": WIDTH, "height": 900})
+    missing = []
+    for item in menu:
+        if not item["sections"]:
+            continue
+        page.goto(f"{servers['front']}/#{item['key']}")
+        page.wait_for_function("(id) => document.querySelector('.page')?.dataset.page === id && "
+                               "!document.querySelector('.page > p.muted:only-child')", arg=item["key"])
+        page.wait_for_selector(".page [data-section], .page [data-view]")
+        for section in item["sections"]:
+            key = section["key"]
+            if not page.locator(f'.page [data-section="{key}"], .page [data-view="{key}"]').count():
+                missing.append(f"{item['title']} › {section['title']}（{key}）")
+    page.close()
+    assert not missing, missing

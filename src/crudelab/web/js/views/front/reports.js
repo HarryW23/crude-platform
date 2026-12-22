@@ -34,9 +34,9 @@ export async function render(main) {
       <select id="proj" aria-label="推演"><option value="">推演：用最新建立的</option>${projections.map((p) => `<option value="${p.id}">推演：${esc(p.name_zh)}</option>`).join("")}</select>
       <button class="btn primary" id="make">生成報告</button><span id="msg"></span></div></div>
     <div class="split" style="grid-template-columns:320px minmax(0,1fr)">
-      <div class="panel noprint"><h2>已生成</h2>${reports.length ? `<table>${reports.map((r) => `<tr class="click ${r.id === state.report ? "sel" : ""}" data-report="${r.id}">
+      <div class="panel noprint" data-section="list" data-title="已生成"><h2>已生成</h2>${reports.length ? `<table>${reports.map((r) => `<tr class="click ${r.id === state.report ? "sel" : ""}" data-report="${r.id}">
         <td>${esc(r.title)}<div class="muted">${time(r.created_at)}${r.has_narrative ? " · 含解讀" : ""}</div></td></tr>`).join("")}</table>` : '<p class="muted">還沒有報告。</p>'}</div>
-      <div id="view"></div></div>`;
+      <div id="view" data-section="view" data-title="報告內容"></div></div>`;
   main.querySelector("#make").addEventListener("click", async () => {
     try {
       const r = await api("/reports", { json: { kind: main.querySelector("#kind").value, projection_id: Number(main.querySelector("#proj").value) || null } });

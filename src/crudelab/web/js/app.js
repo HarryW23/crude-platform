@@ -1,5 +1,6 @@
 // 入口：導覽與頁面切換。前台和後台各有自己的一組頁面（views/front、views/admin），由 <body data-site> 決定載入哪一組。
 import { api } from "./api.js";
+import { mountNavMenu } from "./nav-menu.js";
 import { loadSite, SITE } from "./site.js";
 import { currentZone, errorBox, esc, setZone, ZONES } from "./ui.js";
 
@@ -19,15 +20,27 @@ const nav = document.getElementById("nav");
 // 網址是 #頁面 或 #頁面/子菜單（例如 #balance/stocks）：子菜單是頁面裡標了 data-section 的區塊，或頁面自己的分頁（data-view）。
 function jump(page, sub, smooth = true) {
   const target = page.querySelector(`[data-section="${CSS.escape(sub)}"]`);
-  if (target) target.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
-  else page.querySelector(`[data-view="${CSS.escape(sub)}"]`)?.click();
-  return Boolean(target);
+  if (!target) { page.querySelector(`[data-view="${CSS.escape(sub)}"]`)?.click(); return; }
+  if (target.offsetParent === null) {         // 落點在沒顯示的分頁裡（赴華到港的配套在「到港總量」分頁）：先切到那個分頁
+    page.querySelector(`[data-view="${CSS.escape(target.closest("section[id]")?.id ?? "")}"]`)?.click();
+  }
+  target.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
 }
 
-// 頁面裡有兩個以上的子菜單區塊時，頂上放一排跳轉（跟着滾動停在標題欄下面）。
+// 標題欄下拉菜單裡點了子菜單：已經在那一頁就只滾過去，不重畫；不在就換頁（換完會落到那一塊）
+function goSub(id, sub) {
+  const page = main.querySelector(".page");
+  if (page?.dataset.page === id && !page.querySelector(":scope > .msg.bad")) {
+    history.replaceState(null, "", `#${id}/${sub}`);
+    jump(page, sub);
+  } else if (location.hash === `#${id}/${sub}`) show(`${id}/${sub}`);
+  else location.hash = `#${id}/${sub}`;
+}
+
+// 指標看板的頁面很長：頂上放一排子菜單的跳轉（跟着滾動停在標題欄下面）。別的頁面短，只靠標題欄的下拉菜單。
 function subnav(page, id) {
   const targets = [...page.querySelectorAll("[data-section]")];
-  if (targets.length < 2) return;
+  if (targets.length < 2 || !page.querySelector("#board [data-section]")) return;
   const bar = document.createElement("div");
   bar.className = "subnav noprint";
   bar.setAttribute("role", "navigation");
@@ -175,6 +188,7 @@ setInterval(refreshAlerts, 60000);
 
 window.addEventListener("hashchange", () => { if (ready) show(location.hash.slice(1)); });
 if (ready) show(location.hash.slice(1));
+if (ready && SITE.site === "front") mountNavMenu(nav, goSub).catch(() => { /* 菜單取不到：標題照樣能點，只是沒有下拉 */ });
 
 // 只讀帳號：前台會改東西的控件不顯示。頁面裡標了 data-write 的元素由 CSS 隱藏；
 // 標了 data-write-field 的（表格裡可就地修改的值，例如事件狀態、分支機率）照樣顯示但不能改。

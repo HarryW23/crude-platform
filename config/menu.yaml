@@ -6,7 +6,8 @@
 #   more  收起：點「其餘 N 個」才看到
 #   also  也放在這裡：主位置在別的子菜單（可以在別的頁面），這裡再出現一次，是同一個數
 # block: true 的子菜單是頁面上本來就有的區塊（平衡表、模型、圖），不放指標。
-# hint 是子菜單的一句話說明，給導航的下拉菜單用。
+# hint 是一句話說明（頁面的、子菜單的都有），顯示在標題欄的下拉菜單裡。
+# 子菜單的 key 要對得上頁面裡的落點：標了 data-section="key" 的區塊，或頁面自己的分頁 data-view="key"（瀏覽器測試會逐個查）。
 #
 # 有看板的頁面，那個 module 下每個看得見的指標（煉廠模型、平衡表自己生成的除外）要在 core 或 more 裡出現一次，不多不少。
 # 新加的指標還沒在這裡給位置時，頁面把它排在最後的「未歸類」；倉庫裡的配置有沒有漏放由測試把關（tests/test_menu.py）。
@@ -14,6 +15,7 @@
 pages:
   - key: overview
     title: 總覽
+    hint: 今天先看什麼
     sections:
       - {key: status, title: 今日狀態, hint: 方向信號、數據更新到哪, block: true}
       - {key: margins, title: 煉廠毛利, hint: 各模型最新毛利, block: true}
@@ -21,6 +23,7 @@ pages:
       - {key: spreads, title: 關鍵價差, hint: 最要緊的幾條價差, block: true}
   - key: spreads
     title: 地域價差
+    hint: 哪裡的油貴、哪裡便宜
     module: spread
     sections:
       - {key: curves, title: 期貨曲線, hint: 今天、一周前、一個月前, block: true}
@@ -60,6 +63,7 @@ pages:
         also: [CN_CRUDE_DES_SD_CNY_T, CN_CRUDE_DES_SD_VS_BRENT]
   - key: balance
     title: 供需平衡
+    hint: 供應、需求、庫存、貿易流
     module: balance
     sections:
       - {key: tables, title: 平衡表, hint: 全球、美國、中國，可加情境, block: true}
@@ -122,6 +126,7 @@ pages:
         also: [FRT_TD3C_BBL, OPEC_SPARE_GULF, CN_EXPORTS_PRODUCT]
   - key: arrivals
     title: 赴華到港
+    hint: 往中國的油到了多少、路上多少
     sections:
       - {key: flows, title: 到港總量與結構, hint: 已到、在途、按油種和來源, block: true}
       - {key: cargo, title: 逐筆船貨, hint: 哪條船、什麼油, block: true}
@@ -129,6 +134,7 @@ pages:
       - {key: stocks, title: 中國庫存和伊朗, hint: 岸上庫存、伊朗水上原油, block: true}
   - key: refinery
     title: 煉廠盈利
+    hint: 煉廠賺不賺錢
     module: refinery
     sections:
       - {key: models, title: 毛利模型, hint: 五個煉廠模型的毛利和拆解, block: true}
@@ -176,6 +182,7 @@ pages:
         more: [SPR_ETHYLENE_NAPHTHA, PX_CN_CNY_T]
   - key: positioning
     title: 資金與宏觀
+    hint: 基金站哪邊，美元和利率
     module: positioning
     sections:
       - key: funds
@@ -191,6 +198,7 @@ pages:
         more: [MAC_USD_EUR, MAC_USD_JPY, MAC_CNH_CNY, MAC_GOLD, MAC_UST10Y, MAC_US_2S10S, MAC_US_BREAKEVEN10Y]
   - key: events
     title: 地緣事件
+    hint: 事件和它們對供需的影響
     sections:
       - {key: library, title: 事件庫, hint: 已記的事件和影響, block: true}
       - {key: add, title: 新增事件, hint: 手填或從文字抽取, block: true}
@@ -198,31 +206,37 @@ pages:
       - {key: flash, title: 原油快訊, hint: 金十快訊, block: true}
   - key: calendar
     title: 財經日曆
+    hint: 什麼時候出什麼數
     sections:
       - {key: ahead, title: 之後四周, hint: 要公佈的數據, block: true}
       - {key: recent, title: 最近一周, hint: 已公佈的和意外, block: true}
       - {key: releases, title: 月度發佈日曆, hint: 月報什麼時候出, block: true}
   - key: outlook
     title: 推演
+    hint: 信號給的方向和價格區間
     sections:
       - {key: signals, title: 方向信號, hint: 各信號和綜合分數, block: true}
       - {key: projection, title: 價格推演, hint: 公允價值和分支, block: true}
   - key: journal
     title: 觀點覆盤
+    hint: 自己的判斷準不準
     sections:
       - {key: add, title: 記一筆, hint: 記下判斷和理由, block: true}
       - {key: score, title: 成績, hint: 對了多少, block: true}
       - {key: log, title: 記錄, hint: 全部記錄, block: true}
   - key: backtest
     title: 回測
+    hint: 拿歷史檢驗信號
     sections:
       - {key: new, title: 新的回測, hint: 選時段跑一次, block: true}
       - {key: runs, title: 記錄, hint: 跑過的回測, block: true}
   - key: reports
     title: 報告
+    hint: 日報、周報、月報
     sections:
       - {key: list, title: 已生成, hint: 周報、月報, block: true}
-      - {key: reading, title: 解讀, hint: 大模型的解讀, block: true}
+      - {key: view, title: 報告內容, hint: 數據摘要和大模型的解讀, block: true}
   - key: chat
     title: 問答
+    hint: 用大白話問數據
     sections: []

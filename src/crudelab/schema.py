@@ -1002,6 +1002,7 @@ class MenuSection(Strict):
 class MenuPage(Strict):
     key: str = Field(pattern=r"^[a-z][a-z0-9_]*$", max_length=32)     # 前台頁面的代號（網址 # 後面那一段）
     title: str
+    hint: str = ""                 # 一句話說明，顯示在下拉菜單裡
     module: Module | None = None   # 寫了就是有指標看板的頁面：這個 module 的指標按 sections 排
     sections: list[MenuSection] = []
 

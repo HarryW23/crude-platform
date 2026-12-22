@@ -2,6 +2,7 @@
 // 前台按 config/menu.yaml 的子菜單排（常顯的在外面，其餘收起，主位置在別處的也可以再放一次）；
 // 沒有子菜單時（後台的指標頁、沒寫 menu.yaml 的配置）按指標自己的 group 分組。
 import { api } from "./api.js";
+import { loadMenu } from "./menu.js";
 import { timeChart } from "./timechart.js";
 import { adminLink } from "./site.js";
 import { deltaCell, esc, num, pendingLine, statusTag } from "./ui.js";
@@ -84,8 +85,6 @@ export async function showIndicator(box, summary) {
 }
 
 // 一個前台頁面的看板要用的東西：這個 module 的指標、這一頁的子菜單（menu.yaml）、「也放在這裡」的別處指標。
-let menuCache = null;
-export const loadMenu = () => (menuCache ??= api("/menu").catch((e) => { menuCache = null; throw e; }));
 export async function loadBoard(pageKey, module) {
   const [list, menu] = await Promise.all([api(`/indicators?module=${module}`), loadMenu()]);
   const sections = (menu.find((p) => p.key === pageKey)?.sections ?? []).filter((s) => !s.block);

@@ -73,6 +73,7 @@ def test_menu_api_and_indicators_by_code(client):
     menu = client.get("/api/menu").json()
     assert [p["key"] for p in menu][:3] == ["overview", "spreads", "balance"]
     balance = next(p for p in menu if p["key"] == "balance")
+    assert balance["hint"] == "供應、需求、庫存、貿易流" and all(p["hint"] for p in menu)    # 下拉菜單裡頁面名下的小字
     assert balance["board"] and [s["key"] for s in balance["sections"] if s["block"]] == ["tables", "seasonal"]
     flows = next(s for s in balance["sections"] if s["key"] == "flows")
     assert "HORMUZ_CRUDE_OUT_7D" in flows["core"] and "HORMUZ_CRUDE_OUT_QATAR_30D" in flows["more"]

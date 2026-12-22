@@ -18,7 +18,7 @@ export async function render(main) {
     時間一長，就能看出自己在什麼情況下判斷得準、什麼情況下不準。</p>
 
     <div class="cols">
-      <div class="panel" data-write><h2>記一筆</h2>
+      <div class="panel" data-write data-section="add" data-title="記一筆"><h2>記一筆</h2>
         <div class="row"><span class="ink2">期限</span><div class="tabs">${d.horizons.map((h) => `<button data-h="${h.code}" class="${h.code === state.horizon ? "on" : ""}">${esc(h.name_zh)}</button>`).join("")}</div></div>
         <div class="row" style="margin-top:10px"><span class="ink2">方向</span><div class="tabs">${[[1, "偏多"], [0, "中性"], [-1, "偏空"]].map(([v, n]) => `<button data-dir="${v}" class="${v === state.direction ? "on" : ""}">${n}</button>`).join("")}</div></div>
         <div class="row" style="margin-top:10px">
@@ -30,7 +30,7 @@ export async function render(main) {
           <span class="muted">起點用${esc(d.anchor_name ?? "")}今天（或最近一個交易日）的價格。區間和把握可以不填。</span></div>
         <div id="v-msg"></div></div>
 
-      <div class="panel"><h2>成績</h2>
+      <div class="panel" data-section="score" data-title="成績"><h2>成績</h2>
         ${s.scored ? `<div class="stat">
             <div>方向判對<b>${rate(s.hit)}</b></div>
             <div title="同一批判斷裡，實際上漲的比例：一直看多能對這麼多">一直看多<b>${rate(s.always_up)}</b></div>
@@ -48,7 +48,7 @@ export async function render(main) {
       </div>
     </div>
 
-    <div class="panel"><h2>記錄</h2>${d.views.length ? `<div class="scroll"><table>
+    <div class="panel" data-section="log" data-title="記錄"><h2>記錄</h2>${d.views.length ? `<div class="scroll"><table>
       <tr><th>判斷日</th><th>期限</th><th>方向</th><th class="n">區間</th><th class="n">把握</th><th>理由</th><th class="n">起點</th><th>到期</th><th>結果</th><th></th></tr>
       ${d.views.map((v) => `<tr class="${v.cancelled ? "muted" : ""}"><td class="nw">${v.made_on}</td><td class="nw">${esc(v.horizon_name)}</td>
         <td class="nw"><b>${esc(v.direction_name)}</b>${v.system_direction == null ? "" : `<div class="muted">系統：${{ 1: "偏多", 0: "中性", "-1": "偏空" }[v.system_direction]}</div>`}</td>
