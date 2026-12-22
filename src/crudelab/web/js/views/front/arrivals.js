@@ -19,6 +19,17 @@ const CAVEATS = {
   origin_country: "Unknown 是 Kpler 沒認出裝貨港的，叫「來源不明」，不當成伊朗油：逐日對卸貨碼頭驗過，只有四成上下落在煙台、董家口，其餘散在國營煉廠的碼頭。Panama、Egypt 這類是轉運地。伊朗這塊看下面的伊朗水上原油。",
   destination_installation: "按省是把碼頭加起來的（碼頭歸哪個省是平台按名字分的，分不準的歸「未分省」）。先卸在一個港再轉走的油記在第一個卸貨港，分省的數會因此偏高或偏低。還沒到的船多半還不知道卸哪個碼頭，所以往後幾周主要看「碼頭不明」，分省只看已到的。",
 };
+// 每張拆分表容易看錯的地方：收起來放在說明下面，點開才看到
+const HOWTO = {
+  grade: [
+    "名字後面帶灰字的是泛稱：Kpler 沒認出具體油種，只知道大概來自哪。每一桶都歸在某一行，沒有「未知」這一行。",
+    "ME 只是「中東、油種沒認出」，不能當成伊朗油。",
+    "沙特各檔偏低：有一部分留在 Arab 裡沒分下去。巴西、安哥拉按油田拆成十幾行，單行都小。看一個國家的總量，用「按來源國」那張表。",
+    "還沒到的幾周，船越遠越認不出油種（表頭的「沒認出油種」），不要拿來看油種結構。",
+    "只算海運的原油和凝析油。管道進來的應該不含（沒向 Kpler 核實過），表裡的 ESPO 是裝船的那部分。",
+    "各行按「已到加未來四周」排，不是按歷史 30 天排。",
+  ],
+};
 const TOP = 15;                       // 列多的拆分（油種有九十個）先顯示前這麼多個
 const wan = (kb) => kb == null ? "—" : num(kb / 10, 0);              // 千桶 → 萬桶
 const pct = (v) => v == null ? "—" : num(v * 100, 0) + "%";
@@ -106,9 +117,14 @@ const splitName = (split) => SPLIT_LABEL[split] ?? split;
 function mountSplit(panel, s, data) {
   // 卸貨碼頭顯示中文名（接口給的 labels）。鍵還是 Kpler 的英文名：點選、對省、和上次比都按鍵，這裡只換顯示
   const zh = s.labels ?? {};
+  // 油種表：泛稱（Kpler 沒認出具體油種的）後面跟一句灰字；表頭標出各周沒認出的佔多少
+  const generic = s.generic ?? {}, unknown = s.generic_share;
+  const unknownLine = (v) => unknown && v != null
+    ? `<br><span class="muted" title="Kpler 沒認出具體油種、只貼了泛稱（表裡帶灰字的那幾行）的量佔多少">沒認出油種 ${pct(v)}</span>` : "";
   const label = (key) => s.split === "crude_quality" && QUALITY[key] ? `${QUALITY[key]}<span class="muted"> ${esc(key)}</span>`
     : s.split === "origin_country" && key === "Unknown" ? '來源不明<span class="muted"> Unknown</span>'
-    : zh[key] ? `<span title="Kpler 上的名字：${esc(key)}">${esc(zh[key])}</span>` : esc(key);
+    : zh[key] ? `<span title="Kpler 上的名字：${esc(key)}">${esc(zh[key])}</span>`
+    : generic[key] ? `${esc(key)}<span class="muted"> ${esc(generic[key])}</span>` : esc(key);
   const weeks = s.weeks_kb.map((_, i) => i);
   const firm = s.weeks_firm_share ?? [];
   // 圖：每周一根柱，各項分色堆疊。卸貨碼頭那張按省堆（四十個碼頭堆不出東西），點某個碼頭時只看那個碼頭
@@ -133,8 +149,8 @@ function mountSplit(panel, s, data) {
     ${weeks.map((i) => `<td class="n">${b(wan(r.weeks_kb[i]))}</td>`).join("")}
     <td class="n muted">${wan(r.beyond_kb)}</td>
     ${s.compare ? `<td class="n">${r.change_kb == null ? "" : r.change_kb ? signed(r.change_kb / 10, 0) : '<span class="muted">0</span>'}</td>` : ""}</tr>`; };
-  const headRow = (first) => `<tr><th>${esc(first)}</th><th class="n">歷史 ${s.past_days} 天（萬桶）</th><th class="n">佔比</th>
-    ${weeks.map((i) => `<th class="n">第 ${i + 1} 周${firm[i] != null ? `<br><span class="muted" title="這一周裡已到加已裝船的佔比，取自同一天下載的船貨狀態表">全周已到＋在途 ${pct(firm[i])}</span>` : ""}</th>`).join("")}
+  const headRow = (first) => `<tr><th>${esc(first)}</th><th class="n">歷史 ${s.past_days} 天（萬桶）${unknownLine(unknown?.arrived)}</th><th class="n">佔比</th>
+    ${weeks.map((i) => `<th class="n">第 ${i + 1} 周${firm[i] != null ? `<br><span class="muted" title="這一周裡已到加已裝船的佔比，取自同一天下載的船貨狀態表">全周已到＋在途 ${pct(firm[i])}</span>` : ""}${unknownLine(unknown?.weeks[i])}</th>`).join("")}
     <th class="n">更遠</th>
     ${s.compare ? `<th class="n" title="下載日起頭兩周裡、上次的表也排到的那段日子（${md(s.compare.from)} 至 ${md(s.compare.to)}），現在減上次">頭兩周較上次（萬桶）</th>` : ""}</tr>`;
   const total = row({ label: `合計${s.rows.length > TOP ? `（全部 ${s.rows.length} 個）` : ""}`, arrived_kb: s.arrived_kb, arrived_share: null,
@@ -149,6 +165,7 @@ function mountSplit(panel, s, data) {
     <p class="sub">${esc(CAVEATS[s.split] ?? "")} 按到港日期統計，未核實每筆狀態。歷史為下載日之前 ${s.past_days} 天（日均 ${kbd(s.arrived_kbd)} 千桶/日）；
       還沒到的按到港周分，下載日 ${esc(md(s.as_of))} 起每 7 天一周${firm.some((v) => v != null) ? "，表頭為全周已到加在途的比例，含未裝船的預排量只列在各行總數中" : "；和船貨狀態的表不是同一天下載的，沒法標每周裝船的比例"}。
       下載時間 ${esc(s.downloaded)}。</p>
+    ${HOWTO[s.split] ? `<details class="howto"><summary class="muted">容易看錯的幾處</summary><ul>${HOWTO[s.split].map((t) => `<li>${t}</li>`).join("")}</ul></details>` : ""}
     ${s.compare ? compareLine(s.compare) : ""}
     <div class="tabs" style="margin:10px 0 4px" role="group" aria-label="圖上看什麼">
       <button type="button" data-measure="amount" class="on">到港量</button><button type="button" data-measure="share">佔比</button></div>

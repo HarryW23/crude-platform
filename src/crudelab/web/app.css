@@ -110,6 +110,10 @@ main { max-width: 1840px; margin: 0 auto; padding: 20px 28px 48px; }
 .page:has(> .subnav) .split > .detail { top: 104px; max-height: calc(100vh - 120px); }
 .panel > details > summary { cursor: pointer; padding: 8px 0 2px; }
 .panel > details[open] > summary { margin-bottom: 6px; }
+.panel > details.howto { margin: -8px 0 12px; }
+.panel > details.howto > summary { padding: 0; }
+.panel > details.howto ul { margin: 0; padding-left: 1.3em; color: var(--ink-2); max-width: 86ch; }
+.panel > details.howto li { margin: 2px 0; }
 h2 { font-size: 16px; margin: 0 0 4px; }
 h3 { font-size: 14px; margin: 18px 0 6px; }
 .sub { color: var(--ink-2); margin: 0 0 14px; max-width: 78ch; }

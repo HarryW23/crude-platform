@@ -119,6 +119,26 @@ TERMINAL_NAMES = {
 }
 
 
+# 油種表裡的泛稱：Kpler 沒認出具體油種時貼的標籤，不是一種油。鍵是 Kpler 的原名（不改），值是頁面上跟在名字後面的灰字。
+# 不在這裡的都當具體油種（Kuwait 是科威特出口原油，是具體油種）。
+GENERIC_GRADES = {
+    "ME": "中東，油種沒認出",
+    "Arab": "沙特，哪一檔沒認出",
+    "Crude": "油種沒認出",
+    "Crude/Co": "油種沒認出",
+    "Condensate": "凝析油，哪種沒認出",
+    "Iran": "伊朗，油種沒認出",
+    "Basrah": "伊拉克，哪一檔沒認出",
+    "Syrian": "敘利亞，油種沒認出",
+    "Western Russia Crude": "俄羅斯西部，油種沒認出",
+    "Brazil Crude": "巴西，油種沒認出",
+    "Angola Crude": "安哥拉，油種沒認出",
+    "Congo Crude": "剛果，油種沒認出",
+    "Ecuador Crude": "厄瓜多爾，油種沒認出",
+    "WAF": "西非，油種沒認出",
+}
+
+
 def terminal_name(key: str) -> str | None:
     """卸貨碼頭在頁面上顯示的中文名；沒有的回傳 None（照原樣顯示 Kpler 的英文名）。"""
     return UNKNOWN_PLACE if key.strip().lower() == "unknown" else TERMINAL_NAMES.get(key)
@@ -361,6 +381,13 @@ def _split_summary(session: Session, snapshot: KplerArrivalSnapshot) -> dict:
            "arrived_kbd": total["arrived"] / past_days if past_days else None,
            "weeks_kb": total["weeks"], "near_kb": sum(total["weeks"][:NEAR_DAYS // 7]),
            "beyond_kb": total["beyond"], "compare": compare, "rows": table, "weekly": _weekly(cells, snapshot)}
+    if snapshot.split == "grade":           # 泛稱（沒認出具體油種的）：哪幾行是、各佔多少（還沒到的幾周會高得多）
+        generic = [key for key in rows if key in GENERIC_GRADES]
+        out["generic"] = {key: GENERIC_GRADES[key] for key in generic}
+        out["generic_share"] = {
+            "arrived": share(sum(rows[key]["arrived"] for key in generic), total["arrived"]),
+            "weeks": [share(sum(rows[key]["weeks"][i] for key in generic), whole)
+                      for i, whole in enumerate(total["weeks"])]}
     if snapshot.split == "destination_installation":           # 卸貨碼頭按省加總
         groups: dict[str, dict] = {}
         for key, r in rows.items():
