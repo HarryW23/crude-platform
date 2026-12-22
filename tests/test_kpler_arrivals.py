@@ -364,3 +364,25 @@ def test_terminals_show_chinese_names_but_keep_kpler_keys(session, settings):
     assert len(listed) == len(set(listed)) == len(arrivals.PROVINCE_OF)
     shown = list(arrivals.TERMINAL_NAMES.values())
     assert len(shown) == len(set(shown)) and arrivals.UNKNOWN_PLACE not in shown
+
+
+def test_generic_grade_names_are_marked_and_their_share_is_given(session, settings):
+    """油種表裡 Kpler 的泛稱（ME、Arab 這類，沒對應到具體品種）：接口標出是哪幾行、各自的說明和頁面用的前綴，
+    並給出每一列裡泛稱佔多少（還沒到的幾周會高得多）。鍵還是 Kpler 的原名；具體品種（Arab M）不算；
+    別的拆分表沒有這幾項。"""
+    daily = {**{d: [6000.0, 2000.0, 1000.0, 1000.0] for d in range(-30, 0)},
+             **{d: [1000.0, 3000.0, 0, 0] for d in range(0, 7)}}
+    name = STATUS_NAME.replace("trade status", "grade")
+    _store(session, settings, table(["ESPO", "ME", "Arab", "Arab M"], daily), name)
+    _store(session, settings, QUALITY, QUALITY_NAME)
+    splits = {s["split"]: s for s in arrivals.summary(session)["splits"]}
+    grade = splits["grade"]
+    assert grade["generic"] == {"ME": "中東原油（品種未確認）", "Arab": "沙特原油（等級未確認）"}
+    assert grade["generic_prefix"] == "unspec-"
+    assert {r["key"] for r in grade["rows"]} == {"ESPO", "ME", "Arab", "Arab M"}             # 鍵不加前綴
+    assert grade["generic_share"]["arrived"] == pytest.approx(0.3)
+    assert grade["generic_share"]["weeks"] == [pytest.approx(0.75), None, None, None]        # 沒有量的周給不出佔比
+    assert "generic" not in splits["crude_quality"] and "generic_share" not in splits["crude_quality"]
+    # 對照表本身：每個泛稱都有說明，說明裡都寫明沒確認的是什麼
+    assert all("未確認" in text for text in arrivals.GENERIC_GRADES.values())
+
