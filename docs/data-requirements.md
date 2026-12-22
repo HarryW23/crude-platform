@@ -791,14 +791,14 @@ IEA / OPEC 的供需只用於和 EIA 口徑對照，不影響平衡表本身。O
 | `OPEC_CAPACITY_UAE` | 阿聯酋可持續產能 | kb/d |  |
 | `PROJ_PRICE_PER_STOCK` | 庫存對價格的敏感度 | USD/bbl/mb | 全球庫存每多累積 1 百萬桶，Brent 下跌多少美元/桶。推演按期限算累庫：過剩 1 百萬桶/日持續 30 天 = 累庫 30 百萬桶。 這是推演的核心假設，沒有預設值。推演頁會給出從歷史估計的值和它的可信度，可以在這裡採用，也可以自己填 |
 | `RM_CN_FUEL_SD_P_ESPO` | ESPO（俄羅斯遠東）到岸價（手填） | USD/bbl | 到岸價（不含稅）。口徑選「手填價格」時才用到 |
-| `RM_CN_FUEL_SD_P_IRAN_LIGHT` | 伊朗輕質到岸價（手填） | USD/bbl | 到岸價（不含稅）。口徑選「手填價格」時才用到 |
-| `RM_CN_FUEL_SD_P_IRAN_HEAVY` | 伊朗重質到岸價（手填） | USD/bbl | 到岸價（不含稅）。口徑選「手填價格」時才用到 |
-| `RM_CN_FUEL_SD_P_BLEND` | 馬來西亞混合油／稀釋瀝青到岸價（手填） | USD/bbl | 到岸價（不含稅）。口徑選「手填價格」時才用到 |
 | `RM_CN_FUEL_SD_P_MEREY` | 馬瑞（委內瑞拉）到岸價（手填） | USD/bbl | 到岸價（不含稅）。口徑選「手填價格」時才用到 |
 | `RM_CN_FUEL_SD_P_OMAN` | 阿曼到岸價（手填） | USD/bbl | 到岸價（不含稅）。口徑選「手填價格」時才用到 |
 | `RM_CN_FUEL_SD_P_TUPI` | Tupi（巴西）到岸價（手填） | USD/bbl | 到岸價（不含稅）。口徑選「手填價格」時才用到 |
 | `RM_CN_FUEL_SD_P_DJENO` | Djeno（剛果）到岸價（手填） | USD/bbl | 到岸價（不含稅）。口徑選「手填價格」時才用到 |
 | `RM_CN_FUEL_SD_P_JS` | Johan Sverdrup（挪威）到岸價（手填） | USD/bbl | 到岸價（不含稅）。口徑選「手填價格」時才用到 |
+| `RM_CN_FUEL_SD_P_IRAN_HEAVY` | 其他原料（示例重油）到岸價（手填） | USD/bbl | 到岸價（不含稅）。口徑選「手填價格」時才用到 |
+| `RM_CN_FUEL_SD_P_IRAN_LIGHT` | 其他原料（示例輕油）到岸價（手填） | USD/bbl | 到岸價（不含稅）。口徑選「手填價格」時才用到 |
+| `RM_CN_FUEL_SD_P_BLEND` | 其他原料（示例混油）到岸價（手填） | USD/bbl | 到岸價（不含稅）。口徑選「手填價格」時才用到 |
 | `RM_CN_FUEL_SD_P_OTHER` | 其他原料（手填）到岸價（手填） | USD/bbl | 到岸價（不含稅）。口徑選「手填價格」時才用到 |
 
 其中運費基準費率（`FLAT_*`）來自 Worldscale 協會的年度費率表，需要訂閱，每年 1 月 1 日更新一次，錄入時按年填生效日期。

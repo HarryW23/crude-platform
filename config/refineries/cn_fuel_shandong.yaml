@@ -50,9 +50,6 @@ feedstock:
   - {code: CRUDE, name_zh: 原油（按 Brent 估算）, price: CN_CRUDE_BRENT_CNY_T, share: 1.0, prices: {M3: CN_CRUDE_BRENT_M3_CNY_T}}
   - {code: ESPO, name_zh: ESPO（俄羅斯遠東）, share: 0,
      grade: {mode: 4, assessed_price: ESPO_DES_SD, assessed_diff: ESPO_DES_SD_DIFF, bbl_per_t: BBL_PER_T_ESPO}}
-  - {code: IRAN_LIGHT, name_zh: 伊朗輕質, share: 0, grade: {bbl_per_t: BBL_PER_T_IRAN_LIGHT}}
-  - {code: IRAN_HEAVY, name_zh: 伊朗重質, share: 0, grade: {bbl_per_t: BBL_PER_T_IRAN_HEAVY}}
-  - {code: BLEND, name_zh: 馬來西亞混合油／稀釋瀝青, share: 0, grade: {bbl_per_t: BBL_PER_T_MEREY}}
   - {code: MEREY, name_zh: 馬瑞（委內瑞拉）, share: 0,
      grade: {mode: 3, assessed_price: MEREY_DES_SD_SPOT, bbl_per_t: BBL_PER_T_MEREY}}
   - {code: OMAN, name_zh: 阿曼, share: 0,
@@ -63,6 +60,11 @@ feedstock:
      grade: {mode: 4, assessed_price: DJENO_DES_SD, assessed_diff: DJENO_DES_SD_DIFF, bbl_per_t: BBL_PER_T_DJENO}}
   - {code: JS, name_zh: Johan Sverdrup（挪威）, share: 0,
      grade: {mode: 4, assessed_price: JS_DES_SD, assessed_diff: JS_DES_SD_DIFF, bbl_per_t: BBL_PER_T_JOHAN_SVERDRUP}}
+  # 下面三個是沒有數據商評估的折價油（重質、輕質、混合油各一檔桶噸比），只能手填貼水或價格。
+  # 頁面上只叫「示例重油 / 輕油 / 混油」（2026-12-22 他定的）；代碼沿用原來的，改了會丟掉已經存的配比
+  - {code: IRAN_HEAVY, name_zh: 其他原料（示例重油）, share: 0, grade: {bbl_per_t: BBL_PER_T_IRAN_HEAVY}}
+  - {code: IRAN_LIGHT, name_zh: 其他原料（示例輕油）, share: 0, grade: {bbl_per_t: BBL_PER_T_IRAN_LIGHT}}
+  - {code: BLEND, name_zh: 其他原料（示例混油）, share: 0, grade: {bbl_per_t: BBL_PER_T_MEREY}}
   - {code: OTHER, name_zh: 其他原料（手填）, share: 0, grade: {}}
 products:
   - {code: GASOLINE, name_zh: 汽油,   price: SD_GASOLINE_92, yield: 0.30, consumption_tax: CN_CT_GASOLINE}

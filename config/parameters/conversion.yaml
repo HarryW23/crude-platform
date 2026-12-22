@@ -50,9 +50,9 @@
    description: "API 42.0（Platts 規格 40–44 的中值，對應 7.64–7.79）。美灣出口（TD25）運費折桶用它。來源：Platts WTI Midland 規格說明（2020）"}
 
 # 山東地煉進料配比用到的油種（2026-12）。API 度是公開化驗表上的典型值，沒有逐一對過官方折算係數
-- {key: BBL_PER_T_IRAN_LIGHT, name_zh: 伊朗輕質 桶/噸, value: 7.34, unit: bbl/t, group: 單位換算, verified: true,
+- {key: BBL_PER_T_IRAN_LIGHT, name_zh: 示例輕油 桶/噸, value: 7.34, unit: bbl/t, group: 單位換算, verified: true,
    description: "API 33.6（NIOC 化驗表；貿易商反映實際到貨有時在 35 以上）。來源：S&P Global 2021-05-26 Iranian crude quality 報道轉述"}
-- {key: BBL_PER_T_IRAN_HEAVY, name_zh: 伊朗重質 桶/噸, value: 7.16, unit: bbl/t, group: 單位換算, verified: true,
+- {key: BBL_PER_T_IRAN_HEAVY, name_zh: 示例重油 桶/噸, value: 7.16, unit: bbl/t, group: 單位換算, verified: true,
    description: "API 29.5。來源：S&P Global 2021-05-26 Iranian crude quality 報道轉述的 NIOC 化驗表"}
 - {key: BBL_PER_T_OMAN, name_zh: 阿曼 桶/噸, value: 7.32, unit: bbl/t, group: 單位換算, verified: true,
    description: "API 33.2（2020-10 化驗；2024 年起有煉廠反映偏輕、最高到 35）。來源：BP / TotalEnergies 化驗表 Oman Export Blend"}
