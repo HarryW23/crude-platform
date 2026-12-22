@@ -15,16 +15,16 @@ const QUALITY = {
 // 每種拆分旁邊要寫明的毛病（2026-12-15 逐份核對過的）
 const CAVEATS = {
   crude_quality: "照 Kpler 的原樣。三個毛病：輕質含硫有一半以上是 Kpler 用「ME」「Arab」這種泛稱歸進去的；還沒到的船未知品質比已到的多很多；2026 年 10 月 Kpler 改過歸類（原來的未知有一大塊改記輕質含硫），跨 10 月比佔比會錯。",
-  grade: "按 Kpler 的品種分類原樣列出。帶「未細分」前綴的是泛稱，不是具體品種，其貨量不分攤到其他品種。",
+  grade: "按 Kpler 的品種分類原樣列出。帶 unspec- 前綴的是泛稱，不是具體品種，其貨量不分攤到其他品種。",
   origin_country: "Unknown 是 Kpler 沒認出裝貨港的，叫「來源不明」，不當成伊朗油：逐日對卸貨碼頭驗過，只有四成上下落在煙台、董家口，其餘散在國營煉廠的碼頭。Panama、Egypt 這類是轉運地。伊朗這塊看下面的伊朗水上原油。",
   destination_installation: "按省是把碼頭加起來的（碼頭歸哪個省是平台按名字分的，分不準的歸「未分省」）。先卸在一個港再轉走的油記在第一個卸貨港，分省的數會因此偏高或偏低。還沒到的船多半還不知道卸哪個碼頭，所以往後幾周主要看「碼頭不明」，分省只看已到的。",
 };
 // 每張拆分表的注意事項：收起來放在說明下面，點開才看到
 const HOWTO = {
   grade: [
-    "帶「未細分」前綴的行是 Kpler 的泛稱：貨物未對應到具體品種，只按來源地區或國別歸類。全部貨量都已歸入某一行，表內不另設「未知」行。",
-    "「未細分 · ME」是品種未確認的中東原油，不等同於伊朗原油。",
-    "沙特各等級的數字偏低：部分貨量留在「未細分 · Arab」，未分到具體等級。巴西、安哥拉按油田細分為十餘行，單行數量小。比較國別總量請用「按來源國」表。",
+    "帶 unspec- 前綴的行是 Kpler 的泛稱：貨物未對應到具體品種，只按來源地區或國別歸類。全部貨量都已歸入某一行，表內不另設「未知」行。",
+    "unspec-ME 是品種未確認的中東原油，不等同於伊朗原油。",
+    "沙特各等級的數字偏低：部分貨量留在 unspec-Arab，未分到具體等級。巴西、安哥拉按油田細分為十餘行，單行數量小。比較國別總量請用「按來源國」表。",
     "尚未到港的各周，船期越遠品種確認率越低（見表頭「品種未確認佔比」），不宜據此判斷品種結構。",
     "統計範圍是海運原油和凝析油。管道進口應不包括在內（未向 Kpler 核實），表內 ESPO 只是海運裝船部分。",
     "各行按「已到港加未來四周」的合計排序，不是按歷史 30 天排序。",
@@ -117,15 +117,15 @@ const splitName = (split) => SPLIT_LABEL[split] ?? split;
 function mountSplit(panel, s, data) {
   // 卸貨碼頭顯示中文名（接口給的 labels）。鍵還是 Kpler 的英文名：點選、對省、和上次比都按鍵，這裡只換顯示
   const zh = s.labels ?? {};
-  // 油種表：泛稱（Kpler 沒對應到具體品種的）前面加「未細分」、後面跟一句灰字；表頭標出各周品種未確認的佔多少
+  // 油種表：泛稱（Kpler 沒對應到具體品種的）前面加 unspec-、後面跟一句灰字；表頭標出各周品種未確認的佔多少
   const generic = s.generic ?? {}, unknown = s.generic_share;
-  const tagged = (key) => `${s.generic_prefix} · ${key}`;
+  const tagged = (key) => `${s.generic_prefix}${key}`;
   const unknownLine = (v) => unknown && v != null
-    ? `<br><span class="muted" title="Kpler 未對應到具體品種、只按泛稱歸類的貨量佔這一列合計的比例（表內帶「未細分」前綴的各行）">品種未確認佔比 ${pct(v)}</span>` : "";
-  const label = (key) => s.split === "crude_quality" && QUALITY[key] ? `${QUALITY[key]}<span class="muted"> ${esc(key)}</span>`
-    : s.split === "origin_country" && key === "Unknown" ? '來源不明<span class="muted"> Unknown</span>'
+    ? `<br><span class="muted" title="Kpler 未對應到具體品種、只按泛稱歸類的貨量佔這一列合計的比例（表內帶 unspec- 前綴的各行）">品種未確認佔比 ${pct(v)}</span>` : "";
+  const label = (key) => s.split === "crude_quality" && QUALITY[key] ? `${QUALITY[key]}<span class="muted gloss">${esc(key)}</span>`
+    : s.split === "origin_country" && key === "Unknown" ? '來源不明<span class="muted gloss">Unknown</span>'
     : zh[key] ? `<span title="Kpler 上的名字：${esc(key)}">${esc(zh[key])}</span>`
-    : generic[key] ? `${esc(tagged(key))}<span class="muted"> ${esc(generic[key])}</span>` : esc(key);
+    : generic[key] ? `${esc(tagged(key))}<span class="muted gloss">${esc(generic[key])}</span>` : esc(key);
   const weeks = s.weeks_kb.map((_, i) => i);
   const firm = s.weeks_firm_share ?? [];
   // 圖：每周一根柱，各項分色堆疊。卸貨碼頭那張按省堆（四十個碼頭堆不出東西），點某個碼頭時只看那個碼頭

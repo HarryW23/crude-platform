@@ -138,6 +138,7 @@ tr.click:hover, tr.sel { background: var(--soft); }
 tr.total td { font-weight: 600; border-top: 1px solid var(--axis); }
 code, .mono { font-family: var(--mono); font-size: 12.5px; }
 .muted { color: var(--muted); }
+.gloss { font-size: 12px; margin-left: 6px; }      /* 表裡跟在名字後面的說明：比名字小一號 */
 .ink2 { color: var(--ink-2); }
 .tag { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 12px; background: var(--soft);
   color: var(--ink-2); white-space: nowrap; }

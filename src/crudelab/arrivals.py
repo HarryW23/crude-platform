@@ -137,7 +137,7 @@ GENERIC_GRADES = {
     "Crude": "原油（品種未確認）",
     "Crude/Co": "原油或凝析油（品種未確認）",
 }
-GENERIC_PREFIX = "未細分"    # 頁面上加在泛稱前面（未細分 · ME），表和圖例都用
+GENERIC_PREFIX = "unspec-"   # 頁面上加在泛稱前面（unspec-ME），表和圖例都用
 
 
 def terminal_name(key: str) -> str | None:

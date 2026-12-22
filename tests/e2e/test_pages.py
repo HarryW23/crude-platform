@@ -494,6 +494,55 @@ def test_other_is_hidden_when_it_is_most_of_the_chart(servers, browser, tmp_path
     assert not errors, errors
 
 
+def test_generic_grades_are_tagged_on_the_grade_table(servers, browser, tmp_path):
+    """油種表：Kpler 的泛稱（ME、Arab）前面加 unspec-、後面跟說明，圖例也加前綴；表頭標出每列品種未確認的佔比；
+    注意事項默認收起，點開才看到。具體品種（ESPO）照原樣；點選還是按 Kpler 的原名。"""
+    import json
+    import sys
+    from urllib.request import Request, urlopen
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from test_kpler_arrivals import STATUS_NAME, table
+    daily = {**{d: [6000.0, 2000.0, 1000.0, 1000.0] for d in range(-30, 0)},
+             **{d: [1000.0, 3000.0, 0, 0] for d in range(0, 7)}}
+    path = tmp_path / STATUS_NAME.replace("trade status", "grade")
+    path.write_bytes(table(["ESPO", "ME", "Arab", "Arab M"], daily))
+    page = browser.new_page(viewport={"width": WIDTH, "height": 900})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(f"{servers['admin']}/#import")
+    page.wait_for_selector("#file")
+    page.set_input_files("#file", str(path))
+    page.click("#go")
+    page.click("#commit")
+    page.wait_for_selector(".msg.ok")
+    try:
+        page.goto(f"{servers['front']}/#arrivals")
+        page.click('[data-view="flows"]')
+        panel = page.locator("[data-split]", has=page.locator("h2", has_text="按油種"))
+        panel.locator("[data-chart] svg").wait_for()
+        cells = [t.split("\n")[0] for t in panel.locator("table tr.pick td:first-child").all_inner_texts()]
+        assert "unspec-ME中東原油（品種未確認）" in [c.replace(" ", "") for c in cells]
+        assert "unspec-Arab沙特原油（等級未確認）" in [c.replace(" ", "") for c in cells]
+        assert "ESPO" in cells and "Arab M" in cells                                   # 具體品種不加
+        assert panel.locator("table tr.pick[data-focus='ME']").count() == 1            # 點選的鍵沒變
+        legend = panel.locator("[data-chart] .legend").inner_text()
+        assert "unspec-ME" in legend and "unspec-Arab" in legend
+        head = panel.locator("table tr").first.inner_text()
+        assert "品種未確認佔比 30%" in head and "品種未確認佔比 75%" in head
+        notes = panel.locator("details.howto")
+        assert notes.get_attribute("open") is None and notes.locator("li").count() == 6
+        assert not notes.locator("li").first.is_visible()
+        notes.locator("summary").click()
+        assert notes.locator("li").first.is_visible()
+    finally:
+        with urlopen(f"{servers['admin']}/api/imports") as response:
+            mine = [b["id"] for b in json.load(response) if b["filename"] == path.name and b["status"] != "reverted"]
+        for batch in mine:
+            urlopen(Request(f"{servers['admin']}/api/imports/{batch}/revert", method="POST")).close()
+        page.close()
+    assert not errors, errors
+
+
 def test_board_follows_the_menu_sections(servers, browser):
     """指標頁按 config/menu.yaml 的子菜單排：常顯的在外面，其餘收起，主位置在別處的再放一次並標出來；
     頁面頂上有子菜單的跳轉，網址 #頁面/子菜單 直接到那一塊。後台的指標頁沒有子菜單，照舊按 group 分組。"""
