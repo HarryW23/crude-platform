@@ -123,9 +123,10 @@ def test_parameter_changed_in_admin_is_seen_by_front(cluster):
 
 
 def test_config_change_is_picked_up_by_both_processes(cluster):
-    path = cluster["config"] / "parameters" / "conversion.yaml"
-    path.write_text(path.read_text(encoding="utf-8").replace("name_zh: ESPO 桶/噸", "name_zh: ESPO 桶每噸"),
-                    encoding="utf-8")
+    path = cluster["config"] / "parameters" / "crude_grades.yaml"               # 分油種的桶/噸在這個文件
+    text = path.read_text(encoding="utf-8")
+    assert 'name_zh: "ESPO 桶/噸"' in text
+    path.write_text(text.replace('name_zh: "ESPO 桶/噸"', 'name_zh: "ESPO 桶每噸"'), encoding="utf-8")
     for name in ("front", "admin"):
         client = login(cluster["urls"][name])
         eventually(lambda c=client: any(p["name_zh"] == "ESPO 桶每噸" for p in c.get("/api/parameters").json()),

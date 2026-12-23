@@ -20,10 +20,10 @@ def state(tmp_path, settings, monkeypatch):
 
 
 def rename_espo(state, name):
-    path = state.settings.config_dir / "parameters" / "conversion.yaml"
-    text = path.read_text(encoding="utf-8")
-    path.write_text(text.replace(f"name_zh: {state.cfg.parameters['BBL_PER_T_ESPO'].name_zh}", f"name_zh: {name}"),
-                    encoding="utf-8")
+    path = state.settings.config_dir / "parameters" / "crude_grades.yaml"       # 分油種的桶/噸在這個文件
+    text, old = path.read_text(encoding="utf-8"), f'name_zh: "{state.cfg.parameters["BBL_PER_T_ESPO"].name_zh}"'
+    assert old in text
+    path.write_text(text.replace(old, f'name_zh: "{name}"'), encoding="utf-8")
 
 
 def conflict(times, real):

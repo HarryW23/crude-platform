@@ -161,6 +161,61 @@ GENERIC_GRADES = {
 GENERIC_PREFIX = "unspec-"   # 頁面上加在泛稱前面（unspec-ME），表和圖例都用
 
 
+# Kpler 的油種名 → 它的桶/噸參數（config/parameters/crude_grades.yaml 裡 BBL_PER_T_ 後面那一段）。
+# 兩年的到港表裡出現過的 174 個名字都在這裡（2026-12-23）；幾個名字指同一種油的用同一個參數
+# （CPC Kazakhstan / CPC Russia、Pacific Dilbit / TMX）；泛稱（GENERIC_GRADES）用推算的 UNSPEC_ 參數。
+# 以後新出現、這裡沒有的名字用通用的 BBL_PER_T_CRUDE（bbl_per_t_key）。
+GRADE_BBL_PER_T = {
+    "ESPO": "ESPO", "Arab M": "ARAB_MEDIUM", "Arab Lt.": "ARAB_LIGHT", "Bonny Lt.": "BONNY_LIGHT",
+    "Midland": "WTI_MIDLAND", "Oman": "OMAN", "Tupi": "TUPI", "Djeno": "DJENO", "Johan Sverdrup": "JOHAN_SVERDRUP",
+    "Merey": "MEREY", "Basrah Med.": "BASRAH_MEDIUM", "Basrah Hy.": "BASRAH_HEAVY", "Basrah Lt.": "BASRAH_LIGHT",
+    "Qaiyarah": "QAIYARAH", "Arab Hy.": "ARAB_HEAVY", "Arab XLt.": "ARAB_EXTRA_LIGHT", "Khafji": "KHAFJI",
+    "Kuwait": "KUWAIT", "Kuwait SLt.": "KUWAIT_SUPER_LIGHT", "Zakum": "UPPER_ZAKUM", "Murban": "MURBAN", "Das": "DAS",
+    "Umm Lulu": "UMM_LULU", "Fateh": "DUBAI", "Shaheen": "AL_SHAHEEN", "Qatar Mar.": "QATAR_MARINE",
+    "Qatar Land": "QATAR_LAND", "Rayyan": "AL_RAYYAN", "DSW": "DSW", "Khuff Co.": "KHUFF_CONDENSATE",
+    "Soroosh": "SOROOSH", "Sirri": "SIRRI", "Lavan": "LAVAN", "South Pars Co.": "SOUTH_PARS_CONDENSATE",
+    "Iran Co.": "SOUTH_PARS_CONDENSATE", "Rmeilan": "RMEILAN", "Ras Gharib": "RAS_GHARIB", "Zeit Bay": "ZEIT_BAY",
+    "Urals": "URALS", "Sokol": "SOKOL", "Sak Bl.": "SAKHALIN_BLEND", "ARCO": "ARCO", "Varandey": "VARANDEY",
+    "Novy Port": "NOVY_PORT", "SBL": "SIBERIAN_LIGHT", "SGC": "SGC", "Kaliningrad": "KALININGRAD",
+    "CPC Kazakhstan": "CPC", "CPC Russia": "CPC", "Mars": "MARS", "WTI": "WTI", "US Light Sweet": "WTI_MIDLAND",
+    "ANS": "ANS", "Maya": "MAYA", "Zapoteco": "ZAPOTECO", "Pacific Dilbit": "PACIFIC_DILBIT", "TMX": "PACIFIC_DILBIT",
+    "Pacific Cold Lake": "COLD_LAKE", "Access western blend": "ACCESS_WESTERN_BLEND", "Synthetic": "SYNTHETIC",
+    "Buzios": "BUZIOS", "Mero": "MERO", "Atapu": "ATAPU", "Sururu": "SURURU", "Sepia": "SEPIA",
+    "Sapinhoa": "SAPINHOA", "Lapa": "LAPA", "Iracema": "IRACEMA", "Albacora Leste": "ALBACORA_LESTE",
+    "Bacalhau": "BACALHAU", "Frade": "FRADE", "Marlim": "MARLIM", "Tartaruga": "TARTARUGA_VERDE",
+    "Roncador": "RONCADOR", "Peregrino": "PEREGRINO", "Bauna": "BAUNA", "Itapu": "ITAPU", "Pargo": "PARGO",
+    "Castilla": "CASTILLA", "Apiay": "APIAY", "Napo": "NAPO", "Oriente": "ORIENTE", "Boscan": "BOSCAN",
+    "Bachaquero": "BACHAQUERO", "Medanito": "MEDANITO", "Escalante": "ESCALANTE", "Liza": "LIZA",
+    "Payara Gold": "PAYARA_GOLD", "Unity Gold": "UNITY_GOLD", "Golden Arrowhead": "GOLDEN_ARROWHEAD",
+    "Dalia": "DALIA", "Hungo": "HUNGO", "Sangos": "SANGOS", "Pazflor": "PAZFLOR", "Kissanje": "KISSANJE",
+    "Plutonio": "PLUTONIO", "Gindungo": "GINDUNGO", "Mostarda": "MOSTARDA", "Mondo": "MONDO", "Nemba": "NEMBA",
+    "Olombendo": "OLOMBENDO", "Saxi": "SAXI", "Girassol": "GIRASSOL", "Clov": "CLOV", "Cabinda": "CABINDA",
+    "Saturno": "SATURNO", "Agogo": "AGOGO", "Nkossa": "NKOSSA", "Mandji": "MANDJI", "Rabi Lt.": "RABI_LIGHT",
+    "Rabi Lt/Mandji Crude": "RABI_MANDJI", "Dussafu": "DUSSAFU", "Doba Blend": "DOBA", "Lokele": "LOKELE",
+    "Kole": "KOLE", "Ceiba": "CEIBA", "Zafiro": "ZAFIRO", "Coco": "COCO", "Meleck": "MELECK", "Bravo": "BRAVO",
+    "Mares": "MARES", "Qua Iboe": "QUA_IBOE", "Akpo": "AKPO", "Usan": "USAN", "Agbami": "AGBAMI", "Egina": "EGINA",
+    "Jubilee": "JUBILEE", "TEN Blend": "TEN_BLEND", "Sangomar": "SANGOMAR", "Dar": "DAR_BLEND", "Nile": "NILE_BLEND",
+    "Sarir/Mesla": "SARIR_MESLA", "Es Sider": "ES_SIDER", "Amna": "AMNA", "Attifel": "ABU_ATTIFEL",
+    "Sirtica": "SIRTICA", "Algeria Co.": "ALGERIAN_CONDENSATE", "NW Shelf Co.": "NWS_CONDENSATE",
+    "Wheatstone Co.": "WHEATSTONE_CONDENSATE", "Cossack": "COSSACK", "Gippsland": "GIPPSLAND", "Kutubu Bl.": "KUTUBU",
+    "Seria Lt.": "SERIA_LIGHT", "Kimanis": "KIMANIS", "Bunga Kekwa": "BUNGA_KEKWA", "Belida": "BELIDA",
+    "Minas": "MINAS", "Seram": "SERAM", "Senoro Co.": "SENORO_CONDENSATE", "Rong Doi Co.": "RONG_DOI_CONDENSATE",
+    "Pohokura Co.": "POHOKURA_CONDENSATE", "Forties": "FORTIES", "Mariner Blend": "MARINER_BLEND", "Gudrun": "GUDRUN",
+    "Asgaard": "ASGARD", "ME": "UNSPEC_ME", "Arab": "UNSPEC_ARAB", "Basrah": "UNSPEC_BASRAH", "Iran": "UNSPEC_IRAN",
+    "Syrian": "UNSPEC_SYRIAN", "WAF": "UNSPEC_WAF", "Angola Crude": "UNSPEC_ANGOLA", "Congo Crude": "UNSPEC_CONGO",
+    "Brazil Crude": "UNSPEC_BRAZIL", "Ecuador Crude": "UNSPEC_ECUADOR",
+    "Western Russia Crude": "UNSPEC_WESTERN_RUSSIA", "Condensate": "UNSPEC_CONDENSATE", "EOPL": "UNSPEC_EOPL",
+    "EOPL Heavy": "UNSPEC_EOPL_HEAVY", "Venezuela Crude": "UNSPEC_VENEZUELA", "Kuwait Crude": "UNSPEC_KUWAIT",
+    "APAC": "UNSPEC_APAC", "S. Amer": "UNSPEC_S_AMER", "Crude": "UNSPEC_CRUDE", "Crude/Co": "UNSPEC_CRUDE",
+    "Unidentified discharges (adjustment)": "UNSPEC_CRUDE",
+}
+
+
+def bbl_per_t_key(grade: str) -> str:
+    """這個油種（Kpler 的名字）折噸用哪個參數。沒有單獨係數的用通用的。"""
+    return f"BBL_PER_T_{GRADE_BBL_PER_T[grade]}" if grade in GRADE_BBL_PER_T else "BBL_PER_T_CRUDE"
+
+
 def terminal_name(key: str) -> str | None:
     """卸貨碼頭在頁面上顯示的中文名；沒有的回傳 None（照原樣顯示 Kpler 的英文名）。"""
     return UNKNOWN_PLACE if key.strip().lower() == "unknown" else TERMINAL_NAMES.get(key)

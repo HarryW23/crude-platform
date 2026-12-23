@@ -1,0 +1,360 @@
+# 分油種的桶/噸。由 API 度算：比重 SG = 141.5 / (API + 131.5)；桶/噸 = 1000 / (SG × 158.987)（每桶 158.987 升）。
+# 「API x」寫在 description 開頭，測試（tests/test_crude_conversion.py）按上式核對數值，改 API 時兩邊要一起改。
+# API 度是公開化驗表、官方規格上的典型值，實際每船隨批次浮動（±1 API ≈ ±0.03 桶/噸）。噸是公噸。
+# verified: true  = 查到了公開的出處（寫在 description 的「來源」裡）；
+# 不寫 verified   = 推算的或只有間接出處，待核對。帶 UNSPEC_ 的是 Kpler 到港表裡的泛稱（頁面上的 unspec-），
+#                   按同一地區 / 國家有名字的油種的兩年到港量加權推算。
+# Kpler 的油種名 → 這裡的參數：src/crudelab/arrivals.py 的 GRADE_BBL_PER_T。字段說明見 conversion.yaml。
+
+- {key: BBL_PER_T_ESPO, name_zh: "ESPO 桶/噸", value: 7.39, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 34.8（密度約 0.851；公開化驗多在 34–36 之間）。來源：en.wikipedia.org/wiki/List_of_crude_oil_products。Kpler 到港表裡的名字：ESPO"}
+- {key: BBL_PER_T_ARAB_MEDIUM, name_zh: "沙特中質 桶/噸", value: 7.19, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 30.2（MEES 給的範圍 29–32，對應 7.12–7.31）。來源：en.wikipedia.org/wiki/List_of_crude_oil_products。Kpler 到港表裡的名字：Arab M"}
+- {key: BBL_PER_T_ARAB_LIGHT, name_zh: "沙特輕質 桶/噸", value: 7.31, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 32.9（中東→中國 VLCC（TD3C）運費折桶用它代表中東出口原油；Platts 的圖表是 32.8）。來源：Oxford Institute for Energy Studies, OEF 128（2021）。Kpler 到港表裡的名字：Arab Lt."}
+- {key: BBL_PER_T_BONNY_LIGHT, name_zh: "邦尼輕質 桶/噸", value: 7.40, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 35（TotalEnergies 2020 化驗：34.9 API、15°C 密度 850.0。西非航線（TD15、TD20）運費折桶用它）。來源：trading.totalenergies.com 化驗表 BONNY-LIGHT.pdf。Kpler 到港表裡的名字：Bonny Lt."}
+- {key: BBL_PER_T_WTI_MIDLAND, name_zh: "WTI Midland 桶/噸", value: 7.71, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 42（Platts 規格 40–44 的中值，對應 7.64–7.79。美灣出口（TD25）運費折桶用它；休斯頓（MEH）交貨的 WTI 也是它）。來源：Platts WTI Midland 規格說明（2020）。Kpler 到港表裡的名字：Midland、US Light Sweet"}
+- {key: BBL_PER_T_OMAN, name_zh: "阿曼 桶/噸", value: 7.32, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 33.2（2020-10 化驗；2024 年起有煉廠反映偏輕、最高到 35）。來源：BP / TotalEnergies 化驗表 Oman Export Blend。Kpler 到港表裡的名字：Oman"}
+- {key: BBL_PER_T_TUPI, name_zh: "Tupi 桶/噸", value: 7.20, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 30.5（Platts 給的典型值；Petrobras 早年的數是 29.2）。來源：Platts 2019-10 Lula DES North Asia 評估說明。Kpler 到港表裡的名字：Tupi"}
+- {key: BBL_PER_T_DJENO, name_zh: "Djeno 桶/噸", value: 7.02, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 26.4（2018 化驗）。來源：ts.totalenergies.com 化驗表 Djeno。Kpler 到港表裡的名字：Djeno"}
+- {key: BBL_PER_T_JOHAN_SVERDRUP, name_zh: "Johan Sverdrup 桶/噸", value: 7.12, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 28.7（2021 化驗；BP 2022 年樣品 28.6）。來源：ts.totalenergies.com 化驗表 Johan Sverdrup。Kpler 到港表裡的名字：Johan Sverdrup"}
+- {key: BBL_PER_T_MEREY, name_zh: "馬瑞 桶/噸", value: 6.56, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 16（品名 Merey 16 指的就是 16 API；沒有查到 PDVSA 的化驗表）。來源：品名。Kpler 到港表裡的名字：Merey"}
+- {key: BBL_PER_T_BASRAH_MEDIUM, name_zh: "巴士拉中質 桶/噸", value: 7.10, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 28.2（SOMO 2020-11 的通知是 27.9，合同標準 29）。來源：BP 化驗表（2024-02-24 樣品，硫 3.54%）。Kpler 到港表裡的名字：Basrah Med."}
+- {key: BBL_PER_T_BASRAH_HEAVY, name_zh: "巴士拉重質 桶/噸", value: 6.91, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 24（BP 2015 化驗 23.7）。來源：ExxonMobil 原油頁 Basrah Heavy；SOMO 2020 規格。Kpler 到港表裡的名字：Basrah Hy."}
+- {key: BBL_PER_T_BASRAH_LIGHT, name_zh: "巴士拉輕質 桶/噸", value: 7.24, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 31.4（待核對：2021 年以前的老 Basrah Light 實測約 29.9（Platts 2017），合同標準 33–34，口徑不一）。來源：SOMO 2020-11 對新的 Basrah Light 的規格（轉述）。Kpler 到港表裡的名字：Basrah Lt."}
+- {key: BBL_PER_T_QAIYARAH, name_zh: "蓋亞拉（Qaiyarah） 桶/噸", value: 6.54, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 15.6。來源：Argus 2024 轉述 SOMO 2023 年招標規格（硫約 6.3%）。Kpler 到港表裡的名字：Qaiyarah"}
+- {key: BBL_PER_T_ARAB_HEAVY, name_zh: "沙特重質 桶/噸", value: 7.08, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 27.7（沙特阿美只給等級範圍（低於 29））。來源：Platts 原油圖表；en.wikipedia.org/wiki/List_of_crude_oil_products。Kpler 到港表裡的名字：Arab Hy."}
+- {key: BBL_PER_T_ARAB_EXTRA_LIGHT, name_zh: "沙特超輕 桶/噸", value: 7.60, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 39.4（沙特阿美給的等級範圍 36–40）。來源：en.wikipedia.org/wiki/List_of_crude_oil_products。Kpler 到港表裡的名字：Arab XLt."}
+- {key: BBL_PER_T_KHAFJI, name_zh: "海夫吉（Khafji） 桶/噸", value: 7.11, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 28.5。來源：Platts 2020-10 Khafji 官價說明（轉述公開化驗，硫 2.85%）。Kpler 到港表裡的名字：Khafji"}
+- {key: BBL_PER_T_KUWAIT, name_zh: "科威特出口原油 桶/噸", value: 7.19, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 30.2（Platts 按美國到貨算的平均是 30.6，匯總網站 31–31.4）。來源：Quantum Commodity Intelligence 2021；en.wikipedia.org 的 Kuwait Blend。Kpler 到港表裡的名字：Kuwait"}
+- {key: BBL_PER_T_KUWAIT_SUPER_LIGHT, name_zh: "科威特超輕 桶/噸", value: 7.98, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 48。來源：Platts 2018-12 科威特超輕官價說明（硫 0.36%）。Kpler 到港表裡的名字：Kuwait SLt."}
+- {key: BBL_PER_T_UPPER_ZAKUM, name_zh: "上扎庫姆 桶/噸", value: 7.35, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 33.9（ExxonMobil 較新的化驗 33.4。Kpler 只寫 Zakum：下扎庫姆 2014 年起併入 Das 混合、不再單獨出口，所以按上扎庫姆）。來源：ExxonMobil 原油頁 Upper Zakum；TotalEnergies 2012 化驗；Platts。Kpler 到港表裡的名字：Zakum"}
+- {key: BBL_PER_T_MURBAN, name_zh: "穆爾班 桶/噸", value: 7.65, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 40.5。來源：trading.totalenergies.com 化驗表 MURBAN.pdf（2013 化驗）；EIA-856 附錄。Kpler 到港表裡的名字：Murban"}
+- {key: BBL_PER_T_DAS, name_zh: "達斯混合（Das） 桶/噸", value: 7.58, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 39.1（MEES 2013 年的規格 38.5–39.5）。來源：trading.totalenergies.com 化驗表 DAS-BLEND.pdf（2016 化驗）。Kpler 到港表裡的名字：Das"}
+- {key: BBL_PER_T_UMM_LULU, name_zh: "烏姆盧盧（Umm Lulu） 桶/噸", value: 7.57, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 38.9（ADNOC 2017 年說約 39）。來源：Platts 2018-12 Umm Lulu 官價說明（硫 0.7%）。Kpler 到港表裡的名字：Umm Lulu"}
+- {key: BBL_PER_T_DUBAI, name_zh: "迪拜（Fateh） 桶/噸", value: 7.22, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 31（Platts 2018 年的換算表是 30.4）。來源：en.wikipedia.org/wiki/Dubai_Crude；EIA-856 附錄的 Dubai (Fateh) 是 31.1。Kpler 到港表裡的名字：Fateh"}
+- {key: BBL_PER_T_AL_SHAHEEN, name_zh: "沙欣（Al-Shaheen） 桶/噸", value: 7.13, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 29（Platts 給 28）。來源：trading.totalenergies.com 化驗表 AL-SHAHEEN.pdf（2016 化驗，硫 2.3%）。Kpler 到港表裡的名字：Shaheen"}
+- {key: BBL_PER_T_QATAR_MARINE, name_zh: "卡塔爾海上 桶/噸", value: 7.30, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 32.7（化驗較舊；Quantum 給 32.6，ICIS 2015 年 33.8）。來源：trading.totalenergies.com 化驗表 QATAR-MARINE.pdf（2008 化驗，密度 861.6）。Kpler 到港表裡的名字：Qatar Mar."}
+- {key: BBL_PER_T_QATAR_LAND, name_zh: "卡塔爾陸上 桶/噸", value: 7.62, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 40（沒有查到生產商的化驗表）。來源：Platts（轉述，硫 1.35%）；Quantum Commodity Intelligence 給 41。Kpler 到港表裡的名字：Qatar Land"}
+- {key: BBL_PER_T_AL_RAYYAN, name_zh: "拉揚（Al-Rayyan） 桶/噸", value: 6.91, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 24（1996 年的數，沒有更新的化驗；另一處說 25）。來源：MEES 1996（硫 3.45%）。Kpler 到港表裡的名字：Rayyan"}
+- {key: BBL_PER_T_DSW, name_zh: "DSW（Domestic Sweet） 桶/噸", value: 7.70, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 41.7（待核對：按縮寫推斷是美國的 Domestic Sweet（庫欣的 WTI 類輕質低硫油），沒有確認）。來源：BP 管道原油清單 2025（Domestic Sweet，硫 0.37%）。Kpler 到港表裡的名字：DSW"}
+- {key: BBL_PER_T_KHUFF_CONDENSATE, name_zh: "Khuff 凝析油 桶/噸", value: 8.07, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 50（待核對：是沙特阿美的 Khuff 凝析油，沒有查到公開的 API；按沙特 Jafurah 凝析油（49.7）取整）。來源：推算。Kpler 到港表裡的名字：Khuff Co."}
+- {key: BBL_PER_T_SOROOSH, name_zh: "索魯什（Soroosh） 桶/噸", value: 6.65, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 18.1（待核對：沒有查到 NIOC 或價格機構的數）。來源：網上流傳的原油品種匯總表（硫 3.3%），沒有出處。Kpler 到港表裡的名字：Soroosh"}
+- {key: BBL_PER_T_SIRRI, name_zh: "錫里（Sirri） 桶/噸", value: 7.27, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 32.1（待核對：另一個匯總網站給 34）。來源：網上流傳的原油品種匯總表（硫 1.85%），沒有出處。Kpler 到港表裡的名字：Sirri"}
+- {key: BBL_PER_T_LAVAN, name_zh: "拉萬（Lavan） 桶/噸", value: 7.42, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 35.4（en.wikipedia.org 的列表是 34.2）。來源：S&P Global 2021-05 伊朗原油報道的表（硫 1.67%）。Kpler 到港表裡的名字：Lavan"}
+- {key: BBL_PER_T_SOUTH_PARS_CONDENSATE, name_zh: "南帕爾斯凝析油 桶/噸", value: 8.44, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 58.4（Kpler 的 Iran Co.（伊朗凝析油）也用它）。來源：S&P Global 2021-05 伊朗凝析油報道的表（硫 0.27%）。Kpler 到港表裡的名字：South Pars Co.、Iran Co."}
+- {key: BBL_PER_T_RMEILAN, name_zh: "魯邁蘭（Rmeilan） 桶/噸", value: 6.91, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 24（待核對：敘利亞東北部魯邁蘭油田，沒有查到化驗；按敘利亞重質 Souedie（24，MEES））。來源：推算。Kpler 到港表裡的名字：Rmeilan"}
+- {key: BBL_PER_T_RAS_GHARIB, name_zh: "拉斯加里卜（Ras Gharib） 桶/噸", value: 6.93, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 24.3（待核對：MEES 給 22，另一份匯總表 21.5，相差近 3 API）。來源：EIA-856 附錄（2010，硫 3.3%）。Kpler 到港表裡的名字：Ras Gharib"}
+- {key: BBL_PER_T_ZEIT_BAY, name_zh: "Zeit Bay 桶/噸", value: 7.36, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 34.1（MEES 說 33–35）。來源：EIA-856 附錄（2010，硫 0.1%）。Kpler 到港表裡的名字：Zeit Bay"}
+- {key: BBL_PER_T_URALS, name_zh: "烏拉爾 桶/噸", value: 7.25, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 31.5。來源：Platts 原油圖表（烏斯季盧加離岸 31.5、新羅西斯克 31.3）；S&P Global 2025 年報道 31.7。Kpler 到港表裡的名字：Urals"}
+- {key: BBL_PER_T_SOKOL, name_zh: "Sokol 桶/噸", value: 7.48, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 36.7（待核對：各家相差很大（Argus 35.1、路透 37.9、S&P 39.7））。來源：Rosneft 2014 / 2015 年新聞稿（36.7、36.8）。Kpler 到港表裡的名字：Sokol"}
+- {key: BBL_PER_T_SAKHALIN_BLEND, name_zh: "薩哈林混合 桶/噸", value: 7.87, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 45.5。來源：S&P Global Platts 2022-01 報道（硫 0.16%）。Kpler 到港表裡的名字：Sak Bl."}
+- {key: BBL_PER_T_ARCO, name_zh: "ARCO（北極原油） 桶/噸", value: 6.91, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 24（普里拉茲洛姆內油田的北極原油）。來源：PortNews；Gazprom 項目頁給的密度約 906–910 kg/m³（折合 24–24.7）。Kpler 到港表裡的名字：ARCO"}
+- {key: BBL_PER_T_VARANDEY, name_zh: "Varandey 桶/噸", value: 7.45, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 36（待核對：只有報道裡的範圍，沒有查到 Lukoil 的化驗）。來源：S&P Global 2023-02 報道說 35–37。Kpler 到港表裡的名字：Varandey"}
+- {key: BBL_PER_T_NOVY_PORT, name_zh: "Novy Port 桶/噸", value: 7.40, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 35。來源：S&P Global 2020-07 報道（中國第一船 Novy Port，硫 0.1%）。Kpler 到港表裡的名字：Novy Port"}
+- {key: BBL_PER_T_SIBERIAN_LIGHT, name_zh: "西伯利亞輕質 桶/噸", value: 7.41, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 35.1。來源：Neftegaz.RU 詞條（硫 0.57%）；Platts 原油圖表同。Kpler 到港表裡的名字：SBL"}
+- {key: BBL_PER_T_SGC, name_zh: "SGC（穩定凝析油） 桶/噸", value: 8.42, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 58（待核對：推斷是俄羅斯的穩定凝析油（Novatek 經烏斯季盧加出口，行業裡簡稱 SGC），沒有查到密度；按凝析油取）。來源：推算。Kpler 到港表裡的名字：SGC"}
+- {key: BBL_PER_T_KALININGRAD, name_zh: "加里寧格勒 桶/噸", value: 7.25, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 31.5（待核對：沒有查到加里寧格勒當地原油的化驗；那一帶也有烏拉爾的船對船過駁，按烏拉爾）。來源：推算。Kpler 到港表裡的名字：Kaliningrad"}
+- {key: BBL_PER_T_CPC, name_zh: "CPC 混合 桶/噸", value: 7.89, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 46（Kpler 分成 CPC Kazakhstan 和 CPC Russia，是同一種混合油）。來源：ExxonMobil 化驗 46.6；en.wikipedia.org 的列表 45.3；取中間。Kpler 到港表裡的名字：CPC Kazakhstan、CPC Russia"}
+- {key: BBL_PER_T_MARS, name_zh: "Mars 桶/噸", value: 7.09, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 28（BP 2017 年化驗 29.4，Platts 2018 年的典型值 29.4：近年變重）。來源：BP 化驗表（2025-12-18 樣品）。Kpler 到港表裡的名字：Mars"}
+- {key: BBL_PER_T_WTI, name_zh: "WTI（庫欣） 桶/噸", value: 7.62, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 40（Platts 給 41.4，常見的說法 39.6）。來源：Argus 2020 年給的典型值；CME 交割規格 37–42。Kpler 到港表裡的名字：WTI"}
+- {key: BBL_PER_T_ANS, name_zh: "阿拉斯加北坡（ANS） 桶/噸", value: 7.28, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 32.3（BP 2022 年 32.9）。來源：ExxonMobil 化驗表 alaska_north_slope.pdf（2025）。Kpler 到港表裡的名字：ANS"}
+- {key: BBL_PER_T_MAYA, name_zh: "瑪雅 桶/噸", value: 6.80, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 21.5（Argus 說 21–22，硫 3.4%）。來源：Oil & Gas Journal 的 Guide to World Crudes。Kpler 到港表裡的名字：Maya"}
+- {key: BBL_PER_T_ZAPOTECO, name_zh: "Zapoteco 桶/噸", value: 7.16, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 29.5（墨西哥 2023 年推出的出口品種）。來源：Platts 2023-09 Zapoteco 官價說明給的 29–29.9（硫 2.5%）。Kpler 到港表裡的名字：Zapoteco"}
+- {key: BBL_PER_T_PACIFIC_DILBIT, name_zh: "加拿大稀釋瀝青（太平洋出口） 桶/噸", value: 6.82, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 22（Kpler 的 Pacific Dilbit 和 TMX 都是跨山管道在 Westridge 裝船的稀釋瀝青；不是單獨測的數）。來源：Platts 2024-09 說明：Pacific Dilbit 的品質通常和 Access Western Blend 一致；crudemonitor.ca 的 AWB 是 22.0。Kpler 到港表裡的名字：Pacific Dilbit、TMX"}
+- {key: BBL_PER_T_COLD_LAKE, name_zh: "Cold Lake 桶/噸", value: 6.78, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 21.1（經跨山管道到太平洋出口的 Cold Lake）。來源：crudemonitor.ca 的 Pacific Cold Lake（PCL）五年平均。Kpler 到港表裡的名字：Pacific Cold Lake"}
+- {key: BBL_PER_T_ACCESS_WESTERN_BLEND, name_zh: "Access Western Blend 桶/噸", value: 6.82, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 22。來源：crudemonitor.ca 的 AWB 五年平均（密度 920.9）。Kpler 到港表裡的名字：Access western blend"}
+- {key: BBL_PER_T_SYNTHETIC, name_zh: "加拿大合成原油 桶/噸", value: 7.30, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 32.7。來源：crudemonitor.ca 的 Syncrude Sweet Premium 五年平均。Kpler 到港表裡的名字：Synthetic"}
+- {key: BBL_PER_T_WCS, name_zh: "WCS（哈迪斯蒂） 桶/噸", value: 6.78, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 21。來源：crudemonitor.ca 的 WCS 五年平均（密度 926.9）"}
+- {key: BBL_PER_T_BUZIOS, name_zh: "Buzios 桶/噸", value: 7.12, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 28.7（Petrobras 2018 年化驗 28.4）。來源：巴西 ANP 油流規格（2026）。Kpler 到港表裡的名字：Buzios"}
+- {key: BBL_PER_T_MERO, name_zh: "Mero 桶/噸", value: 7.13, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 28.8（ANP 2025 年 29.6）。來源：TotalEnergies 化驗表（2019-07）。Kpler 到港表裡的名字：Mero"}
+- {key: BBL_PER_T_ATAPU, name_zh: "Atapu 桶/噸", value: 7.10, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 28.3（ANP 2026 年 27.7）。來源：TotalEnergies 化驗表（2021-04）。Kpler 到港表裡的名字：Atapu"}
+- {key: BBL_PER_T_SURURU, name_zh: "Sururu 桶/噸", value: 7.10, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 28.3（ANP 的 Berbigão-Sururu 油流 28.4）。來源：TotalEnergies 化驗表（2020-11）。Kpler 到港表裡的名字：Sururu"}
+- {key: BBL_PER_T_SEPIA, name_zh: "Sepia 桶/噸", value: 7.05, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 27.2。來源：TotalEnergies 化驗表（2021 / 2022）。Kpler 到港表裡的名字：Sepia"}
+- {key: BBL_PER_T_SAPINHOA, name_zh: "Sapinhoa 桶/噸", value: 7.17, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 29.8（待核對：手冊裡的歸屬不確定；S&P 2021 年說這一類鹽下原油在 28–30）。來源：巴西 PPSA 2025 年的資產手冊。Kpler 到港表裡的名字：Sapinhoa"}
+- {key: BBL_PER_T_LAPA, name_zh: "Lapa 桶/噸", value: 6.85, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 22.7（待核對：只有一個出處，沒有第二個來源印證）。來源：TotalEnergies 化驗表（2018-10，硫 0.57%）。Kpler 到港表裡的名字：Lapa"}
+- {key: BBL_PER_T_IRACEMA, name_zh: "Iracema 桶/噸", value: 7.24, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 31.4（只查到這一份，較舊）。來源：BG Group 化驗（Oil & Gas Journal 的 Guide to World Crudes，約 2014–15）。Kpler 到港表裡的名字：Iracema"}
+- {key: BBL_PER_T_ALBACORA_LESTE, name_zh: "Albacora Leste 桶/噸", value: 6.75, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 20.4。來源：巴西 ANP 油流規格（2026，硫 0.56%）。Kpler 到港表裡的名字：Albacora Leste"}
+- {key: BBL_PER_T_BACALHAU, name_zh: "Bacalhau 桶/噸", value: 7.31, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 32.9。來源：ExxonMobil 化驗表 bacalhau-2026.pdf（2026-06，密度 0.8604）。Kpler 到港表裡的名字：Bacalhau"}
+- {key: BBL_PER_T_FRADE, name_zh: "Frade 桶/噸", value: 6.71, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 19.4（ANP 2026-06 另列了 Frade 混合（摻 44% Wahoo）24.4；到貨如果是混合的要改）。來源：巴西 ANP 油流規格（2025–2026）。Kpler 到港表裡的名字：Frade"}
+- {key: BBL_PER_T_MARLIM, name_zh: "Marlim 桶/噸", value: 6.88, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 23.3（Marlim Sul 22.2、Marlim Leste 22.4；Petrobras 2006 年化驗 22.8）。來源：巴西 ANP 油流規格（2024–2026）。Kpler 到港表裡的名字：Marlim"}
+- {key: BBL_PER_T_TARTARUGA_VERDE, name_zh: "Tartaruga Verde 桶/噸", value: 7.05, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 27（ANP 的開發方案寫 26–27）。來源：Petrobras 2018-06 投產新聞稿。Kpler 到港表裡的名字：Tartaruga"}
+- {key: BBL_PER_T_RONCADOR, name_zh: "Roncador 桶/噸", value: 6.73, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 19.8（待核對：Roncador 有重（約 20）、中（約 28）兩種，Kpler 沒有分）。來源：Platts 2015-11 Roncador 規格更新（重的那一種）。Kpler 到港表裡的名字：Roncador"}
+- {key: BBL_PER_T_PEREGRINO, name_zh: "Peregrino 桶/噸", value: 6.48, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 14.2（ANP 2025 年 14.4；Statoil 2011 年化驗 13.4）。來源：巴西 ANP 油流規格（2026）。Kpler 到港表裡的名字：Peregrino"}
+- {key: BBL_PER_T_BAUNA, name_zh: "Bauna 桶/噸", value: 7.43, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 35.6（只有這一個出處）。來源：巴西 ANP 油流規格（2026）。Kpler 到港表裡的名字：Bauna"}
+- {key: BBL_PER_T_ITAPU, name_zh: "Itapu 桶/噸", value: 7.15, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 29.3。來源：巴西 ANP 油流規格（2024–2026）。Kpler 到港表裡的名字：Itapu"}
+- {key: BBL_PER_T_PARGO, name_zh: "Pargo 桶/噸", value: 6.84, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 22.4。來源：巴西 ANP 油流規格（2026，硫 0.43%）。Kpler 到港表裡的名字：Pargo"}
+- {key: BBL_PER_T_CASTILLA, name_zh: "卡斯蒂利亞（Castilla） 桶/噸", value: 6.63, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 17.7（EIA、Argus 的舊數是 18.8）。來源：Ecopetrol 的 Castilla Blend 出口品質報告（2023，2024 更新；硫 2.0%）。Kpler 到港表裡的名字：Castilla"}
+- {key: BBL_PER_T_APIAY, name_zh: "Apiay 桶/噸", value: 6.64, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 17.9（待核對：只有一篇報道，沒有查到 Ecopetrol 的化驗）。來源：Argus 報道（硫 2.3%）。Kpler 到港表裡的名字：Apiay"}
+- {key: BBL_PER_T_NAPO, name_zh: "納波（Napo） 桶/噸", value: 6.59, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 16.8（S&P 2026 年說 16–18）。來源：Argus 報道。Kpler 到港表裡的名字：Napo"}
+- {key: BBL_PER_T_ORIENTE, name_zh: "奧連特（Oriente） 桶/噸", value: 6.90, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 23.7（Argus 後來的報道說 24）。來源：Argus 2020 年報道（硫 1.61%）。Kpler 到港表裡的名字：Oriente"}
+- {key: BBL_PER_T_BOSCAN, name_zh: "博斯坎（Boscan） 桶/噸", value: 6.32, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 10.6（其他列表給 10.1）。來源：Platts 2026-10 委內瑞拉原油新評估的說明（硫 5.4%）。Kpler 到港表裡的名字：Boscan"}
+- {key: BBL_PER_T_BACHAQUERO, name_zh: "Bachaquero 桶/噸", value: 6.60, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 17（待核對：Bachaquero 有 13、17、24 幾種，Kpler 沒有分）。來源：匯總網站（按 Bachaquero 17）。Kpler 到港表裡的名字：Bachaquero"}
+- {key: BBL_PER_T_MEDANITO, name_zh: "Medanito 桶/噸", value: 7.66, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 40.8（Platts 的化驗 42.5；老的常規 Medanito 是 34–35）。來源：Equinor 化驗（Oil & Gas Journal 的 Guide to World Crudes，2023）。Kpler 到港表裡的名字：Medanito"}
+- {key: BBL_PER_T_ESCALANTE, name_zh: "Escalante 桶/噸", value: 6.92, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 24.1（S&P 2018 年的典型值 23.9）。來源：en.wikipedia.org/wiki/List_of_crude_oil_products。Kpler 到港表裡的名字：Escalante"}
+- {key: BBL_PER_T_LIZA, name_zh: "Liza 桶/噸", value: 7.26, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 31.9。來源：ExxonMobil 原油化驗表（硫 0.59%）。Kpler 到港表裡的名字：Liza"}
+- {key: BBL_PER_T_PAYARA_GOLD, name_zh: "Payara Gold 桶/噸", value: 7.18, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 30（ExxonMobil 舊頁 29.6；S&P 2023–24 年說 28）。來源：ExxonMobil 原油化驗表。Kpler 到港表裡的名字：Payara Gold"}
+- {key: BBL_PER_T_UNITY_GOLD, name_zh: "Unity Gold 桶/噸", value: 7.35, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 33.9。來源：ExxonMobil 原油化驗表（硫 0.41%）。Kpler 到港表裡的名字：Unity Gold"}
+- {key: BBL_PER_T_GOLDEN_ARROWHEAD, name_zh: "Golden Arrowhead 桶/噸", value: 7.47, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 36.5。來源：ExxonMobil 原油化驗表（硫 0.25%）。Kpler 到港表裡的名字：Golden Arrowhead"}
+- {key: BBL_PER_T_DALIA, name_zh: "Dalia 桶/噸", value: 6.87, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 23（BP 2024 年 22.5，ExxonMobil 2020 年 23.3）。來源：trading.totalenergies.com 化驗表 DALIA.pdf（2015 化驗）。Kpler 到港表裡的名字：Dalia"}
+- {key: BBL_PER_T_HUNGO, name_zh: "Hungo 桶/噸", value: 7.14, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 29.2（Equinor 2020 年化驗 28.8）。來源：ExxonMobil 化驗表 hungo_blend.pdf。Kpler 到港表裡的名字：Hungo"}
+- {key: BBL_PER_T_SANGOS, name_zh: "Sangos 桶/噸", value: 7.21, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 30.8（S&P Global 2020 年給 32.2；沒有查到生產商的化驗）。來源：Energy Intelligence 的原油檔案 Sangos。Kpler 到港表裡的名字：Sangos"}
+- {key: BBL_PER_T_PAZFLOR, name_zh: "Pazflor 桶/噸", value: 6.93, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 24.5（待核對：ExxonMobil 2026-03 的新化驗是 28.1，和前面幾份差了近 4 API）。來源：BP 化驗表（2023-10 樣品）；TotalEnergies 2015 年 24.1，ExxonMobil 2024 年 24.6。Kpler 到港表裡的名字：Pazflor"}
+- {key: BBL_PER_T_KISSANJE, name_zh: "Kissanje 桶/噸", value: 7.20, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 30.4（較早的數 29.4–30.5）。來源：ExxonMobil 化驗表 kissanje_blend.pdf（2024）。Kpler 到港表裡的名字：Kissanje"}
+- {key: BBL_PER_T_PLUTONIO, name_zh: "Plutonio 桶/噸", value: 7.34, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 33.6（BP 2008 年和 Platts 33.2）。來源：BP 化驗表（2023-12 樣品）。Kpler 到港表裡的名字：Plutonio"}
+- {key: BBL_PER_T_GINDUNGO, name_zh: "Gindungo 桶/噸", value: 7.27, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 32（Kaombo 北；ExxonMobil 32.3–32.7）。來源：trading.totalenergies.com 化驗表 GINDUNGO.pdf（2019 化驗）。Kpler 到港表裡的名字：Gindungo"}
+- {key: BBL_PER_T_MOSTARDA, name_zh: "Mostarda 桶/噸", value: 7.09, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 28（Kaombo 南；ExxonMobil 28.6）。來源：trading.totalenergies.com 化驗表 MOSTARDA.pdf（2019 化驗）。Kpler 到港表裡的名字：Mostarda"}
+- {key: BBL_PER_T_MONDO, name_zh: "Mondo 桶/噸", value: 7.09, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 27.9（Energy Intelligence 2021 年 27.5）。來源：ExxonMobil 化驗表 mondo_blend.pdf（2024）。Kpler 到港表裡的名字：Mondo"}
+- {key: BBL_PER_T_NEMBA, name_zh: "Nemba 桶/噸", value: 7.53, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 38（其他來源 38.5–38.7）。來源：trading.totalenergies.com 化驗表 NEMBA.pdf（2018 化驗）。Kpler 到港表裡的名字：Nemba"}
+- {key: BBL_PER_T_OLOMBENDO, name_zh: "Olombendo 桶/噸", value: 7.41, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 35.2（Argus 2021 年說 35，硫 0.14%）。來源：Energy Intelligence 的原油檔案 Olombendo。Kpler 到港表裡的名字：Olombendo"}
+- {key: BBL_PER_T_SAXI, name_zh: "Saxi 桶/噸", value: 7.41, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 35.3（Energy Intelligence 2021 年 34.6）。來源：ExxonMobil 化驗表 saxi_batuque.pdf（2022-11）。Kpler 到港表裡的名字：Saxi"}
+- {key: BBL_PER_T_GIRASSOL, name_zh: "Girassol 桶/噸", value: 7.19, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 30.2（ExxonMobil、Energy Intelligence 29.9）。來源：trading.totalenergies.com 化驗表 GIRASSOL.pdf（2015 化驗）。Kpler 到港表裡的名字：Girassol"}
+- {key: BBL_PER_T_CLOV, name_zh: "CLOV 桶/噸", value: 7.27, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 32（BP 2023 年 32.3）。來源：trading.totalenergies.com 化驗表 CLOV.pdf（2020 化驗）。Kpler 到港表裡的名字：Clov"}
+- {key: BBL_PER_T_CABINDA, name_zh: "卡賓達（Cabinda） 桶/噸", value: 7.29, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 32.4。來源：trading.totalenergies.com 化驗表 CABINDA.pdf（2020 化驗）。Kpler 到港表裡的名字：Cabinda"}
+- {key: BBL_PER_T_SATURNO, name_zh: "Saturno 桶/噸", value: 7.00, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 25.9（BP 2019 年 26.5、2014 年 27.0）。來源：BP 化驗表（2022-10 樣品）。Kpler 到港表裡的名字：Saturno"}
+- {key: BBL_PER_T_AGOGO, name_zh: "Agogo 桶/噸", value: 7.22, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 31（待核對：2025-09 才有第一船，還沒有查到化驗；Argus 說是中質低硫）。來源：評價井的數（約 31 API）。Kpler 到港表裡的名字：Agogo"}
+- {key: BBL_PER_T_NKOSSA, name_zh: "Nkossa 桶/噸", value: 7.73, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 42.4。來源：trading.totalenergies.com 化驗表 NKOSSA-BLEND.pdf（2017 化驗）。Kpler 到港表裡的名字：Nkossa"}
+- {key: BBL_PER_T_MANDJI, name_zh: "Mandji 桶/噸", value: 7.18, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 30（Energy Intelligence、EIA 30.5）。來源：trading.totalenergies.com 化驗表 MANDJI.pdf（2010 化驗）。Kpler 到港表裡的名字：Mandji"}
+- {key: BBL_PER_T_RABI_LIGHT, name_zh: "Rabi Light 桶/噸", value: 7.32, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 33.2（待核對：EIA-856 附錄和 en.wikipedia.org 的列表是 37.7）。來源：Energy Intelligence 的原油檔案 Rabi Light；McKinsey Energy Insights 同。Kpler 到港表裡的名字：Rabi Lt."}
+- {key: BBL_PER_T_RABI_MANDJI, name_zh: "Rabi Light / Mandji 混合 桶/噸", value: 7.25, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 31.6（待核對：沒有查到這種混合油的數，取 Rabi Light（33.2）和 Mandji（30.0）的平均）。來源：推算。Kpler 到港表裡的名字：Rabi Lt/Mandji Crude"}
+- {key: BBL_PER_T_DUSSAFU, name_zh: "Dussafu 桶/噸", value: 7.12, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 28.7（只有這一個出處；別處說 Tortue 油田 28–30）。來源：Energy Intelligence 的原油檔案 Dussafu。Kpler 到港表裡的名字：Dussafu"}
+- {key: BBL_PER_T_DOBA, name_zh: "多巴混合（Doba） 桶/噸", value: 7.11, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 28.5（待核對：較早的數輕重差很多（Platts 2015 年 21.1））。來源：ExxonMobil 的 Doba Blend 頁；Energy Intelligence 同。Kpler 到港表裡的名字：Doba Blend"}
+- {key: BBL_PER_T_LOKELE, name_zh: "Lokele 桶/噸", value: 6.93, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 24.3（MEES 2025 年的一船是 24；較早的數 21.5–22）。來源：喀麥隆國家石油公司 SNH 2017 年銷售報告。Kpler 到港表裡的名字：Lokele"}
+- {key: BBL_PER_T_KOLE, name_zh: "Kole 桶/噸", value: 7.21, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 30.7（待核對：各家從 27.6 到 34.9，相差太大）。來源：喀麥隆國家石油公司 SNH 2017 年銷售報告。Kpler 到港表裡的名字：Kole"}
+- {key: BBL_PER_T_CEIBA, name_zh: "Ceiba 桶/噸", value: 7.24, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 31.4。來源：Tullow Oil 化驗表 ceiba-assay-2015.pdf。Kpler 到港表裡的名字：Ceiba"}
+- {key: BBL_PER_T_ZAFIRO, name_zh: "Zafiro 桶/噸", value: 7.19, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 30.2。來源：ExxonMobil 化驗表 zafiro_blend.pdf（2024-03）。Kpler 到港表裡的名字：Zafiro"}
+- {key: BBL_PER_T_COCO, name_zh: "Coco 桶/噸", value: 7.20, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 30.4（沒有查到作業者的化驗）。來源：EIA-856 附錄（2016 版，剛果（金）的 Coco）。Kpler 到港表裡的名字：Coco"}
+- {key: BBL_PER_T_MELECK, name_zh: "Meleck 桶/噸", value: 6.93, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 24.4（尼日爾經貝寧管道出口的原油）。來源：S&P Global 2024-05 轉述 CNPC 的數（硫 0.35%）。Kpler 到港表裡的名字：Meleck"}
+- {key: BBL_PER_T_BRAVO, name_zh: "Bravo 桶/噸", value: 6.74, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 20.2（待核對：按名字推斷是巴西 PRIO 的 Bravo 油流（坎波斯盆地），沒有確認；ANP 給 19.2）。來源：巴西 PRIO 公司的原油銷售頁。Kpler 到港表裡的名字：Bravo"}
+- {key: BBL_PER_T_MARES, name_zh: "Mares 桶/噸", value: 7.33, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 33.4（待核對：沒有認出是哪個油種，按通用的 7.33 桶/噸）。來源：推算。Kpler 到港表裡的名字：Mares"}
+- {key: BBL_PER_T_QUA_IBOE, name_zh: "Qua Iboe 桶/噸", value: 7.50, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 37.3。來源：ExxonMobil 化驗表 qua_iboe.pdf（2024-01）。Kpler 到港表裡的名字：Qua Iboe"}
+- {key: BBL_PER_T_AKPO, name_zh: "Akpo 桶/噸", value: 7.92, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 46.7（Platts 2013 年 46.0）。來源：trading.totalenergies.com 化驗表 AKPO-BLEND.pdf（2020 化驗）。Kpler 到港表裡的名字：Akpo"}
+- {key: BBL_PER_T_USAN, name_zh: "Usan 桶/噸", value: 7.06, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 27.4（Platts 2015 年 30.7：近年變重）。來源：ExxonMobil 化驗表 usan.pdf（2025-02）。Kpler 到港表裡的名字：Usan"}
+- {key: BBL_PER_T_AGBAMI, name_zh: "Agbami 桶/噸", value: 7.94, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 47.2（其他來源 47.5–47.9）。來源：Chevron 化驗（Oil & Gas Journal 的 Guide to World Crudes）。Kpler 到港表裡的名字：Agbami"}
+- {key: BBL_PER_T_EGINA, name_zh: "Egina 桶/噸", value: 7.06, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 27.3。來源：trading.totalenergies.com 化驗表 EGINA.pdf（2019 化驗）。Kpler 到港表裡的名字：Egina"}
+- {key: BBL_PER_T_JUBILEE, name_zh: "Jubilee 桶/噸", value: 7.51, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 37.4（Platts 37.6）。來源：Tullow Oil 化驗表 jubilee-assay-2019.pdf。Kpler 到港表裡的名字：Jubilee"}
+- {key: BBL_PER_T_TEN_BLEND, name_zh: "TEN 混合 桶/噸", value: 7.61, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 39.7（待核對：Tullow 2019 年的化驗是 36.3，兩份差 3.4 API）。來源：Tullow Oil 化驗表 TenBlend_2021。Kpler 到港表裡的名字：TEN Blend"}
+- {key: BBL_PER_T_SANGOMAR, name_zh: "Sangomar 桶/噸", value: 7.22, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 31（公司的口徑，不是化驗；2023 年說過 32–33）。來源：Woodside 2024-06 投產公告（約 31 API）。Kpler 到港表裡的名字：Sangomar"}
+- {key: BBL_PER_T_DAR_BLEND, name_zh: "達爾混合（Dar） 桶/噸", value: 6.96, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 25（2006 年推出時的規格 26.4）。來源：Energy Intelligence 的原油檔案 Dar Blend。Kpler 到港表裡的名字：Dar"}
+- {key: BBL_PER_T_NILE_BLEND, name_zh: "尼羅混合（Nile） 桶/噸", value: 7.35, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 33.9（其他列表 32.8–35）。來源：Energy Intelligence 的原油檔案 Nile Blend。Kpler 到港表裡的名字：Nile"}
+- {key: BBL_PER_T_SARIR_MESLA, name_zh: "Sarir / Mesla 桶/噸", value: 7.51, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 37.5（裝船記錄裡 Sarir/Mesla 約 37.9–38；Mesla 沒有單獨的規格）。來源：Energy Intelligence 的原油檔案 Sarir。Kpler 到港表裡的名字：Sarir/Mesla"}
+- {key: BBL_PER_T_ES_SIDER, name_zh: "Es Sider 桶/噸", value: 7.45, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 36.2（Platts 圖表 36.7）。來源：trading.totalenergies.com 化驗表 ES-SIDER.pdf（2018 化驗）。Kpler 到港表裡的名字：Es Sider"}
+- {key: BBL_PER_T_AMNA, name_zh: "Amna 桶/噸", value: 7.49, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 36.9（其他列表 36–36.1）。來源：Energy Intelligence 的原油檔案 Amna。Kpler 到港表裡的名字：Amna"}
+- {key: BBL_PER_T_ABU_ATTIFEL, name_zh: "Abu Attifel 桶/噸", value: 7.74, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 42.6（其他列表 43.3–43.6）。來源：Energy Intelligence 的原油檔案 Abu Attifel。Kpler 到港表裡的名字：Attifel"}
+- {key: BBL_PER_T_SIRTICA, name_zh: "Sirtica 桶/噸", value: 7.67, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 41.1（待核對：其他列表 41.3–43.3，相差超過 1.5 API）。來源：Energy Intelligence 的原油檔案 Sirtica。Kpler 到港表裡的名字：Sirtica"}
+- {key: BBL_PER_T_ALGERIAN_CONDENSATE, name_zh: "阿爾及利亞凝析油 桶/噸", value: 8.89, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 68.6。來源：BP 化驗表（2013-09 樣品）；Equinor、Energy Intelligence 同。Kpler 到港表裡的名字：Algeria Co."}
+- {key: BBL_PER_T_NWS_CONDENSATE, name_zh: "西北大陸架凝析油 桶/噸", value: 8.65, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 63。來源：BP 化驗表（2012-02）；Energy Intelligence 同。Kpler 到港表裡的名字：NW Shelf Co."}
+- {key: BBL_PER_T_WHEATSTONE_CONDENSATE, name_zh: "Wheatstone 凝析油 桶/噸", value: 8.65, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 63.2（Energy Intelligence 61.5）。來源：Platts 2026-08 Wheatstone 凝析油評估說明。Kpler 到港表裡的名字：Wheatstone Co."}
+- {key: BBL_PER_T_COSSACK, name_zh: "Cossack 桶/噸", value: 8.01, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 48.8（其他來源 47.3–48.8）。來源：BP 化驗表（2016-10）。Kpler 到港表裡的名字：Cossack"}
+- {key: BBL_PER_T_GIPPSLAND, name_zh: "Gippsland 桶/噸", value: 8.67, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 63.6（待核對：Platts 2022 年約 55.4，更早 45–48，近年輕得很快）。來源：ExxonMobil 化驗表 gippsland_blend.pdf（2024-03）。Kpler 到港表裡的名字：Gippsland"}
+- {key: BBL_PER_T_KUTUBU, name_zh: "Kutubu 混合 桶/噸", value: 8.18, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 52.5（較早的數 44.8–46.6：摻了 PNG LNG 的凝析油後變輕，取作業者最新的化驗）。來源：ExxonMobil 化驗表 kutubu.pdf（2025-06）。Kpler 到港表裡的名字：Kutubu Bl."}
+- {key: BBL_PER_T_SERIA_LIGHT, name_zh: "Seria Light 桶/噸", value: 7.58, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 39（更老的列表 36.2）。來源：trading.totalenergies.com 化驗表 SERIA-LIGHT.pdf（2013 化驗）；Energy Intelligence 同。Kpler 到港表裡的名字：Seria Lt."}
+- {key: BBL_PER_T_KIMANIS, name_zh: "Kimanis 桶/噸", value: 7.56, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 38.6。來源：Platts 2016-02 Kimanis 評估說明。Kpler 到港表裡的名字：Kimanis"}
+- {key: BBL_PER_T_BUNGA_KEKWA, name_zh: "Bunga Kekwa 桶/噸", value: 7.52, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 37.6（只有報道，沒有查到化驗）。來源：ICIS 2013-01 報道（PV Oil 招標）。Kpler 到港表裡的名字：Bunga Kekwa"}
+- {key: BBL_PER_T_BELIDA, name_zh: "Belida 桶/噸", value: 7.85, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 45.1（其他來源 45–46.2）。來源：Oil & Gas Journal 的 Guide to World Crudes（1993 化驗）。Kpler 到港表裡的名字：Belida"}
+- {key: BBL_PER_T_MINAS, name_zh: "米納斯（Minas） 桶/噸", value: 7.35, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 33.9（en.wikipedia.org 的列表 35.3）。來源：Energy Intelligence 的原油檔案 Minas。Kpler 到港表裡的名字：Minas"}
+- {key: BBL_PER_T_SERAM, name_zh: "Seram 桶/噸", value: 6.82, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 22（待核對：按名字推斷是印尼塞蘭島的 Oseil 原油，沒有品種規格）。來源：Oil & Gas Journal 2003 年報道的 Oseil 油田（未處理的原油約 22 API）。Kpler 到港表裡的名字：Seram"}
+- {key: BBL_PER_T_SENORO_CONDENSATE, name_zh: "Senoro 凝析油 桶/噸", value: 8.50, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 59.7。來源：Platts 2024-12 Senoro 凝析油評估說明（硫 0.14%）。Kpler 到港表裡的名字：Senoro Co."}
+- {key: BBL_PER_T_RONG_DOI_CONDENSATE, name_zh: "Rong Doi 凝析油 桶/噸", value: 8.51, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 60（待核對：沒有查到公開的數，按查到的幾種凝析油的一般水平）。來源：推算。Kpler 到港表裡的名字：Rong Doi Co."}
+- {key: BBL_PER_T_POHOKURA_CONDENSATE, name_zh: "Pohokura 凝析油 桶/噸", value: 8.51, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 60（待核對：作業者沒有公佈 API，按查到的幾種凝析油的一般水平）。來源：推算。Kpler 到港表裡的名字：Pohokura Co."}
+- {key: BBL_PER_T_FORTIES, name_zh: "福蒂斯 桶/噸", value: 7.69, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 41.5（Buzzard 油田產量高的年份偏重（TotalEnergies 2014 年化驗 37.3））。來源：BP 化驗表（2022-03 樣品 42.1）；管道運營方 INEOS 說約 41.0；取中間。Kpler 到港表裡的名字：Forties"}
+- {key: BBL_PER_T_MARINER_BLEND, name_zh: "Mariner 混合 桶/噸", value: 6.49, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 14.6。來源：Equinor 化驗（Oil & Gas Journal 的 Guide to World Crudes，2020-07 樣品，密度 0.968）。Kpler 到港表裡的名字：Mariner Blend"}
+- {key: BBL_PER_T_GUDRUN, name_zh: "Gudrun 桶/噸", value: 8.10, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 50.7。來源：trading.totalenergies.com 化驗表 GUDRUN-BLEND.pdf（2015 化驗，密度 776.2）。Kpler 到港表裡的名字：Gudrun"}
+- {key: BBL_PER_T_ASGARD, name_zh: "Åsgard 混合 桶/噸", value: 8.00, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 48.5（待核對：ExxonMobil 的頁面給 52.5，相差 4 API）。來源：trading.totalenergies.com 化驗表 ASGARD-BLEND.pdf（2019 化驗，密度 785.8）。Kpler 到港表裡的名字：Asgaard"}
+- {key: BBL_PER_T_EKOFISK, name_zh: "埃科菲斯克 桶/噸", value: 7.61, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 39.6。來源：BP 化驗表（2026-01 樣品 40.4、2019 年 38.8）；ExxonMobil 39.1；取中間"}
+- {key: BBL_PER_T_BRENT, name_zh: "布倫特 桶/噸", value: 7.53, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 38（BP 2016 年 38.6。即期布倫特是一籃子油，沒有單一的 API）。來源：BP 化驗表 Brent Blend（2022-04 樣品）"}
+- {key: BBL_PER_T_IRAN_LIGHT, name_zh: "示例輕油 桶/噸", value: 7.34, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 33.6（NIOC 化驗表；貿易商反映實際到貨有時在 35 以上）。來源：S&P Global 2021-05-26 Iranian crude quality 報道轉述"}
+- {key: BBL_PER_T_IRAN_HEAVY, name_zh: "示例重油 桶/噸", value: 7.16, unit: bbl/t, group: 油種 桶/噸, verified: true,
+   description: "API 29.5。來源：S&P Global 2021-05-26 Iranian crude quality 報道轉述的 NIOC 化驗表"}
+
+# ---------- Kpler 到港表裡的泛稱（推算） ----------
+- {key: BBL_PER_T_UNSPEC_ME, name_zh: "unspec-ME：中東原油（品種未確認） 桶/噸", value: 7.22, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 31.0（推算，不是化驗值：同一地區有名字的油種按兩年到港量加權）。來源：推算。Kpler 到港表裡的名字：ME"}
+- {key: BBL_PER_T_UNSPEC_ARAB, name_zh: "unspec-Arab：沙特原油（等級未確認） 桶/噸", value: 7.23, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 31.2（推算，不是化驗值：同一國家有名字的油種按兩年到港量加權）。來源：推算。Kpler 到港表裡的名字：Arab"}
+- {key: BBL_PER_T_UNSPEC_BASRAH, name_zh: "unspec-Basrah：伊拉克巴士拉原油（等級未確認） 桶/噸", value: 7.05, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 27.1（推算，不是化驗值：同一國家有名字的油種按兩年到港量加權）。來源：推算。Kpler 到港表裡的名字：Basrah"}
+- {key: BBL_PER_T_UNSPEC_IRAN, name_zh: "unspec-Iran：伊朗原油（品種未確認） 桶/噸", value: 7.25, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 31.5（推算，不是化驗值：按伊朗輕質和伊朗重質的平均）。來源：推算。Kpler 到港表裡的名字：Iran"}
+- {key: BBL_PER_T_UNSPEC_SYRIAN, name_zh: "unspec-Syrian：敘利亞原油（品種未確認） 桶/噸", value: 6.91, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 24.0（推算，不是化驗值：按敘利亞重質 Souedie）。來源：推算。Kpler 到港表裡的名字：Syrian"}
+- {key: BBL_PER_T_UNSPEC_WAF, name_zh: "unspec-WAF：西非原油（品種未確認） 桶/噸", value: 7.14, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 29.1（推算，不是化驗值：同一地區有名字的油種按兩年到港量加權）。來源：推算。Kpler 到港表裡的名字：WAF"}
+- {key: BBL_PER_T_UNSPEC_ANGOLA, name_zh: "unspec-Angola Crude：安哥拉原油（品種未確認） 桶/噸", value: 7.12, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 28.7（推算，不是化驗值：同一國家有名字的油種按兩年到港量加權）。來源：推算。Kpler 到港表裡的名字：Angola Crude"}
+- {key: BBL_PER_T_UNSPEC_CONGO, name_zh: "unspec-Congo Crude：剛果原油（品種未確認） 桶/噸", value: 7.06, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 27.4（推算，不是化驗值：同一國家有名字的油種按兩年到港量加權）。來源：推算。Kpler 到港表裡的名字：Congo Crude"}
+- {key: BBL_PER_T_UNSPEC_BRAZIL, name_zh: "unspec-Brazil Crude：巴西原油（品種未確認） 桶/噸", value: 7.10, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 28.2（推算，不是化驗值：同一國家有名字的油種按兩年到港量加權）。來源：推算。Kpler 到港表裡的名字：Brazil Crude"}
+- {key: BBL_PER_T_UNSPEC_ECUADOR, name_zh: "unspec-Ecuador Crude：厄瓜多爾原油（品種未確認） 桶/噸", value: 6.69, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 18.9（推算，不是化驗值：同一國家有名字的油種按兩年到港量加權）。來源：推算。Kpler 到港表裡的名字：Ecuador Crude"}
+- {key: BBL_PER_T_UNSPEC_WESTERN_RUSSIA, name_zh: "unspec-Western Russia Crude：俄羅斯西部原油（品種未確認） 桶/噸", value: 7.25, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 31.5（推算，不是化驗值：按烏拉爾）。來源：推算。Kpler 到港表裡的名字：Western Russia Crude"}
+- {key: BBL_PER_T_UNSPEC_CONDENSATE, name_zh: "unspec-Condensate：凝析油（品種未確認） 桶/噸", value: 8.62, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 62.5（推算，不是化驗值：各種凝析油有名字的油種按兩年到港量加權）。來源：推算。Kpler 到港表裡的名字：Condensate"}
+- {key: BBL_PER_T_UNSPEC_EOPL, name_zh: "unspec-EOPL：馬來西亞外海過駁原油（來源未確認） 桶/噸", value: 7.25, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 31.5（推算，不是化驗值：這一帶過駁的以伊朗原油為主，按伊朗輕質和伊朗重質的平均）。來源：推算。Kpler 到港表裡的名字：EOPL"}
+- {key: BBL_PER_T_UNSPEC_EOPL_HEAVY, name_zh: "unspec-EOPL Heavy：馬來西亞外海過駁重質原油（來源未確認） 桶/噸", value: 6.56, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 16.0（推算，不是化驗值：這一帶過駁的重質油以委內瑞拉的為主，按馬瑞）。來源：推算。Kpler 到港表裡的名字：EOPL Heavy"}
+- {key: BBL_PER_T_UNSPEC_VENEZUELA, name_zh: "unspec-Venezuela Crude：委內瑞拉原油（品種未確認） 桶/噸", value: 6.54, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 15.7（推算，不是化驗值：同一國家有名字的油種按兩年到港量加權）。來源：推算。Kpler 到港表裡的名字：Venezuela Crude"}
+- {key: BBL_PER_T_UNSPEC_KUWAIT, name_zh: "unspec-Kuwait Crude：科威特原油（品種未確認） 桶/噸", value: 7.20, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 30.5（推算，不是化驗值：同一國家有名字的油種按兩年到港量加權）。來源：推算。Kpler 到港表裡的名字：Kuwait Crude"}
+- {key: BBL_PER_T_UNSPEC_APAC, name_zh: "unspec-APAC：亞太原油（品種未確認） 桶/噸", value: 8.21, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 53.2（推算，不是化驗值：同一地區有名字的油種按兩年到港量加權）。來源：推算。Kpler 到港表裡的名字：APAC"}
+- {key: BBL_PER_T_UNSPEC_S_AMER, name_zh: "unspec-S. Amer：南美原油（品種未確認） 桶/噸", value: 6.97, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 25.2（推算，不是化驗值：同一地區有名字的油種按兩年到港量加權）。來源：推算。Kpler 到港表裡的名字：S. Amer"}
+- {key: BBL_PER_T_UNSPEC_CRUDE, name_zh: "unspec-Crude：原油（品種未確認） 桶/噸", value: 7.18, unit: bbl/t, group: 油種 桶/噸,
+   description: "API 30.0（推算，不是化驗值：全部有名字的油種按兩年到港量加權）。來源：推算。Kpler 到港表裡的名字：Crude、Crude/Co、Unidentified discharges (adjustment)"}
