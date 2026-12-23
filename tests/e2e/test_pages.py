@@ -1333,3 +1333,66 @@ def test_claude_effort_on_the_admin_and_chat_pages(servers, browser):
     assert not page.locator(".tag", has_text="聯網搜索開").count()
     page.close()
     assert not errors, errors
+
+
+def test_arrivals_can_be_seen_in_tonnes_when_the_kt_tables_are_there(servers, browser, tmp_path):
+    """赴華到港右上角的「桶 / 萬噸」：導入過千噸版的表才出現。切到萬噸，總覽、表、圖上的叫法和數都是千噸版的；
+    選了什麼記在瀏覽器裡；下面的庫存一直是桶。千噸版撤銷之後切換消失，頁面回到桶，不報錯。"""
+    import json
+    import sys
+    from urllib.request import Request, urlopen
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from test_kpler_arrivals import DAILY, QUALITIES, QUALITY, QUALITY_KT_NAME, QUALITY_NAME, table, tonnes
+    files = {QUALITY_NAME: QUALITY, QUALITY_KT_NAME: table(QUALITIES, tonnes(DAILY))}
+    page = browser.new_page(viewport={"width": WIDTH, "height": 900})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+
+    def revert(names) -> None:
+        with urlopen(f"{servers['admin']}/api/imports") as response:
+            mine = [b["id"] for b in json.load(response) if b["filename"] in names and b["status"] != "reverted"]
+        for batch in mine:
+            urlopen(Request(f"{servers['admin']}/api/imports/{batch}/revert", method="POST")).close()
+    try:
+        for name, content in files.items():
+            path = tmp_path / name
+            path.write_bytes(content)
+            page.goto(f"{servers['admin']}/#import")
+            page.wait_for_selector("#file")
+            page.set_input_files("#file", str(path))
+            page.click("#go")
+            if name == QUALITY_KT_NAME:                                  # 預覽裡說明認成了千噸版，並和千桶版對了一下
+                page.locator("text=千噸版").first.wait_for()
+                assert "折合 7.20 桶/噸" in page.inner_text("main")
+            page.click("#commit")
+            page.wait_for_selector(".msg.ok")
+        page.goto(f"{servers['front']}/#arrivals")
+        page.click('[data-view="flows"]')
+        panel = page.locator("[data-split]").first
+        legend = panel.locator("[data-chart] .legend")
+        assert page.locator("[data-unit]").all_inner_texts() == ["桶", "萬噸"]
+        assert page.locator("[data-unit].on").inner_text() == "桶" and "萬桶 / 周" in legend.inner_text()
+        assert "日均 10,000 千桶/日" in panel.inner_text()
+        page.click('[data-unit="kt"]')
+        page.locator("[data-unit='kt'].on").wait_for()
+        panel = page.locator("[data-split]").first
+        panel.locator("[data-chart] .legend", has_text="萬噸 / 周").wait_for()
+        assert "日均 1,389 千噸/日" in panel.inner_text() and "歷史 30 天（萬噸）" in panel.inner_text()
+        flows = page.locator("#arr-head").inner_text() + panel.inner_text()
+        assert "千噸/日" in flows and "萬桶" not in flows and "千桶" not in flows          # 到港的部分沒有剩下的「桶」
+        assert "萬噸" not in page.locator("#arr-stocks").inner_text()                     # 庫存那一塊不跟着換
+        page.reload()                                                    # 記在瀏覽器裡
+        page.click('[data-view="flows"]')
+        page.locator("[data-unit='kt'].on").wait_for()
+        page.click('[data-view="sd"]')                                   # 山東供需不分單位：那一頁不出這個切換
+        assert not page.locator("[data-unit]").first.is_visible()
+        revert([QUALITY_KT_NAME])                                        # 千噸版撤銷了：切換消失，回到桶
+        page.reload()
+        page.click('[data-view="flows"]')
+        page.locator("[data-split] [data-chart] .legend", has_text="萬桶 / 周").wait_for()
+        assert not page.locator("[data-unit]").count()
+    finally:
+        revert(list(files))
+        page.evaluate("localStorage.removeItem('arrivals-unit')")
+        page.close()
+    assert not errors, errors

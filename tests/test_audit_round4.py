@@ -130,7 +130,8 @@ def test_data_sources_doc_puts_continents_and_daily_osp_in_the_right_tables(cfg)
 
 def test_terminal_chart_knows_the_province_of_terminals_seen_only_in_earlier_weeks(session, settings):
     """按省的周圖往回畫 13 周，表只有 30 天：只在更早幾周到過的碼頭（例如 Laizhou）原來查不到省，被算進「其他」。"""
-    daily = {**{d: [0.0, 2000.0] for d in range(-30, 15)}, **{d: [3000.0, 2000.0] for d in range(-80, -40)}}
+    # 日均要在千桶版的範圍裡（3,000 以上；再低平台分不清是千桶還是千噸，不收）
+    daily = {**{d: [0.0, 4000.0] for d in range(-30, 15)}, **{d: [3000.0, 4000.0] for d in range(-80, -40)}}
     name = STATUS_NAME.replace("trade status", "destination installation")
     _store(session, settings, table(["Laizhou", "Rizhao"], daily, days=(-90, 56)), name)
     split = next(s for s in arrivals.summary(session)["splits"] if s["split"] == "destination_installation")

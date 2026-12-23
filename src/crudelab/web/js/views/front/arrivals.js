@@ -1,7 +1,7 @@
 // 赴華到港：Kpler 到港表的最新一份快照。口徑見 arrivals.py 開頭：可信的邊界跟着「船裝了沒有」走，
 // 當月預判 = 已到 + 已裝船在途；其他拆分按到港周分；配套看中國庫存和伊朗水上原油。
 import { api } from "../../api.js";
-import { arrivalBars, lineChart } from "../../charts.js";
+import { arrivalBars, lineChart, quantity } from "../../charts.js";
 import { stackView } from "../../stackchart.js";
 import { adminLink } from "../../site.js";
 import { errorBox, esc, num, signed } from "../../ui.js";
@@ -33,7 +33,11 @@ const HOWTO = {
   ],
 };
 const TOP = 15;                       // 列多的拆分（油種有九十個）先顯示前這麼多個
-const wan = (kb) => kb == null ? "—" : num(kb / 10, 0);              // 千桶 → 萬桶
+const wan = (kb) => kb == null ? "—" : num(kb / 10, 0);              // 千桶 → 萬桶（千噸 → 萬噸也是除以 10）
+// 這一頁到港量的叫法：平時看千桶版的表；右上角切到「萬噸」時看千噸版的（下載時單位另選 kt 的那一份）。
+// 接口返回裡名字帶 kb、kbd 的數就是當前這個單位的，不用換算，只換叫法。庫存那一塊是序列，一直是桶
+const U = { big: "萬桶", small: "千桶" };
+const UNIT_KEY = "arrivals-unit";     // 記住上次看的是桶還是噸
 const pct = (v) => v == null ? "—" : num(v * 100, 0) + "%";
 const pct1 = (v) => v == null ? "—" : num(v * 100, 1) + "%";
 const md = (iso) => iso.slice(5);
@@ -44,10 +48,12 @@ const HOW = `在 Kpler 終端 Cargo analytics → Flows：To 選 China，From �
 
 export async function render(main) {
   let seq = 0;                        // 切換卸貨地時，後點的那個說了算：先發的請求晚回來不再往頁面上寫
-  const draw = async (zone) => {
+  const draw = async (zone, unit = localStorage.getItem(UNIT_KEY) === "kt" ? "kt" : "kb") => {
     const mine = ++seq;
-    const data = await api("/arrivals" + (zone ? `?zone=${encodeURIComponent(zone)}` : ""));
+    const data = await api(`/arrivals?unit=${unit}` + (zone ? `&zone=${encodeURIComponent(zone)}` : ""));
     if (mine !== seq) return;
+    Object.assign(U, data.unit === "kt" ? { big: "萬噸", small: "千噸" } : { big: "萬桶", small: "千桶" });
+    Object.assign(quantity, U);                    // 圖上的叫法跟着換
     if (!data.zones.length) {
       main.innerHTML = `<h2>赴華到港</h2><div id="research"></div><section id="flows">
         <div class="panel"><p class="muted">還沒有導入過 Kpler 的到港表。</p>
@@ -59,8 +65,15 @@ export async function render(main) {
     }
     const o = data.overview;
     if (!o) { main.innerHTML = '<h2>赴華到港</h2><div class="panel"><p class="muted">這個卸貨地的數據剛被撤銷，請重新整理。</p></div>'; return; }
+    // 有千噸版的表才出這個切換，放在「到港總量與結構」這一頁裡（逐筆船貨、山東供需不分單位，那兩頁不出）。
+    // 切到萬噸時只列導入過千噸版的那幾種拆分
+    const units = data.zones.find((z) => z.zone === data.zone)?.units ?? [];
+    const unitTabs = units.includes("kt") ? `<div class="tabs unit-tabs" role="group" aria-label="到港量的單位" style="margin-left:auto;flex:none">
+        <button type="button" data-unit="kb" class="${data.unit === "kb" ? "on" : ""}">桶</button><button type="button" data-unit="kt" class="${data.unit === "kt" ? "on" : ""}">萬噸</button></div>` : "";
     main.innerHTML = `<h2>赴華到港</h2><div id="research"></div><section id="flows">
-      <p class="sub">Kpler Flows · 船貨狀態、品質、油種、來源國和碼頭分別匯總。表頭百分比只適用於全周合計，不能推算個別油種的在途量。</p>
+      <div class="row" style="align-items:flex-start;flex-wrap:nowrap">
+        <p class="sub" style="flex:1;margin-top:0">Kpler Flows · 船貨狀態、品質、油種、來源國和碼頭分別匯總。表頭百分比只適用於全周合計，不能推算個別油種的在途量。${data.unit === "kt"
+          ? "現在看的是千噸版的表；下面的庫存仍是桶。" : ""}</p>${unitTabs}</div>
       ${data.zones.length > 1 ? `<div class="tabs" style="margin-bottom:12px">${data.zones.map((z) =>
         `<button data-zone="${esc(z.zone)}" class="${z.zone === data.zone ? "on" : ""}">${esc(z.zone)}</button>`).join("")}</div>` : ""}
       <div class="panel" id="arr-head"></div>
@@ -68,6 +81,10 @@ export async function render(main) {
       <div class="panel" id="arr-stocks" data-section="stocks" data-title="中國庫存和伊朗"></div></section>`;
     main.querySelectorAll("[data-zone]").forEach((b) => b.addEventListener("click", () => draw(b.dataset.zone)
       .catch((e) => { main.querySelector("#arr-head").innerHTML = errorBox(e); })));
+    main.querySelectorAll("[data-unit]").forEach((b) => b.addEventListener("click", () => {
+      localStorage.setItem(UNIT_KEY, b.dataset.unit);
+      draw(data.zone, b.dataset.unit).catch((e) => { main.querySelector("#arr-head").innerHTML = errorBox(e); });
+    }));
     mountOverview(main.querySelector("#arr-head"), data.zone, o);
     data.splits.forEach((s, i) => mountSplit(main.querySelector(`[data-split="${i}"]`), s, data));
     mountStocks(main.querySelector("#arr-stocks"), data.stocks);
@@ -80,7 +97,7 @@ function mountOverview(top, zone, o) {
   const m = o.month, monthName = `${Number(m.month.slice(5))} 月`;
   const earlier = o.earlier_months.slice().reverse().map((e) => `${Number(e.month.slice(5))} 月 ${kbd(e.kbd)}`).join("，");
   const estimate = o.has_status
-    ? (m.covered ? `<b>${kbd(m.estimate_kbd)} 千桶/日</b>已到 ${wan(m.delivered_kb)} 萬桶 + 已裝船在途 ${wan(m.loaded_kb)} 萬桶，除以 ${m.days} 天`
+    ? (m.covered ? `<b>${kbd(m.estimate_kbd)} ${U.small}/日</b>已到 ${wan(m.delivered_kb)} ${U.big} + 已裝船在途 ${wan(m.loaded_kb)} ${U.big}，除以 ${m.days} 天`
       : `<b>—</b>這份表沒排到月底（日期選 3 months 重新下載）`)
     : `<b>—</b>要有按船貨狀態（Trade status）的表才算得出`;
   const t = o.status_kb;
@@ -88,27 +105,27 @@ function mountOverview(top, zone, o) {
       <span class="muted">按${esc(o.split_name)}的表，${esc(o.downloaded)} 下載</span>
       ${o.stale ? '<span class="tag warn">這份比其他的表舊</span>' : ""}</h2>
     ${o.has_status ? `<div class="stat">
-      <div>已到港 · 萬桶<b>${wan(t.delivered)}</b></div><div>已裝船在途 · 萬桶<b>${wan(t.loaded)}</b></div>
-      <div>排期、裝船中或未識別 · 萬桶<b>${wan(t.planned)}</b></div></div>
+      <div>已到港 · ${U.big}<b>${wan(t.delivered)}</b></div><div>已裝船在途 · ${U.big}<b>${wan(t.loaded)}</b></div>
+      <div>排期、裝船中或未識別 · ${U.big}<b>${wan(t.planned)}</b></div></div>
       <p class="sub">批次 #${o.batch_id} · 上列為整張狀態表（${o.first_date} 至 ${o.last_date}）合計，下列為當月及近期視窗。</p>` :
       '<p class="sub">未導入船貨狀態，已到僅按下載日估算，無法辨認已裝船在途。</p>'}
     <div class="stat">
       <div>${monthName}海運到港預判${estimate}</div>
-      <div>${monthName}至今已到（${m.elapsed_days} 天）<b>${kbd(m.to_date_kbd)} 千桶/日</b>合計 ${wan(m.to_date_kb)} 萬桶</div>
-      <div>最近 7 天日均<b>${kbd(o.last7_kbd)} 千桶/日</b>再前 7 天 ${kbd(o.prior7_kbd)}；最近 30 天 ${kbd(o.last30_kbd)}</div>
+      <div>${monthName}至今已到（${m.elapsed_days} 天）<b>${kbd(m.to_date_kbd)} ${U.small}/日</b>合計 ${wan(m.to_date_kb)} ${U.big}</div>
+      <div>最近 7 天日均<b>${kbd(o.last7_kbd)} ${U.small}/日</b>再前 7 天 ${kbd(o.prior7_kbd)}；最近 30 天 ${kbd(o.last30_kbd)}</div>
       <div>連續已到＋在途達標至<b>${o.firm_to ? esc(md(o.firm_to)) : "—"}</b>${o.has_status ? `按連續周門檻 ${pct(o.firm_share_floor)}` : "沒有船貨狀態的表，分不出裝船沒有"}</div>
     </div>
     ${o.has_status && m.covered ? `<p class="muted"><span class="tag warn">未校準，傾向偏低</span>
       最近三四天的已到數事後會被 Kpler 往上改，短途的船出現得晚，所以這個預判多半偏低。偏多少要攢快照才校得出：現在存了 ${o.downloads} 個下載日的船貨狀態表，校準之前只標註、不調數字。
-      ${m.planned_kb > 0 ? `另有排期未裝、正在裝的 ${wan(m.planned_kb)} 萬桶寫着${monthName}內到，沒有計入。` : ""}
-      ${earlier ? `同一口徑的前幾個月（千桶/日，取自按${esc(splitName(o.earlier_from))}的表）：${earlier}。` : ""}</p>` : ""}
+      ${m.planned_kb > 0 ? `另有排期未裝、正在裝的 ${wan(m.planned_kb)} ${U.big}寫着${monthName}內到，沒有計入。` : ""}
+      ${earlier ? `同一口徑的前幾個月（${U.small}/日，取自按${esc(splitName(o.earlier_from))}的表）：${earlier}。` : ""}</p>` : ""}
     ${o.unknown_statuses.length ? `<p class="muted">表裡有平台不認得的船貨狀態（${o.unknown_statuses.map(esc).join("、")}），當作未裝船。</p>` : ""}`;
   top.append(arrivalBars(o.daily));
   if (o.weeks.length) top.insertAdjacentHTML("beforeend", `<div class="scroll"><table>
     <tr><th>下載日起</th>${o.weeks.map((w, i) => `<th class="n">第 ${i + 1} 周<br><span class="muted">${md(w.from)}–${md(w.to)}</span></th>`).join("")}</tr>
-    <tr><td>日均（千桶/日）</td>${o.weeks.map((w) => `<td class="n">${kbd(w.kbd)}</td>`).join("")}</tr>
+    <tr><td>日均（${U.small}/日）</td>${o.weeks.map((w) => `<td class="n">${kbd(w.kbd)}</td>`).join("")}</tr>
     ${o.has_status ? `<tr><td>已到加已裝船的佔比</td>${o.weeks.map((w) => `<td class="n ${w.firm_share != null && w.firm_share < o.firm_share_floor ? "muted" : ""}">${pct(w.firm_share)}</td>`).join("")}</tr>
-    <tr><td>排期未裝、正在裝（萬桶）</td>${o.weeks.map((w) => `<td class="n muted">${wan(w.planned_kb)}</td>`).join("")}</tr>` : ""}
+    <tr><td>排期未裝、正在裝（${U.big}）</td>${o.weeks.map((w) => `<td class="n muted">${wan(w.planned_kb)}</td>`).join("")}</tr>` : ""}
     </table></div>
     <p class="muted">越往後日均越低，不是到港真的變少：更遠的船還沒裝貨或目的地沒定，Kpler 排不進來。中東過來約 20 天，所以已裝船的最遠看到三周左右。</p>`);
 }
@@ -175,10 +192,10 @@ function mountSplit(panel, s, data) {
     ${weeks.map((i) => `<td class="n">${b(wan(r.weeks_kb[i]))}</td>`).join("")}
     <td class="n muted">${wan(r.beyond_kb)}</td>
     ${s.compare ? `<td class="n">${r.change_kb == null ? "" : r.change_kb ? signed(r.change_kb / 10, 0) : '<span class="muted">0</span>'}</td>` : ""}</tr>`; };
-  const headRow = (first) => `<tr><th>${esc(first)}</th><th class="n">歷史 ${s.past_days} 天（萬桶）${unknownLine(unknown?.arrived)}</th><th class="n">佔比</th>
+  const headRow = (first) => `<tr><th>${esc(first)}</th><th class="n">歷史 ${s.past_days} 天（${U.big}）${unknownLine(unknown?.arrived)}</th><th class="n">佔比</th>
     ${weeks.map((i) => `<th class="n">第 ${i + 1} 周${firm[i] != null ? `<br><span class="muted" title="這一周裡已到加已裝船的佔比，取自同一天下載的船貨狀態表">全周已到＋在途 ${pct(firm[i])}</span>` : ""}${unknownLine(unknown?.weeks[i])}</th>`).join("")}
     <th class="n">更遠</th>
-    ${s.compare ? `<th class="n" title="下載日起頭兩周裡、上次的表也排到的那段日子（${md(s.compare.from)} 至 ${md(s.compare.to)}），現在減上次">頭兩周較上次（萬桶）</th>` : ""}</tr>`;
+    ${s.compare ? `<th class="n" title="下載日起頭兩周裡、上次的表也排到的那段日子（${md(s.compare.from)} 至 ${md(s.compare.to)}），現在減上次">頭兩周較上次（${U.big}）</th>` : ""}</tr>`;
   const total = row({ label: `合計${s.rows.length > TOP ? `（全部 ${s.rows.length} 個）` : ""}`, arrived_kb: s.arrived_kb, arrived_share: null,
     weeks_kb: s.weeks_kb, beyond_kb: s.beyond_kb, change_kb: s.compare ? s.compare.now_kb - s.compare.before_kb : null }, true);
   const shown = s.rows.slice(0, TOP), rest = s.rows.slice(TOP);
@@ -188,7 +205,7 @@ function mountSplit(panel, s, data) {
   const groups = s.groups ? `<div class="scroll"><table>${headRow("省")}${s.groups.map((g) => row({ ...g, label: esc(g.key), change_kb: null }, false, true)).join("")}${total}</table></div>` : "";
   panel.innerHTML = `<h2>按${esc(s.groups ? "省和卸貨碼頭" : s.split_name)}
       ${s.stale ? `<span class="tag warn">這份是 ${esc(s.as_of)} 下載的，比其他的舊</span>` : ""}</h2>
-    <p class="sub">${esc(CAVEATS[s.split] ?? "")} 按到港日期統計，未核實每筆狀態。歷史為下載日之前 ${s.past_days} 天（日均 ${kbd(s.arrived_kbd)} 千桶/日）；
+    <p class="sub">${esc(CAVEATS[s.split] ?? "")} 按到港日期統計，未核實每筆狀態。歷史為下載日之前 ${s.past_days} 天（日均 ${kbd(s.arrived_kbd)} ${U.small}/日）；
       還沒到的按到港周分，下載日 ${esc(md(s.as_of))} 起每 7 天一周${firm.some((v) => v != null) ? "，表頭為全周已到加在途的比例，含未裝船的預排量只列在各行總數中" : "；和船貨狀態的表不是同一天下載的，沒法標每周裝船的比例"}。
       下載時間 ${esc(s.downloaded)}。</p>
     ${HOWTO[s.split] ? `<details class="howto"><summary class="muted">注意事項</summary><ul>${HOWTO[s.split].map((t) => `<li>${t}</li>`).join("")}</ul></details>` : ""}
@@ -246,9 +263,9 @@ function mountSplit(panel, s, data) {
 
 function compareLine(c) {
   const change = c.now_kb - c.before_kb, r = c.revised;
-  return `<p class="muted">和上一次下載（${esc(c.downloaded)}）比：${md(c.from)} 至 ${md(c.to)} 這段到港日，上次看是 ${wan(c.before_kb)} 萬桶，
-    現在 ${wan(c.now_kb)} 萬桶（${signed(change / 10, 0)}）。${c.full_window ? "" : (c.cut_by === "now" ? "這次" : "上次") + "的表只排到 " + md(c.to) + "，之後的日子沒法比。"}
-    ${r ? `上次下載前 7 天（${md(r.from)} 至 ${md(r.to)}）當時算已到 ${wan(r.before_kb)} 萬桶，現在改成 ${wan(r.now_kb)} 萬桶（${signed((r.now_kb - r.before_kb) / 10, 0)}）。` : ""}</p>`;
+  return `<p class="muted">和上一次下載（${esc(c.downloaded)}）比：${md(c.from)} 至 ${md(c.to)} 這段到港日，上次看是 ${wan(c.before_kb)} ${U.big}，
+    現在 ${wan(c.now_kb)} ${U.big}（${signed(change / 10, 0)}）。${c.full_window ? "" : (c.cut_by === "now" ? "這次" : "上次") + "的表只排到 " + md(c.to) + "，之後的日子沒法比。"}
+    ${r ? `上次下載前 7 天（${md(r.from)} 至 ${md(r.to)}）當時算已到 ${wan(r.before_kb)} ${U.big}，現在改成 ${wan(r.now_kb)} ${U.big}（${signed((r.now_kb - r.before_kb) / 10, 0)}）。` : ""}</p>`;
 }
 
 function mountStocks(panel, stocks) {

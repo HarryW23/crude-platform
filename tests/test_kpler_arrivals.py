@@ -271,7 +271,8 @@ def test_purging_the_kpler_source_removes_arrival_snapshots_too(tmp_path, monkey
     with db.session_scope() as s:
         assert arrivals.summary(s)["splits"]
         with monkeypatch.context() as m:
-            m.setattr(arrivals, "zones", lambda _: [{"zone": "China", "splits": ["grade"], "as_of": "2026-12-14"}])
+            m.setattr(arrivals, "zones", lambda _, unit="kb": [{"zone": "China", "splits": ["grade"],
+                                                               "as_of": "2026-12-14", "units": ["kb"]}])
             assert arrivals.summary(s, "China")["splits"] == []          # 列出來的拆分一份快照都沒有：空的，不報錯
     assert cli.main(["purge-source", "kpler_xls", "--yes"]) == 0
     with db.session_scope() as s:
@@ -541,3 +542,85 @@ def test_reimporting_the_original_repairs_a_damaged_stored_copy(session, setting
     preview_file(session, settings, QUALITY, QUALITY_NAME, "auto")
     assert stored.read_bytes() == QUALITY
 
+
+
+# ------------------------------ 千噸版（2026-12-23） ------------------------------
+# Kpler 的重量是它的原始量，桶數是它按每個油種一個固定密度折出來的。下載時單位另選 kt 得到千噸版：
+# 文件名、工作表名和千桶版一樣，文件裡沒有寫單位，平台按量級認；兩種各存各的，頁面上切換着看。
+
+def tonnes(daily: dict[int, list[float]], bbl_per_t: float = 7.2) -> dict[int, list[float]]:
+    return {d: [v / bbl_per_t for v in row] for d, row in daily.items()}
+
+
+QUALITY_KT = table(QUALITIES, tonnes(DAILY))
+QUALITY_KT_NAME = "China daily imports Crude_Co, by crude quality - 2026-12-14 02h20.xlsx"
+
+
+def test_the_kt_version_is_recognised_by_size_and_kept_apart_from_barrels(session, settings, client):
+    alone = preview_file(session, settings, QUALITY_KT, QUALITY_KT_NAME, "auto")
+    assert alone["arrivals"]["unit"] == "kt"
+    assert any("千噸版" in w and "已到港 4,167 萬噸（日均 1,389 千噸/日）" in w for w in alone["warnings"])
+    assert any("還沒有導入同一種拆分的千桶版" in w for w in alone["warnings"])          # 兩種要一起下、一起導
+    _store(session, settings, QUALITY, QUALITY_NAME)
+    preview = preview_file(session, settings, QUALITY_KT, QUALITY_KT_NAME, "auto")
+    assert preview["arrivals"]["bbl_per_t"] == pytest.approx(7.2)
+    assert any("折合 7.20 桶/噸" in w for w in preview["warnings"])
+    assert not any("已經導入過" in w for w in preview["warnings"])                       # 同一天的千桶版不算重複
+    commit_batch(session, preview["batch_id"])
+    stored = {s.unit: s for s in session.scalars(select(KplerArrivalSnapshot))}
+    assert set(stored) == {"kb", "kt"} and stored["kb"].as_of == stored["kt"].as_of == AS_OF
+    # 各看各的：不指定就是千桶；千噸的數是千噸版表裡的原數，不是拿桶折的
+    barrels, mass = arrivals.summary(session), arrivals.summary(session, unit="kt")
+    assert (barrels["unit"], mass["unit"]) == ("kb", "kt")
+    assert barrels["zones"][0]["units"] == mass["zones"][0]["units"] == ["kb", "kt"]
+    assert barrels["splits"][0]["arrived_kb"] == 300000.0
+    assert mass["splits"][0]["arrived_kb"] == pytest.approx(300000.0 / 7.2)
+    assert mass["splits"][0]["downloaded"] == "2026-12-14 02:20"
+    assert barrels["splits"][0]["downloaded"] == "2026-12-14 02:13"
+    assert mass["overview"]["month"]["to_date_kb"] == pytest.approx(barrels["overview"]["month"]["to_date_kb"] / 7.2)
+    session.commit()
+    assert client.get("/api/arrivals").json()["unit"] == "kb"
+    assert client.get("/api/arrivals?unit=kt").json()["unit"] == "kt"
+    assert client.get("/api/arrivals?unit=t").status_code == 422
+    again = preview_file(session, settings, QUALITY_KT, QUALITY_KT_NAME.replace("02h20", "02h40"), "auto")
+    assert any("已經導入過" in w for w in again["warnings"])                             # 同一天同一種單位的才算
+
+
+def test_asking_for_tonnes_before_any_kt_table_falls_back_to_barrels(session, settings):
+    _store(session, settings, QUALITY, QUALITY_NAME)
+    data = arrivals.summary(session, unit="kt")
+    assert data["unit"] == "kb" and data["zones"][0]["units"] == ["kb"] and data["splits"][0]["arrived_kb"] == 300000.0
+    with pytest.raises(ValueError, match="單位"):
+        arrivals.summary(session, unit="tonnes")
+
+
+def test_a_size_between_the_two_units_is_refused(session, settings):
+    """日均 2,700：千桶版不會這麼低，千噸版不會這麼高，認不出是哪一種就不收。"""
+    odd = table(QUALITIES, {**{d: [1700.0, 700.0, 300.0] for d in range(-30, 0)}, 3: [900.0, 0, 0]})
+    with pytest.raises(ImportFlowError, match="千噸版是 400–2,400 千噸/日"):
+        preview_file(session, settings, odd, QUALITY_NAME, "auto")
+
+
+def test_a_kt_table_that_does_not_match_its_barrel_twin_is_flagged(session, settings):
+    """千噸版和同一天的千桶版折合出來不像原油（這裡是 5 桶/噸）：多半兩份表的篩選條件不一樣，預覽時說出來。"""
+    _store(session, settings, QUALITY, QUALITY_NAME)
+    preview = preview_file(session, settings, table(QUALITIES, tonnes(DAILY, 5.0)), QUALITY_KT_NAME, "auto")
+    assert any("折合 5.00 桶/噸" in w and "不是同樣的篩選條件" in w for w in preview["warnings"])
+
+
+def test_kt_charts_take_their_history_from_kt_downloads_only(session, settings):
+    """千噸的圖往回接更早的表時只接千噸的：不能把千桶的數接進萬噸的圖裡。"""
+    older = date(2026, 12, 5)                # 12 月初下載的：10 月、11 月那時已經過完
+
+    def stored(values: list[float], unit_mark: str, as_of: date, days: tuple[int, int]) -> None:
+        name = f"China daily imports Crude_Co, by crude quality - {as_of} {unit_mark}.xlsx"
+        _store(session, settings, table(QUALITIES, {d: values for d in range(days[0], days[1] + 1)}, days=days,
+                                        as_of=as_of), name)
+    stored([6000.0, 3000.0, 1000.0], "09h00", older, (-95, 30))          # 更早的千桶版：排到 9 月初
+    stored([800.0, 400.0, 200.0], "09h10", older, (-95, 30))             # 更早的千噸版
+    stored([800.0, 400.0, 200.0], "02h20", AS_OF, (-30, 56))             # 最新的千噸版只排到 11 月中
+    months = {m["from"][:7]: m for m in arrivals.summary(session, unit="kt")["splits"][0]["monthly"]}
+    assert "2026-10" in months and months["2026-10"]["as_of"] == older.isoformat()      # 10 月取自更早的那份
+    assert sum(months["2026-10"]["kb"].values()) == pytest.approx(31 * 1400.0)          # 是千噸的數，不是千桶的
+    assert arrivals.summary(session)["unit"] == "kb"
+    assert arrivals.summary(session)["splits"][0]["as_of"] == older.isoformat()         # 千桶那邊看它自己最新的一份

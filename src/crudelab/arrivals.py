@@ -159,11 +159,14 @@ GENERIC_GRADES = {
     "Crude/Co": "原油或凝析油（品種未確認）",
 }
 GENERIC_PREFIX = "unspec-"   # 頁面上加在泛稱前面（unspec-ME），表和圖例都用
+# 到港表的兩種單位（快照的 unit）：(頁面上合計用的叫法, 日均用的叫法)。數除以 10 就是萬桶 / 萬噸
+UNIT_NAMES = {"kb": ("萬桶", "千桶"), "kt": ("萬噸", "千噸")}
+BBL_PER_T_RANGE = (6.3, 8.3)          # 一整份到港表折合的桶/噸：出了這個範圍，千噸版和千桶版多半不是同樣的篩選條件
 
 
 # Kpler 的油種名 → 它的桶/噸參數（config/parameters/crude_grades.yaml 裡 BBL_PER_T_ 後面那一段）。
 # 兩年的到港表裡出現過的 174 個名字都在這裡（2026-12-23）；幾個名字指同一種油的用同一個參數
-# （CPC Kazakhstan / CPC Russia、Pacific Dilbit / TMX）；泛稱（GENERIC_GRADES）用推算的 UNSPEC_ 參數。
+# （CPC Kazakhstan / CPC Russia）；泛稱（GENERIC_GRADES）用推算的 UNSPEC_ 參數。
 # 以後新出現、這裡沒有的名字用通用的 BBL_PER_T_CRUDE（bbl_per_t_key）。
 GRADE_BBL_PER_T = {
     "ESPO": "ESPO", "Arab M": "ARAB_MEDIUM", "Arab Lt.": "ARAB_LIGHT", "Bonny Lt.": "BONNY_LIGHT",
@@ -178,7 +181,7 @@ GRADE_BBL_PER_T = {
     "Urals": "URALS", "Sokol": "SOKOL", "Sak Bl.": "SAKHALIN_BLEND", "ARCO": "ARCO", "Varandey": "VARANDEY",
     "Novy Port": "NOVY_PORT", "SBL": "SIBERIAN_LIGHT", "SGC": "SGC", "Kaliningrad": "KALININGRAD",
     "CPC Kazakhstan": "CPC", "CPC Russia": "CPC", "Mars": "MARS", "WTI": "WTI", "US Light Sweet": "WTI_MIDLAND",
-    "ANS": "ANS", "Maya": "MAYA", "Zapoteco": "ZAPOTECO", "Pacific Dilbit": "PACIFIC_DILBIT", "TMX": "PACIFIC_DILBIT",
+    "ANS": "ANS", "Maya": "MAYA", "Zapoteco": "ZAPOTECO", "Pacific Dilbit": "PACIFIC_DILBIT", "TMX": "TMX",
     "Pacific Cold Lake": "COLD_LAKE", "Access western blend": "ACCESS_WESTERN_BLEND", "Synthetic": "SYNTHETIC",
     "Buzios": "BUZIOS", "Mero": "MERO", "Atapu": "ATAPU", "Sururu": "SURURU", "Sepia": "SEPIA",
     "Sapinhoa": "SAPINHOA", "Lapa": "LAPA", "Iracema": "IRACEMA", "Albacora Leste": "ALBACORA_LESTE",
@@ -243,19 +246,41 @@ def describe(session: Session, parsed: ArrivalFile) -> tuple[dict, list[str]]:
             "first_date": parsed.first_date.isoformat(), "last_date": parsed.last_date.isoformat(),
             "keys": len(parsed.keys), "points": len(parsed.points), "past_days": past_days,
             "arrived_kb": arrived, "transit_kb": transit, "beyond_kb": beyond}
-    notes = [f"Kpler 到港表：卸貨地 {parsed.zone}，按{parsed.split_name}拆分（{len(parsed.keys)} 列），"
+    info["unit"] = parsed.unit
+    big, small = UNIT_NAMES[parsed.unit]
+    kind = "（千噸版：按量級認出來的，文件裡沒有寫單位）" if parsed.unit == "kt" else ""
+    notes = [f"Kpler 到港表{kind}：卸貨地 {parsed.zone}，按{parsed.split_name}拆分（{len(parsed.keys)} 列），"
              f"{parsed.first_date} 至 {parsed.last_date}，下載時間 {parsed.downloaded}（下載那台電腦的當地時間）。"
-             f"下載日之前 {past_days} 天已到港 {arrived / 10:,.0f} 萬桶"
-             + (f"（日均 {arrived / past_days:,.0f} 千桶/日）" if past_days else "")
-             + f"；下載日起 {NEAR_DAYS} 天預排共 {transit / 10:,.0f} 萬桶（含未裝船），"
-             f"更遠的 {beyond / 10:,.0f} 萬桶（多數還沒裝船，不全，僅供參考）。"
-             "這種表另存一份快照，不進序列，在前台「赴華到港」頁看"]
+             f"下載日之前 {past_days} 天已到港 {arrived / 10:,.0f} {big}"
+             + (f"（日均 {arrived / past_days:,.0f} {small}/日）" if past_days else "")
+             + f"；下載日起 {NEAR_DAYS} 天預排共 {transit / 10:,.0f} {big}（含未裝船），"
+             f"更遠的 {beyond / 10:,.0f} {big}（多數還沒裝船，不全，僅供參考）。"
+             "這種表另存一份快照，不進序列，在前台「赴華到港」頁看"
+             + ("（頁面右上角切到「萬噸」）" if parsed.unit == "kt" else "")]
     same = session.scalars(select(KplerArrivalSnapshot).where(
         KplerArrivalSnapshot.zone == parsed.zone, KplerArrivalSnapshot.split == parsed.split,
-        KplerArrivalSnapshot.as_of == parsed.as_of)).all()
+        KplerArrivalSnapshot.as_of == parsed.as_of, KplerArrivalSnapshot.unit == parsed.unit)).all()
     if same:
         notes.append(f"{parsed.as_of} 這一天已經導入過 {parsed.zone} 按{parsed.split_name}的表"
                      f"（批次 {', '.join(str(s.batch_id) for s in same)}）：再導入會另存一份，頁面看最後導入的這一份")
+    if parsed.unit == "kt":
+        # 和千桶版對一下：同一天下載、同一種拆分的那一份。Kpler 的桶噸比各油種是固定的，整體在 7.2 上下
+        twin = session.scalars(select(KplerArrivalSnapshot).where(
+            KplerArrivalSnapshot.zone == parsed.zone, KplerArrivalSnapshot.split == parsed.split,
+            KplerArrivalSnapshot.as_of == parsed.as_of, KplerArrivalSnapshot.unit == "kb").order_by(
+                KplerArrivalSnapshot.id.desc())).first()
+        if twin is None:
+            notes.append(f"{parsed.as_of} 這一天還沒有導入同一種拆分的千桶版：兩種一起下、一起導，切換時才是同一批數據")
+        elif arrived > 0:
+            barrels = session.scalar(select(func.sum(KplerArrival.kb)).where(
+                KplerArrival.snapshot_id == twin.id, KplerArrival.arrival_date < parsed.as_of,
+                KplerArrival.arrival_date >= parsed.first_date)) or 0.0
+            ratio = barrels / arrived
+            info["bbl_per_t"] = ratio
+            notes.append(f"和同一天的千桶版（批次 {twin.batch_id}）比，已到港的部分折合 {ratio:.2f} 桶/噸"
+                         + ("" if BBL_PER_T_RANGE[0] <= ratio <= BBL_PER_T_RANGE[1] else
+                            f"：不在原油常見的 {BBL_PER_T_RANGE[0]:g}–{BBL_PER_T_RANGE[1]:g} 之間，"
+                            "兩份表多半不是同樣的篩選條件，入庫前請核對"))
     return info, notes
 
 
@@ -263,7 +288,7 @@ def store(session: Session, batch: ImportBatch, parsed: ArrivalFile) -> dict:
     """入庫：一份快照加它的每一格。回傳批次的統計（和一般導入的鍵一樣，導入記錄的表才畫得出來）。"""
     snapshot = KplerArrivalSnapshot(batch_id=batch.id, zone=parsed.zone, split=parsed.split, as_of=parsed.as_of,
                                     downloaded=parsed.downloaded, first_date=parsed.first_date,
-                                    last_date=parsed.last_date)
+                                    last_date=parsed.last_date, unit=parsed.unit)
     session.add(snapshot)
     session.flush()
     if parsed.points:
@@ -273,7 +298,7 @@ def store(session: Session, batch: ImportBatch, parsed: ArrivalFile) -> dict:
     return {"inserted": len(parsed.points), "updated": 0, "unchanged": 0, "skipped": 0, "learned_aliases": 0,
             "unmapped_columns": 0, "manual_replaced": 0, "manual_kept": 0,
             "arrivals": {"snapshot_id": snapshot.id, "zone": parsed.zone, "split": parsed.split,
-                         "as_of": parsed.as_of.isoformat()}}
+                         "as_of": parsed.as_of.isoformat(), "unit": parsed.unit}}
 
 
 MARK = "__arrivals__"          # 預覽時記在批次的 mapping 裡：入庫、撤銷時據此走這裡，不走序列那一套
@@ -315,8 +340,11 @@ def purge(session: Session) -> int:
 
 # ------------------------------ 給頁面的匯總 ------------------------------
 
-def _latest(session: Session, zone: str, split: str, before: date | None = None) -> KplerArrivalSnapshot | None:
-    query = select(KplerArrivalSnapshot).where(KplerArrivalSnapshot.zone == zone, KplerArrivalSnapshot.split == split)
+def _latest(session: Session, zone: str, split: str, before: date | None = None,
+            unit: str = "kb") -> KplerArrivalSnapshot | None:
+    """某個卸貨地、某種拆分、某種單位最新的一份快照。千桶和千噸各看各的，不混。"""
+    query = select(KplerArrivalSnapshot).where(KplerArrivalSnapshot.zone == zone, KplerArrivalSnapshot.split == split,
+                                               KplerArrivalSnapshot.unit == unit)
     if before is not None:
         query = query.where(KplerArrivalSnapshot.as_of < before)
     return session.scalars(query.order_by(KplerArrivalSnapshot.as_of.desc(), KplerArrivalSnapshot.id.desc())).first()
@@ -327,13 +355,18 @@ def _cells(session: Session, snapshot_id: int) -> list[tuple[date, str, float]]:
         KplerArrival.arrival_date, KplerArrival.key, KplerArrival.kb).where(KplerArrival.snapshot_id == snapshot_id))]
 
 
-def zones(session: Session) -> list[dict]:
-    """有數據的卸貨地，各有哪些拆分、最新下載日。China 排最前。"""
+def zones(session: Session, unit: str = "kb") -> list[dict]:
+    """有數據的卸貨地，各有哪些拆分、最新下載日（只看這一種單位的快照）。China 排最前。
+    每個卸貨地另給 units：它一共有哪幾種單位的快照（頁面據此決定出不出「桶 / 萬噸」的切換）。"""
+    has: dict[str, set[str]] = {}
+    for zone, one in session.execute(select(KplerArrivalSnapshot.zone, KplerArrivalSnapshot.unit).distinct()):
+        has.setdefault(zone, set()).add(one)
     found: dict[str, dict] = {}
     for zone, split, as_of in session.execute(select(
-            KplerArrivalSnapshot.zone, KplerArrivalSnapshot.split, func.max(KplerArrivalSnapshot.as_of)).group_by(
-            KplerArrivalSnapshot.zone, KplerArrivalSnapshot.split)):
-        entry = found.setdefault(zone, {"zone": zone, "splits": [], "as_of": as_of})
+            KplerArrivalSnapshot.zone, KplerArrivalSnapshot.split, func.max(KplerArrivalSnapshot.as_of)).where(
+            KplerArrivalSnapshot.unit == unit).group_by(KplerArrivalSnapshot.zone, KplerArrivalSnapshot.split)):
+        entry = found.setdefault(zone, {"zone": zone, "splits": [], "as_of": as_of,
+                                        "units": [u for u in UNIT_NAMES if u in has.get(zone, ())]})
         entry["splits"].append(split)
         entry["as_of"] = max(entry["as_of"], as_of)
     out = sorted(found.values(), key=lambda z: (z["zone"].lower() != "china", z["zone"].lower()))
@@ -426,6 +459,7 @@ def _chart_bars(session: Session, snapshot: KplerArrivalSnapshot,
         oldest_month = (oldest_month - one).replace(day=1)
     earlier = session.scalars(select(KplerArrivalSnapshot).where(
         KplerArrivalSnapshot.zone == snapshot.zone, KplerArrivalSnapshot.split == snapshot.split,
+        KplerArrivalSnapshot.unit == snapshot.unit,                       # 千噸的圖只接千噸的舊表，不和千桶的混
         KplerArrivalSnapshot.as_of <= snapshot.as_of, KplerArrivalSnapshot.id != snapshot.id,
         KplerArrivalSnapshot.first_date < max(first_month, week_span(first_week)[0])).order_by(
             KplerArrivalSnapshot.as_of.desc(), KplerArrivalSnapshot.id.desc())).all()
@@ -473,7 +507,7 @@ def _split_summary(session: Session, snapshot: KplerArrivalSnapshot) -> dict:
     past_days = (as_of - past_from).days
 
     # 和上一個下載日的那份比：同一段到港日（下載日起頭兩周裡、兩份表都排到的日子），上次看是多少、現在是多少
-    previous = _latest(session, snapshot.zone, snapshot.split, before=as_of)
+    previous = _latest(session, snapshot.zone, snapshot.split, before=as_of, unit=snapshot.unit)
     compare = None
     changes: dict[str, float] = {}
     if previous is not None:
@@ -644,7 +678,8 @@ def _overview(session: Session, zone: str, snapshot: KplerArrivalSnapshot) -> di
         else:
             broken = True
     downloads = session.scalar(select(func.count(func.distinct(KplerArrivalSnapshot.as_of))).where(
-        KplerArrivalSnapshot.zone == zone, KplerArrivalSnapshot.split == snapshot.split)) or 0
+        KplerArrivalSnapshot.zone == zone, KplerArrivalSnapshot.split == snapshot.split,
+        KplerArrivalSnapshot.unit == snapshot.unit)) or 0
     return {"split": snapshot.split, "split_name": _split_name(snapshot.split), "has_status": has_status,
             "batch_id": snapshot.batch_id,
             "status_kb": {kind: sum(slot.get(kind, 0.0) for slot in daily.values()) for kind in everything},
@@ -724,17 +759,24 @@ def _cargo(session: Session) -> dict | None:
     return data
 
 
-def summary(session: Session, zone: str | None = None) -> dict:
+def summary(session: Session, zone: str | None = None, unit: str = "kb") -> dict:
     """頁面的全部內容：有哪些卸貨地；選中的那個卸貨地的總覽（到港、在途、當月預判）和每種拆分最新一份快照；
-    配套的庫存序列；逐筆船貨最新一批；山東供需。"""
-    available = zones(session)
+    配套的庫存序列；逐筆船貨最新一批；山東供需。
+    unit：看千桶的快照（kb，預設）還是千噸的（kt）。總覽和各種拆分裡名字帶 kb、kbd 的數都是這個單位
+    （名字是有千噸版之前起的）；庫存序列、逐筆船貨、山東供需不分單位，一直是桶。要的單位一份都沒有時退回千桶。"""
+    if unit not in UNIT_NAMES:
+        raise ValueError(f"單位只能是 {' / '.join(UNIT_NAMES)}")
+    if unit != "kb" and not zones(session, unit):
+        unit = "kb"
+    available = zones(session, unit)
     stocks = _stocks(session)
-    empty = {"cargo": _cargo(session), "shandong": shandong(session),
+    empty = {"cargo": _cargo(session), "shandong": shandong(session), "unit": unit,
              "past_days": PAST_DAYS, "weeks": WEEKS, "near_days": NEAR_DAYS, "stocks": stocks}
     if not available:
         return {"zones": [], "zone": None, "overview": None, "splits": [], **empty}
     chosen = next((z for z in available if z["zone"] == zone), available[0])
-    snapshots = [s for s in (_latest(session, chosen["zone"], split) for split in chosen["splits"]) if s is not None]
+    snapshots = [s for s in (_latest(session, chosen["zone"], split, unit=unit) for split in chosen["splits"])
+                 if s is not None]
     if not snapshots:                               # 剛列出來就被撤銷了（查詢和撤銷同時發生）：當作沒有數據
         return {"zones": available, "zone": chosen["zone"], "overview": None, "splits": [], **empty}
     newest = max(s.as_of for s in snapshots)

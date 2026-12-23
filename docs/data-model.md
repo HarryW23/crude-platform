@@ -222,7 +222,7 @@
 
 ## kpler_arrival
 
-到港表快照裡的一格：某一天、某個油種（或品質、港口）到港多少千桶。0 的不存。
+到港表快照裡的一格：某一天、某個油種（或品質、港口）到港多少（千桶，或千噸，看快照的 unit）。0 的不存。
 
 | 列 | 類型 | 可空 | 鍵 | 說明 |
 |---|---|---|---|---|
@@ -230,7 +230,7 @@
 | `snapshot_id` | INTEGER | 否 | FK | 哪一份快照；→ kpler_arrival_snapshot.id |
 | `arrival_date` | DATE | 否 |  | 到港日（下載日之後的是 Kpler 預測的） |
 | `key` | VARCHAR(128) | 否 |  | 表頭原名：油種、品質分類、港口 |
-| `kb` | FLOAT | 否 |  | 當天到港量，千桶 |
+| `kb` | FLOAT | 否 |  | 當天到港量：千桶；快照的 unit 是 kt 時是千噸 |
 
 - 唯一：snapshot_id, arrival_date, key
 
@@ -246,6 +246,7 @@ Kpler 到港表的一次下載：某個卸貨地、某種拆分方式、某個�
 | `split` | VARCHAR(64) | 否 |  | 拆分方式（grade、crude_quality…） |
 | `as_of` | DATE | 否 |  | 下載日：之前算已到港，當天和之後算在途 |
 | `downloaded` | VARCHAR(16) | 否 |  | 文件名裡的下載時間（下載那台電腦的當地時間） |
+| `unit` | VARCHAR(8) | 否 |  | 這份表的單位：kb 千桶 / kt 千噸 |
 | `first_date` | DATE | 否 |  | 表裡的第一天 |
 | `last_date` | DATE | 否 |  | 表裡的最後一天 |
 | `created_at` | DATETIME | 否 |  | 記錄建立時間（UTC） |

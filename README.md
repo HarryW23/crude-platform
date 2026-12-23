@@ -644,6 +644,7 @@ IEA 月報後全部重算，和上傳順序無關。中間缺了哪一期報告�
 - **赴華到港**（前台同名頁面）：To 選 China、Imports、Crude/Co、**Predictive**、按日，Split 分別選 Trade status、
   Crude quality、Grades、Origin countries、Destination installations，一周兩次。每次下載另存一份快照（不進指標和信號）。
   當月進口預判 = 已到 + 已裝船在途，排期未裝的不計入。配套每周下中國庫存和伊朗水上原油（進序列）。
+  要看萬噸（和海關口徑比）：同樣的設置把單位改成 kt 再各下一份，一起導入，頁面右上角就能在「桶 / 萬噸」之間切換。
   逐步操作見 `docs/kpler數據獲取流程.txt` 第八節。
 - **霍爾木茲海峽過船記錄**：Strait of Hormuz 頁不篩 Commodity、Deadweight，點 Download，一周一次。
   平台把逐條過船按天匯總成 13 條日度序列（出海灣的原油和成品油、船數、按裝貨國），指標在供需板塊「霍爾木茲海峽」一組。

@@ -7,6 +7,10 @@ Destination installations 卸貨碼頭），下載成 Excel。
 文件名「China daily imports Crude_Co, by grade - 2026-12-14 02h13.xlsx」；
 第一列 date（一行一天），其餘每列是一個油種 / 品質 / 港口，數值是千桶/日（按日就是當天到港多少千桶）。
 
+單位另選 kt 下載的是千噸版：文件名、工作表名和千桶版一模一樣，文件裡也沒有任何地方寫單位，只能按量級認
+（中國的日均到港：千桶版幾千到一萬多，千噸版一千上下，差七倍，中間留了一段兩邊都不認的空檔）。
+千噸版和千桶版各存各的（ArrivalFile.unit），頁面上用「桶 / 萬噸」切換着看。
+
 和平時的四張表（connectors/kpler.py）是兩回事：那四張是全球的月度 / 周度合計、Actual 口徑、進序列；
 這張是某個卸貨地的日度明細、Predictive 口徑（才有未來的日子），不進序列，每次下載另存一份（見 arrivals.py）。
 
@@ -35,10 +39,15 @@ SPLIT_NAMES = {               # 文件名裡的拆分方式 → 頁面上的叫�
     "origin_trading_region": "來源地區", "origin_continent": "來源大洲", "origin_subcontinent": "來源次大洲",
     "origin_installation": "裝貨碼頭",
 }
-CHINA_KBD = (2000.0, 30000.0)         # 中國原油到港日均的合理範圍（千桶/日）：差得遠多半是單位或商品選錯了
+# 中國原油到港日均的合理範圍：千桶版、千噸版各一段，中間（2,400–3,000）兩邊都不認。差得遠多半是單位或商品選錯了。
+# 兩年裡千桶版最低的一個月是 6,200、最高 12,500，折成千噸是 860–1,750
+CHINA_KBD = (3000.0, 30000.0)
+CHINA_KTD = (400.0, 2400.0)
+UNITS = {"kb": "千桶", "kt": "千噸"}
 MIN_PAST_DAYS = 7                     # 下載日之前至少要有這麼多天，才看得出已到港的量級
 HOW = ("Kpler 終端 Cargo analytics → Flows：To 選卸貨地（例如 China），From 留空，Imports，Crude/Co，Predictive，"
-       "粒度 D（按日），日期 3 months，單位 kbd，Include intra-country flows 關着，Split 選一種拆分"
+       "粒度 D（按日），日期 3 months，單位 kbd（要看萬噸的話，同樣的設置把單位改成 kt 再各下一份），"
+       "Include intra-country flows 關着，Split 選一種拆分"
        "（Trade status、Crude quality、Grades、Origin countries、Destination installations），下載 Excel，文件名不要改")
 
 
@@ -64,7 +73,8 @@ class ArrivalFile:
     first_date: date
     last_date: date
     keys: list[str]           # 表頭（油種名、品質分類……），照文件裡的順序
-    points: list[tuple[date, str, float]]      # (到港日, 表頭, 千桶)；0 的不存
+    points: list[tuple[date, str, float]]      # (到港日, 表頭, 數量)；0 的不存。數量的單位見 unit
+    unit: str = "kb"          # kb 千桶 / kt 千噸（按量級認的，見文件開頭）
 
     @property
     def split_name(self) -> str:
@@ -180,11 +190,15 @@ def read(path: Path, filename: str, today: date | None = None) -> ArrivalFile | 
                                "在途的船只有 Predictive 才有：把 Actual / Predictive 切到 Predictive 重新下載"
                                "（下完記得切回 Actual，平時那四個文件用的是 Actual）")
     past = (as_of - out.first_date).days
+    # 單位只有中國的表、而且下載日之前的天數夠多才認得出來；別的卸貨地（或日子太少）照千桶算
     if zone.lower() == "china" and past >= MIN_PAST_DAYS:
         average = out.total(end=as_of) / past
-        if not CHINA_KBD[0] <= average <= CHINA_KBD[1]:
+        if CHINA_KTD[0] <= average <= CHINA_KTD[1]:
+            out.unit = "kt"
+        elif not CHINA_KBD[0] <= average <= CHINA_KBD[1]:
             raise ArrivalFileError(
                 f"Kpler 的表「{title}」：下載日之前 {past} 天日均 {average:,.0f}，中國的原油到港應該在 "
-                f"{CHINA_KBD[0]:,.0f}–{CHINA_KBD[1]:,.0f} 千桶/日之間。多半是單位不是 kbd、商品不是 Crude/Co，"
+                f"{CHINA_KBD[0]:,.0f}–{CHINA_KBD[1]:,.0f} 千桶/日之間（單位選 kt 的千噸版是 "
+                f"{CHINA_KTD[0]:,.0f}–{CHINA_KTD[1]:,.0f} 千噸/日）。多半是單位不是 kbd 也不是 kt、商品不是 Crude/Co，"
                 "或者 From / Vessels 留着別的篩選（點 Reset all 重新設）。這個文件沒有導入")
     return out

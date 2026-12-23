@@ -111,7 +111,9 @@
 - {key: BBL_PER_T_ZAPOTECO, name_zh: "Zapoteco 桶/噸", value: 7.16, unit: bbl/t, group: 油種 桶/噸, verified: true,
    description: "API 29.5（墨西哥 2023 年推出的出口品種）。來源：Platts 2023-09 Zapoteco 官價說明給的 29–29.9（硫 2.5%）。Kpler 到港表裡的名字：Zapoteco"}
 - {key: BBL_PER_T_PACIFIC_DILBIT, name_zh: "加拿大稀釋瀝青（太平洋出口） 桶/噸", value: 6.82, unit: bbl/t, group: 油種 桶/噸, verified: true,
-   description: "API 22（Kpler 的 Pacific Dilbit 和 TMX 都是跨山管道在 Westridge 裝船的稀釋瀝青；不是單獨測的數）。來源：Platts 2024-09 說明：Pacific Dilbit 的品質通常和 Access Western Blend 一致；crudemonitor.ca 的 AWB 是 22.0。Kpler 到港表裡的名字：Pacific Dilbit、TMX"}
+   description: "API 22（跨山管道在 Westridge 裝船的稀釋瀝青；不是單獨測的數）。來源：Platts 2024-09 說明：Pacific Dilbit 的品質通常和 Access Western Blend 一致；crudemonitor.ca 的 AWB 是 22.0。2026-12-23 拿 Kpler 同一份表的千桶版和千噸版相除，這個名字折出來也是 6.82。Kpler 到港表裡的名字：Pacific Dilbit"}
+- {key: BBL_PER_T_TMX, name_zh: "TMX（跨山管道，品種未確認） 桶/噸", value: 6.82, unit: bbl/t, group: 油種 桶/噸, verified: false,
+   description: "API 22（待核對：先照稀釋瀝青填的。原來和 Pacific Dilbit 共用一個參數，2026-12-23 拆開：Kpler 自己的千桶版和千噸版相除，TMX 這個名字明顯比稀釋瀝青輕，接近中質油，說明 Kpler 的 TMX 不只是稀釋瀝青，多半是 Westridge 裝船、沒認出具體品種的貨，跨山管道也輸合成油和輕油）。來源：沒有：公開資料查不到這個名字對應的密度，數是照 Pacific Dilbit 抄的。Kpler 到港表裡的名字：TMX"}
 - {key: BBL_PER_T_COLD_LAKE, name_zh: "Cold Lake 桶/噸", value: 6.78, unit: bbl/t, group: 油種 桶/噸, verified: true,
    description: "API 21.1（經跨山管道到太平洋出口的 Cold Lake）。來源：crudemonitor.ca 的 Pacific Cold Lake（PCL）五年平均。Kpler 到港表裡的名字：Pacific Cold Lake"}
 - {key: BBL_PER_T_ACCESS_WESTERN_BLEND, name_zh: "Access Western Blend 桶/噸", value: 6.82, unit: bbl/t, group: 油種 桶/噸, verified: true,

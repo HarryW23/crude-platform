@@ -563,20 +563,23 @@ class KplerArrivalSnapshot(Base):
     split: Mapped[str] = mapped_column(String(64))                   # 拆分方式（grade、crude_quality…）
     as_of: Mapped[date] = mapped_column(Date)                        # 下載日：之前算已到港，當天和之後算在途
     downloaded: Mapped[str] = mapped_column(String(16))              # 文件名裡的下載時間（下載那台電腦的當地時間）
+    # 兩種單位各存各的、各看各的，互不混算：Kpler 的重量是它的原始量，桶數是它按每個油種一個固定密度折出來的，
+    # 所以要噸就直接下噸的，不拿桶數去折
+    unit: Mapped[str] = mapped_column(String(8), default="kb", server_default="kb")    # 這份表的單位：kb 千桶 / kt 千噸
     first_date: Mapped[date] = mapped_column(Date)                   # 表裡的第一天
     last_date: Mapped[date] = mapped_column(Date)                    # 表裡的最後一天
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class KplerArrival(Base):
-    """到港表快照裡的一格：某一天、某個油種（或品質、港口）到港多少千桶。0 的不存。"""
+    """到港表快照裡的一格：某一天、某個油種（或品質、港口）到港多少（千桶，或千噸，看快照的 unit）。0 的不存。"""
     __tablename__ = "kpler_arrival"
     __table_args__ = (UniqueConstraint("snapshot_id", "arrival_date", "key"),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     snapshot_id: Mapped[int] = mapped_column(ForeignKey("kpler_arrival_snapshot.id"))    # 哪一份快照
     arrival_date: Mapped[date] = mapped_column(Date)                 # 到港日（下載日之後的是 Kpler 預測的）
     key: Mapped[str] = mapped_column(String(128))                    # 表頭原名：油種、品質分類、港口
-    kb: Mapped[float] = mapped_column(Float)                         # 當天到港量，千桶
+    kb: Mapped[float] = mapped_column(Float)                         # 當天到港量：千桶；快照的 unit 是 kt 時是千噸
 
 
 # ----------------------------- 修訂歷史與日誌 -----------------------------

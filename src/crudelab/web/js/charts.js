@@ -170,7 +170,11 @@ export function balanceBars(bars, { unit = "", height = 220 } = {}) {
 }
 
 // ------------------------------ 到港柱（按日：已到、已裝船在途、排期未裝） ------------------------------
-// bars: [{date, delivered, loaded, planned, forecast}]（千桶）。還沒到的畫成斜紋，並標出從哪天起還沒到；疊一條 7 天滾動平均。
+// 到港量的叫法：平時是桶；赴華到港頁切到千噸版的表時換成噸（views/front/arrivals.js 在畫之前設好）。
+// 數本身不用換算：千桶、千噸除以 10 就是萬桶、萬噸
+export const quantity = { big: "萬桶", small: "千桶" };
+
+// bars: [{date, delivered, loaded, planned, forecast}]（千桶，或千噸）。還沒到的畫成斜紋，並標出從哪天起還沒到；疊一條 7 天滾動平均。
 let hatchSeq = 0;
 export function arrivalBars(bars, { height = 260 } = {}) {
   if (!bars.length) return empty("沒有可以畫的日子。");
@@ -199,7 +203,7 @@ export function arrivalBars(bars, { height = 260 } = {}) {
     const firstAhead = lastDelivered >= 0 && lastDelivered + 1 < bars.length ? lastDelivered + 1 : -1;
     const line = rolling.map((v, i) => v == null ? "" : `${rolling[i - 1] == null ? "M" : "L"}${(L + slot * (i + 0.5)).toFixed(1)},${y(v).toFixed(1)}`).join("");
     box.innerHTML = `<div class="legend">${used.map(([k, label]) => `<span><i style="${swatch[k]}"></i>${label}</span>`).join("")}
-        <span><i style="background:var(--series-2);height:2px"></i>7 天滾動平均</span><span>千桶/日</span></div>
+        <span><i style="background:var(--series-2);height:2px"></i>7 天滾動平均</span><span>${quantity.small}/日</span></div>
       <svg width="${W}" height="${H}" role="img" aria-label="按日到港量">
         <defs>${pattern("t", "var(--series-1)")}${pattern("b", "var(--neutral-bar)")}</defs>
         ${ticks(0, hi).map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--hairline)"/>
@@ -216,7 +220,7 @@ export function arrivalBars(bars, { height = 260 } = {}) {
             return rect;
           }).join("");
           const tip = KINDS.filter(([k]) => b[k] > 0).map(([k, name]) => `${name} ${num(b[k], 0)}`).join("，");
-          return `<g><title>${esc(b.date)}　${tip || "0"} 千桶${rolling[i] == null ? "" : `；7 天平均 ${num(rolling[i], 0)}`}</title>${parts}</g>${label}`;
+          return `<g><title>${esc(b.date)}　${tip || "0"} ${quantity.small}${rolling[i] == null ? "" : `；7 天平均 ${num(rolling[i], 0)}`}</title>${parts}</g>${label}`;
         }).join("")}
         ${firstAhead > 0 ? `<line x1="${L + slot * firstAhead}" x2="${L + slot * firstAhead}" y1="${T - 12}" y2="${H - B}" stroke="var(--axis)" stroke-dasharray="3 3"/>
           <text ${beside(L + slot * firstAhead, W, 90)} y="${T - 3}">${esc(bars[firstAhead].date.slice(5))} 起還沒到</text>` : ""}
@@ -312,7 +316,7 @@ export function stackLegend(m, { onPick = null, onToggleOther = null } = {}) {
     ${focus != null && !named.has(focus) ? `<button type="button" class="on" data-focus="${esc(focus)}"><i style="background:${stackColor(0)}"></i>${esc(focusLabel ?? focus)}</button>` : ""}
     ${anyComing ? (asLine ? `<span><i style="height:0;border-top:2px dashed var(--ink-2);border-radius:0;vertical-align:3px"></i>還沒到的（虛線）</span>`
       : `<span><i style="background:repeating-linear-gradient(45deg,var(--ink-2) 0 2px,transparent 2px 4px)"></i>還沒到的（斜紋）</span>`) : ""}
-    ${focus != null && onPick ? `<button type="button" data-focus="">看全部</button>` : ""}<span>${share ? `佔當${span}合計 %` : `萬桶 / ${span}`}</span>`;
+    ${focus != null && onPick ? `<button type="button" data-focus="">看全部</button>` : ""}<span>${share ? `佔當${span}合計 %` : `${quantity.big} / ${span}`}</span>`;
 }
 export function stackLegendClicks(box, m, { onPick = null, onToggleOther = null } = {}) {
   box.querySelectorAll("[data-focus]").forEach((b) => b.addEventListener("click", () => onPick?.(b.dataset.focus || null)));
@@ -336,11 +340,11 @@ export function stackTip(m, w) {
       + `<br><span class="muted">　最大：${rest.slice(0, 3).map(([k, v]) => `${esc(labelOf(k))} ${num(v / 10, 0)}`).join("、")}</span>`);
   }
   const coming = comingOf(w, () => true);
-  return (monthly ? `${esc(tick(w))}（${w.days} 天）${w.ahead ? "（還沒到）" : ""}　合計 <b>${num(all / 10, 0)}</b> 萬桶　日均 ${num(all / w.days, 0)} 千桶/日`
+  return (monthly ? `${esc(tick(w))}（${w.days} 天）${w.ahead ? "（還沒到）" : ""}　合計 <b>${num(all / 10, 0)}</b> ${quantity.big}　日均 ${num(all / w.days, 0)} ${quantity.small}/日`
     // 圖跨了年（按周能往回看兩年）：起始日帶上年份，不然兩個 3 月分不清；這一周跨年底時結束日也帶
-    : `${esc(years ? w.from : w.from.slice(5))} 至 ${esc(years && w.to.slice(0, 4) !== w.from.slice(0, 4) ? w.to : w.to.slice(5))}${w.ahead ? "（還沒到）" : ""}　合計 <b>${num(all / 10, 0)}</b> 萬桶`)
+    : `${esc(years ? w.from : w.from.slice(5))} 至 ${esc(years && w.to.slice(0, 4) !== w.from.slice(0, 4) ? w.to : w.to.slice(5))}${w.ahead ? "（還沒到）" : ""}　合計 <b>${num(all / 10, 0)}</b> ${quantity.big}`)
     // 只看一項時圖上畫的是那一項（或它的佔比折線），合計裡還沒到的那部分不在圖上，不寫「斜紋」
-    + (coming > 0 ? `<br><span class="muted">其中還沒到的 ${num(coming / 10, 0)} 萬桶${focus == null ? "（斜紋）" : ""}</span>` : "")
+    + (coming > 0 ? `<br><span class="muted">其中還沒到的 ${num(coming / 10, 0)} ${quantity.big}${focus == null ? "（斜紋）" : ""}</span>` : "")
     + (w.as_of ? `<br><span class="muted">取自 ${esc(w.as_of)} 下載的表</span>` : "")
     + (w.firm_share != null ? `<br><span class="muted">這一周已到加已裝船的佔 ${num(w.firm_share * 100, 0)}%</span>` : "")
     + (lines.length ? "<br>" + lines.join("<br>")
