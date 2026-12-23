@@ -96,7 +96,7 @@ def stack(chart) -> dict:
       const all = o.series.filter(Boolean);                  // 換過序列之後，原來的位置上會留空
       return { labels: o.xAxis[0].data, zoom: [o.dataZoom[0].startValue, o.dataZoom[0].endValue], ymax: o.yAxis[0].max,
         totals: all.find((s) => s.id === "total")?.label.show ?? false,
-        series: all.filter((s) => s.id !== "outline" && s.id !== "total").map((s) => ({
+        series: all.filter((s) => !["outline", "total", "ahead"].includes(s.id)).map((s) => ({
           id: s.id, name: s.name, type: s.type, color: s.itemStyle && s.itemStyle.color, data: s.data,
           hatched: Boolean(s.itemStyle && s.itemStyle.decal),
           dashed: Array.isArray(s.lineStyle && s.lineStyle.type) })) };
@@ -118,6 +118,39 @@ def point_at(chart, index: int, value: float | None = None) -> tuple[float, floa
       const y = v == null ? box.height / 2 : c.convertToPixel({ yAxisIndex: 0 }, v);
       return [box.left + x, box.top + y];
     }""", [index, value]))
+
+
+def ahead_band(chart) -> list[float] | None:
+    """「還沒到」那塊底色在畫布上的左右兩邊，和它應該蓋住的那幾根柱的格子的左右兩邊：
+    [左, 右, 該有的左, 該有的右]。"""
+    chart.locator("canvas").first.wait_for()
+    return chart.evaluate("""el => {
+      const c = el.stack.chart, o = c.getOption(), weeks = el.stack.model.weeks, n = weeks.length;
+      const from = weeks.findIndex((w) => w.ahead && !w.as_of);
+      let band = null;
+      c.getModel().eachSeries((sm) => {
+        if (sm.id === "ahead") c.getViewOfSeriesModel(sm).group.traverse((g) => { if (g.type === "rect") band = g; });
+      });
+      if (from < 0 || !band) return null;
+      const centre = (i) => c.convertToPixel({ xAxisIndex: 0 }, o.xAxis[0].data[i]);
+      const half = n > 1 ? (centre(1) - centre(0)) / 2 : band.shape.width / 2;
+      return [band.shape.x, band.shape.x + band.shape.width, centre(from) - half, centre(n - 1) + half].map(Math.round);
+    }""")
+
+
+def states(chart, name: str) -> dict:
+    """某一項的兩條柱（已到的實心、還沒到的斜紋）現在各是什麼樣：亮着（emphasis）、變淡（blur）還是平常。"""
+    return chart.evaluate("""(el, name) => {
+      const c = el.stack.chart, out = {};
+      c.getModel().eachSeries((sm) => {
+        if (sm.name !== name) return;
+        const seen = new Set();
+        const view = c.getViewOfSeriesModel(sm);
+        view.group.traverse((g) => { for (const state of g.currentStates ?? []) seen.add(state); });
+        out[sm.id.split(":")[0]] = seen.has("emphasis") ? "emphasis" : seen.has("blur") ? "blur" : "normal";
+      });
+      return out;
+    }""", name)
 
 
 def hover_bar(page, chart, index: int):
@@ -320,7 +353,11 @@ def test_arrival_tables_have_a_weekly_chart_that_can_focus_on_one_item(servers, 
         lines = stack(chart)["series"]                                          # 單項的佔比是折線，不是柱
         assert [(x["type"], x["name"], x["dashed"]) for x in lines] == [("line", "Tupi", False), ("line", "Tupi", True)]
         assert sum(v is not None for v in lines[0]["data"]) == 4                # 已到的 4 周是實線
-        assert sum(v is not None for v in lines[1]["data"]) >= 2                # 還沒到的接着畫虛線
+        coming = [v for v in lines[1]["data"] if v is not None]                 # 還沒到的接着畫虛線
+        # 虛線從最後一個已到的點接出來，那個點不再畫一個空心圈蓋住它本來的實心點（第六輪審計）
+        assert len(coming) >= 2 and coming[0]["symbol"] == "none" and not isinstance(coming[1], dict)
+        surface = page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--surface').trim()")
+        assert lines[1]["color"] == surface and lines[0]["color"] != surface    # 空心點的心是底色，不是寫死的白
         assert "現在看的是佔比" in page.locator("[data-split] [data-chart-note]").first.inner_text()
     finally:
         with urlopen(f"{servers['admin']}/api/imports") as response:
@@ -623,6 +660,18 @@ def test_split_chart_switches_between_weeks_and_months(servers, browser, tmp_pat
         assert [x["id"] for x in s["series"]] == [x["id"] for x in solid + hatch]          # 實心的一層在斜紋的一層下面
         text = note.inner_text()
         assert "自然月" in text and "2026-12 是下載日所在的月" in text and "2027-01 整月還沒到" in text
+        # 「還沒到」的底色蓋滿 1 月那一整格。原來按柱子的中心畫，只有一根時寬度是 0，整塊和那行字都不見（第六輪審計）
+        page.wait_for_timeout(700)                                       # 等切換的動畫放完
+        left, right, want_left, want_right = ahead_band(chart)
+        assert right - left > 50 and abs(left - want_left) <= 1 and abs(right - want_right) <= 1
+        # 鼠標停在 11 月某一項已到的那一段上：同一項在 12 月、1 月還沒到的斜紋段一起亮，不跟着別的項變淡
+        page.mouse.move(*point_at(chart, 1, 1000))
+        page.wait_for_function("el => el.stack.model && true", arg=chart.element_handle())
+        page.wait_for_timeout(300)
+        bottom = solid[0]["name"]
+        assert states(chart, bottom) == {"arrived": "emphasis", "coming": "emphasis"}
+        assert states(chart, solid[1]["name"]) == {"arrived": "blur", "coming": "blur"}
+        page.mouse.move(5, 5)
         tip = hover_bar(page, chart, 2)                                  # 第三根：12 月
         assert "2026-12（31 天）" in tip.inner_text() and "日均 10,000 千桶/日" in tip.inner_text()
         assert "其中還沒到的 18,000 萬桶" in tip.inner_text()
@@ -773,6 +822,12 @@ def test_stack_chart_zooms_and_offers_ranges(servers, browser, tmp_path):
         chart, ranges = panel.locator("[data-chart]"), panel.locator("[data-ranges]")
         # 往回 42 周、往後 8 周，一共 50 根：先看最近 26 周和往後的 8 周
         assert len(stack(chart)["labels"]) == 50 and stack(chart)["zoom"] == [16, 49]
+        left, right, want_left, want_right = ahead_band(chart)           # 還沒到的 8 周：從頭一根的左邊到末一根的右邊
+        assert abs(left - want_left) <= 1 and abs(right - want_right) <= 1
+        # 圖跨了兩年：提示框的日期帶年份（原來只寫月日，兩個 3 月分不清）；這一周跨年底時結束日也帶
+        assert "2026-11-09 至 11-15" in hover_bar(page, chart, 37).inner_text()
+        assert "2026-12-28 至 2027-01-03" in hover_bar(page, chart, 44).inner_text()
+        page.mouse.move(5, 5)
         assert ranges.locator("button").all_inner_texts() == ["近 3 個月", "近 6 個月", "全部"]
         assert ranges.locator("button.on").inner_text() == "近 6 個月"
         ranges.locator("button", has_text="全部").click()
@@ -915,7 +970,24 @@ def test_nav_dropdown_does_not_get_stuck(servers, browser):
     page.evaluate("document.body.classList.add('readonly')")             # 只讀帳號：「記一筆」不列
     assert [a.inner_text().split("\n")[0] for a in page.locator(".nav-sheet-body.on a").all() if a.is_visible()] == [
         "成績", "記錄"]
+    # 只讀帳號用鍵盤：↓ 落到第一個看得見的項（原來去找藏起來的「記一筆」，落不上去，進不了菜單）
+    page.mouse.move(600, 600)
+    page.wait_for_selector(closed, state="attached")
+    active = "document.activeElement?.dataset?.sub ?? document.activeElement?.tagName"
+    page.locator('nav button[data-page="journal"]').focus()
+    page.keyboard.press("ArrowDown")
+    assert page.evaluate(active) == "score"
+    page.keyboard.press("Escape")
+    page.locator('nav button[data-page="events"]').focus()               # 中間藏着「新增事件」：↓ 要跳得過去
+    seen = []
+    for _ in range(4):
+        page.keyboard.press("ArrowDown")
+        seen.append(page.evaluate(active))
+    assert seen == ["library", "analogs", "flash", "library"]
+    page.keyboard.press("Escape")
     page.evaluate("document.body.classList.remove('readonly')")
+    page.hover('nav button[data-page="journal"]')
+    page.wait_for_selector(opened)
     page.evaluate("window.dispatchEvent(new Event('crudelab:login-required'))")      # 登錄過期
     page.wait_for_selector(closed, state="attached")
     page.set_viewport_size({"width": WIDTH, "height": 240})              # 屏幕很矮：供需平衡的八項裝不下
@@ -925,6 +997,10 @@ def test_nav_dropdown_does_not_get_stuck(servers, browser):
     assert "clip" in sheet.get_attribute("class")
     assert sheet.evaluate("el => getComputedStyle(el).overflowY") == "auto"
     assert sheet.evaluate("el => el.scrollHeight > el.clientHeight")
+    sheet.evaluate("el => { el.scrollTop = 60; }")                       # 往下滾了一段，再橫着移到另一個長菜單：從頭看
+    page.hover('nav button[data-page="refinery"]')
+    page.locator(".nav-sheet-body.on .lead b", has_text="煉廠盈利").wait_for()
+    assert sheet.evaluate("el => el.scrollTop") == 0
     page.set_viewport_size({"width": WIDTH, "height": 900})              # 改窗口大小會關菜單
     page.mouse.move(600, 600)                                            # 先移開再移回來，才算重新停到標題上
     page.hover('nav button[data-page="balance"]')

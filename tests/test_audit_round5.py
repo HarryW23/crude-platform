@@ -29,6 +29,8 @@ def test_a_step_indicator_stops_where_its_gated_input_is_missing(session, cfg):
     assert engine.value_at("T_SUM", date(2026, 12, 1)) is None
     summary = engine.summary("T_FEED")
     assert summary["last_value"] is None and summary["status"] != "ok"
+    # 第六輪審計：現在這一段沒有結果時，不能把更早那一段的日期（1900-01-01）當成「預測到哪天」
+    assert summary["forecast_until"] is None
     # 開關後來又關上：那天起又是 0
     set_value(session, "CN_PORT_MISC", 0, valid_from=date(2026, 9, 1))
     engine = IndicatorEngine(session, dataclasses.replace(cfg, indicators={**cfg.indicators, **added}))

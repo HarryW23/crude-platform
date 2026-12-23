@@ -247,7 +247,8 @@ export const stackEmpty = (monthly) => monthly ? "這份表排不滿一個整月
 export function stackModel(weeks, series, { focus = null, focusLabel = null, share = false, hideOther = null,
   labelOf = (name) => name, monthly = false, neutral = [] } = {}) {
   const span = monthly ? "月" : "周";
-  const tick = (w) => monthly ? w.from.slice(0, 7) : w.from.slice(5);
+  const long = !monthly && weeks.length > 60;              // 按周跨了一年多：刻度帶上年份
+  const tick = (w) => monthly ? w.from.slice(0, 7) : long ? w.from.slice(2) : w.from.slice(5);
   const comingOf = (w, pick) => w.ahead ? null : Object.entries(w.aheadValues ?? {}).reduce((a, [k, v]) => a + (pick(k) ? v : 0), 0);
   const unsettled = (w) => w.ahead || comingOf(w, () => true) > 0;        // 整根或一部分還沒到
   // 哪些項上色（最多 STACK_COLORS 個）：看圖上這一整段時間，不看表。每根柱裡最大的 STACK_PER_BAR 項一定有
@@ -320,8 +321,9 @@ export function stackLegendClicks(box, m, { onPick = null, onToggleOther = null 
 
 // 提示框（HTML）：鼠標停在某一根柱上時寫什麼
 export function stackTip(m, w) {
-  const { focus, focusLabel, monthly, labelOf, span, tick, comingOf, named, whole, hidden, parts } = m;
+  const { focus, focusLabel, monthly, labelOf, span, tick, comingOf, named, whole, hidden, parts, weeks } = m;
   const all = whole(w);
+  const years = weeks.length > 1 && weeks[0].from.slice(0, 4) !== weeks.at(-1).to.slice(0, 4);
   const dot = (bg) => `<i style="display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;background:${bg}"></i>`;
   const pct = (kb) => all > 0 ? num(kb / all * 100, 0) + "%" : "";
   const lines = parts(w).filter((p) => p[3] > 0 && p[2] >= 0).reverse().map(([, label, ci, kb]) =>
@@ -335,7 +337,8 @@ export function stackTip(m, w) {
   }
   const coming = comingOf(w, () => true);
   return (monthly ? `${esc(tick(w))}（${w.days} 天）${w.ahead ? "（還沒到）" : ""}　合計 <b>${num(all / 10, 0)}</b> 萬桶　日均 ${num(all / w.days, 0)} 千桶/日`
-    : `${esc(w.from.slice(5))} 至 ${esc(w.to.slice(5))}${w.ahead ? "（還沒到）" : ""}　合計 <b>${num(all / 10, 0)}</b> 萬桶`)
+    // 圖跨了年（按周能往回看兩年）：起始日帶上年份，不然兩個 3 月分不清；這一周跨年底時結束日也帶
+    : `${esc(years ? w.from : w.from.slice(5))} 至 ${esc(years && w.to.slice(0, 4) !== w.from.slice(0, 4) ? w.to : w.to.slice(5))}${w.ahead ? "（還沒到）" : ""}　合計 <b>${num(all / 10, 0)}</b> 萬桶`)
     // 只看一項時圖上畫的是那一項（或它的佔比折線），合計裡還沒到的那部分不在圖上，不寫「斜紋」
     + (coming > 0 ? `<br><span class="muted">其中還沒到的 ${num(coming / 10, 0)} 萬桶${focus == null ? "（斜紋）" : ""}</span>` : "")
     + (w.as_of ? `<br><span class="muted">取自 ${esc(w.as_of)} 下載的表</span>` : "")

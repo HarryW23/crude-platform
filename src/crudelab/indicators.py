@@ -705,7 +705,9 @@ class IndicatorEngine:
                "frequency": self.cfg.frequency_of(code),
                "status": status, "missing_series": missing_series, "missing_parameters": missing_params,
                "unverified_parameters": self.unverified_parameters(code), "n": int(len(every)),
-               "forecast_until": every.index[-1].date().isoformat() if len(every) > len(values) else None,
+               # 按日期判斷，不按個數：階梯函數現在這一段算不出來時 values 被清空了，按個數比會把更早那一段的日期
+               # （1900-01-01）當成「預測到哪天」
+               "forecast_until": every.index[-1].date().isoformat() if len(every) and every.index[-1] > today else None,
                "last_date": None, "last_value": None, "chg_1d": None, "chg_5d": None, "chg_20d": None,
                "roll_adjusted": bool(self.rolled_curves(code)), "chg_unadjusted": [],
                "percentile_1y": None}

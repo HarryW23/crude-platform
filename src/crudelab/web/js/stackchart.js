@@ -69,15 +69,28 @@ export function stackView(slot, { height = 340, ranges = null } = {}) {
     const cells = weeks.map(m.parts);                        // 每根柱的各段；段數和順序每根柱都一樣
     const columns = n ? cells[0].map(([name, label, ci]) => ({ name, label, ci })) : [];
     const stacked = !m.asLine;
-    // 看不見的一條線：底下滑塊裡的輪廓用它（各柱的合計），掛在另一根不顯示的縱軸上，不影響主軸的刻度。
-    // 「還沒到」的底色也畫在它上面：從最新那份表裡第一根整段還沒到的柱起，到最右邊
-    const aheadFrom = weeks.findIndex((w) => w.ahead && !w.as_of);
+    // 看不見的一條線：底下滑塊裡的輪廓用它（各柱的合計），掛在另一根不顯示的縱軸上，不影響主軸的刻度
     const series = [{ id: "outline", name: "合計", type: "line", yAxisIndex: 1, silent: true, showSymbol: false, lineStyle: { opacity: 0 },
-      tooltip: { show: false }, emphasis: { disabled: true }, data: weeks.map((w) => m.whole(w) / 10),
-      markArea: aheadFrom < 0 ? undefined : { silent: true, itemStyle: { color: rgba(band, 0.5) },
-        label: { show: true, position: "top", distance: 6, color: muted, fontSize: 11,       // 寫在圖的上沿外面，不壓柱子
-          formatter: m.monthly ? "整月還沒到" : `${weeks[aheadFrom].from.slice(5)} 下載，往右還沒到` },
-        data: [[{ xAxis: weeks[aheadFrom].from }, { xAxis: weeks[n - 1].from }]] } }];
+      tooltip: { show: false }, emphasis: { disabled: true }, data: weeks.map((w) => m.whole(w) / 10) }];
+    // 「還沒到」的底色：從最新那份表裡第一根整段還沒到的柱起，到最右邊，上沿寫一行字。
+    // 自己按格子的邊界畫：圖表庫現成的區域標記在類別軸上對準的是柱子的中心，頭尾兩根各被切掉一半，只有一根時寬度是 0、整塊不見
+    const aheadFrom = weeks.findIndex((w) => w.ahead && !w.as_of);
+    if (aheadFrom >= 0) {
+      const text = m.monthly ? "整月還沒到" : `${weeks[aheadFrom].from.slice(5)} 下載，往右還沒到`;
+      series.push({ id: "ahead", name: "還沒到", type: "custom", yAxisIndex: 1, silent: true, z: 1, tooltip: { show: false },
+        data: [[aheadFrom, n - 1, 0]], encode: { x: [0, 1], y: 2 },
+        renderItem: (params, api) => {
+          const grid = params.coordSys, half = api.size([1, 0])[0] / 2;
+          const left = Math.max(api.coord([api.value(0), 0])[0] - half, grid.x);
+          const right = Math.min(api.coord([api.value(1), 0])[0] + half, grid.x + grid.width);
+          if (!(right > left)) return null;
+          const narrow = right - left < 150;                 // 窄的時候字靠右邊線往左寫，不伸出圖外
+          return { type: "group", children: [
+            { type: "rect", shape: { x: left, y: grid.y, width: right - left, height: grid.height }, style: { fill: rgba(band, 0.5) } },
+            { type: "text", style: { text, x: narrow ? right : (left + right) / 2, y: grid.y - 6, fill: muted, fontSize: 11,
+              align: narrow ? "right" : "center", verticalAlign: "bottom" } }] };
+        } });
+    }
     if (stacked) {
       // 兩層：下面一層是各項已到的（實心），上面一層是各項還沒到的（同色斜紋）。整根都沒到的柱只有上面一層
       for (const layer of ["arrived", "coming"]) columns.forEach(({ name, ci }, j) => {
@@ -107,9 +120,12 @@ export function stackView(slot, { height = 340, ranges = null } = {}) {
       const open = weeks.map(m.unsettled);
       series.push({ id: "line:arrived", name: m.focus, type: "line", data: weeks.map((_, i) => open[i] ? null : value(i)),
         symbol: "circle", showSymbol: dots, symbolSize: 7, lineStyle: { width: 2, color: c }, itemStyle: { color: c }, emphasis: { disabled: true } });
-      series.push({ id: "line:coming", name: m.focus, type: "line", data: weeks.map((_, i) => open[i] || open[i + 1] ? value(i) : null),
-        symbol: "emptyCircle", showSymbol: dots, symbolSize: 7, lineStyle: { width: 2, type: [5, 4], color: c },
-        itemStyle: { color: c, borderWidth: 2 }, emphasis: { disabled: true } });
+      // 虛線要從最後一個已到的點接出來，所以那個點也在這條線的數據裡，但不畫記號（不然空心圈會蓋住它本來的實心點）。
+      // 空心點是「底色的心 + 有色的邊」：圖表庫自帶的空心圈心是寫死的白色，深色底上是一顆白點
+      series.push({ id: "line:coming", name: m.focus, type: "line",
+        data: weeks.map((_, i) => open[i] ? value(i) : open[i + 1] ? { value: value(i), symbol: "none" } : null),
+        symbol: "circle", showSymbol: dots, symbolSize: 7, lineStyle: { width: 2, type: [5, 4], color: c },
+        itemStyle: { color: surface, borderColor: c, borderWidth: 2 }, emphasis: { disabled: true } });
     }
     const slider = n > SLIDER;
     return {
@@ -125,10 +141,12 @@ export function stackView(slot, { height = 340, ranges = null } = {}) {
       tooltip: { trigger: "axis", confine: true, backgroundColor: surface, borderColor: axis, borderWidth: 1, padding: [6, 9],
         axisPointer: { type: stacked ? "shadow" : "line", shadowStyle: { color: rgba(band, 0.55) }, lineStyle: { color: axis } },
         extraCssText: "border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.12);",
-        formatter: (ps) => `<div class="stack-tip">${stackTip(m, weeks[ps[0].dataIndex])}</div>` },
+        // 是哪一根柱按軸上的類別認（就是那根柱的起始日），不按各序列自己的序號
+        formatter: (ps) => `<div class="stack-tip">${stackTip(m, weeks.find((w) => w.from === ps[0].axisValue) ?? weeks[ps[0].dataIndex])}</div>` },
       dataZoom: [
-        { type: "inside", zoomOnMouseWheel: true, moveOnMouseMove: true, minValueSpan: Math.min(3, Math.max(n - 1, 0)) },
-        { type: "slider", show: slider, height: 20, bottom: 10, borderColor: "transparent", backgroundColor: css("--soft"),
+        // weakFilter：「還沒到」的底色跨好幾根柱，只要有一部分在看的那一段裡就留着（柱子只有一個橫坐標，和普通的過濾一樣）
+        { type: "inside", filterMode: "weakFilter", zoomOnMouseWheel: true, moveOnMouseMove: true, minValueSpan: Math.min(3, Math.max(n - 1, 0)) },
+        { type: "slider", filterMode: "weakFilter", show: slider, height: 20, bottom: 10, borderColor: "transparent", backgroundColor: css("--soft"),
           fillerColor: rgba(accent, 0.16), showDetail: false, brushSelect: false, moveHandleSize: 0, handleSize: "110%",
           handleStyle: { color: surface, borderColor: accent, borderWidth: 1.5 },
           dataBackground: { lineStyle: { color: axis, width: 1 }, areaStyle: { color: axis, opacity: 0.35 } },
@@ -179,6 +197,15 @@ export function stackView(slot, { height = 340, ranges = null } = {}) {
         pick(model.focus === p.seriesName ? null : p.seriesName);
       }
     });
+    // 鼠標停在一段上：圖表庫只會亮那一條序列，而同一項有兩條（已到的實心、還沒到的斜紋），另一條會跟着別的項一起變淡。
+    // 按名字再亮一次，兩條就一起亮了（停在圖例上本來就是按名字亮的）
+    const together = (type) => (p) => {
+      if (p.componentType === "series" && p.seriesType === "bar" && p.seriesName && p.seriesName !== OTHER) {
+        chart.dispatchAction({ type, seriesName: p.seriesName });
+      }
+    };
+    chart.on("mouseover", together("highlight"));
+    chart.on("mouseout", together("downplay"));
     chart.on("datazoom", () => { if (!applying && range !== "custom") { range = "custom"; drawRanges(); } });
     draw();
   }, () => { fallback = true; draw(); });

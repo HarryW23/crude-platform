@@ -50,7 +50,10 @@ export async function mountNavMenu(nav, go) {
     sheet.style.maxHeight = `calc(100vh - ${bottom + 16}px)`;
     // 屏幕矮、菜單長的時候面板裝不下：能滾動，不是把下面幾項裁掉
     sheet.classList.toggle("clip", bodies[key].offsetHeight > window.innerHeight - bottom - 16);
+    sheet.scrollTop = 0;                  // 換到另一個菜單：從頭看，不停在上一個菜單滾到的位置
   };
+  // 菜單裡看得見的項：只讀帳號那幾項（data-write）是藏起來的，鍵盤不能落到上面（落不上去，還會卡在那裡）
+  const visible = (key) => [...(bodies[key]?.querySelectorAll("a") ?? [])].filter((a) => a.offsetParent !== null);
   const mark = (key) => {
     for (const [k, b] of Object.entries(buttons)) { b.classList.toggle("hot", k === key); b.setAttribute("aria-expanded", String(k === key)); }
   };
@@ -108,7 +111,7 @@ export async function mountNavMenu(nav, go) {
     button.addEventListener("pointerleave", (e) => { if (e.pointerType !== "touch") { clearTimeout(state.openTimer); later(); } });
     button.addEventListener("focus", () => { if (state.keyboard) open(key); });
     button.addEventListener("keydown", (e) => {
-      if (e.key === "ArrowDown" && bodies[key]) { e.preventDefault(); open(key); bodies[key].querySelector("a").focus(); }
+      if (e.key === "ArrowDown" && bodies[key]) { e.preventDefault(); open(key); visible(key)[0]?.focus(); }
       if (e.key === "Escape") close();
     });
     // 捕獲階段：觸屏上第一下只開菜單，不讓原來的「進頁面」處理到；其餘情況點了標題就關菜單、照常進頁面
@@ -127,7 +130,7 @@ export async function mountNavMenu(nav, go) {
     go(a.dataset.page, a.dataset.sub);
   });
   sheet.addEventListener("keydown", (e) => {
-    const links = [...(bodies[state.open]?.querySelectorAll("a") ?? [])], i = links.indexOf(document.activeElement);
+    const links = visible(state.open), i = links.indexOf(document.activeElement);
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       links[(i + (e.key === "ArrowDown" ? 1 : links.length - 1)) % links.length]?.focus();
