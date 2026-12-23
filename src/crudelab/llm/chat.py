@@ -286,16 +286,29 @@ ARRIVAL_SPLITS = {"total": None, "quality": "crude_quality", "origin": "origin_c
 _MONTH = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 
 
+ARRIVAL_UNITS = {"bbl": "kb", "t": "kt"}       # 工具的 unit → 到港表快照的單位
+
+
 def tool_get_arrivals(ctx: _Ctx, by: str = "total", month_from: str | None = None, month_to: str | None = None,
-                      price: str | None = None, top: int = 8) -> dict:
+                      price: str | None = None, top: int = 8, unit: str = "bbl") -> dict:
     if by not in ARRIVAL_SPLITS:
         raise ToolError(f"by 只能是 {' / '.join(ARRIVAL_SPLITS)}")
+    if unit not in ARRIVAL_UNITS:
+        raise ToolError(f"unit 只能是 {' / '.join(ARRIVAL_UNITS)}")
+    tonnes = unit == "t"
+    if tonnes and price is not None:
+        raise ToolError("金額要按桶算（價格是美元/桶）：price 只能和 unit=\"bbl\" 一起用")
     for label, month in (("month_from", month_from), ("month_to", month_to)):
         if month is not None and not _MONTH.match(str(month)):
             raise ToolError(f"{label} 要寫成 YYYY-MM，例如 2026-01")
-    splits = {s["split"]: s for s in arrival_service.summary(ctx.session)["splits"]}
+    data = arrival_service.summary(ctx.session, unit=ARRIVAL_UNITS[unit])
+    splits = {s["split"]: s for s in data["splits"]}
     if not splits:
         raise ToolError("還沒有導入 Kpler 的到港表（「赴華到港」頁是空的），查不到到港量")
+    if tonnes and data["unit"] != "kt":            # 沒有千噸版時 summary 退回千桶：不能把桶數當噸數給出去
+        raise ToolError("還沒有導入千噸版的到港表，只能按桶查（unit=\"bbl\"）。要噸數得在 Kpler 把單位改成 kt 另下一份導入；"
+                        "不要拿桶數乘除一個換算係數冒充")
+    big, rate = ("wan_t", "kt_per_day") if tonnes else ("wan_bbl", "kbd")
     wanted = ARRIVAL_SPLITS[by]
     if wanted and wanted not in splits:
         have = [k for k, v in ARRIVAL_SPLITS.items() if v in splits]
@@ -330,17 +343,17 @@ def tool_get_arrivals(ctx: _Ctx, by: str = "total", month_from: str | None = Non
         for key, value in kb.items():
             merged[name_of(key)] = merged.get(name_of(key), 0.0) + value
         ranked = sorted(merged.items(), key=lambda kv: -kv[1])[:count]
-        return [{"name": k, "wan_bbl": v / 10, "share_pct": v / whole * 100 if whole else None} for k, v in ranked]
+        return [{"name": k, big: v / 10, "share_pct": v / whole * 100 if whole else None} for k, v in ranked]
 
     rows, total_kb, total_days, total_usd, priced_kb, unpriced = [], 0.0, 0, 0.0, 0.0, []
     period_kb: dict[str, float] = {}
     for m in months:
         kb = sum(m["kb"].values())
         coming = kb if m["ahead"] else sum(m["ahead_kb"].values())
-        row = {"month": m["from"][:7], "days": m["days"], "wan_bbl": kb / 10, "kbd": kb / m["days"],
+        row = {"month": m["from"][:7], "days": m["days"], big: kb / 10, rate: kb / m["days"],
                "status": "整月還沒到" if m["ahead"] else "部分還沒到" if coming > 0 else "已到"}
         if coming > 0 and not m["ahead"]:
-            row["not_arrived_wan_bbl"] = coming / 10
+            row[f"not_arrived_{big}"] = coming / 10
         if m["as_of"]:
             row["from_download"] = m["as_of"]
         if wanted:
@@ -360,7 +373,7 @@ def tool_get_arrivals(ctx: _Ctx, by: str = "total", month_from: str | None = Non
         total_kb += kb
         total_days += m["days"]
     period = {"month_from": rows[0]["month"], "month_to": rows[-1]["month"], "months": len(rows), "days": total_days,
-              "wan_bbl": total_kb / 10, "yi_bbl": total_kb / 1e5, "kbd": total_kb / total_days,
+              big: total_kb / 10, "yi_t" if tonnes else "yi_bbl": total_kb / 1e5, rate: total_kb / total_days,
               "includes_not_arrived": any(r["status"] != "已到" for r in rows)}
     if wanted:
         period["items"] = items(period_kb, total_kb, limit)
@@ -369,8 +382,10 @@ def tool_get_arrivals(ctx: _Ctx, by: str = "total", month_from: str | None = Non
                        "avg_price_usd_bbl": total_usd / (priced_kb * 1000) if priced_kb else None,
                        "months_without_price": unpriced,
                        "how": "粗算：各月到港量 × 這個價格的當月均價，再加總；均價是按量加權的。不是海關統計的進口金額"})
-    return {"zone": "China", "split": by, "downloaded": split["as_of"], "units": "wan_bbl 萬桶，yi_bbl 億桶，kbd 千桶/日，"
-            "value_yi_usd 億美元", "period": period, "months": rows,
+    units = ("wan_t 萬噸，yi_t 億噸，kt_per_day 千噸/日（Kpler 千噸版的表：是它自己的重量，不是拿桶數折的）" if tonnes
+             else "wan_bbl 萬桶，yi_bbl 億桶，kbd 千桶/日，value_yi_usd 億美元")
+    return {"zone": "China", "split": by, "unit": unit, "downloaded": split["as_of"], "units": units,
+            "period": period, "months": rows,
             "note": "Kpler 到港表（Predictive 口徑）：海運的原油和凝析油，不含管道；和海關的進口量不是一個口徑。"
                     "只有表裡排滿整月的月份。status 不是「已到」的月份含還沒到的預排量，越往後越不全"}
 
@@ -460,11 +475,13 @@ TOOLS: dict[str, tuple[Callable, str]] = {
     "get_projection": (tool_get_projection, 'get_projection() — 最新一個價格推演：各分支的機率、中樞、區間、機率加權價'),
     "get_fair_value": (tool_get_fair_value, 'get_fair_value() — 基本面公允價值：價格按曲線結構和庫存「應該」在哪、偏離多少、各因子的貢獻、偏離的半衰期'),
     "get_parameter": (tool_get_parameter, 'get_parameter(key) — 一個參數的數值和生效日期'),
-    "get_arrivals": (tool_get_arrivals, 'get_arrivals(by="total", month_from=null, month_to=null, price=null, top=8) — 赴華到港'
+    "get_arrivals": (tool_get_arrivals, 'get_arrivals(by="total", month_from=null, month_to=null, price=null, top=8, '
+                                        'unit="bbl") — 赴華到港'
                                         '（Kpler 到港表，海運原油）按自然月的到港量，並給這段時間的合計和日均。'
                                         'by: total / origin 來源國 / grade 油種 / quality 品質 / province 卸貨省，'
                                         '不是 total 時另給各月和整段最大的幾項。month_from、month_to 寫 YYYY-MM。'
-                                        'price 給一個美元/桶的價格代碼時，另粗算各月和整段的金額、按量加權的均價'),
+                                        'price 給一個美元/桶的價格代碼時，另粗算各月和整段的金額、按量加權的均價。'
+                                        'unit: bbl 桶（預設）/ t 噸（要導入過千噸版的表；不能和 price 一起用）'),
     "calc": (tool_calc, 'calc(formula, date_from=null, date_to=null, how="values") — 讓系統算。formula 用序列、指標、參數的代碼'
                         '加 + - * / 和括號寫（可用 month_avg(x) 取月均）；date_from、date_to 寫 YYYY-MM-DD。'
                         'how: values 各期的值 / sum / mean / last / min / max / total（每個值 × 當期天數後加總，'
@@ -505,7 +522,9 @@ SCHEMAS: dict[str, dict] = {
         "month_from": {"type": ["string", "null"], "description": "YYYY-MM，從哪個月起（含）"},
         "month_to": {"type": ["string", "null"], "description": "YYYY-MM，到哪個月止（含）"},
         "price": {"type": ["string", "null"], "description": "美元/桶的價格序列或指標代碼；給了就粗算金額和均價"},
-        "top": {**_I, "minimum": 1, "maximum": 20, "description": "每月列出最大的幾項，預設 8"}}),
+        "top": {**_I, "minimum": 1, "maximum": 20, "description": "每月列出最大的幾項，預設 8"},
+        "unit": {"type": "string", "enum": list(ARRIVAL_UNITS),
+                 "description": "bbl 桶（預設）；t 噸：和海關、統計局、隆眾這些按噸報的數比時用"}}),
     "calc": _obj({
         "formula": {**_S, "description": "例如 KPLER_IMP_CHINA * month_avg(BRENT_M1) / 100000"},
         "date_from": {"type": ["string", "null"], "description": "YYYY-MM-DD"},
@@ -536,6 +555,7 @@ _RULES = """規則：
 - 不要自己做算術。需要「如果…會怎樣」時調用 what_if，讓系統去算；需要差值、變化時用工具結果裡已有的字段；
   需要一段時間的合計、平均，或幾條序列相乘相除（總量、金額、比值）時調用 calc，讓系統去算。
 - 中國的原油到港量（Kpler 到港表：按月合計、來源國、油種、品質、卸貨省）不在序列和指標裡，用 get_arrivals 查。
+  要和海關、統計局、隆眾這些按噸報的數比時用 unit="t" 查 Kpler 自己的噸數，不要拿桶數乘除換算係數；查不到噸數就照實說。
 - 查詢次數有限（{limit}）。先想好要哪幾個數，能一次查到的不要分幾次；查不到的就照實說缺什麼，不要反覆試。
 - 工具結果裡標明缺數據、缺參數、樣本不足、待核對的地方，要如實告訴使用者，不要繞過或猜測。
 - 你只能查詢和試算，不能修改任何數據、參數、情境或事件。使用者要求修改時，告訴他去哪個頁面操作。

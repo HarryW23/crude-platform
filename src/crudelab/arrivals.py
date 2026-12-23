@@ -716,9 +716,21 @@ def _stocks(session: Session) -> dict:
     return out
 
 
+def _terminal_table(session: Session) -> KplerArrivalSnapshot | None:
+    """「山東供需」用哪一份卸貨碼頭表。旁邊並列的加工量、港口庫存都是萬噸，所以有千噸版就用千噸版
+    （Kpler 自己的噸數，不用拿桶去折）。千噸版比千桶版舊（最近一次沒下千噸版）時用新的千桶版：
+    寧可單位不同，不拿舊數。"""
+    barrels = _latest(session, "China", "destination_installation")
+    tonnes = _latest(session, "China", "destination_installation", unit="kt")
+    if tonnes is not None and (barrels is None or tonnes.as_of >= barrels.as_of):
+        return tonnes
+    return barrels
+
+
 def shandong(session: Session) -> dict:
     """「山東供需」那一塊：山東的周度序列（最新值和七天前的值），和卸貨碼頭表裡歸到山東的到港量（按七天一段）。
-    序列各按自己的最新觀測日比，正好七天前沒有值就留空；到港只算整七天都在表裡的段，碼頭認不出省的單列、不攤給山東。"""
+    序列各按自己的最新觀測日比，正好七天前沒有值就留空；到港只算整七天都在表裡的段，碼頭認不出省的單列、不攤給山東。
+    到港量的單位見 supply.unit：kt 千噸（有千噸版的碼頭表時），否則 kb 千桶。"""
     from .ingest import load_points, to_series
     observations = load_points(session, list(SHANDONG_SERIES))
     metrics = {}
@@ -729,7 +741,7 @@ def shandong(session: Session) -> dict:
             prior = series.get(at - timedelta(days=7))
             metrics[code] = {"date": at.date().isoformat(), "value": float(series.iloc[-1]),
                              "prior": float(prior) if prior is not None else None}
-    snapshot = _latest(session, "China", "destination_installation")
+    snapshot = _terminal_table(session)
     if snapshot is None:
         return {"metrics": metrics, "supply": None}
     cells = _cells(session, snapshot.id)
@@ -744,7 +756,7 @@ def shandong(session: Session) -> dict:
                         "sd": sum(v for region, v in span if region == "山東"),
                         "unmapped": sum(v for region, v in span if not region), "total": sum(v for _, v in span)})
     return {"metrics": metrics, "supply": {"downloaded": snapshot.downloaded, "batch": snapshot.batch_id,
-                                          "windows": windows}}
+                                          "unit": snapshot.unit, "windows": windows}}
 
 
 def _cargo(session: Session) -> dict | None:
@@ -763,7 +775,8 @@ def summary(session: Session, zone: str | None = None, unit: str = "kb") -> dict
     """頁面的全部內容：有哪些卸貨地；選中的那個卸貨地的總覽（到港、在途、當月預判）和每種拆分最新一份快照；
     配套的庫存序列；逐筆船貨最新一批；山東供需。
     unit：看千桶的快照（kb，預設）還是千噸的（kt）。總覽和各種拆分裡名字帶 kb、kbd 的數都是這個單位
-    （名字是有千噸版之前起的）；庫存序列、逐筆船貨、山東供需不分單位，一直是桶。要的單位一份都沒有時退回千桶。"""
+    （名字是有千噸版之前起的）；庫存序列、逐筆船貨一直是桶，山東供需自己挑單位（_terminal_table），都不跟 unit。
+    要的單位一份都沒有時退回千桶。"""
     if unit not in UNIT_NAMES:
         raise ValueError(f"單位只能是 {' / '.join(UNIT_NAMES)}")
     if unit != "kb" and not zones(session, unit):

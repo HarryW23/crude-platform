@@ -624,3 +624,29 @@ def test_kt_charts_take_their_history_from_kt_downloads_only(session, settings):
     assert sum(months["2026-10"]["kb"].values()) == pytest.approx(31 * 1400.0)          # 是千噸的數，不是千桶的
     assert arrivals.summary(session)["unit"] == "kb"
     assert arrivals.summary(session)["splits"][0]["as_of"] == older.isoformat()         # 千桶那邊看它自己最新的一份
+
+
+def test_shandong_supply_uses_the_kt_terminal_table_when_it_is_as_new(session, settings):
+    """山東供需旁邊的加工量、港口庫存都是萬噸：有千噸版的碼頭表就用它（Kpler 自己的噸數）。
+    千噸版比千桶版舊時用新的千桶版，並且說明單位；只有千噸版時也照樣用。"""
+    places = ["Rizhao", "Unknown", "Dalian"]
+    name = "China daily imports Crude_Co, by destination installation - {} {}.xlsx"
+
+    def stored(values: list[float], as_of: date, clock: str) -> None:
+        daily = {i: values for i in range(-30, 15)}
+        _store(session, settings, table(places, daily, as_of=as_of), name.format(as_of, clock))
+
+    stored([300.0, 700.0, 150.0], EARLIER, "09h10")                  # 先只有千噸版
+    supply = arrivals.summary(session)["shandong"]["supply"]
+    assert supply["unit"] == "kt" and supply["windows"][0]["sd"] == pytest.approx(2100.0)
+    stored([2000.0, 5000.0, 1000.0], EARLIER, "09h00")               # 同一天的千桶版也有了：仍用千噸版
+    assert arrivals.summary(session)["shandong"]["supply"]["unit"] == "kt"
+    stored([2200.0, 5000.0, 1000.0], AS_OF, "02h13")                 # 後來只下了千桶版：用新的千桶版
+    supply = arrivals.summary(session)["shandong"]["supply"]
+    assert supply["unit"] == "kb" and supply["downloaded"] == "2026-12-14 02:13"
+    assert supply["windows"][0]["sd"] == pytest.approx(15400.0)
+    stored([310.0, 700.0, 150.0], AS_OF, "02h20")                    # 補上同一天的千噸版：回到千噸
+    supply = arrivals.summary(session)["shandong"]["supply"]
+    assert supply["unit"] == "kt" and supply["windows"][0]["sd"] == pytest.approx(2170.0)
+    assert [w["forecast"] for w in supply["windows"]] == [False, False, True, True]
+    assert arrivals.summary(session, unit="kt")["shandong"]["supply"]["unit"] == "kt"      # 和頁面上選桶還是噸無關

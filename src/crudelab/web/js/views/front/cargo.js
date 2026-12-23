@@ -138,7 +138,8 @@ function shandong(el, {metrics, supply}) {
     ["CN_SD_MAJOR_UTIL", "主營開工率", "%"], ["CN_PORT_CRUDE_SD", "港口原油庫存", "萬噸"],
     ["CN_SD_TEAPOT_TANK", "地煉原油庫容率", "%"],
   ];
-  el.innerHTML = `<div class="panel"><h2>山東港口供應 <span class="muted">萬桶 · 按卸貨碼頭</span></h2>
+  // 有千噸版的碼頭表時後端給的是千噸（和下面的加工量、港口庫存同是萬噸），否則千桶
+  el.innerHTML = `<div class="panel"><h2>山東港口供應 <span class="muted">${supply?.unit === "kt" ? "萬噸" : "萬桶"} · 按卸貨碼頭</span></h2>
     ${supply ? `<p class="sub">全國碼頭表 #${supply.batch} · ${esc(supply.downloaded)}。按日期劃分，預排包含未裝船；未分省不攤入山東。</p>
       <div class="scroll"><table><tr><th>到港窗口</th><th>日期口徑</th><th class="n">歸入山東</th><th class="n">全國未分省</th><th class="n">全國合計</th><th class="n">全國可分省比例</th></tr>
       ${supply.windows.map((w) => `<tr><td>${w.start} 至 ${w.end}</td><td>${w.forecast ? "預排" : "歷史"}</td>

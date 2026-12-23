@@ -93,3 +93,31 @@ def test_calc_lets_the_system_do_the_arithmetic(session, cfg):
 def test_rules_tell_the_model_about_the_two_tools():
     for prompt in (chat._system_prompt(), chat._native_system_prompt()):
         assert "get_arrivals" in prompt and "calc" in prompt and f"最多 {chat.MAX_STEPS} 次" in prompt
+
+
+def test_arrivals_in_tonnes_come_from_the_kt_tables_only(session, settings, cfg):
+    """和海關這些按噸報的數比時按噸查：給的是千噸版表裡 Kpler 自己的噸數。沒有千噸版就照實說，不拿桶數折；
+    金額只能按桶算。不指定單位時和原來一樣是桶。"""
+    daily = {d: [6000.0, 3000.0, 1000.0] for d in range(-75, 57)}                  # 每天 1 萬千桶
+    _store(session, settings, table(QUALITIES, daily, days=(-75, 56)), QUALITY_NAME)
+    ctx = ctx_of(session, cfg)
+    asked = {"month_from": "2026-10", "month_to": "2026-11"}
+    error = chat._run_tool(ctx, "get_arrivals", {**asked, "unit": "t"})["error"]
+    assert "還沒有導入千噸版" in error and "不要拿桶數" in error
+    light = {d: [840.0, 400.0, 160.0] for d in range(-75, 57)}                     # 千噸版：每天 1,400 千噸
+    _store(session, settings, table(QUALITIES, light, days=(-75, 56)), QUALITY_NAME.replace("02h13", "02h20"))
+    out = chat._run_tool(ctx_of(session, cfg), "get_arrivals", {**asked, "unit": "t", "by": "quality", "top": 1})
+    period = out["period"]
+    assert out["unit"] == "t" and "千噸版" in out["units"]
+    assert (period["wan_t"], period["kt_per_day"], period["yi_t"]) == (8540.0, 1400.0, pytest.approx(0.854))
+    assert "wan_bbl" not in period and "kbd" not in period
+    assert out["months"][0]["wan_t"] == 4340.0 and period["items"] == [
+        {"name": "Medium Sour", "wan_t": 5124.0, "share_pct": 60.0}]
+    whole = chat._run_tool(ctx_of(session, cfg), "get_arrivals", {"unit": "t"})
+    assert whole["months"][2]["not_arrived_wan_t"] == pytest.approx(2520.0)
+    barrels = chat._run_tool(ctx_of(session, cfg), "get_arrivals", asked)           # 不指定：照舊是桶
+    assert barrels["unit"] == "bbl" and barrels["period"]["wan_bbl"] == 61000.0 and "wan_t" not in barrels["period"]
+    assert "price 只能和" in chat._run_tool(ctx, "get_arrivals", {**asked, "unit": "t", "price": "BRENT_M1"})["error"]
+    assert "unit 只能是" in chat._run_tool(ctx, "get_arrivals", {**asked, "unit": "kt"})["error"]
+    for prompt in (chat._system_prompt(), chat._native_system_prompt()):          # 規則裡告訴模型什麼時候按噸查
+        assert 'unit="t"' in prompt and "按噸報" in prompt

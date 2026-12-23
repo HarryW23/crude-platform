@@ -1384,7 +1384,7 @@ def test_arrivals_can_be_seen_in_tonnes_when_the_kt_tables_are_there(servers, br
         page.reload()                                                    # 記在瀏覽器裡
         page.click('[data-view="flows"]')
         page.locator("[data-unit='kt'].on").wait_for()
-        page.click('[data-view="sd"]')                                   # 山東供需不分單位：那一頁不出這個切換
+        page.click('[data-view="sd"]')                                   # 山東供需自己挑單位，不跟這個切換：那一頁不出
         assert not page.locator("[data-unit]").first.is_visible()
         revert([QUALITY_KT_NAME])                                        # 千噸版撤銷了：切換消失，回到桶
         page.reload()
@@ -1394,5 +1394,54 @@ def test_arrivals_can_be_seen_in_tonnes_when_the_kt_tables_are_there(servers, br
     finally:
         revert(list(files))
         page.evaluate("localStorage.removeItem('arrivals-unit')")
+        page.close()
+    assert not errors, errors
+
+
+def test_shandong_supply_is_shown_in_tonnes_when_the_kt_terminal_table_is_there(servers, browser, tmp_path):
+    """山東供需：旁邊的加工量、港口庫存是萬噸。導入過千噸版的卸貨碼頭表，到港量就按萬噸顯示（Kpler 自己的噸數），
+    標題寫明單位；千噸版撤銷後回到萬桶。"""
+    import json
+    import sys
+    from urllib.request import Request, urlopen
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from test_kpler_arrivals import table
+    places = ["Rizhao", "Unknown", "Dalian"]
+    name = "China daily imports Crude_Co, by destination installation - 2026-12-14 {}.xlsx"
+    files = {name.format("02h13"): table(places, {i: [2000.0, 5000.0, 1000.0] for i in range(-30, 15)}),
+             name.format("02h20"): table(places, {i: [300.0, 700.0, 150.0] for i in range(-30, 15)})}
+    page = browser.new_page(viewport={"width": WIDTH, "height": 900})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+
+    def revert(names) -> None:
+        with urlopen(f"{servers['admin']}/api/imports") as response:
+            mine = [b["id"] for b in json.load(response) if b["filename"] in names and b["status"] != "reverted"]
+        for batch in mine:
+            urlopen(Request(f"{servers['admin']}/api/imports/{batch}/revert", method="POST")).close()
+    try:
+        for filename, content in files.items():
+            path = tmp_path / filename
+            path.write_bytes(content)
+            page.goto(f"{servers['admin']}/#import")
+            page.wait_for_selector("#file")
+            page.set_input_files("#file", str(path))
+            page.click("#go")
+            page.click("#commit")
+            page.wait_for_selector(".msg.ok")
+        page.goto(f"{servers['front']}/#arrivals")
+        page.click('[data-view="sd"]')
+        panel = page.locator("#sd .panel").first
+        assert "萬噸 · 按卸貨碼頭" in panel.locator("h2").inner_text()
+        first = panel.locator("table tr").nth(1).inner_text().split()
+        assert "210.0" in first and "805.0" in first                      # 山東 7 天 × 300 千噸 = 210 萬噸；全國 805
+        revert([name.format("02h20")])
+        page.reload()
+        page.click('[data-view="sd"]')
+        panel = page.locator("#sd .panel").first
+        assert "萬桶 · 按卸貨碼頭" in panel.locator("h2").inner_text()
+        assert "1,400.0" in panel.locator("table tr").nth(1).inner_text()
+    finally:
+        revert(list(files))
         page.close()
     assert not errors, errors

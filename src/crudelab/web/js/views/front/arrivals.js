@@ -65,7 +65,7 @@ export async function render(main) {
     }
     const o = data.overview;
     if (!o) { main.innerHTML = '<h2>赴華到港</h2><div class="panel"><p class="muted">這個卸貨地的數據剛被撤銷，請重新整理。</p></div>'; return; }
-    // 有千噸版的表才出這個切換，放在「到港總量與結構」這一頁裡（逐筆船貨、山東供需不分單位，那兩頁不出）。
+    // 有千噸版的表才出這個切換，放在「到港總量與結構」這一頁裡（逐筆船貨一直是桶，山東供需自己挑單位，都不跟這個切換；那兩頁不出）。
     // 切到萬噸時只列導入過千噸版的那幾種拆分
     const units = data.zones.find((z) => z.zone === data.zone)?.units ?? [];
     const unitTabs = units.includes("kt") ? `<div class="tabs unit-tabs" role="group" aria-label="到港量的單位" style="margin-left:auto;flex:none">
