@@ -19,8 +19,11 @@ export function loadMarkdown() {
     purify.addHook("afterSanitizeAttributes", (node) => {
       if (node.tagName === "A") { node.setAttribute("target", "_blank"); node.setAttribute("rel", "noopener noreferrer"); }
     });
+    // 回答裡夾的 HTML 不當 HTML 用：照原樣顯示成文字。不然「價差 <WTI> 與 <Brent>」這樣帶尖括號的話，
+    // 尖括號連同裡面的字會被下面的過濾整個拿掉；一個孤零零的 <title> 還會把後面的回答都吞掉
+    const md = new m.Marked({ renderer: { html: (token) => (token.block ? `<p>${esc(token.text)}</p>\n` : esc(token.text)) } });
     tools = {
-      parse: (text) => m.marked.parse(text, { gfm: true, breaks: true, async: false }),
+      parse: (text) => md.parse(text, { gfm: true, breaks: true, async: false }),
       // ALLOWED_URI_REGEXP 會拿去檢查每一個屬性的值，不只是鏈接：align、start 不是網址，要另外說明它們不用過這一關，
       // 不然表格的對齊會被一起濾掉
       clean: (html) => purify.sanitize(html, { ALLOWED_TAGS: TAGS, ALLOWED_ATTR: ["href", "title", "align", "start"],
