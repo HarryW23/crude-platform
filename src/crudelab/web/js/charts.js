@@ -231,9 +231,10 @@ export function arrivalBars(bars, { height = 260 } = {}) {
 // 那一周全國合計是 0 的沒有點。
 // hideOther：不畫「其他」（null = 自動：「其他」佔過去各周合計一半以上就不畫，例如九十個油種）；onToggleOther(藏不藏)：點圖例「其他」時回調。
 // labelOf(名字)：提示框裡列「其他」裡最大的幾項時用的顯示名。
-const STACK_COLORS = 9;
+const STACK_COLORS = 16;             // 堆疊圖最多幾種顏色（app.css 的 --stack-1 … --stack-16）
+const STACK_PER_BAR = 3;            // 每根柱裡最大的這麼多項一定上色
 export function weeklyStack(weeks, series, { height = 260, focus = null, onPick = null, focusLabel = null, share = false,
-  hideOther = null, onToggleOther = null, labelOf = (name) => name, monthly = false } = {}) {
+  hideOther = null, onToggleOther = null, labelOf = (name) => name, monthly = false, neutral = [] } = {}) {
   // monthly：每根柱是一個自然月。下載日所在的那個月一部分已到、一部分還沒到（w.aheadValues 是還沒到的那部分），
   // 同一根柱裡每一段下半截實心、上半截斜紋；軸上寫年月，不畫「下載日」那條豎線（它落在柱子中間）
   if (!weeks.length) return empty(monthly ? "這份表排不滿一個整月，畫不出按月的圖。" : "這份表排的日子不夠一整周，畫不出按周的圖。");
@@ -242,7 +243,21 @@ export function weeklyStack(weeks, series, { height = 260, focus = null, onPick 
   const comingOf = (w, pick) => w.ahead ? null : Object.entries(w.aheadValues ?? {}).reduce((a, [k, v]) => a + (pick(k) ? v : 0), 0);
   const unsettled = (w) => w.ahead || comingOf(w, () => true) > 0;        // 整根或一部分還沒到
   const id = `stack${hatchSeq++}`;
-  const top = series.slice(0, STACK_COLORS);
+  // 哪些項上色（最多 STACK_COLORS 個）：看圖上這一整段時間，不看表。每根柱裡最大的 STACK_PER_BAR 項一定有
+  // （不然那根柱大半是「其他」），其餘按整段的合計從大到小補；圖例和堆疊的順序也按整段的合計。
+  // 合計相同的照 series 的順序（表的順序）。只在早先出現過、表裡沒有的項也能上色；neutral 裡的（碼頭不明這類）不上色
+  const totals = new Map(), must = new Set(), skip = new Set(neutral);
+  for (const w of weeks) {
+    for (const [k, v] of Object.entries(w.values)) totals.set(k, (totals.get(k) ?? 0) + v);
+    Object.entries(w.values).filter(([k, v]) => v > 0 && !skip.has(k)).sort((a, b) => b[1] - a[1])
+      .slice(0, STACK_PER_BAR).forEach(([k]) => must.add(k));
+  }
+  const listed = new Map(series.map((s) => [s.name, s.label]));
+  const bySize = (a, b) => totals.get(b.name) - totals.get(a.name);
+  const top = [...new Set([...listed.keys(), ...totals.keys()])]
+    .filter((name) => totals.get(name) > 0 && !skip.has(name))
+    .map((name) => ({ name, label: listed.get(name) ?? labelOf(name) }))
+    .sort((a, b) => (must.has(b.name) - must.has(a.name)) || bySize(a, b)).slice(0, STACK_COLORS).sort(bySize);
   const named = new Set(top.map((s) => s.name));
   const color = (i) => `var(--stack-${i + 1})`;
   const whole = (w) => Object.values(w.values).reduce((a, v) => a + v, 0);

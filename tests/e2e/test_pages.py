@@ -450,15 +450,15 @@ def test_chart_credit_only_shows_on_pages_with_a_zoomable_chart(servers, browser
 
 
 def test_other_is_hidden_when_it_is_most_of_the_chart(servers, browser, tmp_path):
-    """按周堆疊圖最多 9 種顏色，其餘歸「其他」。「其他」佔一半以上（例如九十個油種）時默認不畫，
+    """按周堆疊圖最多 16 種顏色，其餘歸「其他」。「其他」佔一半以上（例如九十個油種）時默認不畫，
     圖例上寫它佔多少，點一下畫出來；提示框裡照樣列出「其他」和它裡面最大的幾項。"""
     import json
     import sys
     from urllib.request import Request, urlopen
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from test_kpler_arrivals import STATUS_NAME, table
-    names = [f"Grade {chr(65 + i)}" for i in range(20)]                 # 20 個一樣大：前 9 個 45%，「其他」55%
-    daily = {d: [500.0] * 20 for d in range(-30, 5)}
+    names = [f"Grade {i:02d}" for i in range(40)]                       # 40 個一樣大：前 16 個 40%，「其他」60%
+    daily = {d: [250.0] * 40 for d in range(-30, 5)}
     path = tmp_path / STATUS_NAME.replace("trade status", "grade")
     path.write_bytes(table(names, daily))
     page = browser.new_page(viewport={"width": WIDTH, "height": 900})
@@ -475,14 +475,14 @@ def test_other_is_hidden_when_it_is_most_of_the_chart(servers, browser, tmp_path
         page.click('[data-view="flows"]')
         chart = page.locator("[data-split] [data-chart]").first
         chart.locator("svg").wait_for()
-        assert chart.locator(".legend button:not([data-other]):not([data-focus=''])").count() == 9
+        assert chart.locator(".legend button:not([data-other]):not([data-focus=''])").count() == 16
         other = chart.locator("[data-other]")
-        assert "其他 55%" in other.inner_text() and "off" in other.get_attribute("class")
+        assert "其他 60%" in other.inner_text() and "off" in other.get_attribute("class")
         assert chart.locator("svg g rect[fill='var(--other-fill)']").count() == 0       # 默認不畫
         chart.scroll_into_view_if_needed()
         box = chart.locator("svg rect.hit").bounding_box()
         page.mouse.move(box["x"] + box["width"] * 0.1, box["y"] + 100)
-        chart.locator(".tip", has_text="其他 11 項（沒畫）").wait_for()
+        chart.locator(".tip", has_text="其他 24 項（沒畫）").wait_for()
         other.click()
         chart.locator("svg g rect[fill='var(--other-fill)']").first.wait_for()          # 點一下畫出來
     finally:
@@ -593,6 +593,56 @@ def test_split_chart_switches_between_weeks_and_months(servers, browser, tmp_pat
         assert "佔當月合計 %" in chart.locator(".legend").inner_text()
         panel.locator('[data-period="week"]').click()
         assert "佔當周合計 %" in chart.locator(".legend").inner_text() and "每根柱是 7 天" in note.inner_text()
+    finally:
+        with urlopen(f"{servers['admin']}/api/imports") as response:
+            mine = [b["id"] for b in json.load(response) if b["filename"] == path.name and b["status"] != "reverted"]
+        for batch in mine:
+            urlopen(Request(f"{servers['admin']}/api/imports/{batch}/revert", method="POST")).close()
+        page.close()
+    assert not errors, errors
+
+
+def test_stack_colours_follow_what_the_chart_shows(servers, browser, tmp_path):
+    """堆疊圖哪些項上色，看圖上畫出來的那一整段時間，不看表：每根柱裡最大的 3 項一定上色，其餘按整段的合計從大到小補，
+    一共 16 個，圖例也按整段的合計排。所以早先的大項（表只看近 30 天，裡面沒有它）和只在某個月冒頭的項都看得到。"""
+    import json
+    import sys
+    from urllib.request import Request, urlopen
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from test_kpler_arrivals import STATUS_NAME, table
+    small = [f"Small {i:02d}" for i in range(30)]                        # 30 個小的，一個比一個小一點
+    names = ["Old Big", "Steady", "Spike", *small]
+    daily = {}
+    for d in range(-75, 57):                                             # 2026-12-14 下載：09-30 排到 2027-02-08
+        old = 5000.0 if d <= -44 else 0.0                                # 只在 10 月到過（10-31 是下載日前 44 天）
+        spike = 400.0 if 18 <= d <= 48 else 0.0                          # 只在 2027 年 1 月有
+        daily[d] = [old, 3000.0, spike, *[300.0 - i for i in range(30)]]
+    path = tmp_path / STATUS_NAME.replace("trade status", "grade")
+    path.write_bytes(table(names, daily, days=(-75, 56)))
+    page = browser.new_page(viewport={"width": WIDTH, "height": 900})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(f"{servers['admin']}/#import")
+    page.wait_for_selector("#file")
+    page.set_input_files("#file", str(path))
+    page.click("#go")
+    page.click("#commit")
+    page.wait_for_selector(".msg.ok")
+    try:
+        page.goto(f"{servers['front']}/#arrivals")
+        page.click('[data-view="flows"]')
+        panel = page.locator("[data-split]", has=page.locator("h2", has_text="按油種"))
+        chart = panel.locator("[data-chart]")
+        chart.locator("svg").wait_for()
+        assert panel.locator("tr.pick", has_text="Old Big").count() == 0             # 表裡沒有它
+        panel.locator('[data-period="month"]').click()
+        coloured = chart.locator(".legend button:not([data-other]):not([data-focus=''])")
+        legend = coloured.all_inner_texts()
+        assert len(legend) == 16 and legend[:3] == ["Steady", "Old Big", "Small 00"]   # 按 10 月到 1 月的合計排
+        assert "Spike" in legend                                         # 合計最小，但在 1 月那根柱裡排第二
+        assert "Small 12" in legend and "Small 13" not in legend         # 補到 16 個為止，後面的歸「其他」
+        assert chart.locator("svg g rect[fill='var(--stack-16)'], svg g rect[fill^='url(#'][fill$='-15)']").count() > 0
+        assert "其他" in chart.locator("[data-other]").inner_text()
     finally:
         with urlopen(f"{servers['admin']}/api/imports") as response:
             mine = [b["id"] for b in json.load(response) if b["filename"] == path.name and b["status"] != "reverted"]

@@ -5,9 +5,12 @@
   --hairline: #e1e0d9; --axis: #c3c2b7; --soft: #efeee9;
   --series-1: #2a78d6; --series-2: #eb6834; --neutral-bar: #898781; --band: #e4e3dd;
   --series-3: #00b894; --series-4: #f2a600; --series-5: #ee7fac; --series-6: #008a17; --series-7: #6a4ce2;
-  /* 按周堆疊圖的 9 種顏色：Tableau 10 配色去掉灰色（灰色留給「其他」），淺色、深色底通用 */
+  /* 堆疊圖的 16 種顏色：前 9 個是 Tableau 10 去掉灰色（灰色留給「其他」），後 7 個取自 Tableau 20 的配對色
+     （和前 9 個分得開的那幾個）。淺色、深色底通用 */
   --stack-1: #4e79a7; --stack-2: #f28e2b; --stack-3: #e15759; --stack-4: #76b7b2; --stack-5: #59a14f;
   --stack-6: #edc948; --stack-7: #b07aa1; --stack-8: #ff9da7; --stack-9: #9c755f;
+  --stack-10: #a0cbe8; --stack-11: #ffbe7d; --stack-12: #8cd17d; --stack-13: #b6992d; --stack-14: #499894;
+  --stack-15: #d37295; --stack-16: #d4a6c8;
   --other-fill: #dedcd4;            /* 堆疊圖裡的「其他」：淺，退在背景裡 */
   --accent: #1c5cab; --accent-ink: #fff;
   /* 毛玻璃：標題欄和它的下拉菜單。半透明的底 + 背後模糊；edge 是細邊，shine 是頂上一道高光，scrim 是菜單開着時壓暗頁面 */

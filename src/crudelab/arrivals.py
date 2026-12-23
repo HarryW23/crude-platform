@@ -467,7 +467,9 @@ def _split_summary(session: Session, snapshot: KplerArrivalSnapshot) -> dict:
            "monthly": _monthly(session, snapshot, cells)}
     if snapshot.split == "grade":           # 泛稱（沒認出具體油種的）：哪幾行是、各佔多少（還沒到的幾周會高得多）
         generic = [key for key in rows if key in GENERIC_GRADES]
-        out["generic"] = {key: GENERIC_GRADES[key] for key in generic}
+        # 說明和前綴也給圖上才有的泛稱（只在更早的周、月出現過，表裡沒有）；佔比照舊只算表裡的
+        seen = dict.fromkeys([*generic, *(key for bar in [*out["weekly"], *out["monthly"]] for key in bar["kb"])])
+        out["generic"] = {key: GENERIC_GRADES[key] for key in seen if key in GENERIC_GRADES}
         out["generic_prefix"] = GENERIC_PREFIX
         out["generic_share"] = {
             "arrived": share(sum(rows[key]["arrived"] for key in generic), total["arrived"]),
@@ -487,6 +489,7 @@ def _split_summary(session: Session, snapshot: KplerArrivalSnapshot) -> dict:
         out["groups"] = [line(name, groups[name], total) for name in sorted(
             groups, key=lambda n: (n in (UNKNOWN_PLACE, NO_PROVINCE), -size(groups[n])))]
         # 圖往回畫 13 周（按月的更長），比表（30 天）長：只在更早到過的碼頭也要知道它歸哪個省，不然會被算進「其他」
+        out["neutral"] = [UNKNOWN_PLACE, NO_PROVINCE]         # 圖上不單獨上色：不是省，留在「其他」裡
         charted = dict.fromkeys(key for bar in [*out["weekly"], *out["monthly"]] for key in bar["kb"])
         out["group_of"] = {key: UNKNOWN_PLACE if key.strip().lower() == "unknown" else PROVINCE_OF.get(key, NO_PROVINCE)
                            for key in charted}

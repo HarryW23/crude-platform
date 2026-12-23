@@ -162,7 +162,7 @@ function mountSplit(panel, s, data) {
   });
   const byPeriod = { week: bars(s.weekly), month: bars(s.monthly) };
   let period = "week";                 // 圖上一根柱是一周還是一個月
-  // 配色順序跟表的順序走（按量從大到小）：同一份表裡一項始終是一個顏色
+  // 這裡只給顯示名和並列時的先後（表的順序）；哪些項上色、什麼順序，圖自己按畫出來的那一整段時間的量定
   const series = (s.groups ?? s.rows).map((r) => ({ name: r.key, label: plain(r.key) }));
   const rowSeries = s.rows.map((r) => ({ name: r.key, label: plain(r.key) }));     // 點了某個碼頭：圖例是碼頭，不是省
   let share = false;                   // 圖上看量還是看佔比
@@ -207,7 +207,7 @@ function mountSplit(panel, s, data) {
     const monthly = period === "month", { stacked, byKey } = byPeriod[period];
     const data = single ? byKey : stacked, names = single ? rowSeries : series;
     slot.replaceChildren(weeklyStack(data, names, { share, monthly, focus: focus?.name ?? null, focusLabel: focus ? plain(focus.name) : null,
-      hideOther, labelOf: plain, onToggleOther: (hide) => { hideOther = hide; drawChart(); },
+      hideOther, labelOf: plain, neutral: single ? [] : s.neutral ?? [], onToggleOther: (hide) => { hideOther = hide; drawChart(); },
       // 點圖例換一項時留在原來的層級：看碼頭時圖例裡是碼頭，點了還是看碼頭（不然拿碼頭名去省的數裡找，整張圖是空的）
       onPick: (name) => { focus = name == null || focus?.name === name ? null : { name, grouped: !single }; drawChart(); } }));
     const past = stacked.filter((w) => !w.ahead).length, ahead = stacked.length - past;

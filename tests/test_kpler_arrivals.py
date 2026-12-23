@@ -454,3 +454,14 @@ def test_monthly_bars_keep_the_terminal_names_and_provinces(session, settings):
     assert split["group_of"]["Dalian"] == "遼寧"
     assert split["labels"]["Dalian"] == "大連"
 
+
+def test_generic_names_seen_only_in_earlier_months_are_still_marked(session, settings):
+    """只在更早的月份出現過的泛稱（表只看近 30 天，裡面沒有它）圖上照樣要加前綴：接口的 generic 也給它。"""
+    daily = {**{d: [9000.0, 1000.0] for d in range(-75, -40)}, **{d: [10000.0, 0.0] for d in range(-40, 57)}}
+    name = STATUS_NAME.replace("trade status", "grade")
+    _store(session, settings, table(["ESPO", "EOPL"], daily, days=(-75, 56)), name)
+    split = next(s for s in arrivals.summary(session)["splits"] if s["split"] == "grade")
+    assert [r["key"] for r in split["rows"]] == ["ESPO"] and "EOPL" in split["monthly"][0]["kb"]
+    assert split["generic"] == {"EOPL": "馬來西亞外海過駁原油（來源未確認）"}
+    assert split["generic_share"]["arrived"] == 0                        # 佔比只算表裡的那段時間
+
