@@ -58,7 +58,12 @@ export async function render(main) {
     const msg = main.querySelector("#msg");
     ev.target.disabled = true;
     msg.innerHTML = '<div class="msg">備份中…數據多時可能要一兩分鐘。</div>';
-    try { await api("/backups", { method: "POST" }); await render(main); }
+    try {
+      const made = await api("/backups", { method: "POST" });
+      await render(main);
+      // 備份做成了，但原始文件裡有壞的：重畫之後要說出來，不能只顯示成功
+      if (made.warning) main.querySelector("#msg").innerHTML = `<div class="msg warn">備份已完成。注意：${esc(made.warning)}</div>`;
+    }
     catch (e) { msg.innerHTML = errorBox(e); ev.target.disabled = false; }
   });
   main.querySelectorAll("[data-verify]").forEach((b) => b.addEventListener("click", async () => {

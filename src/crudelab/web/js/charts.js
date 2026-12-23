@@ -44,6 +44,9 @@ function ticks(lo, hi, count = 4) {
   return Array.from({ length: count + 1 }, (_, i) => lo + (hi - lo) * i / count);
 }
 
+// 豎線旁邊的那行字放哪邊：平時在線的右邊；線太靠右、字會伸出圖外時放到左邊
+const beside = (x, width, room = 150) => x > width - room ? `x="${x - 5}" text-anchor="end"` : `x="${x + 5}"`;
+
 function placeTip(tip, box, x, y) {
   tip.hidden = false;
   tip.style.left = `${Math.min(Math.max(x - tip.offsetWidth / 2, 0), box.clientWidth - tip.offsetWidth)}px`;
@@ -216,7 +219,7 @@ export function arrivalBars(bars, { height = 260 } = {}) {
           return `<g><title>${esc(b.date)}　${tip || "0"} 千桶${rolling[i] == null ? "" : `；7 天平均 ${num(rolling[i], 0)}`}</title>${parts}</g>${label}`;
         }).join("")}
         ${firstAhead > 0 ? `<line x1="${L + slot * firstAhead}" x2="${L + slot * firstAhead}" y1="${T - 12}" y2="${H - B}" stroke="var(--axis)" stroke-dasharray="3 3"/>
-          <text x="${L + slot * firstAhead + 5}" y="${T - 3}">${esc(bars[firstAhead].date.slice(5))} 起還沒到</text>` : ""}
+          <text ${beside(L + slot * firstAhead, W, 90)} y="${T - 3}">${esc(bars[firstAhead].date.slice(5))} 起還沒到</text>` : ""}
         <path d="${line}" fill="none" stroke="var(--series-2)" stroke-width="2"/>
         <line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--axis)"/></svg>`;
   });
@@ -266,11 +269,17 @@ export function stackModel(weeks, series, { focus = null, focusLabel = null, sha
   const whole = (w) => Object.values(w.values).reduce((a, v) => a + v, 0);
   const other = (w) => Object.entries(w.values).reduce((a, [k, v]) => a + (named.has(k) ? 0 : v), 0);
   const hasOther = weeks.some((w) => other(w) > 0);
-  // 「其他」佔過去各周合計的比例：一半以上（油種這種九十個名字的）默認不畫，不然整張圖是一大塊
-  const past = weeks.filter((w) => !w.ahead);
-  const pastWhole = past.reduce((a, w) => a + whole(w), 0);
-  const otherShare = pastWhole > 0 ? past.reduce((a, w) => a + other(w), 0) / pastWhole : 0;
-  const hidden = focus == null && hasOther && (hideOther ?? otherShare > 0.5);
+  // 「其他」佔已到的量的比例：一半以上（油種這種九十個名字的）默認不畫，不然整張圖是一大塊。
+  // 只算已到的：還沒到的船多半不知道卸哪個碼頭、認不出油種，下載日所在的那根柱裡這部分全在「其他」，
+  // 算進去的話月初下載時會被它帶過一半。一根已到的都沒有（剛開始用、只有預排）就按全部算
+  const settledOf = (w, pick) => w.ahead ? 0
+    : Object.entries(w.values).reduce((a, [k, v]) => a + (pick(k) ? v - (w.aheadValues?.[k] ?? 0) : 0), 0);
+  let base = weeks.reduce((a, w) => a + settledOf(w, () => true), 0);
+  let rest = weeks.reduce((a, w) => a + settledOf(w, (k) => !named.has(k)), 0);
+  if (!(base > 0)) { base = weeks.reduce((a, w) => a + whole(w), 0); rest = weeks.reduce((a, w) => a + other(w), 0); }
+  const otherShare = base > 0 ? rest / base : 0;
+  // 一項上色的都沒有（卸貨地的碼頭全沒歸省）時不能藏「其他」：藏了整張圖是空的
+  const hidden = focus == null && hasOther && (hideOther ?? (top.length > 0 && otherShare > 0.5));
   // 每根柱從下往上的各段：[名字, 顯示名, 顏色序號（-1 = 其他）, 千桶, 其中還沒到的千桶（整根都沒到的柱是 null）]
   // 每根柱的段數和順序都一樣（沒有量的是 0），所以也能一段一段橫着取成序列
   const parts = (w) => focus != null
@@ -327,8 +336,9 @@ export function stackTip(m, w) {
   const coming = comingOf(w, () => true);
   return (monthly ? `${esc(tick(w))}（${w.days} 天）${w.ahead ? "（還沒到）" : ""}　合計 <b>${num(all / 10, 0)}</b> 萬桶　日均 ${num(all / w.days, 0)} 千桶/日`
     : `${esc(w.from.slice(5))} 至 ${esc(w.to.slice(5))}${w.ahead ? "（還沒到）" : ""}　合計 <b>${num(all / 10, 0)}</b> 萬桶`)
-    + (coming > 0 ? `<br><span class="muted">其中還沒到的 ${num(coming / 10, 0)} 萬桶（斜紋）</span>` : "")
-    + (w.as_of ? `<br><span class="muted">取自 ${esc(w.as_of.slice(5))} 下載的表</span>` : "")
+    // 只看一項時圖上畫的是那一項（或它的佔比折線），合計裡還沒到的那部分不在圖上，不寫「斜紋」
+    + (coming > 0 ? `<br><span class="muted">其中還沒到的 ${num(coming / 10, 0)} 萬桶${focus == null ? "（斜紋）" : ""}</span>` : "")
+    + (w.as_of ? `<br><span class="muted">取自 ${esc(w.as_of)} 下載的表</span>` : "")
     + (w.firm_share != null ? `<br><span class="muted">這一周已到加已裝船的佔 ${num(w.firm_share * 100, 0)}%</span>` : "")
     + (lines.length ? "<br>" + lines.join("<br>")
       : `<br><span class="muted">${focus != null ? `${esc(focusLabel ?? focus)}這一${span}沒有到港` : "沒有量"}</span>`);
@@ -366,7 +376,7 @@ export function weeklyStack(weeks, series, { height = 260, onPick = null, onTogg
     };
     box.innerHTML = `<div class="legend">${stackLegend(m, { onPick, onToggleOther })}</div>
       <svg width="${W}" height="${H}" role="img" aria-label="按${span}到港${share ? "佔比" : "量"}${focus != null ? "：" + esc(focusLabel ?? focus) : "，各項堆疊"}">
-        <defs>${top.map((_, i) => pattern(i, color(i))).join("")}<pattern id="${id}-o" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <defs>${(top.length ? top : [null]).map((_, i) => pattern(i, color(i))).join("")}<pattern id="${id}-o" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
           <rect width="5" height="5" fill="var(--other-fill)"/><rect width="1.5" height="5" fill="var(--neutral-bar)" opacity="0.45"/></pattern></defs>
         ${ticks(0, hi).map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--hairline)"/>
           <text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${num(v, hi < 10 ? 1 : 0)}${share ? "%" : ""}</text>`).join("")}
@@ -391,7 +401,7 @@ export function weeklyStack(weeks, series, { height = 260, onPick = null, onTogg
         }).join("")}
         ${asLine ? trace() : ""}
         ${firstAhead > 0 && !monthly ? `<line x1="${L + slot * firstAhead}" x2="${L + slot * firstAhead}" y1="${T - 12}" y2="${H - B}" stroke="var(--axis)" stroke-dasharray="3 3"/>
-          <text x="${L + slot * firstAhead + 5}" y="${T - 3}">${esc(weeks[firstAhead].from.slice(5))} 下載，往右還沒到</text>` : ""}
+          <text ${beside(L + slot * firstAhead, W)} y="${T - 3}">${esc(weeks[firstAhead].from.slice(5))} 下載，往右還沒到</text>` : ""}
         <line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--axis)"/>
         <rect class="hit" x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent"/>
       </svg><div class="tip" hidden></div>`;
@@ -401,7 +411,7 @@ export function weeklyStack(weeks, series, { height = 260, onPick = null, onTogg
       const i = Math.max(0, Math.min(weeks.length - 1, Math.floor((px - L) / slot)));
       mark.setAttribute("x", L + slot * i); mark.setAttribute("visibility", "visible");
       tip.innerHTML = stackTip(m, weeks[i]);
-      placeTip(tip, box, L + slot * (i + 0.5), y(heights[i]));
+      placeTip(tip, box, L + slot * (i + 0.5), box.querySelector("svg").offsetTop + y(heights[i]));   // 圖例在圖上面，佔着高度
     });
     hit.addEventListener("pointerleave", () => { mark.setAttribute("visibility", "hidden"); tip.hidden = true; });
     stackLegendClicks(box, m, { onPick, onToggleOther });

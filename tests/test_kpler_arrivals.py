@@ -12,7 +12,7 @@ from sqlalchemy import func, select
 from crudelab import arrivals
 from crudelab.import_revert import revert_batch
 from crudelab.imports import ImportFlowError, commit_batch, nothing_importable, preview_file
-from crudelab.models import KplerArrival, KplerArrivalSnapshot, Observation
+from crudelab.models import ImportBatch, KplerArrival, KplerArrivalSnapshot, Observation
 
 AS_OF = date(2026, 12, 14)
 TITLE = "China daily imports (Crude-Co, "            # Kpler 下載的工作表名（截到 31 個字）
@@ -467,27 +467,77 @@ def test_generic_names_seen_only_in_earlier_months_are_still_marked(session, set
 
 
 def test_weekly_bars_reach_back_through_earlier_downloads_too(session, settings, monkeypatch):
-    """按周的圖和按月的一樣往回接：最新的表排不到的周取自當時的下載（最後一份排滿那 7 天的），標出是哪天下載的；
-    分段還是從最新這份的下載日往兩邊數；中間接不上就停；往回的周數有上限。"""
+    """按周的圖和按月的一樣往回接：最新的表排不到的周取自當時的下載（最後一份排滿那 7 天、下載時那 7 天已經過完的），
+    標出是哪天下載的；分段還是從最新這份的下載日往兩邊數；中間接不上就停；往回的周數有上限。"""
     def stored(as_of: date, days: tuple[int, int], values: list[float]) -> None:
         content = table(QUALITIES, {d: values for d in range(days[0], days[1] + 1)}, days=days, as_of=as_of)
         _store(session, settings, content, QUALITY_NAME.replace("2026-12-14", as_of.isoformat()))
 
+    def weekly() -> list[dict]:
+        return arrivals.summary(session)["splits"][0]["weekly"]
+
     stored(date(2026, 5, 20), (-80, 41), [9000.0, 500.0, 500.0])            # 03-01 至 06-30：和下一份之間斷了一個月
     stored(date(2026, 10, 20), (-81, 56), [7000.0, 2000.0, 1000.0])         # 07-31 至 12-15
     stored(date(2026, 12, 14), (-30, 56), [6000.0, 3000.0, 1000.0])         # 11-14 至 02-08：往回只有 4 整周
-    weekly = arrivals.summary(session)["splits"][0]["weekly"]
-    own = [w for w in weekly if w["as_of"] is None]
+    own = [w for w in weekly() if w["as_of"] is None]
     assert own[0]["from"] == "2026-11-16" and [w["ahead"] for w in own].count(False) == 4 and len(own) == 12
-    old = [w for w in weekly if w["as_of"]]
-    # 更早的周都取自 10-20 那份：從 11-09 那一周往回，到它排滿的第一周（08-03 起）為止；再往前的 05-20 那份接不上
-    assert {w["as_of"] for w in old} == {"2026-10-20"}
-    assert old[-1]["from"] == "2026-11-09" and old[0]["from"] == "2026-08-03"
-    assert all(w["days"] == 7 for w in weekly) and weekly == sorted(weekly, key=lambda w: w["from"])
-    # 10-20 那份的下載日落在 10-19 那一周裡：那一周分已到（1 天）和當時還沒到（6 天）；之後的幾周當時整周還沒到
-    mixed = next(w for w in old if w["from"] == "2026-10-19")
-    assert mixed["kb"]["Medium Sour"] == 49000.0 and mixed["ahead_kb"]["Medium Sour"] == 42000.0 and not mixed["ahead"]
-    assert next(w for w in old if w["from"] == "2026-10-26")["ahead"] and not old[0]["ahead"]
+    # 11-09 那一周只有 10-20 那份排得到，可它下載時那一周還沒到（裡面是當時的預排量）：不借，往回就接不上了
+    assert [w for w in weekly() if w["as_of"]] == []
+    stored(date(2026, 11, 20), (-81, 56), [5000.0, 4000.0, 1000.0])         # 08-31 至 01-15：下載時 11-09 那周已過完
+    old = [w for w in weekly() if w["as_of"]]
+    assert [w["from"] for w in old if w["as_of"] == "2026-11-20"][::10] == ["2026-08-31", "2026-11-09"]
+    # 再往前 11-20 那份排不到，接 10-20 那份（那幾周它下載時也已經過完）；更早的 05-20 那份中間斷了，接不上
+    assert [w["from"][5:] for w in old if w["as_of"] == "2026-10-20"] == ["08-03", "08-10", "08-17", "08-24"]
+    assert {w["as_of"] for w in old} == {"2026-10-20", "2026-11-20"} and old[0]["kb"]["Medium Sour"] == 49000.0
+    # 借來的都是過完的周：沒有「還沒到」的，也沒有一半到一半沒到的
+    assert not any(w["ahead"] or w["ahead_kb"] for w in old)
+    everything = weekly()
+    assert all(w["days"] == 7 for w in everything) and everything == sorted(everything, key=lambda w: w["from"])
     monkeypatch.setattr(arrivals, "CHART_WEEKS_BACK", 6)                    # 上限：下載日往回 6 周
-    assert arrivals.summary(session)["splits"][0]["weekly"][0]["from"] == "2026-11-02"
+    assert weekly()[0]["from"] == "2026-11-02"
+
+
+def test_months_still_unfinished_when_downloaded_are_not_borrowed(session, settings):
+    """9 月中下過一份表，之後三個月沒下，12 月再下：最新的表排不滿 9 月，9 月中那份排得滿，但它下載時 9 月才過了一半，
+    後半個月是當時的預排量。原來照樣借來畫成 9 月的柱（一半斜紋），三個月前的預排量混在歷史裡，
+    單項佔比的折線還會從 11 月倒着連回 9 月。現在不借，按月的圖從 10 月開始。"""
+    def stored(as_of: date, days: tuple[int, int]) -> None:
+        daily = {d: [6000.0, 3000.0, 1000.0] for d in range(days[0], days[1] + 1)}
+        content = table(QUALITIES, daily, days=days, as_of=as_of)
+        _store(session, settings, content, QUALITY_NAME.replace("2026-12-14", as_of.isoformat()))
+
+    stored(date(2026, 9, 15), (-92, 56))                                    # 06-15 至 11-10
+    stored(date(2026, 12, 14), (-75, 56))                                   # 09-30 至 02-08
+    months = arrivals.summary(session)["splits"][0]["monthly"]
+    assert [m["from"][:7] for m in months] == ["2026-10", "2026-11", "2026-12", "2027-01"]
+    assert all(m["as_of"] is None for m in months)
+    assert [bool(m["ahead_kb"]) for m in months] == [False, False, True, False]         # 只有下載日所在的月分兩層
+
+
+def test_excel_error_cells_in_an_arrival_table_are_refused(session, settings, tmp_path):
+    """到港表的格子裡是 Excel 的錯誤值（文件被打開改過）：不能當成那天沒有到港。
+    新版 Excel 的錯誤值（#SPILL! 這類）也認。"""
+    from openpyxl import load_workbook
+    for broken in ("#VALUE!", "#SPILL!", "#GETTING_DATA"):
+        path = tmp_path / "t.xlsx"
+        path.write_bytes(QUALITY)
+        wb = load_workbook(path)
+        wb.active.cell(row=5, column=2).value = broken
+        wb.save(path)
+        with pytest.raises(ImportFlowError, match="是 Excel 的錯誤值"):
+            preview_file(session, settings, path.read_bytes(), QUALITY_NAME, "auto")
+
+
+def test_reimporting_the_original_repairs_a_damaged_stored_copy(session, settings):
+    """原始文件夾裡的那一份壞了（長度沒變、內容變了）：重新導入完好的原文件要把它換掉。
+    備份發現原始文件損壞時讓人「重新導入原文件」，靠的就是這一步；原來只比大小，壞的那份永遠換不掉。"""
+    from pathlib import Path
+    first = preview_file(session, settings, QUALITY, QUALITY_NAME, "auto")
+    stored = Path(session.get(ImportBatch, first["batch_id"]).stored_path)
+    damaged = bytearray(QUALITY)
+    damaged[len(damaged) // 2] ^= 0xFF                                   # 中間壞一個字節，長度不變
+    stored.write_bytes(bytes(damaged))
+    assert stored.read_bytes() != QUALITY and len(stored.read_bytes()) == len(QUALITY)
+    preview_file(session, settings, QUALITY, QUALITY_NAME, "auto")
+    assert stored.read_bytes() == QUALITY
 

@@ -125,7 +125,9 @@ export function timeLines(lines, { height = 320, panes = null, markers = [], mem
     const usable = (label) => buttons.some((b) => b.dataset.range === label && !b.hidden);
     // 上次看的那一段和這次的數據有沒有重疊（換了個歷史起點晚得多的口徑時可能沒有）：沒有就按預設的看
     const iso = (t) => typeof t === "string" ? t : `${t.year}-${String(t.month).padStart(2, "0")}-${String(t.day).padStart(2, "0")}`;
-    const overlaps = (range) => iso(range.from) <= last && iso(range.to) >= first;
+    // 光有重疊不夠，那一段裡至少要有兩個點：在日度的圖上放大到三天，換成周度的口徑後那三天裡一個點都沒有，
+    // 圖會縮成一個空點，還會把記下來的那一段改壞（第五輪審計）
+    const overlaps = (range) => dates.filter((d) => d >= iso(range.from) && d <= iso(range.to)).length >= 2;
     // 重畫時沿用上次看的那一段：上次按了按鈕就照那個按鈕（按這次數據的最後一天算），上次是自己拖的就照原來的日期
     if (memory?.label && usable(memory.label)) zoom(memory.label);
     else if (memory?.range && !memory.label && overlaps(memory.range)) {

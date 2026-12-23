@@ -18,19 +18,51 @@ const nav = document.getElementById("nav");
 // 每次切換頁面都給頁面一個新的容器，換掉 main 裡上一個容器。頁面只往自己的容器裡寫：
 // 切得快時，慢的那一頁（或它還沒回來的請求）之後寫的是已經拿掉的舊容器，不會蓋掉現在這一頁。
 // 網址是 #頁面 或 #頁面/子菜單（例如 #balance/stocks）：子菜單是頁面裡標了 data-section 的區塊，或頁面自己的分頁（data-view）。
+let release = null;                 // 正在「跟住落點」的那一次怎麼停（見 hold）
 function jump(page, sub, smooth = true) {
+  release?.();
   const target = page.querySelector(`[data-section="${CSS.escape(sub)}"]`);
-  if (!target) { page.querySelector(`[data-view="${CSS.escape(sub)}"]`)?.click(); return; }
+  if (!target) {
+    // 子菜單是頁面自己的分頁（赴華到港的逐筆船貨、山東供需）：切過去，並回到頁面頂上（原來停在上一個分頁滾到的位置）
+    const tab = page.querySelector(`[data-view="${CSS.escape(sub)}"]`);
+    if (tab) { tab.click(); window.scrollTo({ top: 0, behavior: smooth ? "smooth" : "auto" }); }
+    return;
+  }
   if (target.offsetParent === null) {         // 落點在沒顯示的分頁裡（赴華到港的配套在「到港總量」分頁）：先切到那個分頁
     page.querySelector(`[data-view="${CSS.escape(target.closest("section[id]")?.id ?? "")}"]`)?.click();
   }
   target.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
+  hold(page, target);
+}
+
+// 剛換到一頁就跳到某一塊時，頁面上面的圖表往往還沒回來（平衡表、公允價值圖、歷史類比、歸因表都是後到的），
+// 它們一到，頁面變高，落點就被擠到屏幕外面。頭幾秒裡頁面一變高就再對準一次；用戶自己動了（滾輪、點擊、按鍵）就不再管。
+// 頁面已經畫完的時候高度不會變，這裡什麼都不做
+function hold(page, target) {
+  let primed = false;                 // 剛開始看的時候會先報一次現在的大小：那一次不算變高（不然會打斷正在滾的動畫）
+  const watch = new ResizeObserver(() => {
+    if (primed && target.isConnected) target.scrollIntoView({ block: "start" });
+    primed = true;
+  });
+  const events = ["wheel", "touchstart", "pointerdown", "keydown"];
+  const stop = () => {
+    watch.disconnect(); clearTimeout(timer); release = null;
+    for (const name of events) window.removeEventListener(name, stop, true);
+  };
+  const timer = setTimeout(stop, 4000);
+  for (const name of events) window.addEventListener(name, stop, { capture: true, passive: true });
+  watch.observe(page);
+  release = stop;
 }
 
 // 標題欄下拉菜單裡點了子菜單：已經在那一頁就只滾過去，不重畫；不在就換頁（換完會落到那一塊）
 function goSub(id, sub) {
+  if (!ready) return;                          // 登錄過期後菜單還開着：別把登錄框換掉
   const page = main.querySelector(".page");
-  if (page?.dataset.page === id && !page.querySelector(":scope > .msg.bad")) {
+  if (page?.dataset.page === id && page.dataset.loading) {            // 這一頁還在載入：記下要去哪一塊，載入完落過去
+    page.dataset.sub = sub;
+    history.replaceState(null, "", `#${id}/${sub}`);
+  } else if (page?.dataset.page === id && !page.querySelector(":scope > .msg.bad")) {
     history.replaceState(null, "", `#${id}/${sub}`);
     jump(page, sub);
   } else if (location.hash === `#${id}/${sub}`) show(`${id}/${sub}`);
@@ -57,6 +89,14 @@ function subnav(page, id) {
     bar.append(button);
   }
   page.prepend(bar);
+  // 頁面自己重畫時（供需平衡頁新建情境、增刪調整之後）會把這一排一起抹掉：看到它沒了、看板又畫出來了，就再放一排
+  const again = new MutationObserver(() => {
+    if (!page.isConnected) { again.disconnect(); return; }
+    if (bar.isConnected || !page.querySelector("#board [data-section]")) return;
+    again.disconnect();
+    subnav(page, id);
+  });
+  again.observe(page, { childList: true, subtree: true });
 }
 
 export async function show(route) {
@@ -69,13 +109,17 @@ export async function show(route) {
   page.className = "page";
   page.dataset.page = id;
   page.innerHTML = '<p class="muted">載入中…</p>';
+  page.dataset.loading = "1";
   main.replaceChildren(page);
   try {
     const view = await import(`./views/${SITE.site}/${id}.js`);
     await view.render(page);
+    delete page.dataset.loading;
     if (SITE.site === "front") subnav(page, id);
+    sub = page.dataset.sub ?? sub;             // 載入的時候又點了這一頁的另一個子菜單：去後點的那個
     if (sub && page.isConnected) jump(page, sub, false);
   } catch (e) {
+    delete page.dataset.loading;
     page.innerHTML = errorBox(e);
   }
 }

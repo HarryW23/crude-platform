@@ -16,11 +16,11 @@ Kpler 頁面上寫明：最新兩天是初步數、再往前七天是暫定數�
 """
 from __future__ import annotations
 
+import math
 import re
 from datetime import date, timedelta
 
 SHEET = re.compile(r"^soh crossing", re.I)
-DOWNLOADED = re.compile(r"(\d{4})-(\d{2})-(\d{2})_\d{2}_\d{2}_soh_crossing")      # Kpler 的文件名：下載日期（UTC）
 PRELIMINARY_DAYS = 2
 NEEDED = ("Vessel Classification", "Direction", "Crossing Date", "Crossing Type", "Loading State", "Cargo Type",
           "Quantity", "Quantity Unit", "Last Cargo Country")
@@ -32,17 +32,21 @@ COLUMNS = ("crude out", "crude out vessels", "products out", "lng out vessels", 
 HOW = "Strait of Hormuz 頁：Commodity、Deadweight 都不篩，日期範圍隨意（建議從 1 月 1 日起），點 Download，文件名不要改"
 
 
-def _number(value) -> float:
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return float(value)
-    try:
-        return float(str(value or "").replace(",", "").strip() or 0)
-    except ValueError:
-        return 0.0
+def _number(value) -> float | None:
+    """數量。讀不成數的回傳 None：空的、#VALUE! 這類錯誤格、NaN、負數。只有滿載的原油和成品油用得到數量
+    （真實導出裡這些行都有數，空載船寫的是 0），由用到的地方決定拒不拒收。"""
+    if isinstance(value, bool) or value is None:
+        return None
+    if not isinstance(value, (int, float)):
+        try:
+            value = float(str(value).replace(",", "").strip())
+        except ValueError:
+            return None
+    return float(value) if math.isfinite(value) and value >= 0 else None
 
 
-def adapt(title: str, grid: list[list], name: str, today: date, error: type[Exception], prefix: str) -> str:
-    """把過船明細就地改成按天的寬表，回傳說明。name 是小寫的文件名。"""
+def adapt(title: str, grid: list[list], downloaded: date, error: type[Exception], prefix: str) -> str:
+    """把過船明細就地改成按天的寬表，回傳說明。downloaded：哪天下載的（文件名裡有就是那一天，沒有就是今天）。"""
     from .excel import parse_date
     header = [str(h or "").strip() for h in (grid[0] if grid else [])]
     missing = [c for c in NEEDED if c not in header]
@@ -65,8 +69,6 @@ def adapt(title: str, grid: list[list], name: str, today: date, error: type[Exce
     if not any(r[2] == "ballast" for r in rows) or "tons" not in units or "bbl" not in units:
         raise error(f"Kpler 的過船記錄「{title}」不是全部船型（沒有空載船，或沒有油輪、乾散貨船）："
                     f"下載時像是篩過 Commodity。要的是：{HOW}。這個文件沒有導入")
-    m = DOWNLOADED.search(name)
-    downloaded = date(*map(int, m.groups())) if m else today
     last = downloaded - timedelta(days=PRELIMINARY_DAYS)
     first = min(r[0] for r in rows)
     newest = max(r[0] for r in rows)
@@ -84,17 +86,27 @@ def adapt(title: str, grid: list[list], name: str, today: date, error: type[Exce
         if state == "ballast":
             tally[4] += direction == IN and vessel in BIG_TANKERS
             continue
+        if state != "laden":
+            # 真實導出裡只有 Laden、Ballast 兩種。空的或別的寫法既不能當滿載（會多算出口），也不能當空載（會少算）
+            raise error(f"Kpler 的過船記錄「{title}」：{day} 有一條船的 Loading State 是「{state or '空的'}」，"
+                        "認不出是滿載還是空載。這個文件沒有導入")
         if direction != OUT:
             continue
-        if cargo == "crude/co":
+        if cargo in ("crude/co", "cpp", "dpp"):
+            what = "原油" if cargo == "crude/co" else "成品油"
             if unit != "bbl":
-                raise error(f"Kpler 的過船記錄「{title}」：{day} 有一船原油的單位是 {unit}，不是桶。這個文件沒有導入")
+                raise error(f"Kpler 的過船記錄「{title}」：{day} 有一船{what}的單位是 {unit}，不是桶。這個文件沒有導入")
+            if quantity is None:
+                # 空的、錯誤格、NaN、負數不能當成 0：那一船的量會悄悄少掉（船數卻照算），或者把那一天整個弄沒
+                raise error(f"Kpler 的過船記錄「{title}」：{day} 有一船{what}的數量讀不成數"
+                            "（空的、錯誤格、不是數字的文字或負數）。重新下載一份，文件不要改。這個文件沒有導入")
+            if cargo != "crude/co":
+                tally[2] += quantity / 1000
+                continue
             tally[0] += quantity / 1000
             tally[1] += 1
             if loaded_in in COUNTRIES:
                 tally[7 + COUNTRIES.index(loaded_in)] += quantity / 1000
-        elif cargo in ("cpp", "dpp") and unit == "bbl":
-            tally[2] += quantity / 1000
         elif cargo == "lng":
             tally[3] += 1
     grid[:] = [["date", *(f"{prefix}hormuz:{c}" for c in COLUMNS)],

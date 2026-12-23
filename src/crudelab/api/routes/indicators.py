@@ -34,7 +34,7 @@ def menu(engine: IndicatorEngine = Depends(get_engine)):
     home = {code: f"{page.title} › {s.title}"
             for page in cfg.menu.pages for s in page.sections for code in (*s.core, *s.more)}
     return [{"key": page.key, "title": page.title, "hint": page.hint, "board": page.module is not None,
-             "sections": [{"key": s.key, "title": s.title, "hint": s.hint, "block": s.block,
+             "sections": [{"key": s.key, "title": s.title, "hint": s.hint, "block": s.block, "write": s.write,
                            "core": s.core, "more": s.more,
                            "also": [{"code": c, "home": home.get(c, "")} for c in s.also]} for s in page.sections]}
             for page in cfg.menu.pages]

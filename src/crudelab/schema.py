@@ -994,6 +994,7 @@ class MenuSection(Strict):
     title: str
     hint: str = ""                 # 一句話說明，給導航的下拉菜單用
     block: bool = False            # 頁面上本來就有的區塊（平衡表、模型、圖），不放指標
+    write: bool = False            # 這一塊是用來改東西的（記一筆、新增事件）：只讀帳號的菜單裡不列
     core: list[str] = []
     more: list[str] = []
     also: list[str] = []

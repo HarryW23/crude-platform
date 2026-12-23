@@ -201,7 +201,7 @@ pages:
     hint: 事件和它們對供需的影響
     sections:
       - {key: library, title: 事件庫, hint: 已記的事件和影響, block: true}
-      - {key: add, title: 新增事件, hint: 手填或從文字抽取, block: true}
+      - {key: add, title: 新增事件, hint: 手填或從文字抽取, block: true, write: true}
       - {key: analogs, title: 歷史類比, hint: 過去類似的事件, block: true}
       - {key: flash, title: 原油快訊, hint: 金十快訊, block: true}
   - key: calendar
@@ -221,14 +221,14 @@ pages:
     title: 觀點覆盤
     hint: 自己的判斷準不準
     sections:
-      - {key: add, title: 記一筆, hint: 記下判斷和理由, block: true}
+      - {key: add, title: 記一筆, hint: 記下判斷和理由, block: true, write: true}
       - {key: score, title: 成績, hint: 對了多少, block: true}
       - {key: log, title: 記錄, hint: 全部記錄, block: true}
   - key: backtest
     title: 回測
     hint: 拿歷史檢驗信號
     sections:
-      - {key: new, title: 新的回測, hint: 選時段跑一次, block: true}
+      - {key: new, title: 新的回測, hint: 選時段跑一次, block: true, write: true}
       - {key: runs, title: 記錄, hint: 跑過的回測, block: true}
   - key: reports
     title: 報告

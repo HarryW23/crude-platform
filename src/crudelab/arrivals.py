@@ -320,8 +320,10 @@ def _chart_bars(session: Session, snapshot: KplerArrivalSnapshot,
     按月：自然月，從下載日所在的月往回最多 CHART_MONTHS_BACK 個月。兩種分法的數對不上。
     只給表裡排滿的段，湊不滿的頭尾不畫（不然那根柱會矮一截）。
     每一段：kb 是整段的量；下載日落在段裡時 ahead_kb 是其中下載日起還沒到的；整段都沒到的 ahead 為真。
-    最新的表排不到的更早的段取自更早的下載：最後一份排滿該段的快照（as_of 是它的下載日，那以後 Kpler 的修訂不計入），
-    一直往回接到接不上（中間缺一段就停，不留空檔）或到上限為止。"""
+    最新的表排不到的更早的段取自更早的下載：最後一份排滿該段、而且下載時那一段已經過完的快照
+    （as_of 是它的下載日，那以後 Kpler 的修訂不計入），一直往回接到接不上（中間缺一段就停，不留空檔）或到上限為止。
+    下載時還沒過完的段不借：那裡面是當時的預排量，幾個月後還當歷史畫出來就錯了（第五輪審計）。
+    所以「還沒到」的只會出現在最新這份表的右端。"""
     as_of, one = snapshot.as_of, timedelta(days=1)
 
     def week_span(k: int) -> tuple[date, date]:
@@ -337,6 +339,9 @@ def _chart_bars(session: Session, snapshot: KplerArrivalSnapshot,
 
     def covers(source: KplerArrivalSnapshot, span: tuple[date, date]) -> bool:
         return source.first_date <= span[0] and source.last_date >= span[1]
+
+    def settled(source: KplerArrivalSnapshot, span: tuple[date, date]) -> bool:
+        return covers(source, span) and source.as_of > span[1]
 
     def fill(rows: list[tuple[date, str, float]], source: KplerArrivalSnapshot, weeks: dict, months: dict) -> None:
         for day, key, kb in rows:
@@ -372,14 +377,14 @@ def _chart_bars(session: Session, snapshot: KplerArrivalSnapshot,
     borrowed: dict[int, tuple[KplerArrivalSnapshot, dict, dict]] = {}       # 快照 id → (快照, 它給的周, 它給的月)
     k = first_week - 1
     while earlier and k >= -CHART_WEEKS_BACK:
-        source = next((s for s in earlier if covers(s, week_span(k))), None)
+        source = next((s for s in earlier if settled(s, week_span(k))), None)
         if source is None:
             break
         borrowed.setdefault(source.id, (source, {}, {}))[1][k] = blank(week_span(k), source)
         k -= 1
     month = (first_month - one).replace(day=1)
     while earlier and month >= oldest_month:
-        source = next((s for s in earlier if covers(s, month_span(month))), None)
+        source = next((s for s in earlier if settled(s, month_span(month))), None)
         if source is None:
             break
         borrowed.setdefault(source.id, (source, {}, {}))[2][month] = blank(month_span(month), source)

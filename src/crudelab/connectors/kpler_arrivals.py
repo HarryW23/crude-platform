@@ -46,7 +46,9 @@ HOW = ("Kpler 終端 Cargo analytics → Flows：To 選卸貨地（例如 China�
 TRADES = "china_trades"
 
 
-EXCEL_ERRORS = {"#NAME?", "#N/A", "#REF!", "#VALUE!", "#DIV/0!", "#NUM!", "#NULL!"}       # Excel 算不出來時格子裡的字
+# Excel 算不出來時格子裡的字（後面幾個是新版 Excel 才有的）
+EXCEL_ERRORS = {"#NAME?", "#N/A", "#REF!", "#VALUE!", "#DIV/0!", "#NUM!", "#NULL!",
+                "#SPILL!", "#CALC!", "#GETTING_DATA", "#FIELD!", "#BLOCKED!", "#CONNECT!", "#BUSY!", "#UNKNOWN!"}
 
 
 class ArrivalFileError(ValueError):
@@ -147,7 +149,7 @@ def read(path: Path, filename: str, today: date | None = None) -> ArrivalFile | 
         days.append(day_)
         for i, key in columns:
             cell = row[i] if i < len(row) else None
-            if isinstance(cell, str) and cell.strip().upper() in EXCEL_ERRORS:
+            if isinstance(cell, str) and cell.strip().startswith("#"):          # 到港量的格子裡 # 開頭的只會是錯誤值
                 # Excel 的錯誤值（文件被打開改過、公式壞了）：不能當成那天沒有到港
                 raise ArrivalFileError(f"Kpler 的表「{title}」：{day_} 的 {key} 是 Excel 的錯誤值（{cell.strip()}），"
                                        "不是數。重新下載一份，文件不要改。這個文件沒有導入")

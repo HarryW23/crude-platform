@@ -113,7 +113,7 @@ function mountOverview(top, zone, o) {
     <p class="muted">越往後日均越低，不是到港真的變少：更遠的船還沒裝貨或目的地沒定，Kpler 排不進來。中東過來約 20 天，所以已裝船的最遠看到三周左右。</p>`);
 }
 
-const SPLIT_LABEL = { trade_status: "船貨狀態", crude_quality: "品質", grade: "油種", origin_country: "來源國", destination_installation: "卸貨碼頭" };
+const SPLIT_LABEL = { trade_status: "船貨狀態", crude_quality: "品質", grade: "油種", origin_country: "來源國", destination_port: "卸貨港", destination_installation: "卸貨碼頭" };
 const splitName = (split) => SPLIT_LABEL[split] ?? split;
 
 // 按月的圖下面那句話：和按周的分法不一樣的地方都寫在這裡

@@ -194,6 +194,14 @@ def _duplicates(previews: list[SheetPreview], mapping: dict[str, str | None] | N
             for code, refs in seen.items() if len(refs) > 1]
 
 
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def _older_report(session: Session, observations: list[Obs], vintage: date | None) -> str | None:
     """這份報告比庫裡已有的舊時，預覽裡說一聲：按期保存的序列，每個點的最新值取報告期最新的那一期，
     所以補導舊報告只進歷史、不改最新值，上傳順序不影響結果。"""
@@ -435,9 +443,10 @@ def preview_file(session: Session, settings: Settings, content: bytes, filename:
     safe_name = re.sub(r"[^\w.\-]+", "_", Path(filename).name)[-120:] or "upload"
     stored = settings.raw_dir / digest[:2] / f"{digest[:16]}_{safe_name}"
     stored.parent.mkdir(parents=True, exist_ok=True)
-    if not stored.exists() or stored.stat().st_size != len(content):
+    if not stored.exists() or stored.stat().st_size != len(content) or _sha256(stored) != digest:
         # 先寫到同一個目錄的臨時文件再改名：直接寫的話，同時上傳同一個文件的另一個進程會讀到寫了一半的；
-        # 已經有同名文件但大小不對（上次寫到一半斷了）也重寫，不然以後每次上傳這個文件讀到的都是殘缺的
+        # 已經有同名文件但大小不對（上次寫到一半斷了）也重寫，不然以後每次上傳這個文件讀到的都是殘缺的；
+        # 大小一樣、內容壞了的（磁盤上壞了幾個字節）也重寫：備份發現原始文件損壞時讓人「重新導入原文件」，靠的就是這裡
         fd, tmp = tempfile.mkstemp(dir=stored.parent, prefix=".upload-", suffix=".tmp")
         try:
             with os.fdopen(fd, "wb") as handle:
@@ -483,6 +492,11 @@ def preview_file(session: Session, settings: Settings, content: bytes, filename:
         source_code = detected
     else:
         _check_source(source_code, detected)
+    if source_code == "kpler_xls" and vintage is None:
+        # Kpler 的數常往回修訂：按期保存時記成下載那天（文件名裡有），晚下載的蓋早下載的，上傳順序不影響結果。
+        # 名字裡沒有日期的（周度庫存那份）照舊記成今天
+        from .connectors.kpler import downloaded_on
+        vintage = downloaded_on(filename)
     if source_code == "iea_omr" and vintage is None:
         # 認不出是哪一期就不能導：沒有報告期會被當成今天發佈的，把更新的報告的數蓋掉
         from .connectors.iea_omr import date_from_filename

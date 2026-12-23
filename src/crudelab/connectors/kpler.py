@@ -24,7 +24,7 @@
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 PREFIX = "kpler:"
@@ -60,6 +60,25 @@ def is_sheet(title: str) -> bool:
     return bool(SHEET.match(title) or ON_WATER.match(title) or HORMUZ.match(title))
 
 
+# Kpler 給下載的文件起的名字裡帶下載時間：…___2026-12-13_18h15、… - 2026-12-14 02h13、2026-12-20_23_20_soh_crossing
+DOWNLOADED = re.compile(r"(\d{4})[-_](\d{2})[-_](\d{2})[ _](?:\d{2}h\d{2}|\d{2}_\d{2}_soh_crossing)", re.I)
+
+
+def downloaded_on(name: str, today: date | None = None) -> date | None:
+    """文件名裡的下載日期。名字被改過、沒有日期的（周度庫存那份本來就沒有）回傳 None；
+    日期不成立、或者晚於今天的（差一天以內是時區）也當沒有。
+    用處有兩個：哪些期「還沒結束」按下載那天算，不按導入那天（下載後隔了幾天才導，月底那份殘缺的數不能當成整月）；
+    按期保存時記成下載那天，晚下載的蓋早下載的，補導舊文件不會把新的數蓋回去。"""
+    m = DOWNLOADED.search(name)
+    if not m:
+        return None
+    try:
+        day = date(*map(int, m.groups()))
+    except ValueError:
+        return None
+    return day if day <= (today or date.today()) + timedelta(days=1) else None
+
+
 def _current(period: date, granularity: str, today: date) -> bool:
     if granularity == "monthly":
         return (period.year, period.month) >= (today.year, today.month)
@@ -72,6 +91,8 @@ def _on_water(title: str, grid: list[list], name: str, today: date) -> str | Non
     flat = re.sub(r"[^a-z0-9]+", "_", name)
     origin = next((label for key, label in ON_WATER_ORIGINS.items() if f"from_{key}_" in flat), None)
     header = [str(h or "").strip() for h in grid[0][1:]]
+    while header and not header[-1]:                    # 表尾多出來的空列不算
+        header.pop()
     if origin is None or "crude" not in flat or "_by_" in flat or header != ["Total"]:
         raise KplerFileError(f"Kpler 的表「{title}」：平台只收伊朗原油在水上的合計。"
                              f"要的是：{HOW_ON_WATER}。這個文件沒有導入")
@@ -96,10 +117,11 @@ def adapt(path: Path, grids: dict[str, list[list]], today: date | None = None) -
     today = today or date.today()
     notes: dict[str, str] = {}
     name = path.name.lower()
+    today = min(downloaded_on(name, today) or today, today)      # 文件名裡有下載日期就按那一天算「還沒結束」
     from . import kpler_hormuz
     for title, grid in grids.items():
         if kpler_hormuz.SHEET.match(title.strip()):
-            notes[title] = kpler_hormuz.adapt(title, grid, name, today, KplerFileError, PREFIX)
+            notes[title] = kpler_hormuz.adapt(title, grid, today, KplerFileError, PREFIX)
             continue
         dated = bool(grid and grid[0] and str(grid[0][0] or "").strip().lower() == "date")
         if dated and ON_WATER.match(title.strip()):

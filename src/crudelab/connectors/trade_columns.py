@@ -156,8 +156,9 @@ def checked_rows(originals: Iterable[Sequence], values: Iterable[Sequence], head
     要用的列裡有公式、又沒存下結果的（文件不是 Excel 存的），不能當成空白悄悄放過：拋 ArrivalFileError。"""
     line_no, columns = header
     for line, (raw, cached) in enumerate(zip(originals, values, strict=True), line_no + 1):
-        if any(i < len(raw) and str(raw[i]).startswith("=") and (i >= len(cached) or cached[i] is None)
-               for i in columns.values()):
+        # 新版 Excel 的陣列公式讀出來是一個對象（公式在它的 text 裡），不是「=」開頭的字
+        if any(i < len(raw) and str(getattr(raw[i], "text", raw[i])).startswith("=")
+               and (i >= len(cached) or cached[i] is None) for i in columns.values()):
             raise ArrivalFileError(f"船貨明細第 {line} 行有公式，但文件裡沒存計算結果。"
                                     "用 Excel 打開存一次，或貼上為數值再導入")
         yield cached

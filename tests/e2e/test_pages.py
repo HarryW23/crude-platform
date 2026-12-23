@@ -692,6 +692,61 @@ def test_stack_colours_follow_what_the_chart_shows(servers, browser, tmp_path):
     assert not errors, errors
 
 
+def test_stack_chart_when_everything_or_the_future_is_other(servers, browser, tmp_path):
+    """第五輪審計裡堆疊圖的兩條。卸貨碼頭一個都沒歸省時（全在「未分省」，不上色），原來「其他」佔 100% 被自動藏起來，
+    整張圖是空的：現在照畫。「其他」佔多少只按已到的量算：還沒到的船多半不知道卸哪個碼頭，
+    按月看時下載日所在的那根柱裡這部分很大，原來會把「其他」算過一半、整塊不畫。"""
+    import json
+    import sys
+    from urllib.request import Request, urlopen
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from test_kpler_arrivals import STATUS_NAME, table
+    name = STATUS_NAME.replace("trade status", "destination installation")
+    page = browser.new_page(viewport={"width": WIDTH, "height": 900})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+
+    def load(header, daily, days):
+        path = tmp_path / name
+        path.write_bytes(table(header, daily, days=days))
+        page.goto(f"{servers['admin']}/#import")
+        page.wait_for_selector("#file")
+        page.set_input_files("#file", str(path))
+        page.click("#go")
+        page.click("#commit")
+        page.wait_for_selector(".msg.ok")
+        page.goto(f"{servers['front']}/#arrivals")
+        page.click('[data-view="flows"]')
+        panel = page.locator("[data-split]", has=page.locator("details")).first
+        return panel, panel.locator("[data-chart]")
+
+    def revert():
+        with urlopen(f"{servers['admin']}/api/imports") as response:
+            mine = [b["id"] for b in json.load(response) if b["filename"] == name and b["status"] != "reverted"]
+        for batch in mine:
+            urlopen(Request(f"{servers['admin']}/api/imports/{batch}/revert", method="POST")).close()
+
+    try:
+        # 兩個平台不認識的碼頭：都在「未分省」
+        unknown = {d: [6000.0, 4000.0] for d in range(-30, 10)}
+        panel, chart = load(["New Terminal A", "New Terminal B"], unknown, (-30, 56))
+        rest = [s for s in stack(chart)["series"] if s["id"] == "arrived:"]
+        assert rest and any(rest[0]["data"])                               # 「其他」照畫，圖不是空的
+        assert "off" not in (chart.locator("[data-other]").get_attribute("class") or "")
+        revert()
+        # 已到的都卸在日照；還沒到的都不知道卸哪（量很大）
+        daily = {**{d: [10000.0, 0.0] for d in range(-75, 0)}, **{d: [0.0, 12000.0] for d in range(0, 57)}}
+        panel, chart = load(["Rizhao", "Unknown"], daily, (-75, 56))
+        panel.locator('[data-period="month"]').click()
+        other = chart.locator("[data-other]")
+        assert "其他 0%" in other.inner_text() and "off" not in (other.get_attribute("class") or "")
+        assert drawn(chart) >= {"山東"} and any(s["id"] == "coming:" and any(s["data"]) for s in stack(chart)["series"])
+    finally:
+        revert()
+        page.close()
+    assert not errors, errors
+
+
 def test_stack_chart_zooms_and_offers_ranges(servers, browser, tmp_path):
     """堆疊圖可以縮放：柱多的時候（按周往回四十多周）先只看近半年，上面有「近 3 個月 / 近 6 個月 / 全部」，
     點哪個看哪段；自己用滾輪縮放之後哪個都不亮；換成按月重新定看哪一段。歷史不夠長的檔位（近 1 年）不給。"""
@@ -831,6 +886,101 @@ def test_board_follows_the_menu_sections(servers, browser):
     assert not errors, errors
 
 
+def test_nav_dropdown_does_not_get_stuck(servers, browser):
+    """第五輪審計裡下拉菜單的幾條：用鍵盤把焦點移出去（Shift+Tab 退回標誌、從菜單裡 Tab 到頁面上）菜單要關，
+    原來面板和暗掉的背景會一直留着、Esc 也關不掉；登錄過期時菜單要讓開；只讀帳號的菜單裡不列改東西的那幾項；
+    屏幕矮時長菜單能滾動；按着 Ctrl 點菜單項不攔（留給瀏覽器開新分頁）。"""
+    page = browser.new_page(viewport={"width": WIDTH, "height": 900})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(f"{servers['front']}/#chat")
+    page.wait_for_selector('nav button[data-page="balance"][aria-haspopup]')
+    opened, closed = ".nav-sheet.open", ".nav-sheet:not(.open)"
+    first = page.locator('nav button[data-page="overview"]')
+    first.focus()
+    page.keyboard.press("Tab")                                           # 鍵盤移到下一個標題：打開
+    page.wait_for_selector(opened)
+    page.keyboard.press("Shift+Tab")
+    page.keyboard.press("Shift+Tab")                                     # 退出標題欄
+    page.wait_for_selector(closed, state="attached")
+    assert not page.locator(".nav-scrim.on").count()
+    page.locator('nav button[data-page="balance"]').focus()
+    page.keyboard.press("ArrowDown")                                     # 進菜單
+    page.wait_for_selector(opened)
+    page.keyboard.press("Tab")                                           # 菜單項不在 Tab 順序裡：焦點到了頁面上
+    page.wait_for_selector(closed, state="attached")
+    page.hover('nav button[data-page="journal"]')
+    page.wait_for_selector(opened)
+    assert page.locator(".nav-sheet-body.on a strong").all_inner_texts() == ["記一筆", "成績", "記錄"]
+    page.evaluate("document.body.classList.add('readonly')")             # 只讀帳號：「記一筆」不列
+    assert [a.inner_text().split("\n")[0] for a in page.locator(".nav-sheet-body.on a").all() if a.is_visible()] == [
+        "成績", "記錄"]
+    page.evaluate("document.body.classList.remove('readonly')")
+    page.evaluate("window.dispatchEvent(new Event('crudelab:login-required'))")      # 登錄過期
+    page.wait_for_selector(closed, state="attached")
+    page.set_viewport_size({"width": WIDTH, "height": 240})              # 屏幕很矮：供需平衡的八項裝不下
+    page.hover('nav button[data-page="balance"]')
+    page.wait_for_selector(opened)
+    sheet = page.locator(".nav-sheet")
+    assert "clip" in sheet.get_attribute("class")
+    assert sheet.evaluate("el => getComputedStyle(el).overflowY") == "auto"
+    assert sheet.evaluate("el => el.scrollHeight > el.clientHeight")
+    page.set_viewport_size({"width": WIDTH, "height": 900})              # 改窗口大小會關菜單
+    page.mouse.move(600, 600)                                            # 先移開再移回來，才算重新停到標題上
+    page.hover('nav button[data-page="balance"]')
+    page.wait_for_selector(opened)
+    assert "clip" not in sheet.get_attribute("class")
+    with page.context.expect_page() as fresh:                            # 按着 Ctrl 點：開新分頁，這一頁不動
+        page.locator('.nav-sheet-body.on a[data-sub="stocks"]').click(modifiers=["Control"])
+    fresh.value.close()
+    assert page.evaluate("location.hash") == "#chat"
+    page.close()
+    assert not errors, errors
+
+
+def test_jump_target_stays_in_view_and_page_keeps_its_subnav(servers, browser):
+    """直接打開 #頁面/子菜單：頁面上面的圖表是後到的，原來它們一到落點就被擠出屏幕。現在頭幾秒裡頁面變高會再對準。
+    供需平衡頁自己重畫之後（新建情境、增刪調整），頂上那一排子菜單要還在。
+    赴華到港從下拉菜單切到另一個分頁時回到頁面頂上；頁面還在載入時點的子菜單不丟。"""
+    page = browser.new_page(viewport={"width": WIDTH, "height": 900})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(f"{servers['front']}/#balance/stocks")
+    page.wait_for_selector('#board .panel[data-section="stocks"]')
+    page.wait_for_timeout(1500)                                          # 等後到的圖表都回來
+    top = page.evaluate("document.querySelector('[data-section=stocks]').getBoundingClientRect().top")
+    assert 0 <= top < 300, top
+    assert page.locator(".subnav button").count() >= 2
+    page.evaluate("""async () => { const view = await import('/static/js/views/front/balance.js');
+                                   await view.render(document.querySelector('.page')); }""")
+    page.wait_for_selector(".subnav button")                             # 頁面自己重畫之後這一排還在
+    assert page.locator(".subnav").count() == 1
+    page.goto(f"{servers['front']}/#arrivals")
+    page.wait_for_selector('[data-view="cargo"]')
+    page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+    page.hover('nav button[data-page="arrivals"]')
+    page.wait_for_selector(".nav-sheet.open")
+    page.locator('.nav-sheet-body.on a[data-sub="cargo"]').click()
+    page.wait_for_function("window.scrollY < 5")
+    assert "on" in page.locator('[data-view="cargo"]').get_attribute("class")
+    # 頁面還在載入時點了同一頁的另一個子菜單：載入完落到後點的那個
+    page.goto(f"{servers['front']}/#chat")
+    page.wait_for_selector('nav button[data-page="balance"][aria-haspopup]')
+    page.evaluate("""() => { location.hash = '#balance';
+                             const page = document.querySelector('.page'); }""")
+    page.wait_for_function("document.querySelector('.page')?.dataset.page === 'balance'")
+    page.hover('nav button[data-page="balance"]')
+    page.wait_for_selector(".nav-sheet.open")
+    page.locator('.nav-sheet-body.on a[data-sub="demand"]').click()
+    page.wait_for_selector('#board .panel[data-section="demand"]')
+    page.wait_for_function("location.hash === '#balance/demand'")
+    page.wait_for_timeout(1500)                                          # 後到的圖表回來之後還在視野裡
+    top = page.evaluate("document.querySelector('[data-section=demand]').getBoundingClientRect().top")
+    assert 0 <= top < 300, top
+    page.close()
+    assert not errors, errors
+
+
 def test_nav_dropdown_lists_submenus_and_jumps(servers, browser):
     """鼠標停在標題上，標題欄下面滑出通欄的下拉菜單，列出那一頁的子菜單；橫着移到別的標題只換內容；
     點子菜單到那一頁的那一塊（已經在那一頁就只滾過去，不重畫）；沒有子菜單的標題、Esc、移開都會關。後台沒有下拉。"""
@@ -870,7 +1020,8 @@ def test_nav_dropdown_lists_submenus_and_jumps(servers, browser):
     assert page.evaluate("document.querySelector('.page').dataset.mark") == "same"
     page.hover('nav button[data-page="refinery"]')
     page.wait_for_selector(".nav-sheet.open")
-    page.keyboard.press("Escape")                                                # 焦點不在菜單裡時 Esc 不管；移開才關
+    page.keyboard.press("Escape")                                                # 焦點不在菜單裡 Esc 也關
+    page.wait_for_selector(".nav-sheet:not(.open)", state="attached")
     page.mouse.move(600, 700)
     page.wait_for_selector(".nav-sheet:not(.open)", state="attached")
     page.locator('nav button[data-page="outlook"]').focus()                      # 鍵盤：↓ 進菜單，Esc 關並回到標題

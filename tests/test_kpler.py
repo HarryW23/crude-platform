@@ -216,7 +216,7 @@ def test_iranian_crude_on_water_from_fleet_metrics(session, settings):
     week = timedelta(days=7)
     rows = [[(sunday - week).isoformat(), 42208.4], [sunday.isoformat(), 41513.4], [TODAY.isoformat(), 41306.0]]
     content = kpler_file("Weekly Commodities on water from Iran", ["Total"], rows)
-    name = "Weekly Commodities on water from Iran Crude_Co - 2026-12-15 01h24.xlsx"
+    name = f"Weekly Commodities on water from Iran Crude_Co - {TODAY:%Y-%m-%d} 01h24.xlsx"    # 今天下載的
     preview = preview_file(session, settings, content, name, "auto")
     assert preview["source_code"] == "kpler_xls"
     assert any("是這一周，還沒結束" in w for w in preview["warnings"])
@@ -318,3 +318,81 @@ def test_filtered_or_broken_hormuz_files_are_refused(session, settings):
     fresh = soh_rows(TODAY - timedelta(days=1))[:11]                # 只有最新兩天
     with pytest.raises(ImportFlowError, match="只有最新 2 天"):
         preview_file(session, settings, soh_file(fresh), name, "auto")
+
+
+def test_hormuz_cells_that_cannot_be_trusted_are_refused(session, settings):
+    """過船表裡拿不準的格不能悄悄算成 0：滿載油輪的數量是空的、錯誤格、NaN、負數（那一船的量會少掉，船數卻照算），
+    滿載空載認不出（空的、Unknown），成品油的單位不是桶，都整份拒收。空載船數量是空的照常。"""
+    d0 = TODAY - timedelta(days=10)
+    name = f"{TODAY:%Y-%m-%d}_23_20_soh_crossing.xlsx"
+
+    def with_row(row):
+        return soh_file([*soh_rows(d0), row])
+
+    bad = crossing(d0, "Exited MEG", "Laden", "Crude/Co", 2_000_000, "bbl", loaded="Iraq")
+    for cell in ("#VALUE!", "#N/A", "nan", "-2,000,000", None):
+        row = [*bad]
+        row[SOH_HEADER.index("Quantity")] = cell
+        with pytest.raises(ImportFlowError, match="數量讀不成數"):
+            preview_file(session, settings, with_row(row), name, "auto")
+    for state in (None, "Unknown"):
+        row = [*bad]
+        row[SOH_HEADER.index("Loading State")] = state
+        with pytest.raises(ImportFlowError, match="認不出是滿載還是空載"):
+            preview_file(session, settings, with_row(row), name, "auto")
+    with pytest.raises(ImportFlowError, match="成品油的單位是 tons"):
+        tons = crossing(d0, "Exited MEG", "Laden", "CPP", 40_000, "tons")
+        preview_file(session, settings, with_row(tons), name, "auto")
+    empty = crossing(d0, "Entered MEG", "Ballast", None, 0, "bbl")
+    empty[SOH_HEADER.index("Quantity")] = None                         # 空載船的數量是空的：照常
+    assert preview_file(session, settings, with_row(empty), name, "auto")["importable"] > 0
+
+
+def test_download_date_comes_from_the_filename():
+    from crudelab.connectors.kpler import downloaded_on
+    today = date(2026, 12, 23)
+    cases = {"World_monthly_exports_Crude_Co__by_origin_country___2026-12-13_18h12.xlsx": date(2026, 12, 13),
+             "China daily imports Crude_Co, by grade - 2026-12-14 02h13.xlsx": date(2026, 12, 14),
+             "ab12cd34ef56ab78_2026-12-20_23_20_soh_crossing.xlsx": date(2026, 12, 20),
+             "World_weekly_inventories_by_onshore_offshore_status-2.xlsx": None,      # 本來就沒有日期
+             "x___2026-13-40_18h12.xlsx": None,                                       # 不成立的日期
+             "x___2026-12-24_00h10.xlsx": date(2026, 12, 24),                         # 差一天以內是時區
+             "x___2027-01-05_18h12.xlsx": None}                                       # 晚於今天：不信
+    assert {name: downloaded_on(name, today) for name in cases} == cases
+
+
+def test_unfinished_period_is_judged_by_the_download_day_not_the_import_day(session, settings):
+    """上個月底下載的月度表，這個月才導入：上個月那一行當時還沒結束（數是殘缺的），
+    不能因為現在過了月就當成整月讀進來。"""
+    first = TODAY.replace(day=1)
+    last_month = first - timedelta(days=1)                              # 上個月最後一天下載的
+    before = (last_month.replace(day=1) - timedelta(days=1)).replace(day=1)
+    older = (before - timedelta(days=1)).replace(day=1)
+    content = kpler_file("World monthly exports (Crude-Co by origin country)", ["Saudi Arabia"],
+                         [[f"{older:%Y-%m}", 6000.0], [f"{before:%Y-%m}", 6100.0], [f"{last_month:%Y-%m}", 2500.0]])
+    name = f"World_monthly_exports_Crude_Co_by_origin_country___{last_month:%Y-%m-%d}_23h50.xlsx"
+    preview = preview_file(session, settings, content, name, "kpler_xls")
+    assert any(f"{last_month:%Y-%m} 是這個月，還沒結束" in w for w in preview["warnings"])
+    assert preview["vintage"] == last_month.isoformat()                 # 按期保存記成下載那天
+    commit_batch(session, preview["batch_id"])
+    assert values(session, "KPLER_EXP_SAUDI") == {str(older): 6000.0, str(before): 6100.0}
+
+
+def test_an_older_download_imported_later_does_not_overwrite_a_newer_one(session, settings):
+    """Kpler 的數常往回修訂。先導了新下載的，再補導舊下載的：舊的只進歷史，最新值不變，預覽裡說明。"""
+    d0 = TODAY - timedelta(days=12)
+
+    def soh(downloaded, barrels):
+        rows = soh_rows(d0)
+        rows[0] = crossing(d0, "Exited MEG", "Laden", "Crude/Co", barrels, "bbl", loaded="Saudi Arabia")
+        return soh_file(rows), f"{downloaded:%Y-%m-%d}_23_20_soh_crossing.xlsx"
+
+    newer = preview_file(session, settings, *soh(TODAY - timedelta(days=1), 2_600_000), "auto")
+    assert newer["vintage"] == str(TODAY - timedelta(days=1))
+    commit_batch(session, newer["batch_id"])
+    assert values(session, "KPLER_HORMUZ_CRUDE_OUT_SAUDI")[str(d0)] == 2600.0
+    older = preview_file(session, settings, *soh(TODAY - timedelta(days=5), 900_000), "auto")      # 當時那天還是暫定數
+    assert any("比庫裡已有的舊" in w and "最新值不變" in w for w in older["warnings"])
+    commit_batch(session, older["batch_id"])
+    assert values(session, "KPLER_HORMUZ_CRUDE_OUT_SAUDI")[str(d0)] == 2600.0
+

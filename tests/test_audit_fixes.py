@@ -134,7 +134,7 @@ def test_pinned_views_are_shared():
 
     from crudelab.indicators import IndicatorEngine
     engine = IndicatorEngine.__new__(IndicatorEngine)
-    engine._pin, engine._views, engine._computed, engine._step = None, {}, {}, set()
+    engine._pin, engine._views, engine._computed, engine._step, engine._ends = None, {}, {}, set(), {}
     t = pd.Timestamp("2026-10-01")
     assert engine.pinned(t) is engine.pinned(t)
     with pytest.raises(ValueError):

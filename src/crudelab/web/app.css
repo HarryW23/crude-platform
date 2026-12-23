@@ -75,6 +75,8 @@ nav button:hover, nav button.hot { color: var(--ink); }
   transition: opacity .16s ease, transform .24s cubic-bezier(.2, .8, .2, 1), height .3s cubic-bezier(.2, .8, .2, 1), visibility 0s linear .2s; }
 .nav-sheet.open { opacity: 1; visibility: visible; pointer-events: auto; transform: none; transition-delay: 0s; }
 .nav-sheet.instant { transition: none; }
+.nav-sheet.clip { overflow-y: auto; }                              /* 屏幕矮、菜單長：能滾動，不裁掉 */
+.nav-sheet.clip .nav-sheet-body:not(.on) { display: none; }        /* 沒顯示的那幾塊不佔滾動的高度 */
 .nav-sheet-body { position: absolute; top: 0; left: 0; right: 0; display: flex; flex-wrap: wrap; gap: 10px 44px; padding: 24px 28px 28px;
   max-width: 1840px; margin: 0 auto; opacity: 0; visibility: hidden; transition: opacity .12s ease, visibility 0s linear .12s; }
 .nav-sheet-body.on { opacity: 1; visibility: visible; transition: opacity .2s ease .06s; }
@@ -100,7 +102,7 @@ nav button:hover, nav button.hot { color: var(--ink); }
   header, header.lit, .nav-sheet { background: var(--surface); }
 }
 @media (max-width: 720px) { .nav-sheet .lead { width: 100%; } .nav-sheet .group > div { --rows: 99 !important; }
-  .nav-sheet a { width: min(240px, calc(100vw - 76px)); } .nav-sheet-body { gap: 10px 20px; padding: 18px 18px 22px; } .nav-sheet { overflow-y: auto; } }
+  .nav-sheet a { width: min(240px, calc(100vw - 76px)); } .nav-sheet-body { gap: 10px 20px; padding: 18px 18px 22px; } .nav-sheet { overflow-y: auto; } .nav-sheet-body:not(.on) { display: none; } }
 @media (prefers-reduced-motion: reduce) { header, .nav-sheet, .nav-sheet-body, .nav-sheet a i, .nav-scrim { transition-duration: .01ms; } }
 main { max-width: 1840px; margin: 0 auto; padding: 20px 28px 48px; }
 /* 頁內的子菜單跳轉：停在標題欄下面。有它的頁面，右邊的詳情欄和跳轉的落點都往下讓出它的高度 */

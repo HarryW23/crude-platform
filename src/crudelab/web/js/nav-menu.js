@@ -28,7 +28,8 @@ export async function mountNavMenu(nav, go) {
     button.setAttribute("aria-expanded", "false");
     const blocks = page.sections.filter((s) => s.block), rest = page.sections.filter((s) => !s.block);
     const groups = blocks.length && rest.length ? [["圖表與模型", blocks], ["指標", rest]] : [["", page.sections]];
-    const item = (s) => `<a href="#${page.key}/${s.key}" tabindex="-1" data-page="${page.key}" data-sub="${s.key}">
+    // 只讀帳號看不到的區塊（記一筆、新的回測、新增事件）：菜單裡也不列，點了只會落到空處（CSS 按 data-write 藏）
+    const item = (s) => `<a href="#${page.key}/${s.key}" tabindex="-1" data-page="${page.key}" data-sub="${s.key}"${s.write ? " data-write" : ""}>
       <span><strong>${esc(s.title)}</strong>${s.hint ? `<small>${esc(s.hint)}</small>` : ""}</span><i aria-hidden="true">→</i></a>`;
     const body = document.createElement("div");
     body.className = "nav-sheet-body";
@@ -47,6 +48,8 @@ export async function mountNavMenu(nav, go) {
     sheet.style.top = `${bottom}px`;
     sheet.style.height = `${bodies[key].offsetHeight}px`;
     sheet.style.maxHeight = `calc(100vh - ${bottom + 16}px)`;
+    // 屏幕矮、菜單長的時候面板裝不下：能滾動，不是把下面幾項裁掉
+    sheet.classList.toggle("clip", bodies[key].offsetHeight > window.innerHeight - bottom - 16);
   };
   const mark = (key) => {
     for (const [k, b] of Object.entries(buttons)) { b.classList.toggle("hot", k === key); b.setAttribute("aria-expanded", String(k === key)); }
@@ -71,9 +74,29 @@ export async function mountNavMenu(nav, go) {
 
   document.addEventListener("pointerdown", (e) => {
     state.touch = e.pointerType === "touch"; state.keyboard = false;
-    if (state.open !== null && !e.target.closest(".nav-sheet") && !e.target.closest("nav")) close();
+    if (state.open !== null && !e.target.closest(".nav-sheet") && !e.target.closest("nav")) {
+      close();
+      // 觸屏上點暗掉的地方是為了關菜單：這一下不該再點到底下的按鈕（刪除、歸檔這類）。鼠標不攔：鼠標點的就是它指着的東西
+      if (state.touch) {
+        const swallow = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
+        document.addEventListener("click", swallow, { capture: true, once: true });
+        setTimeout(() => document.removeEventListener("click", swallow, true), 500);
+      }
+    }
   }, true);
-  document.addEventListener("keydown", (e) => { if (e.key === "Tab" || e.key.startsWith("Arrow")) state.keyboard = true; }, true);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Tab" || e.key.startsWith("Arrow")) state.keyboard = true;
+    // 焦點不在標題欄、面板裡也能用 Esc 關（在裡面的由它們自己處理：還要把焦點送回標題）
+    if (e.key === "Escape" && state.open !== null && !nav.contains(e.target) && !sheet.contains(e.target)) close();
+  }, true);
+  // 焦點離開標題欄和面板（Shift+Tab 退出去、從菜單裡 Tab 到頁面上）：關掉，不然面板和暗掉的背景會一直留着
+  const leave = (e) => {
+    const to = e.relatedTarget;
+    if (state.open !== null && state.keyboard && !(to && (nav.contains(to) || sheet.contains(to)))) close();
+  };
+  nav.addEventListener("focusout", leave);
+  sheet.addEventListener("focusout", leave);
+  window.addEventListener("crudelab:login-required", close);           // 登錄過期：別蓋在登錄框上
   for (const button of nav.querySelectorAll("button[data-page]")) {
     const key = button.dataset.page;
     button.addEventListener("pointerenter", (e) => {
@@ -98,6 +121,7 @@ export async function mountNavMenu(nav, go) {
   sheet.addEventListener("click", (e) => {
     const a = e.target.closest("a[data-sub]");
     if (!a) return;
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) { close(); return; }      // 按着 Ctrl / Cmd 點：照常開新分頁
     e.preventDefault();
     close();
     go(a.dataset.page, a.dataset.sub);

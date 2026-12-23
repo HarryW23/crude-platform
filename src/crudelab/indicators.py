@@ -80,6 +80,7 @@ class _Shared:
     key: tuple                                    # 數據指紋 + 參數版本
     computed: dict[str, pd.Series] = field(default_factory=dict)
     step: set[str] = field(default_factory=set)
+    ends: dict[str, pd.DatetimeIndex] = field(default_factory=dict)
     raw: dict[str, pd.Series] = field(default_factory=dict)
     have: set[str] | None = None
     summaries: dict[tuple[str, date], dict] = field(default_factory=dict)
@@ -101,6 +102,8 @@ class IndicatorEngine:
         self._have: set[str] | None = None                    # 有數據的序列（missing_series 用）
         self._computed: dict[str, pd.Series] = {}
         self._step: set[str] = set(cfg.parameters)         # 階梯函數型的名字：參數 + 純參數指標
+        # 階梯函數型的指標從哪些日子起「沒有結果」（見 _stepped）：結果裡不留空值，所以另記
+        self._ends: dict[str, pd.DatetimeIndex] = {}
         self._deps: dict[str, tuple[list[str], list[str]]] = {}
         self._skip: dict[str, set[str]] = {}                  # 見 _unpicked()
         self._walked: dict[str, tuple[set[str], set[str]]] = {}
@@ -133,6 +136,7 @@ class IndicatorEngine:
                 _shared = _Shared(self.cfg, key, step=set(self.cfg.parameters))
             shared = _shared
         self._computed, self._step, self._raw_cache = shared.computed, shared.step, shared.raw
+        self._ends = shared.ends
         self._summaries = shared.summaries
         self._shared = shared
 
@@ -193,6 +197,7 @@ class IndicatorEngine:
         if self._estimator is None:
             view = copy.copy(self)            # 共用已載入的數據和分組緩存
             view._estimating, view._computed, view._step, view._views = True, {}, set(self.cfg.parameters), {}
+            view._ends = {}
             view._summaries, view._shared, view._filled, view._fills, view._estimator = None, None, {}, {}, None
             self._estimator = view
         return self._estimator
@@ -354,6 +359,7 @@ class IndicatorEngine:
         if anchor not in self._views:
             view = copy.copy(self)            # 共用已載入的數據和分組緩存
             view._pin, view._computed, view._step, view._views = anchor, {}, set(self._step), {}
+            view._ends = dict(self._ends)
             view._summaries, view._shared = None, None     # 固定合約的結果不能混進共用的結果
             self._views[anchor] = view
         return self._views[anchor]
@@ -584,14 +590,16 @@ class IndicatorEngine:
         else:
             index = pd.DatetimeIndex([])
             for name in dynamic or env:
-                index = index.union(env[name].index)
+                # 階梯函數「從這天起沒有結果」的日子也是它的一個台階：不算進去的話，上一層在那一天沒有點，
+                # 前一段的結果會被沿用過去
+                index = index.union(self._stepped(name, env[name]).index if name in self._step else env[name].index)
             if fx.calls(ind.formula, "month_avg") and len(index):
                 # month_avg 的結果記在每月 1 日：1 日是周末、假日時輸入裡沒有這一天，參數對不上會整月沒有結果
                 index = index.union(pd.DatetimeIndex(index.to_period("M").unique().to_timestamp()))
             aligned = {}
             for name, values in env.items():
                 if name in self._step:
-                    aligned[name] = values.reindex(index, method="ffill")
+                    aligned[name] = self._stepped(name, values).reindex(index, method="ffill")
                 elif name in self.cfg.series and self.cfg.series[name].frequency in PERIODIC:
                     # 月度、季度的數只用於它自己那個期間，不沿用到下一期：幾條序列更新到的月份不一樣時，
                     # 不會拿不同月份的數相加減。最新一期缺數時的「暫估」另算（見 estimating / estimate_info）
@@ -604,10 +612,21 @@ class IndicatorEngine:
                                                    tolerance=pd.Timedelta(days=tolerance[name]))
                 else:
                     aligned[name] = values.reindex(index)
-            raw = fx.evaluate(ind.formula, aligned)
-            result = self._shifted(code, raw.replace([np.inf, -np.inf], np.nan).dropna())
+            raw = fx.evaluate(ind.formula, aligned).replace([np.inf, -np.inf], np.nan)
+            result = self._shifted(code, raw.dropna())
+            if code in self._step and bool(raw.isna().any()):
+                # 階梯函數在某個參數版本起算不出來了（例如 gate(配比 × 價格, 配比)：配比從 0 改成 0.3，價格卻沒有數）。
+                # 光把那一天丟掉的話，前一個版本的結果（0）會被一直沿用下去，缺數據看起來像成本是 0
+                self._ends[code] = raw.index[raw.isna()]
         self._computed[code] = result.rename(code)
         return self._computed[code]
+
+    def _stepped(self, name: str, values: pd.Series) -> pd.Series:
+        """階梯函數取值用的樣子：在「從這天起沒有結果」的日子上補一個空值，往後沿用時就沿用不過去。"""
+        ends = self._ends.get(name)
+        if ends is None or not len(ends):
+            return values
+        return pd.concat([values, pd.Series(np.nan, index=ends.difference(values.index))]).sort_index()
 
     def _period_of(self, name: str, values: pd.Series) -> str | None:
         """一個指標算出來的結果是不是一期一個數，是的話回 monthly / quarterly。看結果本身的日期，不只看頻率：
@@ -624,8 +643,9 @@ class IndicatorEngine:
         values = self.compute(name) if name in self.cfg.indicators else self.parameter_values(name)
         ts = pd.Timestamp(on)
         if name in self._step:
-            past = values[values.index <= ts]
-            return float(past.iloc[-1]) if len(past) else None
+            past = self._stepped(name, values)
+            past = past[past.index <= ts]
+            return float(past.iloc[-1]) if len(past) and pd.notna(past.iloc[-1]) else None
         return float(values[ts]) if ts in values.index else None
 
     def value_asof(self, name: str, on: date, tolerance: int) -> tuple[float | None, date | None]:
@@ -669,7 +689,10 @@ class IndicatorEngine:
         # 只由參數算出來的指標（例如消費稅）也一樣：還沒生效的參數版本不是現值
         values = every[every.index <= today] if not every.empty else every
         missing_series, missing_params = self.missing_series(code), self.missing_parameters(code)
-        if len(every):
+        if code in self._step and len(values) and pd.isna(self._stepped(code, values)[:today].iloc[-1]):
+            # 階梯函數現在這一段算不出來（見 compute 裡的 _ends）：更早那一段的結果不是現值
+            values, status = values.iloc[:0], "missing_data" if missing_series else "no_overlap"
+        elif len(every):
             status = "ok"
         elif missing_params:
             status = "missing_parameter"

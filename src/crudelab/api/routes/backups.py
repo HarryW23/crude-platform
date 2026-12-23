@@ -39,9 +39,13 @@ def backup_now(session: Session = DB, state: AppState = Depends(get_state),
         made = backup.create(state.settings, state.cfg, "manual")
     except backup.BackupError as exc:
         raise HTTPException(409, str(exc)) from None
+    damaged, lost = made.get("raw_damaged") or [], made.get("raw_unrescued") or []
     session.add(AuditLog(actor=actor, action="backup", entity="backup", entity_id=made["name"],
-                         detail={"size": made["size"]}))
-    return made
+                         detail={"size": made["size"], "raw_damaged": len(damaged), "raw_unrescued": len(lost)}))
+    # 原始文件有壞的：和命令行、定時任務一樣說出來（原來網頁上只顯示成功，看不出要重新導入原文件）
+    warning = (f"data/raw 裡有 {len(damaged)} 個原始文件已損壞（內容和文件名裡的校驗碼對不上），例如 {damaged[0]}；"
+               + backup.damaged_note(made)) if damaged else None
+    return {**made, "warning": warning}
 
 
 @admin_router.post("/backups/{name}/verify")
