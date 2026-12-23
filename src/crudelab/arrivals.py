@@ -37,6 +37,7 @@ SOURCE = "kpler_xls"
 PAST_DAYS = 30                # 已到港看下載日之前這麼多天
 WEEKS = 4                     # 下載日起按周看幾周；再遠的另列
 CHART_WEEKS_BACK = 13         # 圖上往回畫幾周（表只帶三個月的歷史）
+CHART_MONTHS_BACK = 12        # 按月的圖往回最多畫幾個月（最新的表排不到的月份取自更早的下載，見 _monthly）
 NEAR_DAYS = 14                # 和上一次下載比、預覽說明用的近端窗口：頭兩周
 FIRM_SHARE = 0.8              # 一周裡已到加已裝船的佔到這麼多，才算「基本定了」
 SPLIT_ORDER = ("trade_status", "crude_quality", "grade", "origin_country", "destination_installation",
@@ -303,6 +304,67 @@ def _weekly(cells: list[tuple[date, str, float]], snapshot: KplerArrivalSnapshot
              "ahead": k >= 0, "kb": sums[k]} for k in sorted(sums)]
 
 
+def _next_month(first: date) -> date:
+    return date(first.year + first.month // 12, first.month % 12 + 1, 1)
+
+
+def _monthly(session: Session, snapshot: KplerArrivalSnapshot, cells: list[tuple[date, str, float]]) -> list[dict]:
+    """畫圖用：每個自然月一段的到港量，各項分開（千桶）。和按周的不是同一個分法（那個從下載日起每 7 天一段）。
+    只給表裡排滿整月的月份，湊不滿的頭尾不畫。下載日所在的月一部分已到、一部分還沒到：kb 是整月的，
+    ahead_kb 是其中下載日起還沒到的；整月都沒到的 ahead 為真。
+    最新的表排不到的更早月份取自更早的下載：最後一份排滿該月的快照（as_of 是它的下載日，那以後 Kpler 的修訂不計入），
+    一直往回接到接不上（中間缺一個月就停，不留空檔）或滿 CHART_MONTHS_BACK 個月為止。"""
+    def blank(first: date, source: KplerArrivalSnapshot) -> dict:
+        return {"from": first.isoformat(), "to": (_next_month(first) - timedelta(days=1)).isoformat(),
+                "days": _month_days(first), "ahead": first >= source.as_of, "kb": {}, "ahead_kb": {},
+                "as_of": None if source.id == snapshot.id else source.as_of.isoformat()}
+
+    def fill(slots: dict[date, dict], rows: list[tuple[date, str, float]], source: KplerArrivalSnapshot) -> None:
+        for day, key, kb in rows:
+            slot = slots.get(day.replace(day=1))
+            if slot is None:
+                continue
+            slot["kb"][key] = slot["kb"].get(key, 0.0) + kb
+            if day >= source.as_of and not slot["ahead"]:           # 整月都沒到的不用再分
+                slot["ahead_kb"][key] = slot["ahead_kb"].get(key, 0.0) + kb
+
+    def covers(source: KplerArrivalSnapshot, first: date) -> bool:
+        return source.first_date <= first and source.last_date >= _next_month(first) - timedelta(days=1)
+
+    start = snapshot.first_date if snapshot.first_date.day == 1 else _next_month(snapshot.first_date.replace(day=1))
+    months: dict[date, dict] = {}
+    month = start
+    while covers(snapshot, month):
+        months[month] = blank(month, snapshot)
+        month = _next_month(month)
+    fill(months, cells, snapshot)
+
+    # 更早的月份：從最新的表排不到的那個月起一個月一個月往回找
+    oldest = snapshot.as_of.replace(day=1)
+    for _ in range(CHART_MONTHS_BACK):
+        oldest = (oldest - timedelta(days=1)).replace(day=1)
+    earlier = session.scalars(select(KplerArrivalSnapshot).where(
+        KplerArrivalSnapshot.zone == snapshot.zone, KplerArrivalSnapshot.split == snapshot.split,
+        KplerArrivalSnapshot.as_of <= snapshot.as_of, KplerArrivalSnapshot.id != snapshot.id,
+        KplerArrivalSnapshot.first_date < start).order_by(
+            KplerArrivalSnapshot.as_of.desc(), KplerArrivalSnapshot.id.desc())).all()
+    borrowed: dict[int, tuple[KplerArrivalSnapshot, dict[date, dict]]] = {}
+    month = (start - timedelta(days=1)).replace(day=1)
+    while earlier and month >= oldest:
+        source = next((s for s in earlier if covers(s, month)), None)
+        if source is None:
+            break
+        borrowed.setdefault(source.id, (source, {}))[1][month] = blank(month, source)
+        month = (month - timedelta(days=1)).replace(day=1)
+    for source, slots in borrowed.values():
+        rows = session.execute(select(KplerArrival.arrival_date, KplerArrival.key, KplerArrival.kb).where(
+            KplerArrival.snapshot_id == source.id, KplerArrival.arrival_date >= min(slots),
+            KplerArrival.arrival_date < _next_month(max(slots))))
+        fill(slots, [(d, k, v) for d, k, v in rows], source)
+        months.update(slots)
+    return [months[m] for m in sorted(months) if m >= oldest]
+
+
 def _split_summary(session: Session, snapshot: KplerArrivalSnapshot) -> dict:
     as_of = snapshot.as_of
     past_from = max(snapshot.first_date, as_of - timedelta(days=PAST_DAYS))
@@ -381,7 +443,8 @@ def _split_summary(session: Session, snapshot: KplerArrivalSnapshot) -> dict:
            "past_days": past_days, "arrived_kb": total["arrived"],
            "arrived_kbd": total["arrived"] / past_days if past_days else None,
            "weeks_kb": total["weeks"], "near_kb": sum(total["weeks"][:NEAR_DAYS // 7]),
-           "beyond_kb": total["beyond"], "compare": compare, "rows": table, "weekly": _weekly(cells, snapshot)}
+           "beyond_kb": total["beyond"], "compare": compare, "rows": table, "weekly": _weekly(cells, snapshot),
+           "monthly": _monthly(session, snapshot, cells)}
     if snapshot.split == "grade":           # 泛稱（沒認出具體油種的）：哪幾行是、各佔多少（還沒到的幾周會高得多）
         generic = [key for key in rows if key in GENERIC_GRADES]
         out["generic"] = {key: GENERIC_GRADES[key] for key in generic}
@@ -403,11 +466,12 @@ def _split_summary(session: Session, snapshot: KplerArrivalSnapshot) -> dict:
             row["group"] = UNKNOWN_PLACE if key.strip().lower() == "unknown" else PROVINCE_OF.get(key, NO_PROVINCE)
         out["groups"] = [line(name, groups[name], total) for name in sorted(
             groups, key=lambda n: (n in (UNKNOWN_PLACE, NO_PROVINCE), -size(groups[n])))]
-        # 圖往回畫 13 周，比表（30 天）長：只在更早幾周到過的碼頭也要知道它歸哪個省，不然會被算進「其他」
+        # 圖往回畫 13 周（按月的更長），比表（30 天）長：只在更早到過的碼頭也要知道它歸哪個省，不然會被算進「其他」
+        charted = dict.fromkeys(key for bar in [*out["weekly"], *out["monthly"]] for key in bar["kb"])
         out["group_of"] = {key: UNKNOWN_PLACE if key.strip().lower() == "unknown" else PROVINCE_OF.get(key, NO_PROVINCE)
-                           for week in out["weekly"] for key in week["kb"]}
+                           for key in charted}
         # 顯示用的中文名：鍵還是 Kpler 的英文名（表、圖、和上次比都按它對），這裡只給出換哪個名字顯示
-        keys = dict.fromkeys([*rows, *(key for week in out["weekly"] for key in week["kb"])])
+        keys = dict.fromkeys([*rows, *charted])
         out["labels"] = {key: shown for key in keys if (shown := terminal_name(key))}
     return out
 

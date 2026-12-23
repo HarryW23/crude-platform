@@ -543,6 +543,65 @@ def test_generic_grades_are_tagged_on_the_grade_table(servers, browser, tmp_path
     assert not errors, errors
 
 
+def test_split_chart_switches_between_weeks_and_months(servers, browser, tmp_path):
+    """赴華到港下面的拆分圖：右上角「按周 / 按月」切換。按月是自然月、只畫排滿整月的；下載日所在的月下半截實心（已到）、
+    上半截斜紋（還沒到）；圖下面那句話寫明和按周不同的地方；提示框給日均。切回按周和原來一樣。"""
+    import json
+    import sys
+    from urllib.request import Request, urlopen
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from test_kpler_arrivals import QUALITIES, QUALITY_NAME, table
+    path = tmp_path / QUALITY_NAME                                       # 2026-12-14 下載，09-30 排到 2027-02-08
+    path.write_bytes(table(QUALITIES, {d: [6000.0, 3000.0, 1000.0] for d in range(-75, 57)}, days=(-75, 56)))
+    page = browser.new_page(viewport={"width": WIDTH, "height": 900})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(f"{servers['admin']}/#import")
+    page.wait_for_selector("#file")
+    page.set_input_files("#file", str(path))
+    page.click("#go")
+    page.click("#commit")
+    page.wait_for_selector(".msg.ok")
+    try:
+        page.goto(f"{servers['front']}/#arrivals")
+        page.click('[data-view="flows"]')
+        panel = page.locator("[data-split]").first
+        chart, note = panel.locator("[data-chart]"), panel.locator("[data-chart-note]")
+        chart.locator("svg").wait_for()
+        assert "萬桶 / 周" in chart.locator(".legend").inner_text() and "每根柱是 7 天" in note.inner_text()
+        assert "on" in panel.locator('[data-period="week"]').get_attribute("class")
+        panel.locator('[data-period="month"]').click()
+        assert "on" in panel.locator('[data-period="month"]').get_attribute("class")
+        assert "萬桶 / 月" in chart.locator(".legend").inner_text()
+        ticks = chart.locator("svg text").all_text_contents()
+        assert [t for t in ticks if t.startswith("202")] == ["2026-10", "2026-11", "2026-12", "2027-01"]
+        fills = [bar.locator("rect").evaluate_all("list => list.map((r) => r.getAttribute('fill'))")
+                 for bar in chart.locator("svg > g").all()]
+        assert [len(f) for f in fills] == [3, 3, 6, 3]                   # 12 月：三項已到的在下、三項還沒到的在上
+        assert all(not f.startswith("url(") for f in fills[0]) and all(f.startswith("url(") for f in fills[3])
+        assert [f.startswith("url(") for f in fills[2]] == [False] * 3 + [True] * 3
+        text = note.inner_text()
+        assert "自然月" in text and "2026-12 是下載日所在的月" in text and "2027-01 整月還沒到" in text
+        chart.scroll_into_view_if_needed()
+        box = chart.locator("svg rect.hit").bounding_box()
+        page.mouse.move(box["x"] + box["width"] * 0.62, box["y"] + 60)            # 第三根：12 月
+        tip = chart.locator(".tip")
+        tip.wait_for()
+        assert "2026-12（31 天）" in tip.inner_text() and "日均 10,000 千桶/日" in tip.inner_text()
+        assert "其中還沒到的 18,000 萬桶" in tip.inner_text()
+        panel.locator('[data-measure="share"]').click()                  # 佔比也按月
+        assert "佔當月合計 %" in chart.locator(".legend").inner_text()
+        panel.locator('[data-period="week"]').click()
+        assert "佔當周合計 %" in chart.locator(".legend").inner_text() and "每根柱是 7 天" in note.inner_text()
+    finally:
+        with urlopen(f"{servers['admin']}/api/imports") as response:
+            mine = [b["id"] for b in json.load(response) if b["filename"] == path.name and b["status"] != "reverted"]
+        for batch in mine:
+            urlopen(Request(f"{servers['admin']}/api/imports/{batch}/revert", method="POST")).close()
+        page.close()
+    assert not errors, errors
+
+
 def test_board_follows_the_menu_sections(servers, browser):
     """指標頁按 config/menu.yaml 的子菜單排：常顯的在外面，其餘收起，主位置在別處的再放一次並標出來；
     頁面頂上有子菜單的跳轉，網址 #頁面/子菜單 直接到那一塊。後台的指標頁沒有子菜單，照舊按 group 分組。"""

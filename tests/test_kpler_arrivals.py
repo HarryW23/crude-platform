@@ -386,3 +386,54 @@ def test_generic_grade_names_are_marked_and_their_share_is_given(session, settin
     # 對照表本身：每個泛稱都有說明，說明裡都寫明沒確認的是什麼
     assert all("未確認" in text for text in arrivals.GENERIC_GRADES.values())
 
+
+def test_monthly_bars_cover_whole_calendar_months_only(session, settings):
+    """按月的圖：每個自然月一段，只給表裡排滿整月的月份（頭尾湊不滿的不畫，不然那根柱矮一截）。
+    下載日所在的月分開給已到的和還沒到的（下載日當天算還沒到），整月都沒到的標 ahead。"""
+    daily = {d: [6000.0, 3000.0, 1000.0] for d in range(-75, 57)}
+    _store(session, settings, table(QUALITIES, daily, days=(-75, 56)), QUALITY_NAME)     # 2026-09-30 至 2027-02-08
+    months = arrivals.summary(session)["splits"][0]["monthly"]
+    assert [(m["from"], m["to"], m["days"], m["ahead"]) for m in months] == [
+        ("2026-10-01", "2026-10-31", 31, False), ("2026-11-01", "2026-11-30", 30, False),
+        ("2026-12-01", "2026-12-31", 31, False), ("2027-01-01", "2027-01-31", 31, True)]   # 9 月 1 天、2 月 8 天不畫
+    assert months[0]["kb"] == {"Medium Sour": 186000.0, "Light Sour": 93000.0, "Unknown": 31000.0}
+    assert months[0]["ahead_kb"] == {} and months[1]["kb"]["Medium Sour"] == 180000.0
+    # 12-14 下載：12 月整月 31 天的量裡，14 日起的 18 天還沒到
+    assert months[2]["kb"]["Medium Sour"] == 186000.0
+    assert months[2]["ahead_kb"] == {"Medium Sour": 108000.0, "Light Sour": 54000.0, "Unknown": 18000.0}
+    assert months[3]["ahead_kb"] == {} and all(m["as_of"] is None for m in months)               # 都出自最新這份
+
+
+def test_monthly_bars_reach_back_through_earlier_downloads(session, settings, monkeypatch):
+    """最新的表只排三個月：更早的月份取自當時的下載（最後一份排滿該月的快照，標出是哪天下載的），
+    最新的表排得到的月份不用舊的。中間缺一個月就停在那裡，不留空檔；往回的月數有上限。"""
+    def stored(as_of: date, days: tuple[int, int], values: list[float]) -> None:
+        content = table(QUALITIES, {d: values for d in range(days[0], days[1] + 1)}, days=days, as_of=as_of)
+        _store(session, settings, content, QUALITY_NAME.replace("2026-12-14", as_of.isoformat()))
+
+    stored(date(2026, 5, 20), (-80, 41), [9000.0, 500.0, 500.0])            # 03-01 至 06-30：和下一份之間缺 7 月
+    stored(date(2026, 10, 20), (-81, 56), [7000.0, 2000.0, 1000.0])         # 07-31 至 12-15：排滿 8 至 11 月
+    stored(date(2026, 12, 14), (-75, 56), [6000.0, 3000.0, 1000.0])         # 09-30 至 02-08：排滿 10 月至次年 1 月
+    months = arrivals.summary(session)["splits"][0]["monthly"]
+    assert [(m["from"][:7], m["as_of"]) for m in months] == [
+        ("2026-08", "2026-10-20"), ("2026-09", "2026-10-20"),               # 7 月沒有哪份排滿，往前的 3 至 6 月也不接
+        ("2026-10", None), ("2026-11", None), ("2026-12", None), ("2027-01", None)]
+    assert months[0]["kb"]["Medium Sour"] == 31 * 7000.0 and not months[0]["ahead"] and months[0]["ahead_kb"] == {}
+    assert months[2]["kb"]["Medium Sour"] == 31 * 6000.0                    # 10 月兩份都有：用最新的
+    monkeypatch.setattr(arrivals, "CHART_MONTHS_BACK", 2)                   # 下載日所在的月往回最多 2 個月
+    assert [m["from"][:7] for m in arrivals.summary(session)["splits"][0]["monthly"]] == [
+        "2026-10", "2026-11", "2026-12", "2027-01"]
+
+
+def test_monthly_bars_keep_the_terminal_names_and_provinces(session, settings):
+    """卸貨碼頭那張：只在更早的月份到過的碼頭也要有省和中文名（按月的圖比表長得多），不然會被堆進「其他」。"""
+    name = STATUS_NAME.replace("trade status", "destination installation")
+    old = {**{d: [9000.0, 1000.0] for d in range(-130, -100)}, **{d: [10000.0, 0.0] for d in range(-100, 57)}}
+    _store(session, settings, table(["Rizhao", "Dalian"], old, days=(-130, 56)), name)    # 大連只在 9 月 5 日之前到過
+    split = next(s for s in arrivals.summary(session)["splits"] if s["split"] == "destination_installation")
+    assert [r["key"] for r in split["rows"]] == ["Rizhao"]                                # 表裡（近 30 天起）沒有大連
+    assert not any("Dalian" in week["kb"] for week in split["weekly"])                    # 按周的圖（13 周）也排不到
+    assert split["monthly"][0]["from"] == "2026-09-01" and split["monthly"][0]["kb"]["Dalian"] == 4000.0
+    assert split["group_of"]["Dalian"] == "遼寧"
+    assert split["labels"]["Dalian"] == "大連"
+
