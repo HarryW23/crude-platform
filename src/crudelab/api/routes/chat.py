@@ -11,7 +11,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from ... import credentials, db
+from ... import db
 from ...llm import LLMError, LLMNotConfigured, get_provider
 from ...llm import chat as chat_service
 from ...llm.base import LLMCancelled
@@ -100,17 +100,16 @@ def chat_stream(body: ChatRequest, state: AppState = Depends(get_state), actor: 
             try:
                 with db.session_scope() as session:
                     result = chat_service.answer(provider, session, cfg, body.question, history, protocol=protocol,
-                                                 on_event=progress)
+                                                 on_event=progress, should_stop=stopped.is_set)
                     session.add(_audit(actor, body.question, result))
                 push({"type": "done", "result": result})
             except LLMCancelled:
                 pass
             except LLMError as exc:
                 push({"type": "error", "message": str(exc)})
-            except Exception as exc:            # 不把內部的錯誤原文推給頁面
+            except Exception as exc:            # 不把內部的錯誤原文推給頁面（裡面可能有 SQL、路徑）：只說類型
                 logger.exception("問答出錯")
-                push({"type": "error",
-                      "message": f"服務器出錯（{type(exc).__name__}）：{credentials.redact(exc)}"[:300]})
+                push({"type": "error", "message": f"服務器出錯（{type(exc).__name__}），詳情見服務器日誌"})
             finally:
                 push(None)
 

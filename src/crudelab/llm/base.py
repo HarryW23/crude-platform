@@ -76,6 +76,12 @@ class LLMProvider(ABC):
 
     def listen(self, on_text: Callable[[str], None] | None) -> None:
         self.on_text = on_text
+    # 使用者是不是把這一題停了（問答頁的停止、關頁面）。等對方回覆的那段時間裡沒有別的機會檢查，
+    # 能中途斷開的接入要自己看它
+    should_stop: Callable[[], bool] | None = None
+
+    def stop_when(self, check: Callable[[], bool] | None) -> None:
+        self.should_stop = check
     # 問答裡一個問題的額度（見 chat.py）：最多查幾次數據、單次結果給模型看多長。能力強、上下文大的模型可以給多一些
     chat_steps: int = 8
     chat_result_chars: int = 7000

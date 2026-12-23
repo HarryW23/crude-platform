@@ -149,6 +149,9 @@ class LimitedProvider(LLMProvider):
     def listen(self, on_text) -> None:
         self.inner.listen(on_text)
 
+    def stop_when(self, check) -> None:
+        self.inner.stop_when(check)
+
     def _run(self, call_inner):
         with db.session_scope() as session:
             wait = _check(session, self.limits, self.name)

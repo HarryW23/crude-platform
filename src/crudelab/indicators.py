@@ -92,7 +92,7 @@ _shared_lock = threading.Lock()
 
 class IndicatorEngine:
     def __init__(self, session: Session, cfg: Config, as_of: datetime | None = None,
-                 scenario: Scenario | None = None, vintage: date | None = None):
+                 scenario: Scenario | None = None, vintage: date | None = None, shared: bool = True):
         self.session, self.cfg, self.as_of = session, cfg, as_of
         # 按期保存的序列取 vintage 那天（含）之前發佈的最新一期；給了 as_of 而沒給 vintage 時取 as_of 那天
         self.vintage = vintage if vintage is not None else (as_of.date() if as_of is not None else None)
@@ -118,8 +118,9 @@ class IndicatorEngine:
         self._filled: dict[str, dict[pd.Timestamp, dict]] = {}   # 暫估視圖裡每條序列補了哪些期間、怎麼補的
         self._fills: dict[str, pd.Series] = {}                   # 暫估視圖裡補好的序列
         self._estimator: IndicatorEngine | None = None
-        if as_of is None and vintage is None and not (self.scenario.parameters or self.scenario.shifts
-                                                       or self.scenario.ranged):
+        # shared=False：用的是一份臨時改過的配置（問答的 calc 加了一條臨時公式），不碰請求之間共用的那份結果
+        if shared and as_of is None and vintage is None and not (self.scenario.parameters or self.scenario.shifts
+                                                                  or self.scenario.ranged):
             self._attach_shared()
 
     def _attach_shared(self) -> None:

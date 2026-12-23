@@ -24,12 +24,14 @@ Claude 的請求（2026-12-23 按官方文檔補全，原來只有最基本的�
 from __future__ import annotations
 
 import json as jsonlib
+import socket
+import threading
 import time
 from typing import Any
 
 import httpx
 
-from .base import LLMError, LLMProvider, ToolCall, ToolSpec, ToolTurn
+from .base import LLMCancelled, LLMError, LLMProvider, ToolCall, ToolSpec, ToolTurn
 
 # 這些 Claude 模型可能因安全策略拒絕請求；按官方建議開啟服務端後備，讓請求自動改由後備模型完成
 _CLAUDE_WITH_FALLBACK = ("claude-opus-5-6", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-6",
@@ -71,6 +73,32 @@ class OpenAICompatibleProvider(LLMProvider):
         except (KeyError, TypeError, ValueError):
             raise LLMError(f"{self.name} 的模型列表格式不符合預期") from None
 
+    def _post(self, body: dict) -> httpx.Response:
+        """發請求、等完整的回覆（這種接口不是流式的）。問答頁按了停止時不再等下去：請求放在另一個線程裡，
+        這邊隔一會兒看一眼「停了沒有」，停了就丟下它不管（那個請求自己會結束，結果不要了）。
+        不然停掉的這一題要等對方回完才算結束，思考模式下可以好幾分鐘，期間一直佔着並發名額。"""
+        def send() -> httpx.Response:
+            return httpx.post(self._url, json=body, timeout=self._timeout,
+                              headers={"Authorization": f"Bearer {self._key}"})
+        if self.should_stop is None:
+            return send()
+        box: dict = {}
+
+        def run() -> None:
+            try:
+                box["response"] = send()
+            except BaseException as exc:    # 原樣帶回等待的那一邊去處理
+                box["error"] = exc
+        worker = threading.Thread(target=run, daemon=True, name="llm-request")
+        worker.start()
+        while worker.is_alive():
+            worker.join(0.25)
+            if worker.is_alive() and self.should_stop is not None and self.should_stop():
+                raise LLMCancelled()
+        if "error" in box:
+            raise box["error"]
+        return box["response"]
+
     def complete(self, system: str, user: str, *, json: bool = False, max_tokens: int = 4000) -> str:
         if self.thinking:
             max_tokens += self.THINKING_BUDGET
@@ -81,8 +109,7 @@ class OpenAICompatibleProvider(LLMProvider):
         if self.thinking is not None:           # 明確發送，不依賴對方的預設值
             body["thinking"] = {"type": "enabled" if self.thinking else "disabled"}
         try:
-            response = httpx.post(self._url, json=body, timeout=self._timeout,
-                                  headers={"Authorization": f"Bearer {self._key}"})
+            response = self._post(body)
             response.raise_for_status()
             payload = response.json()
             choice = payload["choices"][0]
@@ -131,8 +158,7 @@ class OpenAICompatibleProvider(LLMProvider):
         if self.thinking is not None:
             body["thinking"] = {"type": "enabled" if self.thinking else "disabled"}
         try:
-            response = httpx.post(self._url, json=body, timeout=self._timeout,
-                                  headers={"Authorization": f"Bearer {self._key}"})
+            response = self._post(body)
             response.raise_for_status()
             payload = response.json()
             choice = payload["choices"][0]
@@ -252,12 +278,33 @@ class AnthropicProvider(LLMProvider):
             request["output_config"] = {"effort": self.effort}
         return request
 
+    GUARD_SECONDS = 0.25        # 看門的線程多久看一次「使用者停了沒有、超過時限沒有」
+
     def _create(self, request: dict):
         """發一次請求（流式接收，拼成完整回覆）並檢查結束原因。
-        有服務端後備的型號走 beta 接口（被安全策略拒絕時自動改由後備模型完成）。"""
-        sdk = self._sdk
+        有服務端後備的型號走 beta 接口（被安全策略拒絕時自動改由後備模型完成）。
+
+        另有一個看門的線程：思考期間對方只發心跳，接收的循環收不到任何事件，使用者按了停止、或者超過總時限，
+        都由它把連接關掉（原來只在收到文字時才檢查，思考的幾分鐘裡停不下來，那一路調用一直佔着並發名額）。
+        中途斷開的也記下已經用掉的 token（開頭那條事件裡就有輸入的數）：不然停掉的、斷掉的都不計入每日上限。"""
         deadline = time.monotonic() + self.TURN_LIMIT
+        why: list[str] = []         # 看門的線程為什麼關了連接：stop（使用者停了）/ deadline（超過時限）
+        finished = threading.Event()
+        used: tuple[int | None, int | None] = (None, None)
+        response = None
         manager: Any            # 兩個接口返回的類型不同，用法一樣
+
+        def guard(stream) -> None:
+            while not finished.wait(self.GUARD_SECONDS):
+                if self.should_stop is not None and self.should_stop():
+                    why.append("stop")
+                elif time.monotonic() > deadline:
+                    why.append("deadline")
+                else:
+                    continue
+                _hang_up(stream)
+                return
+
         try:
             if self.model in _CLAUDE_WITH_FALLBACK:
                 manager = self._client.beta.messages.stream(
@@ -265,38 +312,35 @@ class AnthropicProvider(LLMProvider):
             else:
                 manager = self._client.messages.stream(**request)
             with manager as stream:
-                for event in stream:
-                    if self.on_text is not None and event.type == "text":       # 回答文字的增量：轉給問答頁
-                        self.on_text(event.text)
-                    if time.monotonic() > deadline:
-                        raise LLMError(f"Claude 這一輪超過 {int(self.TURN_LIMIT // 60)} 分鐘還沒有答完，已中止。"
-                                       "可以把思考強度調低一檔再試", status=200)
-                response = stream.get_final_message()
-        # 錯誤訊息只用狀態碼和我們自己的說明：不轉述對方返回的原文
-        except sdk.AuthenticationError:
-            raise LLMError("Claude 的密鑰無效", status=401) from None
-        except sdk.PermissionDeniedError:
-            raise LLMError("Claude 回報錯誤 403：這個密鑰沒有權限用這個模型", status=403) from None
-        except sdk.NotFoundError:
-            raise LLMError(f"Claude 回報錯誤 404：沒有 {self.model} 這個模型（型號名以「查可用的模型」為準）",
-                           status=404) from None
-        except sdk.BadRequestError:
-            why = (f"這個型號可能不支持思考強度「{self.effort}」，在後台改成「預設」再試；" if self.effort else "")
-            if "tools" in request and any(t.get("name") == "web_search" for t in request["tools"]):
-                why += "聯網搜索可能被帳戶管理員在 Claude Console 關掉了、或這個型號不支持，在後台關掉聯網搜索再試；"
-            raise LLMError(f"Claude 回報錯誤 400：請求被拒絕（{why}也可能是模型名不對、"
-                           "帳戶的數據保留設置不符合這個型號的要求，或內容審核）", status=400) from None
-        except sdk.RateLimitError:
-            raise LLMError("Claude 觸發了頻率限制，請稍後再試", status=429) from None
-        except sdk.APIStatusError as exc:
-            # 流式接收到一半時對方報錯（多半是過載）：HTTP 狀態碼已經是 200，按服務端錯誤記
-            code = exc.status_code if exc.status_code >= 400 else 500
-            raise LLMError(f"Claude 回報錯誤 {code}" + ("（對方服務出錯或過載，請稍後再試）" if code >= 500 else ""),
-                           status=code) from None
-        except sdk.APITimeoutError:
-            raise LLMError("等 Claude 回覆超時") from None
-        except sdk.APIConnectionError:
-            raise LLMError("連不上 Claude") from None
+                threading.Thread(target=guard, args=(stream,), daemon=True, name="claude-guard").start()
+                try:
+                    for event in stream:
+                        if why:
+                            break
+                        if self.on_text is not None and event.type == "text":       # 回答文字的增量：轉給問答頁
+                            self.on_text(event.text)
+                    if not why:
+                        response = stream.get_final_message()
+                finally:
+                    finished.set()
+                    used = _usage_so_far(stream)
+        except LLMError:                # on_text 那邊拋的（使用者停了）
+            self.last_usage = used
+            raise
+        except Exception as exc:
+            self.last_usage = used
+            if not why:                 # 看門的線程關的連接會在這裡冒出各種錯：那不是對方的問題，按下面的原因報
+                raise self._translate(exc, request) from None
+        if why:
+            self.last_usage = used
+            if why[0] == "stop":
+                raise LLMCancelled()
+            raise LLMError(f"Claude 這一輪超過 {int(self.TURN_LIMIT // 60)} 分鐘還沒有答完，已中止。"
+                           "可以把思考強度調低一檔再試", status=200)
+        if response is None or response.stop_reason is None:
+            # 對方沒發結束事件連接就正常關了（中間的代理提前收線）：手上只有半截回覆，不能當成完整的答案
+            self.last_usage = used
+            raise LLMError("和 Claude 的連接提前結束，回覆沒有收完，請重試")
         self.last_usage = _claude_usage(getattr(response, "usage", None))
         if response.stop_reason == "refusal":
             raise LLMError("Claude 拒絕了這個請求", status=200)        # 對方正常應答：記 200，不算「連不上」
@@ -304,6 +348,36 @@ class AnthropicProvider(LLMProvider):
             raise LLMError("Claude 的回覆因長度上限被截斷，結果不完整"
                            + ("（思考用掉了大部分長度：把思考強度調低一檔再試）" if self.effort else ""), status=200)
         return response
+
+    def _translate(self, exc: Exception, request: dict) -> LLMError:
+        """把 SDK 和網絡層的錯誤換成我們自己的說明。錯誤訊息只用狀態碼和我們的話：不轉述對方返回的原文。"""
+        sdk = self._sdk
+        if isinstance(exc, sdk.AuthenticationError):
+            return LLMError("Claude 的密鑰無效", status=401)
+        if isinstance(exc, sdk.PermissionDeniedError):
+            return LLMError("Claude 回報錯誤 403：這個密鑰沒有權限用這個模型", status=403)
+        if isinstance(exc, sdk.NotFoundError):
+            return LLMError(f"Claude 回報錯誤 404：沒有 {self.model} 這個模型（型號名以「查可用的模型」為準）",
+                            status=404)
+        if isinstance(exc, sdk.BadRequestError):
+            why = (f"這個型號可能不支持思考強度「{self.effort}」，在後台改成「預設」再試；" if self.effort else "")
+            if "tools" in request and any(t.get("name") == "web_search" for t in request["tools"]):
+                why += "聯網搜索可能被帳戶管理員在 Claude Console 關掉了、或這個型號不支持，在後台關掉聯網搜索再試；"
+            return LLMError(f"Claude 回報錯誤 400：請求被拒絕（{why}也可能是模型名不對、"
+                            "帳戶的數據保留設置不符合這個型號的要求，或內容審核）", status=400)
+        if isinstance(exc, sdk.RateLimitError):
+            return LLMError("Claude 觸發了頻率限制，請稍後再試", status=429)
+        if isinstance(exc, sdk.APIStatusError):
+            # 流式接收到一半時對方報錯（多半是過載）：HTTP 狀態碼已經是 200，按服務端錯誤記
+            code = exc.status_code if exc.status_code >= 400 else 500
+            return LLMError(f"Claude 回報錯誤 {code}" + ("（對方服務出錯或過載，請稍後再試）" if code >= 500 else ""),
+                            status=code)
+        if isinstance(exc, sdk.APITimeoutError) or "Timeout" in type(exc).__name__:
+            return LLMError("等 Claude 回覆超時")
+        if isinstance(exc, sdk.APIConnectionError):
+            return LLMError("連不上 Claude")
+        # 已經開始收了才斷的：SDK 只在發請求時把網絡錯誤包成它自己的類型，收到一半斷線、讀超時是網絡庫的原始錯誤
+        return LLMError(f"和 Claude 的連接中途斷了，回覆沒有收完，請重試（{type(exc).__name__}）")
 
     def complete(self, system: str, user: str, *, json: bool = False, max_tokens: int = 4000) -> str:
         if json:
@@ -351,7 +425,8 @@ class AnthropicProvider(LLMProvider):
         if response.stop_reason == "pause_turn":
             if not self.web:
                 raise LLMError("Claude 暫停了這一輪（沒有用到服務端工具，不應出現），請重試", status=200)
-            return ToolTurn(text="", raw=content, paused=True, web=searched, sources=sources)
+            said = "".join(block.text for block in content if block.type == "text")
+            return ToolTurn(text=said, raw=content, paused=True, web=searched, sources=sources)
         calls = []
         if response.stop_reason == "tool_use":      # 只有因為要調工具而停下時才執行：其他原因停下的，調用可能不完整
             for block in content:
@@ -385,6 +460,32 @@ class AnthropicProvider(LLMProvider):
                     if cite.type == "web_search_result_location":
                         sources.append({"url": cite.url, "title": cite.title, "cited_text": cite.cited_text})
         return searched, sources
+
+
+def _hang_up(stream) -> None:
+    """把正在接收的連接掐斷，讓卡在讀取裡的那個線程馬上出來。
+    光關閉不行：那個線程正停在系統的讀取調用裡，關掉連接叫不醒它，要等對方下一次發數據（思考時可能十幾秒才一個心跳）；
+    對套接字做 shutdown 才會立刻返回。拿不到套接字（換了網絡庫的實現）就退回關閉，下一個事件到了循環自己會停。"""
+    try:
+        network = stream.response.extensions.get("network_stream")
+        sock = network.get_extra_info("socket") if network is not None else None
+        if sock is not None:
+            sock.shutdown(socket.SHUT_RDWR)
+            return
+    except Exception:
+        pass
+    try:
+        stream.close()
+    except Exception:
+        pass
+
+
+def _usage_so_far(stream) -> tuple[int | None, int | None]:
+    """流還沒收完時已經知道用了多少 token（開頭的事件給輸入的數；輸出的數要到結束事件才準，中途只有個起始值）。"""
+    try:
+        return _claude_usage(stream.current_message_snapshot.usage)
+    except Exception:                   # 連開頭的事件都沒收到
+        return (None, None)
 
 
 def _echo(content: list) -> list:

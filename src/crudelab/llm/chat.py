@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import math
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -411,6 +412,15 @@ def tool_calc(ctx: _Ctx, formula: str, date_from: str | None = None, date_to: st
         names = fx.names(text)
     except (ValueError, SyntaxError) as exc:
         raise ToolError(f"公式寫法不對：{exc}") from exc
+    if not names:
+        # 只有數字的算式（把查到的兩個數相乘、相除）：直接算。原來會走指標引擎，報一句看不懂的 AttributeError
+        try:
+            number = float(fx.evaluate(text, {}))
+        except (ValueError, TypeError, ZeroDivisionError, OverflowError) as exc:
+            raise ToolError(f"這條算式算不出來：{exc}") from exc
+        if not math.isfinite(number):
+            raise ToolError("這條算式算不出來：結果不是有限的數")
+        return {"formula": text, "value": number, "note": "只有數字的算式，直接算的"}
     unknown = [n for n in names if not (ctx.cfg.has(n) or n in ctx.cfg.parameters or n in ctx.cfg.views)]
     if unknown:
         raise ToolError(f"公式裡的 {'、'.join(unknown)} 不是序列、指標或參數的代碼。先用 search 找正確的代碼")
@@ -422,7 +432,8 @@ def tool_calc(ctx: _Ctx, formula: str, date_from: str | None = None, date_to: st
     base = next(iter(ctx.cfg.indicators.values()))
     adhoc = IndicatorDef(code=_CALC, name_zh="臨時計算", module=base.module, unit="", formula=text, hidden=True)
     cfg = dataclasses.replace(ctx.cfg, indicators={**ctx.cfg.indicators, _CALC: adhoc})
-    engine = IndicatorEngine(ctx.session, cfg)
+    # shared=False：這份臨時配置不是平台正在用的那一份，掛上共用的計算結果會把它整個換掉，下一個頁面請求又得從頭算
+    engine = IndicatorEngine(ctx.session, cfg, shared=False)
     try:
         values = engine.compute(_CALC)
     except (ValueError, KeyError, TypeError, ZeroDivisionError) as exc:
@@ -450,7 +461,12 @@ def tool_calc(ctx: _Ctx, formula: str, date_from: str | None = None, date_to: st
         if len(values) > 60:
             out["note"] = "只列最近 60 個；要合計或平均請用 how"
     elif how == "total":
-        # 把「每日的量」合成一段時間的總量：每個值乘上它那一期的天數再加總（月度的千桶/日 × 當月天數）
+        # 把「每日的量」合成一段時間的總量：每個值乘上它那一期的天數再加總（月度的千桶/日 × 當月天數）。
+        # 前提是結果真的一期一個值。月度的量直接乘日度的價，結果是每天一個值，再各乘 30 天就大了 30 倍
+        period = {"monthly": "M", "quarterly": "Q", "weekly": "W"}.get(frequency)
+        if period and values.index.to_period(period).has_duplicates:
+            raise ToolError(f"這條公式標的頻率是 {frequency}，算出來卻不止一期一個值（裡面混了更密的序列，比如月度的量 × 日度的價），"
+                            "不能按「每期的天數」合計。把更密的那條先折成同一頻率：月度的量 × 日度的價寫成 量 * month_avg(價)")
         if frequency == "monthly":
             days = values.index.days_in_month
         elif frequency == "quarterly":
@@ -677,7 +693,11 @@ def _finish(provider: LLMProvider, protocol: str, question: str, history_text: s
     """cited：回答引用的網頁（聯網搜索時才有）。數字核對時，引用的那幾段原文也算「查到的」：
     網上的數字要出現在它引用的原文裡才算數，沒有引用就寫出來的照樣列為對不上。"""
     cited = cited or []
-    reference = question + history_text + json.dumps([s["result"] for s in steps], ensure_ascii=False, default=str)
+    # 能當依據的：平台工具查成功的結果。聯網搜索那幾步的結果只有標題、網址和日期（正文讀不到），不算——網上的數字
+    # 只認下面引用的原文；出錯的調用也不算——錯誤訊息裡會把模型自己寫的參數原樣帶回來（calc("88.5 美元")）
+    found = [s["result"] for s in steps
+             if not s.get("web") and not (isinstance(s["result"], dict) and "error" in s["result"])]
+    reference = question + history_text + json.dumps(found, ensure_ascii=False, default=str)
     reference += json.dumps([c.get("cited_text") for c in cited], ensure_ascii=False)
     unknown = unknown_numbers(text, reference)
     sources: list[dict] = []
@@ -692,11 +712,14 @@ def _finish(provider: LLMProvider, protocol: str, question: str, history_text: s
 
 
 def answer(provider: LLMProvider, session: Session, cfg: Config, question: str,
-           history: list[dict] | None = None, protocol: str = "auto", on_event: Emit | None = None) -> dict:
+           history: list[dict] | None = None, protocol: str = "auto", on_event: Emit | None = None,
+           should_stop: Callable[[], bool] | None = None) -> dict:
     """回答一個問題。回傳 {answer, steps, unknown_numbers, guard_passed, provider, model, protocol, effort,
     web, sources}。web：這一家開着聯網搜索；sources：回答引用的網頁 [{url, title}]（沒聯網就是空的）。
 
     steps 是完整的取數過程：每一步調了什麼工具、參數是什麼、結果是什麼。protocol 見文件開頭。
+    should_stop：使用者是不是把這一題停了。on_event 只在有進度時才有機會中止；等對方回覆的那幾分鐘裡
+    （思考時沒有任何進度）要靠接入那一層自己看這個、把連接斷開。
     """
     ctx = _Ctx(session, cfg, IndicatorEngine(session, cfg))
     turns: list[dict] = []
@@ -719,6 +742,9 @@ def answer(provider: LLMProvider, session: Session, cfg: Config, question: str,
     listen = getattr(provider, "listen", None)
     if on_event is not None and listen is not None:
         listen(lambda delta: emit({"type": "text", "text": delta}))
+    stop_when = getattr(provider, "stop_when", None) if should_stop is not None else None
+    if stop_when is not None:
+        stop_when(should_stop)
     try:
         if protocol_for(provider, protocol) == "native":
             return _answer_native(provider, ctx, question, turns, history_text, emit)
@@ -726,6 +752,8 @@ def answer(provider: LLMProvider, session: Session, cfg: Config, question: str,
     finally:
         if on_event is not None and listen is not None:
             listen(None)
+        if stop_when is not None:
+            stop_when(None)
 
 
 def _answer_native(provider: LLMProvider, ctx: _Ctx, question: str, turns: list[dict], history_text: str,
@@ -736,6 +764,7 @@ def _answer_native(provider: LLMProvider, ctx: _Ctx, question: str, turns: list[
     specs, system = tool_specs(), _native_system_prompt(max_steps, bool(getattr(provider, "web", False)))
     steps: list[dict] = []
     cited: list[dict] = []
+    said = ""                                       # 被暫停的那幾段已經寫出來的文字：和後面接着寫的是同一段回答
 
     def used() -> int:                              # 平台工具查了幾次；聯網搜索是對方執行的，另有它自己的次數上限
         return sum(1 for s in steps if not s.get("web"))
@@ -751,9 +780,11 @@ def _answer_native(provider: LLMProvider, ctx: _Ctx, question: str, turns: list[
         cited += turn.sources
         if turn.paused:                             # 對方把這一輪暫停了（搜索還沒跑完）：原樣帶回，再問一次它接着做
             messages.append({"role": "assistant", "raw": turn.raw})
+            said += turn.text
             continue
         if not turn.calls:
-            return _finish(provider, "native", question, history_text, turn.text.strip(), steps, cited)
+            return _finish(provider, "native", question, history_text, (said + turn.text).strip(), steps, cited)
+        said = ""                                   # 接着去查數據了：前面那段是過程中的話，不是最後的回答
         if used() >= max_steps:
             break
         results = []
