@@ -41,11 +41,15 @@ class NativeScript(LLMProvider):
     """按劇本逐輪回覆的原生工具調用假模型，記下每輪收到的消息。"""
     name, model, supports_tools = "fake", "fake-native", True
 
-    def __init__(self, *turns: ToolTurn):
-        self.turns, self.seen = list(turns), []
+    def __init__(self, *turns: ToolTurn, final: str | None = None):
+        self.turns, self.seen, self.final, self.asked = list(turns), [], final, []
 
-    def complete(self, *a, **k):
-        raise AssertionError("原生協議不應該走 complete")
+    def complete(self, system, user, **k):
+        # 原生協議只有一種情況走這裡：查滿了次數，不帶工具讓它就已經查到的作答
+        if self.final is None:
+            raise AssertionError("原生協議不應該走 complete")
+        self.asked.append({"system": system, "user": user})
+        return self.final
 
     def chat_tools(self, system, messages, tools, *, max_tokens=4000):
         self.seen.append({"system": system, "messages": [dict(m) for m in messages], "tools": tools})
@@ -91,11 +95,19 @@ def test_native_bad_calls_go_back_to_the_model_and_steps_are_capped(loaded, cfg)
     assert "沒有名為 delete_everything" in returned[1][1] and "參數不對" in returned[2][1]
     assert [s["tool"] for s in result["steps"]] == ["delete_everything", "get_values"]    # 解析失敗的不算一步
 
-    greedy = NativeScript(calls(*[("get_signals", {})] * (chat.MAX_STEPS + 2)), calls(("get_signals", {})))
-    with pytest.raises(LLMError, match="仍沒有得出回答"):
-        chat.answer(greedy, loaded, cfg, "一直查", protocol="native")
+    # 查滿了次數還要查：不再給工具，讓它就已經查到的作答（原來直接報錯，前面查到的全白費）
+    greedy = NativeScript(calls(*[("get_signals", {})] * (chat.MAX_STEPS + 2)), calls(("get_signals", {})),
+                          final="查到了各模組的信號，但查詢次數用完了，沒查到你要的另一項。")
+    result = chat.answer(greedy, loaded, cfg, "一直查", protocol="native")
+    assert result["out_of_steps"] and len(result["steps"]) == chat.MAX_STEPS and "次數用完" in result["answer"]
     over = greedy.seen[1]["messages"][-1]["results"]
     assert sum(1 for _, text, _ in over if "上限" in text) == 2                         # 多出的兩個沒有執行
+    last = greedy.asked[0]
+    assert "不能再查" in last["system"] and "第 8 次：get_signals" in last["user"]
+    assert "一直查" in last["user"]
+    silent = NativeScript(calls(*[("get_signals", {})] * chat.MAX_STEPS), calls(("get_signals", {})), final="  ")
+    with pytest.raises(LLMError, match="仍沒有得出回答"):                          # 連這一次也答不出來：照原來的報錯
+        chat.answer(silent, loaded, cfg, "一直查", protocol="native")
 
 
 def test_protocol_choice():

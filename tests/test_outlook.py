@@ -426,11 +426,14 @@ def test_chat_handles_bad_tool_calls_and_gives_up_cleanly(loaded, cfg):
     assert result["answer"] == "這不是 JSON，直接作答。"
     assert set(chat.TOOLS) == {"search", "get_values", "list_indicators", "get_balance", "get_refinery", "get_signals",
                                "list_events", "list_scenarios", "get_projection", "get_fair_value", "get_parameter",
-                               "what_if"}
+                               "get_arrivals", "calc", "what_if"}
 
-    looping = ScriptedProvider(*[step("get_signals")] * (chat.MAX_STEPS + 1))
-    with pytest.raises(LLMError, match="仍沒有得出回答"):
-        chat.answer(looping, loaded, cfg, "?")
+    # 查滿了次數：再問一次（不是 JSON 那套），讓它就已經查到的作答
+    looping = ScriptedProvider(*[step("get_signals")] * (chat.MAX_STEPS + 1), "信號查到了，別的沒查到。")
+    result = chat.answer(looping, loaded, cfg, "?")
+    assert result["out_of_steps"] and result["answer"] == "信號查到了，別的沒查到。"
+    assert len(result["steps"]) == chat.MAX_STEPS
+    assert "不要輸出 JSON" in looping.prompts[-1]["system"] and "已經查到的" in looping.prompts[-1]["user"]
 
 
 def test_every_chat_tool_runs_on_real_data(loaded, cfg):
@@ -444,6 +447,7 @@ def test_every_chat_tool_runs_on_real_data(loaded, cfg):
              "list_indicators": {"module": "spread"}, "get_balance": {"code": "GLOBAL", "scenario": "S"},
              "get_refinery": {"code": "CN_FUEL_SD"}, "get_signals": {},
              "list_events": {}, "list_scenarios": {}, "get_projection": {}, "get_parameter": {"key": "CN_VAT_RATE"},
+             "calc": {"formula": "BRENT_M1 - WTI_M1", "how": "mean"},
              "what_if": {"parameters": {"RM_CN_FUEL_SD_C_OPEX": 400}, "watch": ["RM_CN_FUEL_SD_MARGIN"]}}
     import json
     for name, args in calls.items():
@@ -458,7 +462,7 @@ def test_every_chat_tool_runs_on_real_data(loaded, cfg):
 
 def test_chat_api(client, monkeypatch):
     monkeypatch.delenv("CRUDELAB_LLM_PROVIDER", raising=False)
-    assert len(client.get("/api/chat/tools").json()) == 12
+    assert len(client.get("/api/chat/tools").json()) == 14
     assert client.post("/api/chat", json={"question": "Brent 多少？"}).status_code == 409      # 沒配大模型
     assert client.post("/api/chat", json={"question": ""}).status_code == 422
 

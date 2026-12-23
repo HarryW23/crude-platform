@@ -19,7 +19,8 @@ function turnHtml(t) {
   if (t.role === "user") return `<div class="bubble q">${esc(t.content)}</div>`;
   const steps = t.steps ?? [];
   return `<div class="bubble">${t.guard_passed === false
-      ? `<div class="msg bad" style="white-space:normal">數字核對未通過：回答裡的這些數字在查到的數據中找不到，請勿採信：${t.unknown_numbers.map(esc).join("、")}</div>` : ""}${esc(t.content)}
+      ? `<div class="msg bad" style="white-space:normal">數字核對未通過：回答裡的這些數字在查到的數據中找不到，請勿採信：${t.unknown_numbers.map(esc).join("、")}</div>` : ""}${t.out_of_steps
+      ? '<div class="msg warn" style="white-space:normal">查詢次數用完了，下面只根據已經查到的內容回答，可能不完整。</div>' : ""}${esc(t.content)}
     <details><summary>${steps.length ? `依據：查了 ${steps.length} 次數據（${steps.map((s) => esc(s.tool)).join(" → ")}）` : "依據：這個回答沒有查任何數據"}
       ${t.model ? ` · ${esc(t.provider)} / ${esc(t.model)}` : ""}${t.protocol ? ` · ${t.protocol === "native" ? "原生工具調用" : "通用協議"}` : ""}</summary>
       ${steps.map((s, i) => `<div class="mono" style="margin-top:8px">${i + 1}. ${esc(s.tool)}(${esc(JSON.stringify(s.args))})</div>
@@ -71,7 +72,8 @@ export async function render(main) {
     try {
       const r = await api("/chat", { json: { question, history: before.map((t) => ({ role: t.role, content: String(t.content ?? "").slice(0, 8000) })) } });   // 接口每輪最多收 8000 字
       save([...load(), { role: "assistant", content: r.answer, steps: r.steps, guard_passed: r.guard_passed,
-                         unknown_numbers: r.unknown_numbers, provider: r.provider, model: r.model, protocol: r.protocol }]);
+                         unknown_numbers: r.unknown_numbers, provider: r.provider, model: r.model, protocol: r.protocol,
+                         out_of_steps: r.out_of_steps === true }]);
     } catch (e) {
       const turns = load();
       if (turns.at(-1)?.role === "user" && turns.at(-1).content === question) turns.pop();     // 沒答成：問題退回輸入框

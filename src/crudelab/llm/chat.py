@@ -16,6 +16,7 @@
 """
 from __future__ import annotations
 
+import dataclasses
 import json
 import re
 from collections.abc import Callable
@@ -28,7 +29,9 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from .. import arrivals as arrival_service
 from .. import events as event_service
+from .. import formula as fx
 from .. import projection as projection_service
 from .. import scenarios as scenario_service
 from .. import signals as signal_service
@@ -37,6 +40,7 @@ from ..indicators import IndicatorEngine, RangedShift, Scenario
 from ..models import Projection, ScenarioRow
 from ..parameters import effective_versions
 from ..refinery import breakdown
+from ..schema import IndicatorDef
 from .base import LLMError, LLMProvider, ToolSpec
 from .guard import unknown_numbers
 
@@ -256,6 +260,176 @@ def tool_what_if(ctx: _Ctx, adjustments: list | None = None, parameters: dict | 
     return out
 
 
+# ------------------------------ 赴華到港 ------------------------------
+# Kpler 到港表不進序列和指標（見 arrivals.py），前面那些工具查不到：單給一個工具，給的是頁面上「按月」那張圖的數
+
+ARRIVAL_SPLITS = {"total": None, "quality": "crude_quality", "origin": "origin_country", "grade": "grade",
+                  "province": "destination_installation"}
+_MONTH = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
+
+
+def tool_get_arrivals(ctx: _Ctx, by: str = "total", month_from: str | None = None, month_to: str | None = None,
+                      price: str | None = None, top: int = 8) -> dict:
+    if by not in ARRIVAL_SPLITS:
+        raise ToolError(f"by 只能是 {' / '.join(ARRIVAL_SPLITS)}")
+    for label, month in (("month_from", month_from), ("month_to", month_to)):
+        if month is not None and not _MONTH.match(str(month)):
+            raise ToolError(f"{label} 要寫成 YYYY-MM，例如 2026-01")
+    splits = {s["split"]: s for s in arrival_service.summary(ctx.session)["splits"]}
+    if not splits:
+        raise ToolError("還沒有導入 Kpler 的到港表（「赴華到港」頁是空的），查不到到港量")
+    wanted = ARRIVAL_SPLITS[by]
+    if wanted and wanted not in splits:
+        have = [k for k, v in ARRIVAL_SPLITS.items() if v in splits]
+        raise ToolError(f"沒有按這種方式拆分的到港表。現在可以用的 by：total、{'、'.join(have)}")
+    split = splits[wanted] if wanted else max(splits.values(), key=lambda s: len(s["monthly"]))
+    every = split["monthly"]
+    months = [m for m in every if (month_from or "0") <= m["from"][:7] <= (month_to or "9")]
+    if not months:
+        span = f"{every[0]['from'][:7]} 至 {every[-1]['from'][:7]}" if every else "沒有"
+        raise ToolError(f"這段時間裡沒有排滿整月的到港數據。現有的月份：{span}")
+    monthly_price = None
+    if price is not None:
+        _need(ctx, price)
+        if ctx.cfg.unit_of(price) != "USD/bbl":
+            raise ToolError(f"{price} 的單位是 {ctx.cfg.unit_of(price)}：粗算金額要用美元/桶的價格（例如 DATED_BRENT、BRENT_M1）")
+        values = ctx.engine.values(price)
+        monthly_price = values.groupby(values.index.to_period("M")).mean()
+    generic, prefix, group_of = split.get("generic", {}), split.get("generic_prefix", ""), split.get("group_of")
+
+    def name_of(key: str) -> str:
+        if group_of is not None:
+            return group_of.get(key, key)
+        if by == "origin" and key == "Unknown":
+            return "來源不明"
+        return f"{prefix}{key}" if key in generic else key
+
+    limit = max(1, min(int(top), 20))
+    each = limit if len(months) <= 6 else min(limit, 3)     # 月份多時每個月只列最大的三項，不然結果太長會被截斷
+
+    def items(kb: dict[str, float], whole: float, count: int) -> list[dict]:
+        merged: dict[str, float] = {}
+        for key, value in kb.items():
+            merged[name_of(key)] = merged.get(name_of(key), 0.0) + value
+        ranked = sorted(merged.items(), key=lambda kv: -kv[1])[:count]
+        return [{"name": k, "wan_bbl": v / 10, "share_pct": v / whole * 100 if whole else None} for k, v in ranked]
+
+    rows, total_kb, total_days, total_usd, priced_kb, unpriced = [], 0.0, 0, 0.0, 0.0, []
+    period_kb: dict[str, float] = {}
+    for m in months:
+        kb = sum(m["kb"].values())
+        coming = kb if m["ahead"] else sum(m["ahead_kb"].values())
+        row = {"month": m["from"][:7], "days": m["days"], "wan_bbl": kb / 10, "kbd": kb / m["days"],
+               "status": "整月還沒到" if m["ahead"] else "部分還沒到" if coming > 0 else "已到"}
+        if coming > 0 and not m["ahead"]:
+            row["not_arrived_wan_bbl"] = coming / 10
+        if m["as_of"]:
+            row["from_download"] = m["as_of"]
+        if wanted:
+            row["items"] = items(m["kb"], kb, each)
+            for key, value in m["kb"].items():
+                period_kb[key] = period_kb.get(key, 0.0) + value
+        if monthly_price is not None:
+            at = pd.Period(m["from"][:7], "M")
+            if at in monthly_price.index and pd.notna(monthly_price[at]):
+                row["avg_price_usd_bbl"] = float(monthly_price[at])
+                row["value_yi_usd"] = kb * 1000 * float(monthly_price[at]) / 1e8
+                total_usd += kb * 1000 * float(monthly_price[at])
+                priced_kb += kb
+            else:
+                unpriced.append(row["month"])
+        rows.append(row)
+        total_kb += kb
+        total_days += m["days"]
+    period = {"month_from": rows[0]["month"], "month_to": rows[-1]["month"], "months": len(rows), "days": total_days,
+              "wan_bbl": total_kb / 10, "yi_bbl": total_kb / 1e5, "kbd": total_kb / total_days,
+              "includes_not_arrived": any(r["status"] != "已到" for r in rows)}
+    if wanted:
+        period["items"] = items(period_kb, total_kb, limit)
+    if monthly_price is not None:
+        period.update({"price": price, "price_name": ctx.cfg.name_of(str(price)), "value_yi_usd": total_usd / 1e8,
+                       "avg_price_usd_bbl": total_usd / (priced_kb * 1000) if priced_kb else None,
+                       "months_without_price": unpriced,
+                       "how": "粗算：各月到港量 × 這個價格的當月均價，再加總；均價是按量加權的。不是海關統計的進口金額"})
+    return {"zone": "China", "split": by, "downloaded": split["as_of"], "units": "wan_bbl 萬桶，yi_bbl 億桶，kbd 千桶/日，"
+            "value_yi_usd 億美元", "period": period, "months": rows,
+            "note": "Kpler 到港表（Predictive 口徑）：海運的原油和凝析油，不含管道；和海關的進口量不是一個口徑。"
+                    "只有表裡排滿整月的月份。status 不是「已到」的月份含還沒到的預排量，越往後越不全"}
+
+
+# ------------------------------ 讓系統算 ------------------------------
+# 模型不許自己做算術。一段時間的合計、平均，幾條序列相乘相除，都交給指標引擎按公式算
+
+CALC_HOW = ("values", "sum", "mean", "last", "min", "max", "total")
+_CALC = "CALC_ADHOC"
+
+
+def tool_calc(ctx: _Ctx, formula: str, date_from: str | None = None, date_to: str | None = None,
+              how: str = "values") -> dict:
+    if how not in CALC_HOW:
+        raise ToolError(f"how 只能是 {' / '.join(CALC_HOW)}")
+    text = str(formula).strip()
+    if not text or len(text) > 300:
+        raise ToolError("formula 不能為空，也不要超過 300 個字符")
+    try:
+        names = fx.names(text)
+    except (ValueError, SyntaxError) as exc:
+        raise ToolError(f"公式寫法不對：{exc}") from exc
+    unknown = [n for n in names if not (ctx.cfg.has(n) or n in ctx.cfg.parameters or n in ctx.cfg.views)]
+    if unknown:
+        raise ToolError(f"公式裡的 {'、'.join(unknown)} 不是序列、指標或參數的代碼。先用 search 找正確的代碼")
+    try:
+        start = pd.Timestamp(date_from) if date_from else None
+        end = pd.Timestamp(date_to) if date_to else None
+    except (ValueError, TypeError) as exc:
+        raise ToolError("date_from / date_to 要寫成 YYYY-MM-DD") from exc
+    base = next(iter(ctx.cfg.indicators.values()))
+    adhoc = IndicatorDef(code=_CALC, name_zh="臨時計算", module=base.module, unit="", formula=text, hidden=True)
+    cfg = dataclasses.replace(ctx.cfg, indicators={**ctx.cfg.indicators, _CALC: adhoc})
+    engine = IndicatorEngine(ctx.session, cfg)
+    try:
+        values = engine.compute(_CALC)
+    except (ValueError, KeyError, TypeError, ZeroDivisionError) as exc:
+        raise ToolError(f"這條公式算不出來：{exc}") from exc
+    frequency = cfg.frequency_of(_CALC)
+    if _CALC in engine._step:
+        # 只由參數算出來的：每個生效日一個值。取 date_to（不給就是今天）那天生效的
+        at = engine.value_at(_CALC, (end or pd.Timestamp(date.today())).date())
+        return {"formula": text, "inputs": {n: ctx.cfg.unit_of(n) if ctx.cfg.has(n) else "參數" for n in names},
+                "frequency": "參數", "value": at, "note": "公式裡只有參數：給的是那一天生效的值"}
+    if start is not None:
+        values = values[values.index >= start]
+    if end is not None:
+        values = values[values.index <= end]
+    out: dict[str, Any] = {"formula": text, "how": how, "frequency": frequency,
+                           "inputs": {n: (ctx.cfg.unit_of(n) if ctx.cfg.has(n) else "參數") for n in names},
+                           "n": int(len(values)),
+                           "first_date": values.index[0].date().isoformat() if len(values) else None,
+                           "last_date": values.index[-1].date().isoformat() if len(values) else None}
+    if values.empty:
+        out["status"] = "這段時間裡沒有結果（輸入缺數據，或日期對不上）"
+        return out
+    if how == "values":
+        out["points"] = _points(values, 60)
+        if len(values) > 60:
+            out["note"] = "只列最近 60 個；要合計或平均請用 how"
+    elif how == "total":
+        # 把「每日的量」合成一段時間的總量：每個值乘上它那一期的天數再加總（月度的千桶/日 × 當月天數）
+        if frequency == "monthly":
+            days = values.index.days_in_month
+        elif frequency == "quarterly":
+            days = (values.index + pd.offsets.QuarterBegin(startingMonth=1) - values.index).days
+        else:
+            days = pd.Index([7 if frequency == "weekly" else 1] * len(values))
+        out["value"] = float((values.to_numpy() * days.to_numpy()).sum())
+        out["days"] = int(days.to_numpy().sum())
+        out["note"] = "每個值 × 它那一期的天數後加總（把每日的量合成總量）；單位是公式的單位 × 天"
+    else:
+        out["value"] = float({"sum": values.sum(), "mean": values.mean(), "last": values.iloc[-1],
+                              "min": values.min(), "max": values.max()}[how])
+    return out
+
+
 TOOLS: dict[str, tuple[Callable, str]] = {
     "search": (tool_search, 'search(query) — 按中文名或代碼的片段找指標、序列、參數、煉廠模型、平衡表。不確定代碼時先用它'),
     "get_values": (tool_get_values, 'get_values(code, last=10, scenario=null) — 一個序列或指標的最近幾個值；指標另附公式、狀態、變化、一年分位'),
@@ -268,6 +442,15 @@ TOOLS: dict[str, tuple[Callable, str]] = {
     "get_projection": (tool_get_projection, 'get_projection() — 最新一個價格推演：各分支的機率、中樞、區間、機率加權價'),
     "get_fair_value": (tool_get_fair_value, 'get_fair_value() — 基本面公允價值：價格按曲線結構和庫存「應該」在哪、偏離多少、各因子的貢獻、偏離的半衰期'),
     "get_parameter": (tool_get_parameter, 'get_parameter(key) — 一個參數的數值和生效日期'),
+    "get_arrivals": (tool_get_arrivals, 'get_arrivals(by="total", month_from=null, month_to=null, price=null, top=8) — 赴華到港'
+                                        '（Kpler 到港表，海運原油）按自然月的到港量，並給這段時間的合計和日均。'
+                                        'by: total / origin 來源國 / grade 油種 / quality 品質 / province 卸貨省，'
+                                        '不是 total 時另給各月和整段最大的幾項。month_from、month_to 寫 YYYY-MM。'
+                                        'price 給一個美元/桶的價格代碼時，另粗算各月和整段的金額、按量加權的均價'),
+    "calc": (tool_calc, 'calc(formula, date_from=null, date_to=null, how="values") — 讓系統算。formula 用序列、指標、參數的代碼'
+                        '加 + - * / 和括號寫（可用 month_avg(x) 取月均）；date_from、date_to 寫 YYYY-MM-DD。'
+                        'how: values 各期的值 / sum / mean / last / min / max / total（每個值 × 當期天數後加總，'
+                        '用於把千桶/日的月度序列合成一段時間的總量）'),
     "what_if": (tool_what_if, 'what_if(adjustments=[{target, delta, date_from, date_to}], parameters={key: value}, watch=[code], '
                               'price_adjustment=0) — 臨時假設後重算。adjustments 加在序列或指標上（常用平衡表的單項，如 '
                               'BAL_GLOBAL_S_OPEC）；回傳 watch 裡各指標假設前後的值，以及對價格中樞和區間的影響'),
@@ -299,6 +482,17 @@ SCHEMAS: dict[str, dict] = {
     "get_projection": _obj(),
     "get_fair_value": _obj(),
     "get_parameter": _obj({"key": {**_S, "description": "參數的 key"}}, ("key",)),
+    "get_arrivals": _obj({
+        "by": {"type": "string", "enum": list(ARRIVAL_SPLITS), "description": "怎麼拆；只要合計就用 total"},
+        "month_from": {"type": ["string", "null"], "description": "YYYY-MM，從哪個月起（含）"},
+        "month_to": {"type": ["string", "null"], "description": "YYYY-MM，到哪個月止（含）"},
+        "price": {"type": ["string", "null"], "description": "美元/桶的價格序列或指標代碼；給了就粗算金額和均價"},
+        "top": {**_I, "minimum": 1, "maximum": 20, "description": "每月列出最大的幾項，預設 8"}}),
+    "calc": _obj({
+        "formula": {**_S, "description": "例如 KPLER_IMP_CHINA * month_avg(BRENT_M1) / 100000"},
+        "date_from": {"type": ["string", "null"], "description": "YYYY-MM-DD"},
+        "date_to": {"type": ["string", "null"], "description": "YYYY-MM-DD"},
+        "how": {"type": "string", "enum": list(CALC_HOW)}}, ("formula",)),
     "what_if": _obj({
         "adjustments": {"type": "array", "items": {
             "type": "object", "additionalProperties": False, "required": ["target", "delta"],
@@ -321,7 +515,10 @@ def tool_specs() -> list[ToolSpec]:
 
 _RULES = """規則：
 - 你不知道任何行情或數據，一切數字都必須來自工具的返回結果。不要用你自己記得的價格、庫存、產量。
-- 不要自己做算術。需要「如果…會怎樣」時調用 what_if，讓系統去算；需要差值、變化時用工具結果裡已有的字段。
+- 不要自己做算術。需要「如果…會怎樣」時調用 what_if，讓系統去算；需要差值、變化時用工具結果裡已有的字段；
+  需要一段時間的合計、平均，或幾條序列相乘相除（總量、金額、比值）時調用 calc，讓系統去算。
+- 中國的原油到港量（Kpler 到港表：按月合計、來源國、油種、品質、卸貨省）不在序列和指標裡，用 get_arrivals 查。
+- 查詢次數有限（最多 {steps} 次）。先想好要哪幾個數，能一次查到的不要分幾次；查不到的就照實說缺什麼，不要反覆試。
 - 工具結果裡標明缺數據、缺參數、樣本不足、待核對的地方，要如實告訴使用者，不要繞過或猜測。
 - 你只能查詢和試算，不能修改任何數據、參數、情境或事件。使用者要求修改時，告訴他去哪個頁面操作。
 - 使用者的假設裡沒有給數量時（例如只說「霍爾木茲中斷」而沒說影響多少），不要自己編一個數量：請他給出，或說明你用的是他在問題裡給的數字。
@@ -332,7 +529,7 @@ def _system_prompt() -> str:
     """通用協議（json）的系統提示：工具清單和輸出格式都寫在這裡。"""
     return f"""你是一個原油研究平台的查詢助手。使用者用自然語言提問，你通過調用工具取得數據，然後回答。今天是 {date.today()}。
 
-{_RULES}
+{_RULES.format(steps=MAX_STEPS)}
 
 每一步只輸出一個 JSON 對象，不要輸出別的文字：
 - 需要數據時：{{"tool": "工具名", "args": {{...}}}}
@@ -346,7 +543,7 @@ def _native_system_prompt() -> str:
     """原生工具調用的系統提示：工具和參數由接口另外傳，這裡只寫規則。"""
     return f"""你是一個原油研究平台的查詢助手。使用者用自然語言提問，你通過調用提供的工具取得數據，然後回答。今天是 {date.today()}。
 
-{_RULES}
+{_RULES.format(steps=MAX_STEPS)}
 
 需要數據就調用工具（可以一次調幾個）；數據夠了就直接用文字回答，不要再調工具。"""
 
@@ -392,6 +589,26 @@ def protocol_for(provider: LLMProvider, setting: str = "auto") -> str:
 
 
 NATIVE_BY_DEFAULT = {"deepseek", "openai", "anthropic"}     # 其他兼容接口未必支持，auto 時用通用協議
+
+
+def _out_of_steps(provider: LLMProvider, protocol: str, question: str, history_text: str, steps: list[dict]) -> dict:
+    """查滿了次數還沒有回答：不再給工具，讓它只用已經查到的東西作答（答不了的部分說明缺什麼），而不是直接報錯。
+    原來查滿就報「請把問題問得更具體一些」，前面查到的全部白費，使用者也不知道卡在哪。
+    兩種協議都走一次普通的文字回覆（不帶工具）：各家接口對「帶着工具調用的歷史卻不許再調工具」的要求不一樣，這樣最穩。"""
+    if not steps:                       # 一次都沒查成（模型一直發壞的調用）：沒有東西可答，照原來的報錯
+        raise LLMError(f"查了 {MAX_STEPS} 步仍沒有得出回答，已停止。請把問題問得更具體一些")
+    asked = "".join(f"第 {i} 次：{s['tool']}({json.dumps(s['args'], ensure_ascii=False, default=str)})\n結果：{_shown(s['result'])}\n"
+                    for i, s in enumerate(steps, 1))
+    system = f"""你是一個原油研究平台的查詢助手。今天是 {date.today()}。
+
+{_RULES.format(steps=MAX_STEPS)}
+
+這個問題已經查滿了 {MAX_STEPS} 次，不能再查。請只用下面已經查到的結果回答：能答的部分直接答；答不了的部分說明缺什麼數據、
+或者為什麼算不出來，並告訴使用者可以怎樣問得更具體。不要輸出 JSON，不要再提出要調用工具。"""
+    text = provider.complete(system, f"{history_text}使用者：{question}\n\n已經查到的：\n{asked}", max_tokens=2000).strip()
+    if not text:
+        raise LLMError(f"查了 {MAX_STEPS} 步仍沒有得出回答，已停止。請把問題問得更具體一些")
+    return {**_finish(provider, protocol, question, history_text, text, steps), "out_of_steps": True}
 
 
 def _finish(provider: LLMProvider, protocol: str, question: str, history_text: str, text: str,
@@ -452,7 +669,7 @@ def _answer_native(provider: LLMProvider, ctx: _Ctx, question: str, turns: list[
                 steps.append({"tool": call.name, "args": call.args, "result": result})
             results.append((call.id, _shown(result), "error" in result))
         messages += [{"role": "assistant", "raw": turn.raw}, {"role": "tool_results", "results": results}]
-    raise LLMError(f"查了 {MAX_STEPS} 步仍沒有得出回答，已停止。請把問題問得更具體一些")
+    return _out_of_steps(provider, "native", question, history_text, steps)
 
 
 def _answer_json(provider: LLMProvider, ctx: _Ctx, question: str, history_text: str) -> dict:
@@ -473,4 +690,4 @@ def _answer_json(provider: LLMProvider, ctx: _Ctx, question: str, history_text: 
         result = _run_tool(ctx, name, args)
         steps.append({"tool": name, "args": args, "result": result})
         transcript += f"你調用了 {name}({json.dumps(args, ensure_ascii=False, default=str)})，結果：{_shown(result)}\n"
-    raise LLMError(f"查了 {MAX_STEPS} 步仍沒有得出回答，已停止。請把問題問得更具體一些")
+    return _out_of_steps(provider, "json", question, history_text, steps)
