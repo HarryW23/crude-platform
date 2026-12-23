@@ -6,8 +6,8 @@
 //   散點                     歷史樣本中性灰，最新一點 --series-2，擬合線 --series-1
 //   期貨曲線                 今天 --series-1 實線；1 周前 --series-2 虛線；1 個月前中性灰點線
 //   到港柱                   已到 --series-1 實心；已裝船在途同色斜紋（和 Kpler 圖上一樣）；排期未裝中性灰斜紋；7 天平均 --series-2 線
-//   按周堆疊柱（各項分色）   前 9 項依次 --stack-1 … --stack-9（Tableau 10 配色；順序固定，跟着那一項走，不跟着排名變），其餘合成「其他」，
-//                            用很淺的 --other-fill，退在背景裡；還沒到的幾周同色斜紋
+//   堆疊柱（各項分色）       最多 16 項，依次 --stack-1 … --stack-16（Tableau 10 去灰，加 Tableau 20 的 7 個配對色）；哪些項上色、
+//                            什麼順序見 stackModel。其餘合成「其他」，用很淺的 --other-fill，退在背景裡；還沒到的同色斜紋
 // 數值一律同時用文字或提示標出，不只靠顏色區分。
 import { esc, num } from "./ui.js";
 
@@ -222,8 +222,9 @@ export function arrivalBars(bars, { height = 260 } = {}) {
   });
 }
 
-// ------------------------------ 按周堆疊柱（到港量按品質 / 油種 / 來源國 / 省分色） ------------------------------
-// weeks: [{from, to, ahead, firm_share, values: {名字: 千桶}}]；series: [{name, label}]，順序就是配色順序（最多 8 個，其餘歸「其他」）。
+// ------------------------------ 堆疊柱（到港量按品質 / 油種 / 來源國 / 省分色，按周或按月） ------------------------------
+// 平時頁面上這張圖是 stackchart.js 用 ECharts 畫的；下面是兩種畫法共用的算法，和圖表庫載入不了時用的 SVG 畫法。
+// weeks: [{from, to, ahead, firm_share, values: {名字: 千桶}}]；series: [{name, label}]：顯示名，和合計相同時的先後。
 // focus：只看這一項（柱只畫它，提示裡給它佔當周合計的比例）。onPick(name | null)：點圖例時回調。
 // share：false 畫量（萬桶 / 周），true 畫佔比（每段是它佔當周合計的百分比；堆疊時每根柱都是 100%）。
 // 量和佔比是兩種看法，切換着看，不疊在一張圖上：一張圖只有一個縱軸。
@@ -231,18 +232,21 @@ export function arrivalBars(bars, { height = 260 } = {}) {
 // 那一周全國合計是 0 的沒有點。
 // hideOther：不畫「其他」（null = 自動：「其他」佔過去各周合計一半以上就不畫，例如九十個油種）；onToggleOther(藏不藏)：點圖例「其他」時回調。
 // labelOf(名字)：提示框裡列「其他」裡最大的幾項時用的顯示名。
-const STACK_COLORS = 16;             // 堆疊圖最多幾種顏色（app.css 的 --stack-1 … --stack-16）
+export const STACK_COLORS = 16;      // 堆疊圖最多幾種顏色（app.css 的 --stack-1 … --stack-16）
 const STACK_PER_BAR = 3;            // 每根柱裡最大的這麼多項一定上色
-export function weeklyStack(weeks, series, { height = 260, focus = null, onPick = null, focusLabel = null, share = false,
-  hideOther = null, onToggleOther = null, labelOf = (name) => name, monthly = false, neutral = [] } = {}) {
-  // monthly：每根柱是一個自然月。下載日所在的那個月一部分已到、一部分還沒到（w.aheadValues 是還沒到的那部分），
-  // 同一根柱裡每一段下半截實心、上半截斜紋；軸上寫年月，不畫「下載日」那條豎線（它落在柱子中間）
-  if (!weeks.length) return empty(monthly ? "這份表排不滿一個整月，畫不出按月的圖。" : "這份表排的日子不夠一整周，畫不出按周的圖。");
+const stackColor = (i) => i < 0 ? "var(--other-fill)" : `var(--stack-${i + 1})`;
+export const stackEmpty = (monthly) => monthly ? "這份表排不滿一個整月，畫不出按月的圖。" : "這份表排的日子不夠一整周，畫不出按周的圖。";
+
+// 堆疊圖裡不碰頁面的那部分：哪些項上色、每根柱怎麼分段、佔比怎麼算。兩種畫法共用
+// （下面的 weeklyStack 自己用 SVG 畫，stackchart.js 用 ECharts 畫），改口徑只改這裡。
+// weeks：[{from, to, days, ahead, values: {名字: 千桶}, aheadValues: {名字: 其中還沒到的千桶}, as_of, firm_share}]
+// monthly：每根柱是一個自然月。下載日落在柱裡時一部分已到、一部分還沒到（aheadValues），整根都沒到的 ahead 為真
+export function stackModel(weeks, series, { focus = null, focusLabel = null, share = false, hideOther = null,
+  labelOf = (name) => name, monthly = false, neutral = [] } = {}) {
   const span = monthly ? "月" : "周";
   const tick = (w) => monthly ? w.from.slice(0, 7) : w.from.slice(5);
   const comingOf = (w, pick) => w.ahead ? null : Object.entries(w.aheadValues ?? {}).reduce((a, [k, v]) => a + (pick(k) ? v : 0), 0);
   const unsettled = (w) => w.ahead || comingOf(w, () => true) > 0;        // 整根或一部分還沒到
-  const id = `stack${hatchSeq++}`;
   // 哪些項上色（最多 STACK_COLORS 個）：看圖上這一整段時間，不看表。每根柱裡最大的 STACK_PER_BAR 項一定有
   // （不然那根柱大半是「其他」），其餘按整段的合計從大到小補；圖例和堆疊的順序也按整段的合計。
   // 合計相同的照 series 的順序（表的順序）。只在早先出現過、表裡沒有的項也能上色；neutral 裡的（碼頭不明這類）不上色
@@ -259,7 +263,6 @@ export function weeklyStack(weeks, series, { height = 260, focus = null, onPick 
     .map((name) => ({ name, label: listed.get(name) ?? labelOf(name) }))
     .sort((a, b) => (must.has(b.name) - must.has(a.name)) || bySize(a, b)).slice(0, STACK_COLORS).sort(bySize);
   const named = new Set(top.map((s) => s.name));
-  const color = (i) => `var(--stack-${i + 1})`;
   const whole = (w) => Object.values(w.values).reduce((a, v) => a + v, 0);
   const other = (w) => Object.entries(w.values).reduce((a, [k, v]) => a + (named.has(k) ? 0 : v), 0);
   const hasOther = weeks.some((w) => other(w) > 0);
@@ -269,6 +272,7 @@ export function weeklyStack(weeks, series, { height = 260, focus = null, onPick 
   const otherShare = pastWhole > 0 ? past.reduce((a, w) => a + other(w), 0) / pastWhole : 0;
   const hidden = focus == null && hasOther && (hideOther ?? otherShare > 0.5);
   // 每根柱從下往上的各段：[名字, 顯示名, 顏色序號（-1 = 其他）, 千桶, 其中還沒到的千桶（整根都沒到的柱是 null）]
+  // 每根柱的段數和順序都一樣（沒有量的是 0），所以也能一段一段橫着取成序列
   const parts = (w) => focus != null
     ? [[focus, focusLabel ?? focus, Math.max(top.findIndex((s) => s.name === focus), 0), w.values[focus] || 0, comingOf(w, (k) => k === focus)]]
     : [...top.map((s, i) => [s.name, s.label, i, w.values[s.name] || 0, comingOf(w, (k) => k === s.name)]),
@@ -276,20 +280,80 @@ export function weeklyStack(weeks, series, { height = 260, focus = null, onPick 
   // 柱高用的數：量是萬桶，佔比是百分數（那一周合計是 0 就沒有柱）
   const size = (w, kb) => share ? (whole(w) > 0 ? kb / whole(w) * 100 : 0) : kb / 10;
   const heights = weeks.map((w) => parts(w).reduce((a, p) => a + size(w, p[3]), 0));
-  const asLine = share && focus != null;
+  return { weeks, focus, focusLabel, share, monthly, labelOf, span, tick, comingOf, unsettled, top, named, whole, other, hasOther,
+    otherShare, hidden, parts, size, heights, asLine: share && focus != null, anyComing: weeks.some(unsettled) };
+}
+
+// 圖例（.legend 裡面的 HTML）。有 onPick / onToggleOther 時各項是按鈕，點擊由 stackLegendClicks 接上
+export function stackLegend(m, { onPick = null, onToggleOther = null } = {}) {
+  const { focus, focusLabel, top, named, hasOther, otherShare, hidden, asLine, anyComing, share, span } = m;
+  const chip = (name, label, i) => {
+    const swatch = `<i style="background:${stackColor(i)}"></i>`;
+    if (i < 0) {                       // 「其他」：點一下畫 / 不畫，旁邊寫它佔多少
+      const text = `${esc(label)} ${num(otherShare * 100, 0)}%`;
+      return onToggleOther ? `<button type="button" class="${hidden ? "off" : ""}" data-other aria-pressed="${!hidden}"
+        title="${hidden ? "沒畫在圖上，點一下畫出來" : "點一下不畫"}">${swatch}${text}</button>` : `<span>${swatch}${text}</span>`;
+    }
+    if (!onPick) return `<span>${swatch}${esc(label)}</span>`;
+    const state = focus == null ? "" : focus === name ? "on" : "off";
+    return `<button type="button" class="${state}" data-focus="${esc(name)}" aria-pressed="${focus === name}">${swatch}${esc(label)}</button>`;
+  };
+  return `${top.map((s, i) => chip(s.name, s.label, i)).join("")}${hasOther && focus == null ? chip("", "其他", -1) : ""}
+    ${focus != null && !named.has(focus) ? `<button type="button" class="on" data-focus="${esc(focus)}"><i style="background:${stackColor(0)}"></i>${esc(focusLabel ?? focus)}</button>` : ""}
+    ${anyComing ? (asLine ? `<span><i style="height:0;border-top:2px dashed var(--ink-2);border-radius:0;vertical-align:3px"></i>還沒到的（虛線）</span>`
+      : `<span><i style="background:repeating-linear-gradient(45deg,var(--ink-2) 0 2px,transparent 2px 4px)"></i>還沒到的（斜紋）</span>`) : ""}
+    ${focus != null && onPick ? `<button type="button" data-focus="">看全部</button>` : ""}<span>${share ? `佔當${span}合計 %` : `萬桶 / ${span}`}</span>`;
+}
+export function stackLegendClicks(box, m, { onPick = null, onToggleOther = null } = {}) {
+  box.querySelectorAll("[data-focus]").forEach((b) => b.addEventListener("click", () => onPick?.(b.dataset.focus || null)));
+  box.querySelector("[data-other]")?.addEventListener("click", () => onToggleOther?.(!m.hidden));
+}
+
+// 提示框（HTML）：鼠標停在某一根柱上時寫什麼
+export function stackTip(m, w) {
+  const { focus, focusLabel, monthly, labelOf, span, tick, comingOf, named, whole, hidden, parts } = m;
+  const all = whole(w);
+  const dot = (bg) => `<i style="display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;background:${bg}"></i>`;
+  const pct = (kb) => all > 0 ? num(kb / all * 100, 0) + "%" : "";
+  const lines = parts(w).filter((p) => p[3] > 0 && p[2] >= 0).reverse().map(([, label, ci, kb]) =>
+    `${dot(stackColor(ci))}${esc(label)}　<b>${num(kb / 10, 0)}</b>　<span class="muted">${pct(kb)}</span>`);
+  // 「其他」不管畫沒畫都列出來，並寫它裡面最大的幾項
+  const rest = focus == null ? Object.entries(w.values).filter(([k, v]) => !named.has(k) && v > 0).sort((a, b) => b[1] - a[1]) : [];
+  if (rest.length) {
+    const sum = rest.reduce((a, [, v]) => a + v, 0);
+    lines.push(`${dot("var(--other-fill)")}其他 ${rest.length} 項${hidden ? "（沒畫）" : ""}　<b>${num(sum / 10, 0)}</b>　<span class="muted">${pct(sum)}</span>`
+      + `<br><span class="muted">　最大：${rest.slice(0, 3).map(([k, v]) => `${esc(labelOf(k))} ${num(v / 10, 0)}`).join("、")}</span>`);
+  }
+  const coming = comingOf(w, () => true);
+  return (monthly ? `${esc(tick(w))}（${w.days} 天）${w.ahead ? "（還沒到）" : ""}　合計 <b>${num(all / 10, 0)}</b> 萬桶　日均 ${num(all / w.days, 0)} 千桶/日`
+    : `${esc(w.from.slice(5))} 至 ${esc(w.to.slice(5))}${w.ahead ? "（還沒到）" : ""}　合計 <b>${num(all / 10, 0)}</b> 萬桶`)
+    + (coming > 0 ? `<br><span class="muted">其中還沒到的 ${num(coming / 10, 0)} 萬桶（斜紋）</span>` : "")
+    + (w.as_of ? `<br><span class="muted">取自 ${esc(w.as_of.slice(5))} 下載的表</span>` : "")
+    + (w.firm_share != null ? `<br><span class="muted">這一周已到加已裝船的佔 ${num(w.firm_share * 100, 0)}%</span>` : "")
+    + (lines.length ? "<br>" + lines.join("<br>")
+      : `<br><span class="muted">${focus != null ? `${esc(focusLabel ?? focus)}這一${span}沒有到港` : "沒有量"}</span>`);
+}
+
+// 用 SVG 畫的堆疊圖。平時頁面用的是 stackchart.js（ECharts，能縮放拖動）；圖表庫載入不了時退回這一張，內容一樣，只是不能縮放。
+export function weeklyStack(weeks, series, { height = 260, onPick = null, onToggleOther = null, ...rest } = {}) {
+  const m = stackModel(weeks, series, rest);
+  const { focus, focusLabel, share, monthly, span, tick, unsettled, top, hidden, whole, parts, size, heights, asLine } = m;
+  if (!weeks.length) return empty(stackEmpty(monthly));
+  const id = `stack${hatchSeq++}`;
+  const color = stackColor;
   return responsive((box, W) => {
     const H = height, L = 58, R = 10, T = 24, B = 30;
     // 縱軸頂取整（1、1.5、2、2.5、3、4、5 × 10 的幾次方的 4 倍）：刻度是 500、1,000 這樣的整數，不是 1,586
     const raw = Math.max(...heights, 1) / 4, unit = 10 ** Math.floor(Math.log10(raw));
     const hi = share && focus == null && !hidden ? 100                // 堆疊的佔比：每根柱都到 100%（不畫「其他」時到不了）
-      : Math.min(4 * unit * [1, 1.5, 2, 2.5, 3, 4, 5, 10].find((m) => m * unit >= raw), share ? 100 : Infinity);
+      : Math.min(4 * unit * [1, 1.5, 2, 2.5, 3, 4, 5, 10].find((m_) => m_ * unit >= raw), share ? 100 : Infinity);
     const slot = (W - L - R) / weeks.length, bw = Math.min(Math.max(slot * 0.72, 3), monthly ? 64 : 46);
     const y = (v) => T + (H - T - B) * (1 - v / hi);
     const every = Math.ceil(weeks.length / Math.max(Math.floor((W - L - R) / 64), 1));
     const fill = (i, ahead) => i < 0 ? (ahead ? `url(#${id}-o)` : "var(--other-fill)") : ahead ? `url(#${id}-${i})` : color(i);
     const pattern = (suffix, c) => `<pattern id="${id}-${suffix}" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
       <rect width="5" height="5" fill="${c}" opacity="0.28"/><rect width="2" height="5" fill="${c}"/></pattern>`;
-    const firstAhead = weeks.findIndex((w) => w.ahead), anyComing = weeks.some(unsettled);
+    const firstAhead = weeks.findIndex((w) => w.ahead);
     // 折線（只看一項的佔比）：實線連已到的幾周，虛線從最後一個已到的點接着連到還沒到的幾周
     const trace = () => {
       const ink = color(Math.max(top.findIndex((s) => s.name === focus), 0));
@@ -300,22 +364,7 @@ export function weeklyStack(weeks, series, { height = 260, focus = null, onPick 
         <path d="${path([...past.slice(-1), ...ahead])}" fill="none" stroke="${ink}" stroke-width="2" stroke-dasharray="5 4"/>
         ${pts.map((q) => `<circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="4" fill="${q.ahead ? "var(--surface)" : ink}" stroke="${q.ahead ? ink : "var(--surface)"}" stroke-width="2"/>`).join("")}</g>`;
     };
-    const chip = (name, label, i) => {
-      const swatch = `<i style="background:${i < 0 ? "var(--other-fill)" : color(i)}"></i>`;
-      if (i < 0) {                       // 「其他」：點一下畫 / 不畫，旁邊寫它佔多少
-        const text = `${esc(label)} ${num(otherShare * 100, 0)}%`;
-        return onToggleOther ? `<button type="button" class="${hidden ? "off" : ""}" data-other aria-pressed="${!hidden}"
-          title="${hidden ? "沒畫在圖上，點一下畫出來" : "點一下不畫"}">${swatch}${text}</button>` : `<span>${swatch}${text}</span>`;
-      }
-      if (!onPick) return `<span>${swatch}${esc(label)}</span>`;
-      const state = focus == null ? "" : focus === name ? "on" : "off";
-      return `<button type="button" class="${state}" data-focus="${esc(name)}" aria-pressed="${focus === name}">${swatch}${esc(label)}</button>`;
-    };
-    box.innerHTML = `<div class="legend">${top.map((s, i) => chip(s.name, s.label, i)).join("")}${hasOther && focus == null ? chip("", "其他", -1) : ""}
-        ${focus != null && !named.has(focus) ? `<button type="button" class="on" data-focus="${esc(focus)}"><i style="background:${color(0)}"></i>${esc(focusLabel ?? focus)}</button>` : ""}
-        ${anyComing ? (asLine ? `<span><i style="height:0;border-top:2px dashed var(--ink-2);border-radius:0;vertical-align:3px"></i>還沒到的（虛線）</span>`
-          : `<span><i style="background:repeating-linear-gradient(45deg,var(--ink-2) 0 2px,transparent 2px 4px)"></i>還沒到的（斜紋）</span>`) : ""}
-        ${focus != null && onPick ? `<button type="button" data-focus="">看全部</button>` : ""}<span>${share ? `佔當${span}合計 %` : `萬桶 / ${span}`}</span></div>
+    box.innerHTML = `<div class="legend">${stackLegend(m, { onPick, onToggleOther })}</div>
       <svg width="${W}" height="${H}" role="img" aria-label="按${span}到港${share ? "佔比" : "量"}${focus != null ? "：" + esc(focusLabel ?? focus) : "，各項堆疊"}">
         <defs>${top.map((_, i) => pattern(i, color(i))).join("")}<pattern id="${id}-o" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
           <rect width="5" height="5" fill="var(--other-fill)"/><rect width="1.5" height="5" fill="var(--neutral-bar)" opacity="0.45"/></pattern></defs>
@@ -350,32 +399,12 @@ export function weeklyStack(weeks, series, { height = 260, focus = null, onPick 
     hit.addEventListener("pointermove", (ev) => {
       const px = ev.clientX - box.getBoundingClientRect().left;
       const i = Math.max(0, Math.min(weeks.length - 1, Math.floor((px - L) / slot)));
-      const w = weeks[i], all = whole(w);
       mark.setAttribute("x", L + slot * i); mark.setAttribute("visibility", "visible");
-      const dot = (bg) => `<i style="display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;background:${bg}"></i>`;
-      const pct = (kb) => all > 0 ? num(kb / all * 100, 0) + "%" : "";
-      const lines = parts(w).filter((p) => p[3] > 0 && p[2] >= 0).reverse().map(([, label, ci, kb]) =>
-        `${dot(color(ci))}${esc(label)}　<b>${num(kb / 10, 0)}</b>　<span class="muted">${pct(kb)}</span>`);
-      // 「其他」不管畫沒畫都列出來，並寫它裡面最大的幾項
-      const rest = focus == null ? Object.entries(w.values).filter(([k, v]) => !named.has(k) && v > 0).sort((a, b) => b[1] - a[1]) : [];
-      if (rest.length) {
-        const sum = rest.reduce((a, [, v]) => a + v, 0);
-        lines.push(`${dot("var(--other-fill)")}其他 ${rest.length} 項${hidden ? "（沒畫）" : ""}　<b>${num(sum / 10, 0)}</b>　<span class="muted">${pct(sum)}</span>`
-          + `<br><span class="muted">　最大：${rest.slice(0, 3).map(([k, v]) => `${esc(labelOf(k))} ${num(v / 10, 0)}`).join("、")}</span>`);
-      }
-      const coming = comingOf(w, () => true);
-      tip.innerHTML = (monthly ? `${esc(tick(w))}（${w.days} 天）${w.ahead ? "（還沒到）" : ""}　合計 <b>${num(all / 10, 0)}</b> 萬桶　日均 ${num(all / w.days, 0)} 千桶/日`
-        : `${esc(w.from.slice(5))} 至 ${esc(w.to.slice(5))}${w.ahead ? "（還沒到）" : ""}　合計 <b>${num(all / 10, 0)}</b> 萬桶`)
-        + (coming > 0 ? `<br><span class="muted">其中還沒到的 ${num(coming / 10, 0)} 萬桶（斜紋）</span>` : "")
-        + (w.as_of ? `<br><span class="muted">取自 ${esc(w.as_of.slice(5))} 下載的表</span>` : "")
-        + (w.firm_share != null ? `<br><span class="muted">這一周已到加已裝船的佔 ${num(w.firm_share * 100, 0)}%</span>` : "")
-        + (lines.length ? "<br>" + lines.join("<br>")
-          : `<br><span class="muted">${focus != null ? `${esc(focusLabel ?? focus)}這一${span}沒有到港` : "沒有量"}</span>`);
+      tip.innerHTML = stackTip(m, weeks[i]);
       placeTip(tip, box, L + slot * (i + 0.5), y(heights[i]));
     });
     hit.addEventListener("pointerleave", () => { mark.setAttribute("visibility", "hidden"); tip.hidden = true; });
-    box.querySelectorAll("[data-focus]").forEach((b) => b.addEventListener("click", () => onPick?.(b.dataset.focus || null)));
-    box.querySelector("[data-other]")?.addEventListener("click", () => onToggleOther?.(!hidden));
+    stackLegendClicks(box, m, { onPick, onToggleOther });
   });
 }
 

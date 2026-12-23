@@ -443,13 +443,13 @@ def test_monthly_bars_reach_back_through_earlier_downloads(session, settings, mo
 
 
 def test_monthly_bars_keep_the_terminal_names_and_provinces(session, settings):
-    """卸貨碼頭那張：只在更早的月份到過的碼頭也要有省和中文名（按月的圖比表長得多），不然會被堆進「其他」。"""
+    """卸貨碼頭那張：只在更早的周、月到過的碼頭也要有省和中文名（圖比表長得多），不然會被堆進「其他」。"""
     name = STATUS_NAME.replace("trade status", "destination installation")
     old = {**{d: [9000.0, 1000.0] for d in range(-130, -100)}, **{d: [10000.0, 0.0] for d in range(-100, 57)}}
     _store(session, settings, table(["Rizhao", "Dalian"], old, days=(-130, 56)), name)    # 大連只在 9 月 5 日之前到過
     split = next(s for s in arrivals.summary(session)["splits"] if s["split"] == "destination_installation")
     assert [r["key"] for r in split["rows"]] == ["Rizhao"]                                # 表裡（近 30 天起）沒有大連
-    assert not any("Dalian" in week["kb"] for week in split["weekly"])                    # 按周的圖（13 周）也排不到
+    assert any("Dalian" in week["kb"] for week in split["weekly"])                        # 按周的圖往回排得到
     assert split["monthly"][0]["from"] == "2026-09-01" and split["monthly"][0]["kb"]["Dalian"] == 4000.0
     assert split["group_of"]["Dalian"] == "遼寧"
     assert split["labels"]["Dalian"] == "大連"
@@ -464,4 +464,30 @@ def test_generic_names_seen_only_in_earlier_months_are_still_marked(session, set
     assert [r["key"] for r in split["rows"]] == ["ESPO"] and "EOPL" in split["monthly"][0]["kb"]
     assert split["generic"] == {"EOPL": "馬來西亞外海過駁原油（來源未確認）"}
     assert split["generic_share"]["arrived"] == 0                        # 佔比只算表裡的那段時間
+
+
+def test_weekly_bars_reach_back_through_earlier_downloads_too(session, settings, monkeypatch):
+    """按周的圖和按月的一樣往回接：最新的表排不到的周取自當時的下載（最後一份排滿那 7 天的），標出是哪天下載的；
+    分段還是從最新這份的下載日往兩邊數；中間接不上就停；往回的周數有上限。"""
+    def stored(as_of: date, days: tuple[int, int], values: list[float]) -> None:
+        content = table(QUALITIES, {d: values for d in range(days[0], days[1] + 1)}, days=days, as_of=as_of)
+        _store(session, settings, content, QUALITY_NAME.replace("2026-12-14", as_of.isoformat()))
+
+    stored(date(2026, 5, 20), (-80, 41), [9000.0, 500.0, 500.0])            # 03-01 至 06-30：和下一份之間斷了一個月
+    stored(date(2026, 10, 20), (-81, 56), [7000.0, 2000.0, 1000.0])         # 07-31 至 12-15
+    stored(date(2026, 12, 14), (-30, 56), [6000.0, 3000.0, 1000.0])         # 11-14 至 02-08：往回只有 4 整周
+    weekly = arrivals.summary(session)["splits"][0]["weekly"]
+    own = [w for w in weekly if w["as_of"] is None]
+    assert own[0]["from"] == "2026-11-16" and [w["ahead"] for w in own].count(False) == 4 and len(own) == 12
+    old = [w for w in weekly if w["as_of"]]
+    # 更早的周都取自 10-20 那份：從 11-09 那一周往回，到它排滿的第一周（08-03 起）為止；再往前的 05-20 那份接不上
+    assert {w["as_of"] for w in old} == {"2026-10-20"}
+    assert old[-1]["from"] == "2026-11-09" and old[0]["from"] == "2026-08-03"
+    assert all(w["days"] == 7 for w in weekly) and weekly == sorted(weekly, key=lambda w: w["from"])
+    # 10-20 那份的下載日落在 10-19 那一周裡：那一周分已到（1 天）和當時還沒到（6 天）；之後的幾周當時整周還沒到
+    mixed = next(w for w in old if w["from"] == "2026-10-19")
+    assert mixed["kb"]["Medium Sour"] == 49000.0 and mixed["ahead_kb"]["Medium Sour"] == 42000.0 and not mixed["ahead"]
+    assert next(w for w in old if w["from"] == "2026-10-26")["ahead"] and not old[0]["ahead"]
+    monkeypatch.setattr(arrivals, "CHART_WEEKS_BACK", 6)                    # 上限：下載日往回 6 周
+    assert arrivals.summary(session)["splits"][0]["weekly"][0]["from"] == "2026-11-02"
 
