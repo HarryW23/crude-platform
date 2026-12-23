@@ -391,7 +391,13 @@ def _preview_arrivals(session: Session, arrival, filename: str, digest: str, sto
         meta[arrivals.RECEIVED] = arrival.captured.isoformat()
     batch = ImportBatch(source_code=arrivals.SOURCE, filename=filename, sha256=digest, stored_path=str(stored),
                         status="previewed", created_by=actor, vintage=None, mapping=meta)
-    info, warnings = cargo.describe(arrival) if isinstance(arrival, TradeFile) else arrivals.describe(session, arrival)
+    hold: list[str] = []
+    if isinstance(arrival, TradeFile):
+        info, warnings = cargo.describe(arrival)
+    else:
+        info, warnings, hold = arrivals.describe(session, arrival)
+        warnings += hold
+    batch.stats = {"hold": hold} if hold else None          # 入庫時（commit_batch）據此要求確認
     session.add(batch)
     session.flush()
     earlier = session.scalars(select(ImportBatch.id).where(
@@ -403,7 +409,8 @@ def _preview_arrivals(session: Session, arrival, filename: str, digest: str, sto
         warnings.append("填了報告發佈日期，但到港表和逐筆清單按下載日 / 快照時間記，報告期不會起作用")
     return {"batch_id": batch.id, "filename": filename, "source_code": arrivals.SOURCE,
             "source_name": getattr(session.get(DataSource, arrivals.SOURCE), "name", arrivals.SOURCE),
-            "source_detected": True, "vintage": None, "importable": len(arrival.points), "hold": [],
+            "source_detected": True, "vintage": None, "importable": len(arrival.points),
+            "hold": hold,           # 單位沒法確定、千噸版和千桶版對不上：收件夾不自動收，人看過預覽才能確認
             "manual_conflicts": [], "sheets": [], "warnings": warnings, "arrivals": info}
 
 
@@ -583,12 +590,12 @@ def commit_batch(session: Session, batch_id: int, mapping: dict[str, str | None]
     if batch.status != "previewed":
         raise ImportFlowError(f"批次 {batch_id} 的狀態是 {batch.status}，不能入庫")
     from . import arrivals
-    if arrivals.is_arrival_batch(batch):
-        return _commit_arrivals(session, batch, actor)
     held = (batch.stats or {}).get("hold") or []
     if held and not accept_hold:
         raise ImportFlowError("這一批有要先核對的問題，沒有入庫：" + "；".join(held)
                               + "。核對過確實要導入：頁面上勾選「我核對過了」，命令行加 --accept-hold")
+    if arrivals.is_arrival_batch(batch):
+        return _commit_arrivals(session, batch, actor)
     mapping = dict(mapping or {})
     known = set(session.scalars(select(Series.code).where(Series.active)))
     bad = sorted({c for c in [*mapping.values(), *(replace_manual or [])] if c and c not in known})

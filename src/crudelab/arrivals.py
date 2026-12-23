@@ -162,6 +162,8 @@ GENERIC_PREFIX = "unspec-"   # 頁面上加在泛稱前面（unspec-ME），表�
 # 到港表的兩種單位（快照的 unit）：(頁面上合計用的叫法, 日均用的叫法)。數除以 10 就是萬桶 / 萬噸
 UNIT_NAMES = {"kb": ("萬桶", "千桶"), "kt": ("萬噸", "千噸")}
 BBL_PER_T_RANGE = (6.3, 8.3)          # 一整份到港表折合的桶/噸：出了這個範圍，千噸版和千桶版多半不是同樣的篩選條件
+CELL_BBL_PER_T = (6.0, 9.5)           # 單獨一格（一天、一個油種）折合的桶/噸：API 5 的重油 6.07，API 80 的凝析油 9.4
+TWIN_MATCH = 0.9                      # 千噸版要有這麼大比例的量和千桶版逐格對得上（兩次下載隔幾分鐘，個別船會變）
 
 
 # Kpler 的油種名 → 它的桶/噸參數（config/parameters/crude_grades.yaml 裡 BBL_PER_T_ 後面那一段）。
@@ -236,8 +238,27 @@ def _split_name(split: str) -> str:
     return SPLIT_NAMES.get(split, split.replace("_", " "))
 
 
-def describe(session: Session, parsed: ArrivalFile) -> tuple[dict, list[str]]:
-    """預覽用：這份表的概況，和要提醒的事。"""
+def _twin_check(session: Session, parsed: ArrivalFile, twin: KplerArrivalSnapshot) -> tuple[float, float] | None:
+    """千噸版和同一天的千桶版逐格對：兩份都有的日子裡（下載日之前），千噸版的每一格去找千桶版同一天、同一列的數。
+    回傳 (對得上的量佔千噸版的比例, 整體折合多少桶/噸)；兩份沒有重疊的日子或千噸版那段沒有量時回傳 None。
+    對得上 = 千桶 ÷ 千噸在 CELL_BBL_PER_T 之間（任何原油、凝析油都在這個範圍裡）。
+    只比合計不夠：一份留着 From 篩選的千桶表，量剛好是全量的七分之一時合計也「像」7 桶/噸，逐格看則是 1 或者對不上。"""
+    start = max(parsed.first_date, twin.first_date)
+    barrels = {(d, k): v for d, k, v in session.execute(select(
+        KplerArrival.arrival_date, KplerArrival.key, KplerArrival.kb).where(
+        KplerArrival.snapshot_id == twin.id, KplerArrival.arrival_date >= start,
+        KplerArrival.arrival_date < parsed.as_of))}
+    tonnes = [(d, k, v) for d, k, v in parsed.points if start <= d < parsed.as_of]
+    total = sum(v for _, _, v in tonnes)
+    if total <= 0:
+        return None
+    matched = sum(v for d, k, v in tonnes
+                  if CELL_BBL_PER_T[0] <= barrels.get((d, k), 0.0) / v <= CELL_BBL_PER_T[1])
+    return matched / total, sum(barrels.values()) / total
+
+
+def describe(session: Session, parsed: ArrivalFile) -> tuple[dict, list[str], list[str]]:
+    """預覽用：這份表的概況、要提醒的事、入庫前要先核對的問題（hold：有的話頁面上要勾選確認，收件夾不自動收）。"""
     end = parsed.as_of + timedelta(days=NEAR_DAYS)
     past_days = (parsed.as_of - parsed.first_date).days
     arrived, transit, beyond = parsed.total(end=parsed.as_of), parsed.total(parsed.as_of, end), parsed.total(start=end)
@@ -257,6 +278,7 @@ def describe(session: Session, parsed: ArrivalFile) -> tuple[dict, list[str]]:
              f"更遠的 {beyond / 10:,.0f} {big}（多數還沒裝船，不全，僅供參考）。"
              "這種表另存一份快照，不進序列，在前台「赴華到港」頁看"
              + ("（頁面右上角切到「萬噸」）" if parsed.unit == "kt" else "")]
+    hold = [parsed.doubt] if parsed.doubt else []
     same = session.scalars(select(KplerArrivalSnapshot).where(
         KplerArrivalSnapshot.zone == parsed.zone, KplerArrivalSnapshot.split == parsed.split,
         KplerArrivalSnapshot.as_of == parsed.as_of, KplerArrivalSnapshot.unit == parsed.unit)).all()
@@ -264,24 +286,31 @@ def describe(session: Session, parsed: ArrivalFile) -> tuple[dict, list[str]]:
         notes.append(f"{parsed.as_of} 這一天已經導入過 {parsed.zone} 按{parsed.split_name}的表"
                      f"（批次 {', '.join(str(s.batch_id) for s in same)}）：再導入會另存一份，頁面看最後導入的這一份")
     if parsed.unit == "kt":
-        # 和千桶版對一下：同一天下載、同一種拆分的那一份。Kpler 的桶噸比各油種是固定的，整體在 7.2 上下
+        # 量級在千噸版的範圍裡，也可能是一份留着篩選條件的千桶表（有千噸版之前這種表是直接拒收的）。
+        # 所以要和同一天下載、同一種拆分的千桶版逐格對得上才直接收；對不上、或者沒有千桶版可對，都要人核對
+        reset = "如果這份其實是千桶版，那是 From / Vessels 留着別的篩選條件：點 Reset all 重新設、重新下載"
         twin = session.scalars(select(KplerArrivalSnapshot).where(
             KplerArrivalSnapshot.zone == parsed.zone, KplerArrivalSnapshot.split == parsed.split,
             KplerArrivalSnapshot.as_of == parsed.as_of, KplerArrivalSnapshot.unit == "kb").order_by(
                 KplerArrivalSnapshot.id.desc())).first()
+        checked = _twin_check(session, parsed, twin) if twin is not None else None
         if twin is None:
-            notes.append(f"{parsed.as_of} 這一天還沒有導入同一種拆分的千桶版：兩種一起下、一起導，切換時才是同一批數據")
-        elif arrived > 0:
-            barrels = session.scalar(select(func.sum(KplerArrival.kb)).where(
-                KplerArrival.snapshot_id == twin.id, KplerArrival.arrival_date < parsed.as_of,
-                KplerArrival.arrival_date >= parsed.first_date)) or 0.0
-            ratio = barrels / arrived
+            hold.append(f"按量級認成了千噸版，但還沒有導入同一天、同一種拆分的千桶版，沒法核對。"
+                        f"先導入千桶版，再導這一份。{reset}")
+        elif checked is None:
+            hold.append(f"按量級認成了千噸版，但同一天的千桶版（批次 {twin.batch_id}）和它沒有重疊的已到港日子，"
+                        f"沒法核對。{reset}")
+        else:
+            share, ratio = checked
             info["bbl_per_t"] = ratio
-            notes.append(f"和同一天的千桶版（批次 {twin.batch_id}）比，已到港的部分折合 {ratio:.2f} 桶/噸"
-                         + ("" if BBL_PER_T_RANGE[0] <= ratio <= BBL_PER_T_RANGE[1] else
-                            f"：不在原油常見的 {BBL_PER_T_RANGE[0]:g}–{BBL_PER_T_RANGE[1]:g} 之間，"
-                            "兩份表多半不是同樣的篩選條件，入庫前請核對"))
-    return info, notes
+            low, high = CELL_BBL_PER_T
+            if share >= TWIN_MATCH and BBL_PER_T_RANGE[0] <= ratio <= BBL_PER_T_RANGE[1]:
+                notes.append(f"和同一天的千桶版（批次 {twin.batch_id}）逐格核對過，已到港的部分折合 {ratio:.2f} 桶/噸")
+            else:
+                hold.append(f"按量級認成了千噸版，但和同一天的千桶版（批次 {twin.batch_id}）對不上：逐格折合在 "
+                            f"{low:g}–{high:g} 桶/噸之間的只佔 {share:.0%}，整體折合 {ratio:.2f} 桶/噸。"
+                            f"兩份表多半不是同樣的篩選條件。{reset}")
+    return info, notes, hold
 
 
 def store(session: Session, batch: ImportBatch, parsed: ArrivalFile) -> dict:
@@ -355,23 +384,22 @@ def _cells(session: Session, snapshot_id: int) -> list[tuple[date, str, float]]:
         KplerArrival.arrival_date, KplerArrival.key, KplerArrival.kb).where(KplerArrival.snapshot_id == snapshot_id))]
 
 
-def zones(session: Session, unit: str = "kb") -> list[dict]:
-    """有數據的卸貨地，各有哪些拆分、最新下載日（只看這一種單位的快照）。China 排最前。
-    每個卸貨地另給 units：它一共有哪幾種單位的快照（頁面據此決定出不出「桶 / 萬噸」的切換）。"""
-    has: dict[str, set[str]] = {}
-    for zone, one in session.execute(select(KplerArrivalSnapshot.zone, KplerArrivalSnapshot.unit).distinct()):
-        has.setdefault(zone, set()).add(one)
+def zones(session: Session) -> list[dict]:
+    """有數據的卸貨地：各有哪幾種單位的快照（units，千桶在前）、每種單位下有哪些拆分（splits_by_unit）、
+    最新下載日。China 排最前。"""
     found: dict[str, dict] = {}
-    for zone, split, as_of in session.execute(select(
-            KplerArrivalSnapshot.zone, KplerArrivalSnapshot.split, func.max(KplerArrivalSnapshot.as_of)).where(
-            KplerArrivalSnapshot.unit == unit).group_by(KplerArrivalSnapshot.zone, KplerArrivalSnapshot.split)):
-        entry = found.setdefault(zone, {"zone": zone, "splits": [], "as_of": as_of,
-                                        "units": [u for u in UNIT_NAMES if u in has.get(zone, ())]})
-        entry["splits"].append(split)
+    for zone, unit, split, as_of in session.execute(select(
+            KplerArrivalSnapshot.zone, KplerArrivalSnapshot.unit, KplerArrivalSnapshot.split,
+            func.max(KplerArrivalSnapshot.as_of)).group_by(
+            KplerArrivalSnapshot.zone, KplerArrivalSnapshot.unit, KplerArrivalSnapshot.split)):
+        entry = found.setdefault(zone, {"zone": zone, "splits_by_unit": {}, "as_of": as_of})
+        entry["splits_by_unit"].setdefault(unit, []).append(split)
         entry["as_of"] = max(entry["as_of"], as_of)
     out = sorted(found.values(), key=lambda z: (z["zone"].lower() != "china", z["zone"].lower()))
     for z in out:
-        z["splits"].sort(key=lambda s: (SPLIT_ORDER.index(s) if s in SPLIT_ORDER else len(SPLIT_ORDER), s))
+        z["units"] = [u for u in UNIT_NAMES if u in z["splits_by_unit"]]
+        for splits in z["splits_by_unit"].values():
+            splits.sort(key=lambda s: (SPLIT_ORDER.index(s) if s in SPLIT_ORDER else len(SPLIT_ORDER), s))
         z["as_of"] = z["as_of"].isoformat()
     return out
 
@@ -776,18 +804,20 @@ def summary(session: Session, zone: str | None = None, unit: str = "kb") -> dict
     配套的庫存序列；逐筆船貨最新一批；山東供需。
     unit：看千桶的快照（kb，預設）還是千噸的（kt）。總覽和各種拆分裡名字帶 kb、kbd 的數都是這個單位
     （名字是有千噸版之前起的）；庫存序列、逐筆船貨一直是桶，山東供需自己挑單位（_terminal_table），都不跟 unit。
-    要的單位一份都沒有時退回千桶。"""
+    選中的卸貨地沒有要的那種單位時用它有的那一種（只導過千噸版的庫不會顯示成空的）；返回裡的 unit 是實際用的。
+    zones 裡每個卸貨地的 splits 也是它實際會用的那種單位下的。"""
     if unit not in UNIT_NAMES:
         raise ValueError(f"單位只能是 {' / '.join(UNIT_NAMES)}")
-    if unit != "kb" and not zones(session, unit):
-        unit = "kb"
-    available = zones(session, unit)
+    available = zones(session)
+    for z in available:
+        z["splits"] = z.pop("splits_by_unit")[unit if unit in z["units"] else z["units"][0]]
     stocks = _stocks(session)
     empty = {"cargo": _cargo(session), "shandong": shandong(session), "unit": unit,
              "past_days": PAST_DAYS, "weeks": WEEKS, "near_days": NEAR_DAYS, "stocks": stocks}
     if not available:
         return {"zones": [], "zone": None, "overview": None, "splits": [], **empty}
     chosen = next((z for z in available if z["zone"] == zone), available[0])
+    unit = empty["unit"] = unit if unit in chosen["units"] else chosen["units"][0]
     snapshots = [s for s in (_latest(session, chosen["zone"], split, unit=unit) for split in chosen["splits"])
                  if s is not None]
     if not snapshots:                               # 剛列出來就被撤銷了（查詢和撤銷同時發生）：當作沒有數據

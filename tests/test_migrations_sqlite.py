@@ -93,3 +93,40 @@ def test_check_constraints_refuse_bad_existing_data_without_changing_it(tmp_path
     db.migrate(engine)
     with engine.begin() as conn, pytest.raises(sa.exc.IntegrityError):                # 之後數據庫直接拒絕
         conn.execute(sa.text("UPDATE job_run SET status = 'okay'"))
+
+
+def test_downgrading_past_the_arrival_unit_removes_the_kt_snapshots(tmp_path):
+    """0036 給到港表快照加了單位。降回 0035 時千噸版的快照要刪掉：舊版程序只認千桶，留着會被當成千桶讀，
+    再升回來也會被一律標成 kb（2026-12-23 自查時拿真實數據庫的副本試出來的）。千桶版的一格不少，批次標成已撤銷。"""
+    engine = old_db(tmp_path, "0036")
+    alembic = db.alembic_config()
+    with engine.begin() as conn:
+        conn.execute(sa.text("INSERT INTO data_source (code, name, kind, status, priority) "
+                             "VALUES ('kpler_xls', 'Kpler', 'excel', 'active', 1)"))
+        for batch, unit in ((1, "kb"), (2, "kt")):
+            conn.execute(sa.text(
+                "INSERT INTO import_batch (id, source_code, filename, sha256, stored_path, status, created_at, "
+                f"created_by) VALUES ({batch}, 'kpler_xls', 'f{batch}.xlsx', 'h{batch}', 'p', 'committed', "
+                "'2026-12-14 00:00:00', 'x')"))
+            conn.execute(sa.text(
+                "INSERT INTO kpler_arrival_snapshot (id, batch_id, zone, split, as_of, downloaded, unit, first_date, "
+                f"last_date, created_at) VALUES ({batch}, {batch}, 'China', 'grade', '2026-12-14', '2026-12-14 02:13', "
+                f"'{unit}', '2026-11-14', '2027-02-08', '2026-12-14 00:00:00')"))
+            conn.execute(sa.text("INSERT INTO kpler_arrival (snapshot_id, arrival_date, key, kb) "
+                                 f"VALUES ({batch}, '2026-12-01', 'ESPO', {9000 if unit == 'kb' else 1250})"))
+    plain = sa.create_engine(engine.url)         # 改表要關着外鍵檢查做（和平台升級時一樣，見 db.migrate）
+    with plain.begin() as conn:
+        alembic.attributes["connection"] = conn
+        command.downgrade(alembic, "0035")
+    with engine.connect() as conn:
+        assert conn.execute(sa.text("PRAGMA foreign_key_check")).all() == []
+        assert conn.execute(sa.text("SELECT id FROM kpler_arrival_snapshot")).scalars().all() == [1]
+        assert conn.execute(sa.text("SELECT kb FROM kpler_arrival")).scalars().all() == [9000.0]
+        batches = dict(conn.execute(sa.text("SELECT id, status FROM import_batch")).all())
+        assert batches == {1: "committed", 2: "reverted"}
+        assert "unit" not in {r[1] for r in conn.execute(sa.text("PRAGMA table_info(kpler_arrival_snapshot)"))}
+    with plain.begin() as conn:                                      # 升回來：剩下的那份是千桶，標成 kb 是對的
+        alembic.attributes["connection"] = conn
+        command.upgrade(alembic, "head")
+    with engine.connect() as conn:
+        assert conn.execute(sa.text("SELECT unit FROM kpler_arrival_snapshot")).scalars().all() == ["kb"]

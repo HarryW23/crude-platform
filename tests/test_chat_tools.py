@@ -50,7 +50,8 @@ def test_arrivals_by_month_with_a_rough_value(session, settings, cfg):
 
 
 def test_arrivals_tool_groups_terminals_by_province_and_says_when_empty(session, settings, cfg):
-    assert "還沒有導入 Kpler 的到港表" in chat._run_tool(ctx_of(session, cfg), "get_arrivals", {})["error"]
+    empty = chat._run_tool(ctx_of(session, cfg), "get_arrivals", {})["error"]
+    assert "還沒有導入卸貨地是 China 的 Kpler 到港表" in empty
     name = STATUS_NAME.replace("trade status", "destination installation")
     daily = {d: [5000.0, 3000.0, 2000.0] for d in range(-75, 57)}
     _store(session, settings, table(["Rizhao", "Yantai", "Dalian"], daily, days=(-75, 56)), name)
@@ -121,3 +122,17 @@ def test_arrivals_in_tonnes_come_from_the_kt_tables_only(session, settings, cfg)
     assert "unit 只能是" in chat._run_tool(ctx, "get_arrivals", {**asked, "unit": "kt"})["error"]
     for prompt in (chat._system_prompt(), chat._native_system_prompt()):          # 規則裡告訴模型什麼時候按噸查
         assert 'unit="t"' in prompt and "按噸報" in prompt
+
+
+def test_arrivals_tool_only_answers_for_china_and_says_which_unit_exists(session, settings, cfg):
+    """只有別的卸貨地的表（例如 Shandong）時不能把它當成全國的量給出去；只有千噸版時按桶查要說清楚。"""
+    shandong = table(QUALITIES, {d: [600.0, 300.0, 100.0] for d in range(-75, 57)}, days=(-75, 56),
+                     title="Shandong daily imports (")
+    _store(session, settings, shandong, QUALITY_NAME.replace("China", "Shandong"))
+    assert "卸貨地是 China" in chat._run_tool(ctx_of(session, cfg), "get_arrivals", {})["error"]
+    light = {d: [840.0, 400.0, 160.0] for d in range(-75, 57)}
+    _store(session, settings, table(QUALITIES, light, days=(-75, 56)), QUALITY_NAME.replace("02h13", "02h20"),
+           accept_hold=True)
+    assert "只有千噸版" in chat._run_tool(ctx_of(session, cfg), "get_arrivals", {})["error"]
+    out = chat._run_tool(ctx_of(session, cfg), "get_arrivals", {"unit": "t", "month_to": "2026-11"})
+    assert out["zone"] == "China" and out["period"]["kt_per_day"] == 1400.0

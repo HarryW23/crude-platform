@@ -65,10 +65,10 @@ export async function render(main) {
     }
     const o = data.overview;
     if (!o) { main.innerHTML = '<h2>赴華到港</h2><div class="panel"><p class="muted">這個卸貨地的數據剛被撤銷，請重新整理。</p></div>'; return; }
-    // 有千噸版的表才出這個切換，放在「到港總量與結構」這一頁裡（逐筆船貨一直是桶，山東供需自己挑單位，都不跟這個切換；那兩頁不出）。
+    // 這個卸貨地千桶版、千噸版都有才出這個切換（只有一種就直接看那一種），放在「到港總量與結構」這一頁裡（逐筆船貨一直是桶，山東供需自己挑單位，都不跟這個切換；那兩頁不出）。
     // 切到萬噸時只列導入過千噸版的那幾種拆分
     const units = data.zones.find((z) => z.zone === data.zone)?.units ?? [];
-    const unitTabs = units.includes("kt") ? `<div class="tabs unit-tabs" role="group" aria-label="到港量的單位" style="margin-left:auto;flex:none">
+    const unitTabs = units.length > 1 ? `<div class="tabs unit-tabs" role="group" aria-label="到港量的單位" style="margin-left:auto;flex:none">
         <button type="button" data-unit="kb" class="${data.unit === "kb" ? "on" : ""}">桶</button><button type="button" data-unit="kt" class="${data.unit === "kt" ? "on" : ""}">萬噸</button></div>` : "";
     main.innerHTML = `<h2>赴華到港</h2><div id="research"></div><section id="flows">
       <div class="row" style="align-items:flex-start;flex-wrap:nowrap">

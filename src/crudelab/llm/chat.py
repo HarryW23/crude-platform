@@ -301,10 +301,13 @@ def tool_get_arrivals(ctx: _Ctx, by: str = "total", month_from: str | None = Non
     for label, month in (("month_from", month_from), ("month_to", month_to)):
         if month is not None and not _MONTH.match(str(month)):
             raise ToolError(f"{label} 要寫成 YYYY-MM，例如 2026-01")
-    data = arrival_service.summary(ctx.session, unit=ARRIVAL_UNITS[unit])
-    splits = {s["split"]: s for s in data["splits"]}
+    data = arrival_service.summary(ctx.session, "China", unit=ARRIVAL_UNITS[unit])
+    # 沒有 China 的表時 summary 會給排在最前的別的卸貨地（例如只導過 Shandong）：不能當成全國的量給出去
+    splits = {s["split"]: s for s in data["splits"]} if data["zone"] == "China" else {}
     if not splits:
-        raise ToolError("還沒有導入 Kpler 的到港表（「赴華到港」頁是空的），查不到到港量")
+        raise ToolError("還沒有導入卸貨地是 China 的 Kpler 到港表，查不到到港量")
+    if not tonnes and data["unit"] != "kb":        # 只導過千噸版：summary 給的是噸，不能當成桶給出去
+        raise ToolError("還沒有導入千桶版的到港表，只有千噸版：按噸查（unit=\"t\"）")
     if tonnes and data["unit"] != "kt":            # 沒有千噸版時 summary 退回千桶：不能把桶數當噸數給出去
         raise ToolError("還沒有導入千噸版的到港表，只能按桶查（unit=\"bbl\"）。要噸數得在 Kpler 把單位改成 kt 另下一份導入；"
                         "不要拿桶數乘除一個換算係數冒充")

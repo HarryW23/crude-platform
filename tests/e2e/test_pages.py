@@ -1445,3 +1445,40 @@ def test_shandong_supply_is_shown_in_tonnes_when_the_kt_terminal_table_is_there(
         revert(list(files))
         page.close()
     assert not errors, errors
+
+
+def test_a_kt_table_without_its_barrel_twin_needs_a_tick_and_then_shows_alone(servers, browser, tmp_path):
+    """單獨一份千噸版（沒有同一天的千桶版可核對）：導入頁列在「入庫前要先核對的問題」裡，勾了才入庫。
+    只有千噸版的庫，赴華到港頁照樣看得到（單位是噸，不出切換）——原來會顯示成沒導入過。"""
+    import json
+    import sys
+    from urllib.request import Request, urlopen
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from test_kpler_arrivals import DAILY, QUALITIES, QUALITY_KT_NAME, table, tonnes
+    path = tmp_path / QUALITY_KT_NAME
+    path.write_bytes(table(QUALITIES, tonnes(DAILY)))
+    page = browser.new_page(viewport={"width": WIDTH, "height": 900})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    try:
+        page.goto(f"{servers['admin']}/#import")
+        page.wait_for_selector("#file")
+        page.set_input_files("#file", str(path))
+        page.click("#go")
+        page.wait_for_selector("#hold")
+        assert "沒法核對" in page.inner_text("#hold") and "先導入千桶版" in page.inner_text("#hold")
+        page.check("#holdok")
+        page.click("#commit")
+        page.wait_for_selector(".msg.ok")
+        page.goto(f"{servers['front']}/#arrivals")
+        page.click('[data-view="flows"]')
+        panel = page.locator("[data-split]").first
+        panel.locator("[data-chart] .legend", has_text="萬噸 / 周").wait_for()
+        assert "日均 1,389 千噸/日" in panel.inner_text() and not page.locator("[data-unit]").count()
+    finally:
+        with urlopen(f"{servers['admin']}/api/imports") as response:
+            mine = [b["id"] for b in json.load(response) if b["filename"] == path.name and b["status"] != "reverted"]
+        for batch in mine:
+            urlopen(Request(f"{servers['admin']}/api/imports/{batch}/revert", method="POST")).close()
+        page.close()
+    assert not errors, errors

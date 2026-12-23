@@ -4,6 +4,9 @@
 桶數是按每個油種一個固定密度折出來的。要和海關、國內的萬噸口徑比，直接下載千噸版最準。
 已有的快照都是千桶。
 
+降級會刪掉千噸版的快照（舊版程序會把它們當成千桶讀），見 downgrade。只回退程序、不降級數據庫的話，
+要先在後台把千噸版的導入批次撤銷，否則舊版程序會把最新的千噸版當成千桶顯示。
+
 Revision ID: 0036
 Revises: 0035
 Create Date: 2026-12-23 12:00:00
@@ -22,5 +25,13 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # 舊版程序只認千桶：千噸版的快照留着會被當成千桶讀（數小七倍），再升回來也會被一律標成 kb。
+    # 所以降級時把千噸版的快照連同它們的格子刪掉，對應的導入批次標成已撤銷（原文件還在，升回來之後重新導入就行）。
+    bind = op.get_bind()
+    kt = "SELECT {} FROM kpler_arrival_snapshot WHERE unit = 'kt'"
+    bind.execute(sa.text("UPDATE import_batch SET status = 'reverted', reverted_at = CURRENT_TIMESTAMP, "
+                         f"reverted_by = 'downgrade-0036' WHERE status = 'committed' AND id IN ({kt.format('batch_id')})"))
+    bind.execute(sa.text(f"DELETE FROM kpler_arrival WHERE snapshot_id IN ({kt.format('id')})"))
+    bind.execute(sa.text("DELETE FROM kpler_arrival_snapshot WHERE unit = 'kt'"))
     with op.batch_alter_table('kpler_arrival_snapshot') as batch:
         batch.drop_column('unit')

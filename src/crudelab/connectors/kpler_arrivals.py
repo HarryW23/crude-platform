@@ -75,6 +75,7 @@ class ArrivalFile:
     keys: list[str]           # 表頭（油種名、品質分類……），照文件裡的順序
     points: list[tuple[date, str, float]]      # (到港日, 表頭, 數量)；0 的不存。數量的單位見 unit
     unit: str = "kb"          # kb 千桶 / kt 千噸（按量級認的，見文件開頭）
+    doubt: str | None = None  # 單位沒法確定時的說明（預覽時列為「入庫前要先核對的問題」，收件夾不自動收）
 
     @property
     def split_name(self) -> str:
@@ -191,6 +192,10 @@ def read(path: Path, filename: str, today: date | None = None) -> ArrivalFile | 
                                "（下完記得切回 Actual，平時那四個文件用的是 Actual）")
     past = (as_of - out.first_date).days
     # 單位只有中國的表、而且下載日之前的天數夠多才認得出來；別的卸貨地（或日子太少）照千桶算
+    if zone.lower() == "china" and 0 < past < MIN_PAST_DAYS and out.total(end=as_of) / past < CHINA_KBD[0]:
+        out.doubt = (f"下載日之前只有 {past} 天，日均 {out.total(end=as_of) / past:,.0f}：天數太少，"
+                     "分不清是千桶版偏低、千噸版，還是留着別的篩選條件，先照千桶存。"
+                     "拿不準就把日期選成 3 months 重新下載")
     if zone.lower() == "china" and past >= MIN_PAST_DAYS:
         average = out.total(end=as_of) / past
         if CHINA_KTD[0] <= average <= CHINA_KTD[1]:
