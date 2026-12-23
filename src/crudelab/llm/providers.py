@@ -265,7 +265,9 @@ class AnthropicProvider(LLMProvider):
             else:
                 manager = self._client.messages.stream(**request)
             with manager as stream:
-                for _ in stream:
+                for event in stream:
+                    if self.on_text is not None and event.type == "text":       # 回答文字的增量：轉給問答頁
+                        self.on_text(event.text)
                     if time.monotonic() > deadline:
                         raise LLMError(f"Claude 這一輪超過 {int(self.TURN_LIMIT // 60)} 分鐘還沒有答完，已中止。"
                                        "可以把思考強度調低一檔再試", status=200)

@@ -1,111 +1,275 @@
+// 問答。左邊是對話列表，右邊是當前對話；回答邊查邊顯示（POST /api/chat/stream 推送進度）。
+// 對話只存在這個瀏覽器裡（localStorage），服務器不存問答的內容，只在操作日誌裡記下問了什麼、用了哪些工具。
 import { api } from "../../api.js";
 import { errorBox, esc } from "../../ui.js";
+import { loadMarkdown, markdown } from "../../markdown.js";
 
-// 對話只保存在這個瀏覽器分頁裡；關掉分頁就沒有了。伺服器只在操作日誌裡記下問了什麼、用了哪些工具。
-const KEY = "chat-turns";
+const STORE = "chat-conversations";   // [{ id, title, at, turns }]，新的在前
+const CURRENT = "chat-current";       // 這個分頁正在看的對話（sessionStorage：兩個分頁可以各看各的）
 const EFFORT_KEY = "chat-effort";     // 逐題選的思考強度，記在這個瀏覽器裡（空：用後台設的那一檔）
-const load = () => { try { return JSON.parse(sessionStorage.getItem(KEY)) ?? []; } catch { return []; } };
-const save = (turns) => sessionStorage.setItem(KEY, JSON.stringify(turns.slice(-40)));
-
-// 等回答的時候可能切到別的頁面再回來（每次回來都是重新畫的一頁），所以這三樣放在頁面之外：
-let busy = false;        // 有一題正在等回答
-let failed = null;       // 上一題失敗了、還沒讓使用者看到：{ question, message }
-let refresh = null;      // 最近畫出來的那一頁的重畫函數；回答到了就叫它（頁面已經不在就什麼都不做）
+const KEEP = 40;                      // 最多留這麼多個對話，再多就丟最舊的
+const RESULT_CHARS = 6000;            // 存檔時單個查詢結果留這麼長：只是給「依據」看的，原樣存幾十萬字會把瀏覽器的存儲佔滿
 
 const EXAMPLES = ["現在 Brent 和 WTI 的價差是多少，處在一年裡的什麼位置？", "美國原油庫存比五年均值高還是低？",
                   "山東燃料型煉廠的毛利是怎麼構成的？", "各模組的方向信號現在是什麼？",
                   "如果 OPEC 從下個月起每天少供應 1 百萬桶，持續三個月，平衡和價格會怎樣？"];
 
-// 回答引用的網頁（開了聯網搜索才有）。只認 http(s) 的鏈接
+// ---------- 對話的存取 ----------
+const read = () => { try { return JSON.parse(localStorage.getItem(STORE)) ?? []; } catch { return []; } };
+function write(all) {
+  let list = all.slice(0, KEEP);
+  for (;;) {
+    try { localStorage.setItem(STORE, JSON.stringify(list)); return; }
+    catch { if (list.length <= 1) return; list = list.slice(0, -1); }      // 存儲滿了：從最舊的丟起
+  }
+}
+const currentId = () => sessionStorage.getItem(CURRENT);
+const find = (id) => read().find((c) => c.id === id) ?? null;
+const titleOf = (question) => question.replace(/\s+/g, " ").trim().slice(0, 40);
+function saveTurns(id, turns) {
+  const all = read(), old = all.find((c) => c.id === id);
+  const conv = { id, title: old?.title ?? titleOf(turns.find((t) => t.role === "user")?.content ?? "新對話"),
+                 at: new Date().toISOString(), turns };
+  write([conv, ...all.filter((c) => c.id !== id)]);
+}
+const slim = (step) => {
+  const text = JSON.stringify(step.result);
+  return text.length <= RESULT_CHARS ? step : { ...step, result: text.slice(0, RESULT_CHARS) + "…（存檔時截短了）" };
+};
+
+// 等回答的時候可能切到別的頁面再回來（每次回來都是重新畫的一頁），所以這幾樣放在頁面之外：
+let live = null;         // 正在等回答的那一題：{ id, question, text, steps, round, started, abort }
+let failed = null;       // 上一題失敗了、還沒讓使用者看到：{ id, question, message }
+let refresh = null;      // 最近畫出來的那一頁的重畫函數；有進度就叫它（頁面已經不在就什麼都不做）
+
+// ---------- 畫一條消息 ----------
 function sourcesHtml(sources) {
-  const links = (sources ?? []).filter((s) => /^https?:\/\//.test(s.url));
+  const links = (sources ?? []).filter((s) => /^https?:\/\//.test(s.url));     // 只認 http(s) 的鏈接
   return links.length ? `<div class="sources">來源：${links.map((s) =>
     `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title || s.url)}</a>`).join("")}</div>` : "";
 }
+const stepLine = (s) => `${esc(s.tool)}(${esc(JSON.stringify(s.args))})`;
+// 等回答時列的進度：工具名加幾個參數，不寫成 JSON
+const stepBrief = (s) => `<b>${esc(s.tool)}</b> ${esc(Object.entries(s.args ?? {}).map(([k, v]) =>
+  `${k}=${typeof v === "object" ? JSON.stringify(v) : v}`).join("　"))}`;
+// 連着查同一個工具的合在一起寫：get_arrivals ×2
+const stepChain = (steps) => steps.reduce((out, s) => {
+  if (out.at(-1)?.tool === s.tool) out.at(-1).n += 1; else out.push({ tool: s.tool, n: 1 });
+  return out;
+}, []).map((g) => esc(g.tool) + (g.n > 1 ? ` ×${g.n}` : "")).join(" → ");
+const shown = (result) => typeof result === "string" ? result : JSON.stringify(result, null, 1);
+
+const EFFORT = { low: "低", medium: "中", high: "高", xhigh: "很高", max: "最高" };
 
 function turnHtml(t) {
-  if (t.role === "user") return `<div class="bubble q">${esc(t.content)}</div>`;
+  if (t.role === "user") return `<div class="msg-u">${esc(t.content)}</div>`;
   const steps = t.steps ?? [];
-  return `<div class="bubble">${t.guard_passed === false
-      ? `<div class="msg bad" style="white-space:normal">數字核對未通過：回答裡的這些數字在查到的數據中找不到，請勿採信：${t.unknown_numbers.map(esc).join("、")}</div>` : ""}${t.out_of_steps
-      ? '<div class="msg warn" style="white-space:normal">查詢次數用完了，下面只根據已經查到的內容回答，可能不完整。</div>' : ""}${esc(t.content)}${sourcesHtml(t.sources)}
-    <details><summary>${steps.length ? `依據：查了 ${steps.length} 次數據（${steps.map((s) => esc(s.tool)).join(" → ")}）` : "依據：這個回答沒有查任何數據"}
-      ${t.model ? ` · ${esc(t.provider)} / ${esc(t.model)}` : ""}${t.effort ? ` · 思考強度 ${esc(t.effort)}` : ""}${t.web ? " · 聯網" : ""}${t.protocol ? ` · ${t.protocol === "native" ? "原生工具調用" : "通用協議"}` : ""}</summary>
-      ${steps.map((s, i) => `<div class="mono" style="margin-top:8px">${i + 1}. ${esc(s.tool)}(${esc(JSON.stringify(s.args))})</div>
-        <pre>${esc(JSON.stringify(s.result, null, 1))}</pre>`).join("")}</details></div>`;
+  const meta = [t.model ? esc(t.model) : "", t.effort ? `思考：${esc(EFFORT[t.effort] ?? t.effort)}` : "",
+                t.web ? "聯網" : "", t.protocol === "json" ? "通用協議" : ""].filter(Boolean);
+  return `<div class="msg-a">${t.guard_passed === false
+      ? `<div class="msg bad">數字核對未通過：回答裡的這些數字在查到的數據中找不到，請勿採信：${(t.unknown_numbers ?? []).map(esc).join("、")}</div>` : ""}${t.out_of_steps
+      ? '<div class="msg warn">查詢次數用完了，下面只根據已經查到的內容回答，可能不完整。</div>' : ""}
+    <div class="md">${markdown(t.content)}</div>${sourcesHtml(t.sources)}
+    <details class="steps"><summary>${steps.length ? `依據：查了 ${steps.length} 次數據（${stepChain(steps)}）` : "依據：這個回答沒有查任何數據"}</summary>
+      ${steps.map((s, i) => `<div class="mono step">${i + 1}. ${stepLine(s)}</div><pre>${esc(shown(s.result))}</pre>`).join("")}</details>
+    <div class="acts"><button class="link" data-copy>複製</button>${meta.length ? `<span class="meta">${meta.join(" · ")}</span>` : ""}</div></div>`;
+}
+
+function liveHtml() {
+  const seconds = Math.round((Date.now() - live.started) / 1000);
+  return `<div class="msg-a live"><div class="progress"><span class="pulse"></span>${live.steps.length ? `已查 ${live.steps.length} 次數據` : "思考中"} · ${seconds} 秒</div>
+    ${live.steps.length ? `<ol class="live-steps">${live.steps.map((s) => `<li>${stepBrief(s)}</li>`).join("")}</ol>` : ""}
+    ${live.text ? `<div class="md">${markdown(live.text)}</div>` : ""}</div>`;
 }
 
 export async function render(main) {
-  const llm = await api("/llm");
-  main.innerHTML = `<div class="chat"><h2>問答</h2>
-    <p class="sub">用自然語言提問。回答時，大模型只能調用系統的查詢工具取數，「如果…會怎樣」也是交給系統去算；回答裡的每個數字都會和查到的數據核對，展開「依據」可以看到每一步查了什麼。問答只能查詢和試算，不會修改任何數據。</p>
-    ${llm.configured ? `<p class="ink2"><span class="tag ok">${esc(llm.provider)} / ${esc(llm.model)}</span>${llm.web ? ' <span class="tag">聯網搜索開</span>' : ""}</p>`
-      : `<div class="msg warn">大模型未配置，問答暫時不能用。${esc(llm.message)}。配置方法見 README 的「大模型」一節。</div>`}
-    <div id="log"></div>
-    <p class="muted" data-readonly-only>只讀帳號不能使用問答（需要研究員權限）。</p>
-    <div class="chips" id="chips" data-write>${EXAMPLES.map((q) => `<button>${esc(q)}</button>`).join("")}</div>
-    <div class="row" data-write><textarea id="q" rows="2" placeholder="輸入問題，Enter 送出，Shift+Enter 換行" style="flex:1" ${llm.configured ? "" : "disabled"}></textarea>
-      ${llm.configured && llm.supports_effort ? `<select id="effort" title="思考強度" aria-label="思考強度">
+  const [llm] = await Promise.all([api("/llm"), loadMarkdown()]);
+  const old = sessionStorage.getItem("chat-turns");           // 升級前存在分頁裡的對話：搬進對話列表
+  if (old) {
+    try {
+      const turns = JSON.parse(old);
+      if (turns?.length) { const id = crypto.randomUUID(); saveTurns(id, turns); sessionStorage.setItem(CURRENT, id); }
+    } catch { /* 壞的就不要了 */ }
+    sessionStorage.removeItem("chat-turns");
+  }
+  const effortOptions = llm.configured && llm.supports_effort ? `<select id="effort" title="思考強度" aria-label="思考強度">
         ${llm.effort ? "" : '<option value="">思考：預設</option>'}
-        ${llm.efforts.map((e) => `<option value="${e.code === llm.effort ? "" : e.code}" ${e.code === llm.effort ? "selected" : ""}>思考：${esc(e.name)}</option>`).join("")}</select>` : ""}
-      <button class="btn primary" id="send" ${llm.configured ? "" : "disabled"}>送出</button>
-      <button class="btn" id="clear">清空對話</button></div><div id="msg"></div></div>`;
+        ${llm.efforts.map((e) => `<option value="${e.code === llm.effort ? "" : e.code}" ${e.code === llm.effort ? "selected" : ""}>思考：${esc(e.name)}</option>`).join("")}</select>` : "";
+  main.innerHTML = `<div class="chatx">
+    <aside class="chatx-side" id="side">
+      <button class="btn" id="new">＋ 新對話</button>
+      <div class="chatx-list" id="list"></div>
+    </aside>
+    <section class="chatx-main">
+      <div class="chatx-head"><button class="btn icon" id="side-toggle" title="對話列表" aria-label="對話列表">☰</button>
+        ${llm.configured ? `<span class="tag ok">${esc(llm.provider)} / ${esc(llm.model)}</span>${llm.web ? ' <span class="tag">聯網搜索開</span>' : ""}`
+          : `<div class="msg warn">大模型未配置，問答暫時不能用。${esc(llm.message)}。配置方法見 README 的「大模型」一節。</div>`}
+      </div>
+      <div class="chatx-scroll" id="scroll"><div class="chatx-col">
+        <div class="chatx-empty" id="empty"><h2>問答</h2>
+          <p class="sub">數字都來自平台的數據，每個回答可以展開「依據」核對。</p>
+          <div class="chips" id="chips" data-write>${EXAMPLES.map((q) => `<button>${esc(q)}</button>`).join("")}</div></div>
+        <div id="log"></div>
+      </div></div>
+      <div class="chatx-foot"><div class="chatx-col">
+        <p class="muted" data-readonly-only>只讀帳號不能使用問答（需要研究員權限）。</p>
+        <div class="composer" data-write><textarea id="q" rows="1" placeholder="輸入問題，Enter 送出，Shift+Enter 換行" ${llm.configured ? "" : "disabled"}></textarea>
+          <div class="bar">${effortOptions}<span class="grow"></span>
+            <button class="btn" id="stop" hidden>停止</button>
+            <button class="btn primary" id="send" ${llm.configured ? "" : "disabled"}>送出</button></div></div>
+        <div id="msg"></div>
+      </div></div>
+    </section></div>`;
   const $ = (id) => main.querySelector("#" + id);
+  const root = main.querySelector(".chatx");
   if ($("effort")) {
     const saved = localStorage.getItem(EFFORT_KEY) ?? "";
     if ([...$("effort").options].some((o) => o.value === saved)) $("effort").value = saved;
     $("effort").addEventListener("change", () => localStorage.setItem(EFFORT_KEY, $("effort").value));
   }
-  const draw = () => {
-    if (!main.isConnected) return;                  // 已經切到別的頁面：不動畫面，內容都在 sessionStorage 裡，回來會重畫
-    const turns = load();
-    $("log").innerHTML = turns.map(turnHtml).join("");
-    $("chips").hidden = turns.length > 0;
-    $("send").disabled = busy || !llm.configured;
-    $("clear").disabled = busy;                     // 等回答時不能清空：回答回來會接在被清掉的對話後面
-    if (busy) $("msg").innerHTML = `<div class="msg" data-busy>查詢中… 需要查幾次數據，${llm.supports_effort ? "思考強度高時可能要幾分鐘。" : "可能要十幾秒。"}</div>`;
-    else if (failed) {
-      if (!$("q").value) $("q").value = failed.question;
-      $("msg").innerHTML = errorBox(new Error(failed.message));
-      failed = null;
-    } else if ($("msg").querySelector("[data-busy]")) $("msg").innerHTML = "";
-    $("log").lastElementChild?.scrollIntoView({ block: "nearest" });
+  // 佔滿標題欄以下的整個窗口：對話在中間滾，輸入框固定在底下
+  const fit = () => { if (main.isConnected) root.style.height = `${Math.max(360, window.innerHeight - root.getBoundingClientRect().top - 14)}px`; };
+  fit();
+  window.addEventListener("resize", fit);
+  const grow = () => { const q = $("q"); q.style.height = "auto"; q.style.height = `${Math.min(q.scrollHeight, 200)}px`; };
+
+  const drawList = () => {
+    const all = read(), on = currentId();
+    $("list").innerHTML = all.map((c) => `<div class="conv ${c.id === on ? "on" : ""}" data-id="${esc(c.id)}">
+        <button class="open" title="${esc(c.title)}">${esc(c.title)}</button>
+        <button class="del" title="刪除這個對話" aria-label="刪除這個對話">×</button></div>`).join("")
+      || '<p class="muted">還沒有對話。</p>';
   };
-  refresh = draw;
+  const draw = () => {
+    if (!main.isConnected) { window.removeEventListener("resize", fit); return; }   // 已經切到別的頁面：不動畫面
+    const id = currentId(), busy = live !== null;
+    const turns = find(id)?.turns ?? [];
+    const here = busy && live.id === id;                       // 正在等的那一題是不是屬於正在看的這個對話
+    $("log").innerHTML = turns.map(turnHtml).join("") + (here ? liveHtml() : "");
+    $("empty").hidden = turns.length > 0 || here;
+    $("send").hidden = busy;
+    $("stop").hidden = !busy;
+    $("send").disabled = !llm.configured;
+    if (failed && failed.id === id) {
+      if (!$("q").value) { $("q").value = failed.question; grow(); }
+      $("msg").innerHTML = failed.message ? errorBox(new Error(failed.message)) : "";
+      failed = null;
+    } else if (busy) $("msg").innerHTML = "";
+    drawList();
+    $("scroll").scrollTop = $("scroll").scrollHeight;
+  };
+  // 回答正在往外出字的時候不整頁重畫：只換最後那一塊，一幀最多一次
+  let queued = false;
+  const drawLive = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => {
+      queued = false;
+      if (!main.isConnected || !live || live.id !== currentId()) return;
+      const box = $("log").querySelector(".msg-a.live"), near = $("scroll").scrollHeight - $("scroll").scrollTop - $("scroll").clientHeight < 80;
+      if (!box) { draw(); return; }
+      box.outerHTML = liveHtml();
+      if (near) $("scroll").scrollTop = $("scroll").scrollHeight;       // 使用者往上翻着看的時候不把他拉回底下
+    });
+  };
+  refresh = (kind) => (kind === "live" ? drawLive() : draw());
+  const timer = setInterval(() => { if (!main.isConnected) clearInterval(timer); else if (live) drawLive(); }, 1000);
   draw();
 
   const ask = async () => {
     const question = $("q").value.trim();
-    if (!question || busy || !llm.configured) return;
-    // 沒等到回答的問題（等回答時刷新了頁面）不帶上：一問一答要交替，連着兩個問題接口會報錯
-    const before = load().filter((t, i, all) => t.role !== "user" || all[i + 1]?.role === "assistant");
-    // 先存再動畫面：問題和回答都以 sessionStorage 為準，中途切走也不會丟
-    save([...before, { role: "user", content: question }]);
-    busy = true;
+    if (!question || live || !llm.configured) return;
+    const id = currentId() ?? crypto.randomUUID();
+    sessionStorage.setItem(CURRENT, id);
+    // 沒等到回答的問題不帶上：一問一答要交替，連着兩個問題接口會報錯
+    const before = (find(id)?.turns ?? []).filter((t, i, all) => t.role !== "user" || all[i + 1]?.role === "assistant");
+    saveTurns(id, [...before, { role: "user", content: question }]);       // 先存再動畫面：中途切走也不會丟
+    const abort = new AbortController();
+    live = { id, question, text: "", steps: [], round: 0, started: Date.now(), abort };
     failed = null;
     $("q").value = "";
+    grow();
     draw();
     try {
-      const r = await api("/chat", { json: { question, effort: $("effort")?.value || null,
-        history: before.map((t) => ({ role: t.role, content: String(t.content ?? "").slice(0, 8000) })) } });   // 接口每輪最多收 8000 字
-      save([...load(), { role: "assistant", content: r.answer, steps: r.steps, guard_passed: r.guard_passed,
-                         unknown_numbers: r.unknown_numbers, provider: r.provider, model: r.model, protocol: r.protocol,
-                         effort: r.effort ?? null, web: r.web === true, sources: r.sources ?? [],
-                         out_of_steps: r.out_of_steps === true }]);
+      const r = await stream({ question, effort: $("effort")?.value || null,
+        history: before.map((t) => ({ role: t.role, content: String(t.content ?? "").slice(0, 8000) })) }, abort.signal);   // 接口每輪最多收 8000 字
+      saveTurns(id, [...(find(id)?.turns ?? []), {
+        role: "assistant", content: r.answer, steps: (r.steps ?? []).map(slim), guard_passed: r.guard_passed,
+        unknown_numbers: r.unknown_numbers, provider: r.provider, model: r.model, protocol: r.protocol,
+        effort: r.effort ?? null, web: r.web === true, sources: r.sources ?? [], out_of_steps: r.out_of_steps === true }]);
     } catch (e) {
-      const turns = load();
+      const turns = find(id)?.turns ?? [];
       if (turns.at(-1)?.role === "user" && turns.at(-1).content === question) turns.pop();     // 沒答成：問題退回輸入框
-      save(turns);
-      failed = { question, message: String(e.message ?? e) };
+      if (turns.length) saveTurns(id, turns); else write(read().filter((c) => c.id !== id));
+      failed = { id, question, message: e.name === "AbortError" ? "" : String(e.message ?? e) };   // 自己按的停止不算出錯
     }
-    busy = false;
+    live = null;
     refresh?.();
   };
   $("send").addEventListener("click", ask);
+  $("stop").addEventListener("click", () => live?.abort.abort());
+  $("q").addEventListener("input", grow);
   $("q").addEventListener("keydown", (ev) => {
     if (ev.isComposing || ev.keyCode === 229) return;       // 輸入法選字時的 Enter 是確認候選字，不是送出
     if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); ask(); }
   });
-  $("clear").addEventListener("click", () => { if (busy) return; save([]); draw(); });
-  main.querySelectorAll("#chips button").forEach((b) => b.addEventListener("click", () => { $("q").value = b.textContent; $("q").focus(); }));
+  $("new").addEventListener("click", () => { sessionStorage.removeItem(CURRENT); root.classList.remove("side-open"); draw(); $("q").focus(); });
+  $("side-toggle").addEventListener("click", () => root.classList.toggle("side-open"));
+  $("list").addEventListener("click", (ev) => {
+    const row = ev.target.closest(".conv");
+    if (!row) return;
+    if (ev.target.closest(".del")) {
+      if (live?.id === row.dataset.id) return;               // 正在等回答的對話不能刪：回答回來會接在被刪掉的對話後面
+      if (!confirm("刪除這個對話？")) return;
+      write(read().filter((c) => c.id !== row.dataset.id));
+      if (currentId() === row.dataset.id) sessionStorage.removeItem(CURRENT);
+    } else { sessionStorage.setItem(CURRENT, row.dataset.id); root.classList.remove("side-open"); }
+    draw();
+  });
+  $("log").addEventListener("click", async (ev) => {
+    const button = ev.target.closest("[data-copy]");
+    if (!button) return;
+    const index = [...$("log").querySelectorAll(".msg-a:not(.live)")].indexOf(button.closest(".msg-a"));
+    const answers = (find(currentId())?.turns ?? []).filter((t) => t.role === "assistant");
+    try { await navigator.clipboard.writeText(answers[index]?.content ?? ""); button.textContent = "已複製"; }
+    catch { button.textContent = "複製不了"; }
+    setTimeout(() => { button.textContent = "複製"; }, 1500);
+  });
+  main.querySelectorAll("#chips button").forEach((b) => b.addEventListener("click", () => { $("q").value = b.textContent; grow(); $("q").focus(); }));
+}
+
+// 發一個問題，邊收進度邊更新 live，最後回傳完整的結果。出錯拋 Error（訊息可以直接給使用者看）
+async function stream(payload, signal) {
+  const response = await fetch("/api/chat/stream", { method: "POST", headers: { "Content-Type": "application/json" },
+                                                     body: JSON.stringify(payload), signal });
+  if (response.status === 401) window.dispatchEvent(new Event("crudelab:login-required"));
+  if (!response.ok) {
+    const detail = (await response.json().catch(() => ({})))?.detail;
+    throw new Error(typeof detail === "string" ? detail : detail != null ? JSON.stringify(detail) : `服務器出錯（HTTP ${response.status}）`);
+  }
+  const reader = response.body.getReader(), decoder = new TextDecoder();
+  let buffer = "", result = null;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    for (let cut = buffer.indexOf("\n\n"); cut >= 0; cut = buffer.indexOf("\n\n")) {
+      const block = buffer.slice(0, cut);
+      buffer = buffer.slice(cut + 2);
+      for (const line of block.split("\n")) {
+        if (!line.startsWith("data: ")) continue;             // 冒號開頭的是保持連接用的註釋
+        const event = JSON.parse(line.slice(6));
+        if (event.type === "error") throw new Error(event.message);
+        if (event.type === "done") result = event.result;
+        else if (live) {
+          if (event.type === "round") { live.round = event.n; live.text = ""; }     // 新的一輪：上一輪沒定稿的文字不要了
+          else if (event.type === "text") live.text += event.text;
+          else if (event.type === "step") live.steps.push(event.step);
+          refresh?.("live");
+        }
+      }
+    }
+  }
+  if (!result) throw new Error("連接中斷了，沒有收到完整的回答。請再試一次");
+  return result;
 }

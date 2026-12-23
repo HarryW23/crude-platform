@@ -4,6 +4,7 @@
 CI 裡單獨一步運行。本機已有 Chromium 時可以用 CRUDELAB_CHROMIUM=瀏覽器路徑 指定，不用另外下載。
 頁面清單從 web/js/app.js 讀，新增頁面自動納入。
 """
+import json
 import os
 import re
 import socket
@@ -1138,6 +1139,133 @@ def test_every_submenu_has_a_landing_spot(servers, browser):
     assert not missing, missing
 
 
+def sse_body(result: dict, *events: dict) -> str:
+    """問答的推送接口返回的內容：幾條進度，最後一條是結果。"""
+    return "".join(f"data: {json.dumps(e, ensure_ascii=False)}\n\n"
+                   for e in [*events, {"type": "done", "result": result}])
+
+
+CHAT_ON = {"configured": True, "provider": "deepseek", "provider_name": "DeepSeek", "model": "deepseek-flash",
+           "message": "", "supports_effort": False, "effort": None, "efforts": [], "supports_web": False, "web": False}
+
+
+def reply(answer: str, **more) -> dict:
+    return {"answer": answer, "steps": [], "unknown_numbers": [], "guard_passed": True, "provider": "deepseek",
+            "model": "deepseek-flash", "protocol": "native", "effort": None, "web": False, "sources": [], **more}
+
+
+def test_chat_page_renders_answers_safely_and_keeps_conversations(servers, browser):
+    """問答頁：回答裡的 Markdown 排成版（表格、粗體、列表）；夾在裡面的腳本、圖片、事件屬性、不是 http(s) 的鏈接
+    都濾掉（模型的回答不是可信的內容）；查了什麼列在「依據」裡；數字核對沒過、次數用完都標出來。
+    對話存在瀏覽器裡：刷新還在，能開新對話、切回去、刪掉。"""
+    page = browser.new_page(viewport={"width": WIDTH, "height": 900})
+    errors, dialogs = [], []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("dialog", lambda d: (dialogs.append(d.message), d.accept()))
+    step = {"tool": "get_values", "args": {"code": "BRENT_M1", "last": 2}, "result": {"values": [["2026-12-22", 81.5]]}}
+    hostile = ("**結論**：Brent 81.5 美元/桶。\n\n| 指標 | 值 |\n|---|---:|\n| BRENT_M1 | 81.5 |\n\n"
+               "- 第一點\n- 第二點\n\n參考 [好鏈接](https://example.com/a) 和 [壞的](javascript:window.hacked=5)。\n\n"
+               "<script>window.hacked = 1</script><img src=x onerror=\"window.hacked = 2\">"
+               "<a href=\"javascript:window.hacked=3\">壞鏈接</a> <b onclick=\"window.hacked = 4\">粗</b>")
+    answers = [reply(hostile, steps=[step, step]),
+               reply("第二個對話的回答，12345。", guard_passed=False, unknown_numbers=["12345"], out_of_steps=True)]
+    sent = []
+
+    def answer(route):
+        sent.append(route.request.post_data_json)
+        result = answers[len(sent) - 1]
+        route.fulfill(content_type="text/event-stream", body=sse_body(
+            result, {"type": "round", "n": 1}, *({"type": "step", "step": s} for s in result["steps"]),
+            {"type": "round", "n": 2}, {"type": "text", "text": "正在寫…"}))
+    page.route("**/api/llm", lambda route: route.fulfill(json=CHAT_ON))
+    page.route("**/api/chat/stream", answer)
+    page.goto(f"{servers['front']}/#chat")
+    page.wait_for_selector("#q")
+    assert page.locator("#empty").is_visible() and page.locator("#chips button").count() == 5
+    page.locator("#chips button").first.click()                          # 點示例：填進輸入框，不直接發
+    assert page.input_value("#q").startswith("現在 Brent") and not sent
+    page.fill("#q", "Brent 多少？")
+    page.keyboard.press("Enter")
+    md = page.locator(".msg-a .md")
+    md.locator("table").wait_for()
+    assert md.locator("strong").first.inner_text() == "結論" and md.locator("li").count() == 2
+    assert md.locator("td[align=right]").inner_text() == "81.5"
+    assert page.evaluate("getComputedStyle(document.querySelector('.msg-a td[align=right]')).textAlign") == "right"
+    # 不該有的東西都濾掉了，也沒有執行
+    assert page.evaluate("window.hacked") is None
+    assert not md.locator("script, img, [onclick], [onerror]").count()
+    good = md.locator("a", has_text="好鏈接")
+    assert good.get_attribute("href") == "https://example.com/a" and good.get_attribute("target") == "_blank"
+    assert "noopener" in good.get_attribute("rel")
+    assert not md.locator("a[href^='javascript']").count()
+    # 依據：連着查同一個工具的合在一起寫；展開能看到每一步
+    summary = page.locator(".msg-a details.steps summary")
+    assert "查了 2 次數據（get_values ×2）" in summary.inner_text()
+    summary.click()
+    assert "BRENT_M1" in page.locator(".msg-a details.steps .step").first.inner_text()
+    assert page.locator(".msg-u").inner_text() == "Brent 多少？" and not page.locator("#empty").is_visible()
+    assert page.locator(".conv .open").all_inner_texts() == ["Brent 多少？"]
+    # 新對話：原來的留在列表裡；第二題的回答帶兩個提醒
+    page.click("#new")
+    assert page.locator("#empty").is_visible() and not page.locator(".msg-a").count()
+    page.fill("#q", "另一個問題")
+    page.click("#send")
+    page.locator(".msg-a .msg.bad", has_text="12345").wait_for()
+    assert "查詢次數用完了" in page.locator(".msg-a .msg.warn").inner_text()
+    assert sent[1]["history"] == [] and sent[1]["question"] == "另一個問題"           # 新對話不帶上一個對話的內容
+    assert page.locator(".conv .open").all_inner_texts() == ["另一個問題", "Brent 多少？"]
+    page.reload()                                                        # 存在瀏覽器裡：刷新還在，還停在剛才那個對話
+    page.wait_for_selector(".msg-a")
+    assert page.locator(".conv.on .open").inner_text() == "另一個問題"
+    page.locator(".conv .open", has_text="Brent 多少？").click()         # 切回第一個對話
+    page.locator(".msg-a .md table").wait_for()
+    page.fill("#q", "接着問")
+    answers.append(reply("好。"))
+    page.keyboard.press("Enter")
+    page.locator(".msg-a .md", has_text="好。").wait_for()
+    assert [t["role"] for t in sent[2]["history"]] == ["user", "assistant"]             # 同一個對話裡帶着前面的問答
+    page.locator(".conv", has_text="另一個問題").hover()
+    page.locator(".conv", has_text="另一個問題").locator(".del").click()
+    assert dialogs == ["刪除這個對話？"] and page.locator(".conv .open").all_inner_texts() == ["Brent 多少？"]
+    page.close()
+    assert not errors, errors
+
+
+def test_chat_page_shows_progress_and_can_be_stopped(servers, browser):
+    """等回答的時候：顯示在查什麼；按「停止」或出錯，問題退回輸入框，不留半截的對話。"""
+    page = browser.new_page(viewport={"width": WIDTH, "height": 900})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    held = []
+    page.route("**/api/llm", lambda route: route.fulfill(json=CHAT_ON))
+    page.route("**/api/chat/stream", lambda route: held.append(route))   # 不回應：一直在等
+    page.goto(f"{servers['front']}/#chat")
+    page.wait_for_selector("#q")
+    page.fill("#q", "等很久的問題")
+    page.keyboard.press("Enter")
+    page.locator(".msg-a.live .progress", has_text="思考中").wait_for()
+    assert page.locator("#stop").is_visible() and not page.locator("#send").is_visible()
+    page.locator('nav button[data-page="overview"]').click()             # 等的時候切走再回來：還在等
+    page.wait_for_function("document.querySelector('.page')?.dataset.page === 'overview'")
+    page.locator('nav button[data-page="chat"]').click()
+    page.locator(".msg-a.live").wait_for()
+    page.click("#stop")
+    page.wait_for_selector("#send:not([hidden])")
+    assert page.input_value("#q") == "等很久的問題" and not page.locator(".msg-u, .msg-a").count()
+    assert not page.locator("#msg .msg").count() and not page.locator(".conv").count()    # 自己停的不算出錯
+    # 出錯：訊息顯示出來，問題退回輸入框
+    page.unroute("**/api/chat/stream")
+    page.route("**/api/chat/stream", lambda route: route.fulfill(
+        content_type="text/event-stream",
+        body='data: {"type": "round", "n": 1}\n\ndata: {"type": "error", "message": "對方回報錯誤 529"}\n\n'))
+    page.fill("#q", "會出錯的問題")
+    page.click("#send")
+    page.locator("#msg .msg.bad", has_text="529").wait_for()
+    assert page.input_value("#q") == "會出錯的問題" and not page.locator(".msg-a").count()
+    page.close()
+    assert not errors, errors
+
+
 def test_claude_effort_on_the_admin_and_chat_pages(servers, browser):
     """思考強度（只有 Claude 有）：後台選 Claude 時出現強度的選單、收起思考模式的開關；問答頁的輸入框旁邊可以逐題另選，
     選的那一檔隨問題發出去、記在瀏覽器裡，回答的「依據」那一行標出用的是哪一檔。別家不出現這個選單。"""
@@ -1163,13 +1291,14 @@ def test_claude_effort_on_the_admin_and_chat_pages(servers, browser):
 
     def answer(route):
         sent.append(route.request.post_data_json)
-        route.fulfill(json={"answer": "好", "steps": [], "unknown_numbers": [], "guard_passed": True,
-                            "provider": "anthropic", "model": "claude-opus-5-6", "protocol": "native",
-                            "effort": sent[-1]["effort"] or "high", "web": True, "sources": [
-                                {"url": "https://news.example.com/opec", "title": "OPEC+ 維持產量政策"},
-                                {"url": "javascript:alert(1)", "title": "壞鏈接"}]})
+        route.fulfill(content_type="text/event-stream", body=sse_body(
+            {"answer": "好", "steps": [], "unknown_numbers": [], "guard_passed": True,
+             "provider": "anthropic", "model": "claude-opus-5-6", "protocol": "native",
+             "effort": sent[-1]["effort"] or "high", "web": True, "sources": [
+                 {"url": "https://news.example.com/opec", "title": "OPEC+ 維持產量政策"},
+                 {"url": "javascript:alert(1)", "title": "壞鏈接"}]}))
     page.route("**/api/llm", lambda route: route.fulfill(json=state))
-    page.route("**/api/chat", answer)
+    page.route("**/api/chat/stream", answer)
     page.goto(f"{servers['front']}/#chat")
     page.wait_for_selector("#effort")
     # 由低到高排；後台設的那一檔（高）預先選中，它的值是空：照後台的來
@@ -1179,23 +1308,23 @@ def test_claude_effort_on_the_admin_and_chat_pages(servers, browser):
     assert page.locator("#effort option:checked").inner_text() == "思考：高"
     page.fill("#q", "第一題")
     page.keyboard.press("Enter")
-    page.locator(".bubble details summary", has_text="思考強度 high").wait_for()
+    page.locator(".msg-a .acts .meta", has_text="思考：高").wait_for()
     # 開着聯網搜索：頁面上標出來；回答引用的網頁列在下面，新分頁打開；不是 http(s) 的鏈接不列
     assert page.locator(".tag", has_text="聯網搜索開").count() == 1
-    assert "聯網" in page.locator(".bubble details summary").first.inner_text()
-    links = page.locator(".bubble .sources a")
+    assert "聯網" in page.locator(".msg-a .acts .meta").first.inner_text()
+    links = page.locator(".msg-a .sources a")
     assert links.all_inner_texts() == ["OPEC+ 維持產量政策"]
     assert links.first.get_attribute("href") == "https://news.example.com/opec"
     assert links.first.get_attribute("target") == "_blank" and "noopener" in links.first.get_attribute("rel")
     page.select_option("#effort", "max")
     page.fill("#q", "第二題")
     page.keyboard.press("Enter")
-    page.locator(".bubble details summary", has_text="思考強度 max").wait_for()
+    page.locator(".msg-a .acts .meta", has_text="思考：最高").wait_for()
     assert [(b["question"], b["effort"]) for b in sent] == [("第一題", None), ("第二題", "max")]
     page.reload()                                                        # 選的那一檔記在瀏覽器裡
     page.wait_for_selector("#effort")
     assert page.locator("#effort").input_value() == "max"
-    page.evaluate("sessionStorage.clear(); localStorage.removeItem('chat-effort')")
+    page.evaluate("sessionStorage.clear(); localStorage.clear()")
     state.update(provider="deepseek", provider_name="DeepSeek", model="deepseek-flash", supports_effort=False,
                  effort=None, supports_web=False, web=False)
     page.reload()

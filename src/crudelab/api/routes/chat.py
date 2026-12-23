@@ -1,14 +1,25 @@
 """對話式查詢。"""
 from __future__ import annotations
 
+import asyncio
+import json
+import logging
+import threading
+
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from ... import credentials, db
 from ...llm import LLMError, LLMNotConfigured, get_provider
 from ...llm import chat as chat_service
+from ...llm.base import LLMCancelled
 from ...models import AuditLog
 from ..deps import DB, AppState, get_actor, get_state
+
+logger = logging.getLogger(__name__)
+HEARTBEAT = 15.0        # 這麼多秒沒有進度就發一行註釋：模型想得久的時候，中間的代理不會以為連接斷了
 
 router = APIRouter(tags=["chat"])
 
@@ -42,8 +53,79 @@ def chat(body: ChatRequest, session: Session = DB, state: AppState = Depends(get
         raise HTTPException(409, str(exc)) from exc
     except LLMError as exc:
         raise HTTPException(502, str(exc)) from exc
-    session.add(AuditLog(actor=actor, action="chat", entity="llm",
-                         entity_id=f"{result['provider']}/{result['model']}"[:128],
-                         detail={"question": body.question[:300], "tools": [s["tool"] for s in result["steps"]],
-                                 "guard_passed": result["guard_passed"], "effort": result.get("effort")}))
+    session.add(_audit(actor, body.question, result))
     return result
+
+
+def _audit(actor: str, question: str, result: dict) -> AuditLog:
+    return AuditLog(actor=actor, action="chat", entity="llm", entity_id=f"{result['provider']}/{result['model']}"[:128],
+                    detail={"question": question[:300], "tools": [s["tool"] for s in result["steps"]],
+                            "guard_passed": result["guard_passed"], "effort": result.get("effort")})
+
+
+@router.post("/chat/stream")
+def chat_stream(body: ChatRequest, state: AppState = Depends(get_state), actor: str = Depends(get_actor)):
+    """和 POST /chat 一樣回答一個問題，但邊做邊推送進度（text/event-stream，每行 data: 後面是一個 JSON）：
+    round / text / step（見 llm/chat.py 開頭），最後一條是 {"type": "done", "result": …} 或
+    {"type": "error", "message": …}。
+    頁面關掉或按了停止（連接斷開）之後，這一題在下一次有進度時中止，不再往下查。"""
+    try:
+        provider = get_provider("chat", state.cfg.llm, effort=body.effort)
+    except LLMNotConfigured as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except LLMError as exc:
+        raise HTTPException(502, str(exc)) from exc
+    cfg, protocol, history = state.cfg, state.cfg.llm.chat_protocol, [t.model_dump() for t in body.history]
+
+    async def stream():
+        # 幹活的線程把進度交給這個協程往外推。寫成協程是為了連接一斷（頁面關掉、按了停止）這裡馬上知道：
+        # 請求被取消時 finally 立刻執行，不用等垃圾回收
+        loop = asyncio.get_running_loop()
+        events: asyncio.Queue = asyncio.Queue()
+        stopped = threading.Event()
+
+        def push(event: dict | None) -> None:
+            try:
+                loop.call_soon_threadsafe(events.put_nowait, event)
+            except RuntimeError:        # 服務正在關閉，事件循環已經沒了
+                pass
+
+        def progress(event: dict) -> None:
+            if stopped.is_set():
+                raise LLMCancelled()
+            push(event)
+
+        def work() -> None:
+            # 另開線程和數據庫會話：這個請求自己的會話在開始推送之前就交還了
+            try:
+                with db.session_scope() as session:
+                    result = chat_service.answer(provider, session, cfg, body.question, history, protocol=protocol,
+                                                 on_event=progress)
+                    session.add(_audit(actor, body.question, result))
+                push({"type": "done", "result": result})
+            except LLMCancelled:
+                pass
+            except LLMError as exc:
+                push({"type": "error", "message": str(exc)})
+            except Exception as exc:            # 不把內部的錯誤原文推給頁面
+                logger.exception("問答出錯")
+                push({"type": "error",
+                      "message": f"服務器出錯（{type(exc).__name__}）：{credentials.redact(exc)}"[:300]})
+            finally:
+                push(None)
+
+        threading.Thread(target=work, daemon=True, name="chat-stream").start()
+        try:
+            while True:
+                try:
+                    event = await asyncio.wait_for(events.get(), HEARTBEAT)
+                except TimeoutError:
+                    yield ": 還在進行\n\n"
+                    continue
+                if event is None:
+                    return
+                yield f"data: {json.dumps(event, ensure_ascii=False, default=str)}\n\n"
+        finally:
+            stopped.set()               # 頁面那邊斷開了（或已經推完）：告訴幹活的線程別再往下做
+    return StreamingResponse(stream(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
