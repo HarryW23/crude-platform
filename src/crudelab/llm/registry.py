@@ -17,6 +17,9 @@
 思考強度（effort）：只有 Claude 支持，五檔（EFFORTS）。後台選的是平時用的那一檔；問答頁可以逐題另選
 （get_provider 的 effort 參數）。不選就不發這個參數，用模型自己的預設（Opus 5.6 是 medium）。
 
+聯網搜索（web）：只有 Claude 支持，後台的開關，預設關。開了之後問答時模型可以自己決定要不要搜
+（Anthropic 的服務端工具，按次另外收費）；抽取事件、寫報告解讀不受影響，照舊只用平台的數據。
+
 所有調用都套上 limits.LimitedProvider：頻率、用量上限（config/llm.yaml）、自動暫停、用量記錄。
 """
 from __future__ import annotations
@@ -43,6 +46,7 @@ KEY_NAMES = {"deepseek": "DEEPSEEK_API_KEY", "openai": "OPENAI_API_KEY", "anthro
              "compatible": "CRUDELAB_LLM_API_KEY"}
 SUPPORTS_THINKING = {"deepseek"}
 SUPPORTS_EFFORT = {"anthropic"}
+SUPPORTS_WEB = {"anthropic"}
 EFFORTS = {"low": "低", "medium": "中", "high": "高", "xhigh": "很高", "max": "最高"}     # 代號是接口要的寫法
 CHOICE_KEY = "llm.choice"
 
@@ -55,6 +59,7 @@ class Choice:
     thinking: bool
     source: str          # 後台 / 環境變量 / config/llm.yaml：頁面上顯示「現在的設定來自哪裡」
     effort: str = ""     # 思考強度的代號；空：沒選
+    web: bool = False    # 問答時能不能聯網搜索
 
 
 def _stored() -> dict | None:
@@ -75,7 +80,8 @@ def current_choice(settings: LLMSettings) -> Choice:
     if stored and stored.get("provider"):
         return Choice(stored["provider"], (stored.get("model") or "").strip(), (stored.get("base_url") or "").strip()
                       or (settings.base_url or ""), bool(stored.get("thinking")), "後台",
-                      effort=_effort(stored["provider"], stored.get("effort")))
+                      effort=_effort(stored["provider"], stored.get("effort")),
+                      web=bool(stored.get("web")) and stored["provider"] in SUPPORTS_WEB)
     env_provider = os.environ.get("CRUDELAB_LLM_PROVIDER", "").strip().lower()
     if env_provider:
         return Choice(env_provider, os.environ.get("CRUDELAB_LLM_MODEL", "").strip(),
@@ -99,7 +105,7 @@ def check_effort(value: str | None) -> str:
 
 
 def save_choice(session, provider: str, model: str, thinking: bool, actor: str, base_url: str | None = None,
-                effort: str | None = None) -> dict:
+                effort: str | None = None, web: bool = False) -> dict:
     """後台或 crudelab llm use 保存選擇。不發起網絡請求，也不檢查型號是否存在（連通測試會檢查）。"""
     from ..models import AppSetting, AuditLog
     if provider not in PROVIDERS:
@@ -118,13 +124,13 @@ def save_choice(session, provider: str, model: str, thinking: bool, actor: str, 
         base_url = (row.value.get("base_url") or "").strip()      # 沒填新地址、供應商也沒換：沿用已存的，不清空
     value = {"provider": provider, "model": model if provider != "none" else "",
              "thinking": bool(thinking) and provider in SUPPORTS_THINKING, "base_url": base_url,
-             "effort": _effort(provider, effort)}
+             "effort": _effort(provider, effort), "web": bool(web) and provider in SUPPORTS_WEB}
     if row is None:
         session.add(AppSetting(key=CHOICE_KEY, value=value, updated_by=actor))
     else:
         row.value, row.updated_by = value, actor
     session.add(AuditLog(actor=actor, action="llm_choice", entity="llm", entity_id=f"{provider}/{model}"[:128],
-                         detail={"thinking": value["thinking"], "effort": value["effort"]}))
+                         detail={"thinking": value["thinking"], "effort": value["effort"], "web": value["web"]}))
     return value
 
 
@@ -166,7 +172,8 @@ def _raw_provider(settings: LLMSettings, require_model: bool = True, provider: s
     if name == "anthropic":
         # 流式接收：超時管的是「多久沒收到任何東西」。高強度思考時開頭可能靜默較久，至少給 10 分鐘（SDK 自己的預設）
         return AnthropicProvider(model, credentials.get("ANTHROPIC_API_KEY"), timeout=max(timeout, 600.0),
-                                 effort=_effort(name, effort or choice.effort) or None)
+                                 effort=_effort(name, effort or choice.effort) or None,
+                                 web=choice.web and name == choice.provider)
     base_url, key_env = _OPENAI_STYLE[name]
     base_url = base_url or choice.base_url
     if not base_url:
@@ -187,6 +194,7 @@ def status(settings: LLMSettings | None = None) -> dict:
             "base_url": choice.base_url or None,          # 頁面用它預填「接口地址」，再保存時才不會被清空
             "supports_thinking": choice.provider in SUPPORTS_THINKING, "key_name": KEY_NAMES.get(choice.provider),
             "supports_effort": choice.provider in SUPPORTS_EFFORT, "effort": choice.effort or None,
+            "supports_web": choice.provider in SUPPORTS_WEB, "web": choice.web,
             "efforts": [{"code": code, "name": name} for code, name in EFFORTS.items()],
             "key_set": bool(credentials.get(KEY_NAMES[choice.provider])) if choice.provider in KEY_NAMES else False}
     try:

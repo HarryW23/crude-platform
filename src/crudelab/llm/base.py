@@ -42,6 +42,10 @@ class ToolTurn:
     text: str
     calls: list[ToolCall] = field(default_factory=list)
     raw: Any = None
+    # 聯網搜索（開了才有，搜索在對方的服務器上跑，不用我們執行）：
+    paused: bool = False            # 對方把這一輪暫停了（搜索還沒跑完）：把 raw 原樣帶回、再問一次，它接着做
+    web: list[dict] = field(default_factory=list)       # 這一輪搜了什麼：[{"query": …, "result": {…}}]
+    sources: list[dict] = field(default_factory=list)   # 回答文字引用的網頁：[{"url", "title", "cited_text"}]
 
 
 # 原生工具調用的對話記錄用這個中立格式，各家自己轉成自己的消息格式：
@@ -58,6 +62,7 @@ class LLMProvider(ABC):
     model: str      # 實際調用的模型
     last_usage: tuple[int | None, int | None] = (None, None)    # 最近一次調用的（輸入, 輸出）token 數
     effort: str | None = None       # 思考強度（low / medium / high / xhigh / max）；None：不發，用模型自己的預設
+    web: bool = False               # 問答時能不能聯網搜索（後台的開關；只有支持的那幾家起作用）
     # 問答裡一個問題的額度（見 chat.py）：最多查幾次數據、單次結果給模型看多長。能力強、上下文大的模型可以給多一些
     chat_steps: int = 8
     chat_result_chars: int = 7000

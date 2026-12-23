@@ -232,15 +232,17 @@ def sse(reply: dict) -> bytes:
         "usage": {**{k: v for k, v in usage.items() if k != "iterations"}, "output_tokens": 1}}}]
     for i, block in enumerate(reply["content"]):
         if block["type"] == "text":
-            start, deltas = {"type": "text", "text": ""}, [{"type": "text_delta", "text": block["text"]}]
+            start = {"type": "text", "text": "", **({"citations": []} if block.get("citations") else {})}
+            deltas = [{"type": "citations_delta", "citation": c} for c in block.get("citations") or []]
+            deltas.append({"type": "text_delta", "text": block["text"]})
         elif block["type"] == "thinking":
             start = {"type": "thinking", "thinking": "", "signature": ""}
             deltas = [{"type": "signature_delta", "signature": block["signature"]}]
-        elif block["type"] == "tool_use":
+        elif block["type"] in ("tool_use", "server_tool_use"):
             start = {**block, "input": {}}
             text = json.dumps(block["input"])
             deltas = [{"type": "input_json_delta", "partial_json": part} for part in (text[:3], text[3:])]
-        else:                                           # fallback 塊：開始事件裡就是完整的一塊，沒有增量
+        else:                                           # fallback 塊、搜索結果：開始事件裡就是完整的一塊，沒有增量
             start, deltas = block, []
         events.append({"type": "content_block_start", "index": i, "content_block": start})
         events += [{"type": "content_block_delta", "index": i, "delta": d} for d in deltas]
@@ -273,6 +275,7 @@ def test_claude_wire_format_with_real_sdk(claude_server):
     # 沒選思考強度：兩個參數都不發，用模型自己的預設（不按型號猜它支持什麼）
     assert "thinking" not in first["body"] and "output_config" not in first["body"]
     assert "eager_input_streaming" not in first["body"]["tools"][0]
+    assert all("type" not in t for t in first["body"]["tools"])            # 聯網搜索預設不帶
 
     final = p.chat_tools("系統", [{"role": "user", "text": "問題"}, {"role": "assistant", "raw": turn.raw},
                                   {"role": "tool_results", "results": [("toolu_1", "{}", False),
@@ -425,3 +428,104 @@ def test_a_provider_with_a_bigger_budget_gets_more_lookups_in_the_same_rounds(lo
     # 單次結果給模型看的長度跟着額度走
     long = {"rows": ["數" * 50] * 300}
     assert len(chat._shown(long)) < 7100 < len(chat._shown(long, 20000)) < 20100
+
+
+# ------------------------------ 聯網搜索（後台的開關） ------------------------------
+
+SEARCH = {"type": "server_tool_use", "id": "srvtoolu_1", "name": "web_search", "input": {"query": "OPEC+ 會議 結果"}}
+FOUND = {"type": "web_search_tool_result", "tool_use_id": "srvtoolu_1", "content": [
+    {"type": "web_search_result", "url": "https://news.example.com/opec", "title": "OPEC+ 維持產量政策",
+     "page_age": "2026-12-20", "encrypted_content": "ENC-1"}]}
+CITE = {"type": "web_search_result_location", "url": "https://news.example.com/opec", "title": "OPEC+ 維持產量政策",
+        "encrypted_index": "IDX-1", "cited_text": "八國同意把每日 13.7 萬桶的增產推遲到 2027 年第二季"}
+
+
+def test_claude_web_search_request_and_reply(claude_server):
+    """開了聯網搜索：請求最後多帶一個服務端工具；回覆裡取出搜了什麼、搜到哪些網頁、回答引用了哪幾段；
+    帶回下一輪時加密的搜索結果和引用原樣不動；對方給了容器就每次都帶上它的 id。"""
+    claude_server["replies"] += [
+        {**message([SEARCH, FOUND, {"type": "tool_use", "id": "toolu_1", "name": "get_signals", "input": {}}],
+                   model="claude-opus-5-6"),
+         "container": {"id": "container_abc", "expires_at": "2026-12-23T12:00:00Z"}},
+        message([{"type": "text", "text": "推遲到 2027 年。", "citations": [CITE]}], stop="end_turn",
+                model="claude-opus-5-6")]
+    p = claude(claude_server["url"], "claude-opus-5-6")
+    p.web = True
+    turn = p.chat_tools("系統", [{"role": "user", "text": "問題"}], chat.tool_specs())
+    sent = claude_server["requests"][0]["body"]
+    assert sent["tools"][-1] == {"type": "web_search_20260318", "name": "web_search", "max_uses": 6}
+    assert sent["tools"][0]["name"] == list(chat.TOOLS)[0] and "container" not in sent     # 平台的工具照舊在前面
+    assert [c.name for c in turn.calls] == ["get_signals"]                    # 搜索是對方執行的，不算我們要跑的調用
+    assert turn.web == [{"query": "OPEC+ 會議 結果", "result": {"pages": [
+        {"title": "OPEC+ 維持產量政策", "url": "https://news.example.com/opec", "page_age": "2026-12-20"}]}}]
+    final = p.chat_tools("系統", [{"role": "user", "text": "問題"}, {"role": "assistant", "raw": turn.raw},
+                                  {"role": "tool_results", "results": [("toolu_1", "{}", False)]}], chat.tool_specs())
+    again = claude_server["requests"][1]["body"]
+    assert again["container"] == "container_abc"
+    echoed = again["messages"][1]["content"]
+    assert echoed[0] == SEARCH and echoed[1]["content"][0]["encrypted_content"] == "ENC-1"
+    assert again["messages"][2]["content"] == [
+        {"type": "tool_result", "tool_use_id": "toolu_1", "content": "{}", "is_error": False}]     # 只回工具結果
+    assert final.text == "推遲到 2027 年。" and not final.web
+    assert final.sources == [{"url": CITE["url"], "title": CITE["title"], "cited_text": CITE["cited_text"]}]
+
+
+def test_claude_paused_turn_and_late_or_failed_search(claude_server):
+    """對方把一輪暫停（搜索還沒跑完）：不是錯誤，原樣帶回再問一次。搜索的結果可能在下一輪的開頭才到：
+    關鍵詞要對得上。搜索出錯時結果是一個帶 error_code 的對象，不是列表。沒開聯網卻被暫停才是錯誤。"""
+    failed = {"type": "web_search_tool_result", "tool_use_id": "srvtoolu_1",
+              "content": {"type": "web_search_tool_result_error", "error_code": "max_uses_exceeded"}}
+    claude_server["replies"] += [
+        message([SEARCH], stop="pause_turn", model="claude-opus-5-6"),
+        message([failed, {"type": "text", "text": "搜不到。"}], stop="end_turn", model="claude-opus-5-6"),
+        message([SEARCH], stop="pause_turn", model="claude-opus-5-6")]
+    p = claude(claude_server["url"], "claude-opus-5-6")
+    p.web = True
+    paused = p.chat_tools("s", [{"role": "user", "text": "q"}], chat.tool_specs())
+    assert paused.paused and not paused.calls and not paused.web
+    done = p.chat_tools("s", [{"role": "user", "text": "q"}, {"role": "assistant", "raw": paused.raw}],
+                        chat.tool_specs())
+    assert claude_server["requests"][1]["body"]["messages"][1] == {"role": "assistant", "content": [SEARCH]}
+    assert done.text == "搜不到。" and done.web == [
+        {"query": "OPEC+ 會議 結果", "result": {"error": "搜索沒有成功（max_uses_exceeded）"}}]
+    with pytest.raises(LLMError, match="暫停"):
+        claude(claude_server["url"], "claude-opus-5-6").chat_tools("s", [{"role": "user", "text": "q"}], [])
+
+
+def test_chat_loop_with_web_search(loaded, cfg):
+    """問答循環：聯網搜索記進「依據」但不佔平台工具的次數；被暫停的一輪原樣帶回接着問；回答引用的網頁列為來源
+    （同一頁只列一次）；網上的數字要出現在引用的原文裡才算數。"""
+    class Online(NativeScript):
+        web = True
+
+    searched = [{"query": "OPEC+ 會議",
+                 "result": {"pages": [{"title": "t", "url": "https://a.example/x", "page_age": None}]}}]
+    cited = [{"url": "https://a.example/x", "title": "甲", "cited_text": "推遲到 2027 年第二季，每日 13.7 萬桶"},
+             {"url": "https://a.example/x", "title": "甲", "cited_text": "另一段"},
+             {"url": "javascript:alert(1)", "title": "壞鏈接", "cited_text": ""}]
+    provider = Online(ToolTurn(text="", raw={"paused": 1}, paused=True),
+                      ToolTurn(text="", calls=[ToolCall("c1", "get_signals", {})], raw={"r": 1}, web=searched),
+                      ToolTurn(text="OPEC+ 把每日 13.7 萬桶的增產推遲到 2027 年，另有 55.5 萬桶沒有出處。",
+                               sources=cited))
+    result = chat.answer(provider, loaded, cfg, "OPEC+ 最近決定了什麼？", protocol="native")
+    assert [(s["tool"], bool(s.get("web"))) for s in result["steps"]] == [("web_search", True), ("get_signals", False)]
+    assert provider.seen[1]["messages"][-1] == {"role": "assistant", "raw": {"paused": 1}}     # 暫停的一輪原樣帶回
+    assert "web_search" in provider.seen[0]["system"] and "以平台為準" in provider.seen[0]["system"]
+    assert result["web"] is True and result["sources"] == [{"url": "https://a.example/x", "title": "甲"}]
+    assert result["unknown_numbers"] == ["55.5"] and not result["guard_passed"]        # 引用裡有的算數，沒有的照樣列出
+    offline = NativeScript(ToolTurn(text="沒有查。"))
+    plain = chat.answer(offline, loaded, cfg, "問題", protocol="native")
+    assert plain["web"] is False and plain["sources"] == [] and "web_search" not in offline.seen[0]["system"]
+
+
+def test_fallback_echo_keeps_paired_searches():
+    """中途換過後備模型：之前成對的搜索（調用 + 結果）可以留，只有調用、結果還沒回來的不留。"""
+    from types import SimpleNamespace as B
+
+    from crudelab.llm.providers import _echo
+    content = [B(type="server_tool_use", id="s1", name="web_search"),
+               B(type="web_search_tool_result", tool_use_id="s1"),
+               B(type="server_tool_use", id="s2", name="web_search"), B(type="thinking"), B(type="text"),
+               B(type="fallback"), B(type="thinking"), B(type="tool_use", id="t1")]
+    assert [getattr(b, "id", b.type) for b in _echo(content)] == ["s1", "web_search_tool_result", "text", "fallback",
+                                                                 "thinking", "t1"]

@@ -126,7 +126,7 @@ class LimitedProvider(LLMProvider):
         self.inner, self.limits = inner, limits
         self.purpose = purpose if purpose in PURPOSES else "other"
         self.name, self.model = inner.name, inner.model
-        self.effort = inner.effort
+        self.effort, self.web = inner.effort, inner.web
         self.chat_steps, self.chat_result_chars = inner.chat_steps, inner.chat_result_chars
 
     def complete(self, system: str, user: str, *, json: bool = False, max_tokens: int = 4000) -> str:

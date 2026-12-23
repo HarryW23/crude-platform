@@ -541,6 +541,12 @@ def _limit(steps: int) -> str:
     return f"最多 {steps} 次" + (f"，分在最多 {MAX_ROUNDS} 輪裡，同一輪可以同時查幾個" if steps > MAX_STEPS else "")
 
 
+_WEB_RULE = """
+- 可以聯網搜索（web_search）。只用來查平台沒有的東西：新聞、政策、事件的來龍去脈、平台沒有收錄的背景。
+  平台有的數據（價格、價差、庫存、供需、到港、信號、指標）一律用平台的工具查，以平台為準，不要拿網上的數字代替。
+  用到網上的內容時說明出處和日期；網上的數字只引用搜索結果裡寫明的，不要自己推算，也不要和平台的數字混在一起算。"""
+
+
 def _system_prompt(steps: int = MAX_STEPS) -> str:
     """通用協議（json）的系統提示：工具清單和輸出格式都寫在這裡。"""
     return f"""你是一個原油研究平台的查詢助手。使用者用自然語言提問，你通過調用工具取得數據，然後回答。今天是 {date.today()}。
@@ -555,11 +561,11 @@ def _system_prompt(steps: int = MAX_STEPS) -> str:
 {chr(10).join("- " + doc for _, doc in TOOLS.values())}"""
 
 
-def _native_system_prompt(steps: int = MAX_STEPS) -> str:
-    """原生工具調用的系統提示：工具和參數由接口另外傳，這裡只寫規則。"""
+def _native_system_prompt(steps: int = MAX_STEPS, web: bool = False) -> str:
+    """原生工具調用的系統提示：工具和參數由接口另外傳，這裡只寫規則。web：這一家開了聯網搜索。"""
     return f"""你是一個原油研究平台的查詢助手。使用者用自然語言提問，你通過調用提供的工具取得數據，然後回答。今天是 {date.today()}。
 
-{_RULES.format(limit=_limit(steps))}
+{_RULES.format(limit=_limit(steps))}{_WEB_RULE if web else ""}
 
 需要數據就調用工具（可以一次調幾個）；數據夠了就直接用文字回答，不要再調工具。"""
 
@@ -607,7 +613,8 @@ def protocol_for(provider: LLMProvider, setting: str = "auto") -> str:
 NATIVE_BY_DEFAULT = {"deepseek", "openai", "anthropic"}     # 其他兼容接口未必支持，auto 時用通用協議
 
 
-def _out_of_steps(provider: LLMProvider, protocol: str, question: str, history_text: str, steps: list[dict]) -> dict:
+def _out_of_steps(provider: LLMProvider, protocol: str, question: str, history_text: str, steps: list[dict],
+                  cited: list[dict] | None = None) -> dict:
     """查滿了次數還沒有回答：不再給工具，讓它只用已經查到的東西作答（答不了的部分說明缺什麼），而不是直接報錯。
     原來查滿就報「請把問題問得更具體一些」，前面查到的全部白費，使用者也不知道卡在哪。
     兩種協議都走一次普通的文字回覆（不帶工具）：各家接口對「帶着工具調用的歷史卻不許再調工具」的要求不一樣，這樣最穩。"""
@@ -625,21 +632,32 @@ def _out_of_steps(provider: LLMProvider, protocol: str, question: str, history_t
     text = provider.complete(system, f"{history_text}使用者：{question}\n\n已經查到的：\n{asked}", max_tokens=2000).strip()
     if not text:
         raise LLMError(f"查了 {max_steps} 步仍沒有得出回答，已停止。請把問題問得更具體一些")
-    return {**_finish(provider, protocol, question, history_text, text, steps), "out_of_steps": True}
+    return {**_finish(provider, protocol, question, history_text, text, steps, cited), "out_of_steps": True}
 
 
 def _finish(provider: LLMProvider, protocol: str, question: str, history_text: str, text: str,
-            steps: list[dict]) -> dict:
+            steps: list[dict], cited: list[dict] | None = None) -> dict:
+    """cited：回答引用的網頁（聯網搜索時才有）。數字核對時，引用的那幾段原文也算「查到的」：
+    網上的數字要出現在它引用的原文裡才算數，沒有引用就寫出來的照樣列為對不上。"""
+    cited = cited or []
     reference = question + history_text + json.dumps([s["result"] for s in steps], ensure_ascii=False, default=str)
+    reference += json.dumps([c.get("cited_text") for c in cited], ensure_ascii=False)
     unknown = unknown_numbers(text, reference)
+    sources: list[dict] = []
+    for c in cited:                             # 同一個網頁引用了幾段的只列一次；只列 http(s) 的鏈接
+        url = str(c.get("url") or "")
+        if url.startswith(("https://", "http://")) and all(s["url"] != url for s in sources):
+            sources.append({"url": url, "title": str(c.get("title") or url)})
     return {"answer": text, "steps": steps, "unknown_numbers": unknown, "guard_passed": not unknown,
             "provider": provider.name, "model": provider.model, "protocol": protocol,
-            "effort": getattr(provider, "effort", None)}
+            "effort": getattr(provider, "effort", None), "web": bool(getattr(provider, "web", False)),
+            "sources": sources}
 
 
 def answer(provider: LLMProvider, session: Session, cfg: Config, question: str,
            history: list[dict] | None = None, protocol: str = "auto") -> dict:
-    """回答一個問題。回傳 {answer, steps, unknown_numbers, guard_passed, provider, model, protocol, effort}。
+    """回答一個問題。回傳 {answer, steps, unknown_numbers, guard_passed, provider, model, protocol, effort,
+    web, sources}。web：這一家開着聯網搜索；sources：回答引用的網頁 [{url, title}]（沒聯網就是空的）。
 
     steps 是完整的取數過程：每一步調了什麼工具、參數是什麼、結果是什麼。protocol 見文件開頭。
     """
@@ -668,18 +686,29 @@ def answer(provider: LLMProvider, session: Session, cfg: Config, question: str,
 def _answer_native(provider: LLMProvider, ctx: _Ctx, question: str, turns: list[dict], history_text: str) -> dict:
     messages = [{"role": t["role"], "text": str(t["content"])} for t in turns] + [{"role": "user", "text": question}]
     max_steps, chars = _budget(provider)
-    specs, system = tool_specs(), _native_system_prompt(max_steps)       # 一題裡不變：有的接口要求前面的內容不能改
+    # 系統提示和工具一題裡不變：有的接口要求前面的內容不能改
+    specs, system = tool_specs(), _native_system_prompt(max_steps, bool(getattr(provider, "web", False)))
     steps: list[dict] = []
+    cited: list[dict] = []
+
+    def used() -> int:                              # 平台工具查了幾次；聯網搜索是對方執行的，另有它自己的次數上限
+        return sum(1 for s in steps if not s.get("web"))
     # 輪數要有上限：參數解析失敗的調用不算一步，模型一直發壞參數的話，只看步數永遠停不下來
     for _ in range(MAX_ROUNDS):
         turn = provider.chat_tools(system, messages, specs, max_tokens=2000)
+        steps += [{"tool": "web_search", "args": {"query": w["query"]}, "result": w["result"], "web": True}
+                  for w in turn.web]
+        cited += turn.sources
+        if turn.paused:                             # 對方把這一輪暫停了（搜索還沒跑完）：原樣帶回，再問一次它接着做
+            messages.append({"role": "assistant", "raw": turn.raw})
+            continue
         if not turn.calls:
-            return _finish(provider, "native", question, history_text, turn.text.strip(), steps)
-        if len(steps) >= max_steps:
+            return _finish(provider, "native", question, history_text, turn.text.strip(), steps, cited)
+        if used() >= max_steps:
             break
         results = []
         for call in turn.calls:
-            if len(steps) >= max_steps:             # 這一輪調得太多：多出的不執行，告訴模型
+            if used() >= max_steps:                 # 這一輪調得太多：多出的不執行，告訴模型
                 result = {"error": f"已達到 {max_steps} 次查詢的上限，這次沒有執行。請用已有的數據回答"}
             elif call.args is None:
                 result = {"error": f"{call.error}，請重新調用"}
@@ -688,7 +717,7 @@ def _answer_native(provider: LLMProvider, ctx: _Ctx, question: str, turns: list[
                 steps.append({"tool": call.name, "args": call.args, "result": result})
             results.append((call.id, _shown(result, chars), "error" in result))
         messages += [{"role": "assistant", "raw": turn.raw}, {"role": "tool_results", "results": results}]
-    return _out_of_steps(provider, "native", question, history_text, steps)
+    return _out_of_steps(provider, "native", question, history_text, steps, cited)
 
 
 def _answer_json(provider: LLMProvider, ctx: _Ctx, question: str, history_text: str) -> dict:

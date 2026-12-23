@@ -1149,20 +1149,25 @@ def test_claude_effort_on_the_admin_and_chat_pages(servers, browser):
     page.select_option("#c-provider", "anthropic")
     assert page.locator("#c-effort-wrap").is_visible() and not page.locator("#c-think-wrap").is_visible()
     assert page.locator("#c-effort option").all_text_contents() == ["預設", "低", "中", "高", "很高", "最高"]
+    assert page.locator("#c-web-wrap").is_visible() and not page.locator("#c-web").is_checked()    # 聯網搜索：預設關
     page.select_option("#c-provider", "deepseek")
     assert not page.locator("#c-effort-wrap").is_visible() and page.locator("#c-think-wrap").is_visible()
+    assert not page.locator("#c-web-wrap").is_visible()
 
     efforts = [{"code": c, "name": n} for c, n in (("low", "低"), ("medium", "中"), ("high", "高"), ("xhigh", "很高"),
                                                    ("max", "最高"))]
     state = {"configured": True, "provider": "anthropic", "provider_name": "Claude", "model": "claude-opus-5-6",
-             "message": "", "supports_effort": True, "effort": "high", "efforts": efforts}
+             "message": "", "supports_effort": True, "effort": "high", "efforts": efforts, "supports_web": True,
+             "web": True}
     sent = []
 
     def answer(route):
         sent.append(route.request.post_data_json)
         route.fulfill(json={"answer": "好", "steps": [], "unknown_numbers": [], "guard_passed": True,
                             "provider": "anthropic", "model": "claude-opus-5-6", "protocol": "native",
-                            "effort": sent[-1]["effort"] or "high"})
+                            "effort": sent[-1]["effort"] or "high", "web": True, "sources": [
+                                {"url": "https://news.example.com/opec", "title": "OPEC+ 維持產量政策"},
+                                {"url": "javascript:alert(1)", "title": "壞鏈接"}]})
     page.route("**/api/llm", lambda route: route.fulfill(json=state))
     page.route("**/api/chat", answer)
     page.goto(f"{servers['front']}/#chat")
@@ -1175,6 +1180,13 @@ def test_claude_effort_on_the_admin_and_chat_pages(servers, browser):
     page.fill("#q", "第一題")
     page.keyboard.press("Enter")
     page.locator(".bubble details summary", has_text="思考強度 high").wait_for()
+    # 開着聯網搜索：頁面上標出來；回答引用的網頁列在下面，新分頁打開；不是 http(s) 的鏈接不列
+    assert page.locator(".tag", has_text="聯網搜索開").count() == 1
+    assert "聯網" in page.locator(".bubble details summary").first.inner_text()
+    links = page.locator(".bubble .sources a")
+    assert links.all_inner_texts() == ["OPEC+ 維持產量政策"]
+    assert links.first.get_attribute("href") == "https://news.example.com/opec"
+    assert links.first.get_attribute("target") == "_blank" and "noopener" in links.first.get_attribute("rel")
     page.select_option("#effort", "max")
     page.fill("#q", "第二題")
     page.keyboard.press("Enter")
@@ -1185,9 +1197,10 @@ def test_claude_effort_on_the_admin_and_chat_pages(servers, browser):
     assert page.locator("#effort").input_value() == "max"
     page.evaluate("sessionStorage.clear(); localStorage.removeItem('chat-effort')")
     state.update(provider="deepseek", provider_name="DeepSeek", model="deepseek-flash", supports_effort=False,
-                 effort=None)
+                 effort=None, supports_web=False, web=False)
     page.reload()
     page.wait_for_selector("#q")
     assert not page.locator("#effort").count()                           # 別家沒有這個選單
+    assert not page.locator(".tag", has_text="聯網搜索開").count()
     page.close()
     assert not errors, errors

@@ -17,6 +17,9 @@ Claude 的請求（2026-12-23 按官方文檔補全，原來只有最基本的�
   緩存      系統提示（和它前面的工具定義）標成可緩存，頂層的 cache_control 再讓逐輪變長的對話也緩存：
             問答一題要來回好幾輪，每輪都帶着前面的全部內容，緩存命中的部分按原價的 5%–10% 計費。
   後備      見 _CLAUDE_WITH_FALLBACK。中途換過模型的回覆帶回時要去掉被拒絕那個模型的思考塊和工具調用（_echo）。
+  聯網搜索  後台開了才帶上 web_search 這個服務端工具（只在問答裡）。搜索在對方的服務器上跑，結果是加密的，
+            原樣帶回就行；我們只取「搜了什麼、搜到哪些網頁、回答引用了哪幾段」給頁面和數字核對用。
+            對方可能把一輪暫停（pause_turn）：原樣帶回再問一次。回覆帶 container 時後面的請求都要帶上它的 id。
 """
 from __future__ import annotations
 
@@ -191,9 +194,11 @@ class AnthropicProvider(LLMProvider):
     # 調用方只要很短的回覆（連通測試要 50）時不留那麼多，但也不能照 50 給：思考關不掉的型號會先把這 50 用完
     SMALL_REQUEST, SMALL_MAX_TOKENS = 256, 4000
     TURN_LIMIT = 900.0          # 一次請求從發出到收完最長等這麼多秒（流式的每個事件都會重置讀取超時，所以另外設總時限）
+    WEB_SEARCH = "web_search_20260318"      # 聯網搜索工具的版本（Claude 4.6 以後的型號；更早的型號會回 400）
+    WEB_MAX_USES = 6                        # 一個問題最多搜幾次（按次收費，結果也算輸入 token）
 
     def __init__(self, model: str, api_key: str | None = None, timeout: float | None = None,
-                 effort: str | None = None):
+                 effort: str | None = None, web: bool = False):
         try:
             import anthropic
         except ImportError as exc:
@@ -209,6 +214,10 @@ class AnthropicProvider(LLMProvider):
         self._client = anthropic.Anthropic(**options)
         self.model = model
         self.effort = effort or None
+        self.web = bool(web)
+        # 一個問題用一個對象（registry.get_provider 每次新建），所以這兩樣可以記在對象上：
+        self._container: str | None = None      # 對方給的容器（聯網搜索篩結果時用）：之後的請求都要帶上
+        self._searching: dict[str, str] = {}    # 已經發出、結果還沒回來的搜索：id → 關鍵詞（結果可能在下一輪才到）
 
     def list_models(self) -> list[str]:
         sdk = self._sdk
@@ -271,6 +280,8 @@ class AnthropicProvider(LLMProvider):
                            status=404) from None
         except sdk.BadRequestError:
             why = (f"這個型號可能不支持思考強度「{self.effort}」，在後台改成「預設」再試；" if self.effort else "")
+            if "tools" in request and any(t.get("name") == "web_search" for t in request["tools"]):
+                why += "聯網搜索可能被帳戶管理員在 Claude Console 關掉了、或這個型號不支持，在後台關掉聯網搜索再試；"
             raise LLMError(f"Claude 回報錯誤 400：請求被拒絕（{why}也可能是模型名不對、"
                            "帳戶的數據保留設置不符合這個型號的要求，或內容審核）", status=400) from None
         except sdk.RateLimitError:
@@ -322,12 +333,23 @@ class AnthropicProvider(LLMProvider):
     def chat_tools(self, system: str, messages: list[dict], tools: list[ToolSpec], *,
                    max_tokens: int = 4000) -> ToolTurn:
         # tool_choice 用預設的 auto：新型號不接受強制調用（any / tool 會 400），由系統提示引導
-        response = self._create(self._request(
-            max_tokens, system, self._messages(messages),
-            tools=[{"name": t.name, "description": t.description, "input_schema": t.parameters} for t in tools]))
-        if response.stop_reason == "pause_turn":
-            raise LLMError("Claude 暫停了這一輪（沒有用到服務端工具，不應出現），請重試", status=200)
+        defs: list[dict] = [{"name": t.name, "description": t.description, "input_schema": t.parameters}
+                            for t in tools]
+        if self.web:                                    # 放在最後：前面的工具定義不變，緩存照樣命中
+            defs.append({"type": self.WEB_SEARCH, "name": "web_search", "max_uses": self.WEB_MAX_USES})
+        request = self._request(max_tokens, system, self._messages(messages), tools=defs)
+        if self._container:
+            request["container"] = self._container
+        response = self._create(request)
+        container = getattr(getattr(response, "container", None), "id", None)
+        if container:
+            self._container = container
         content = _echo(response.content)
+        searched, sources = self._web(content)
+        if response.stop_reason == "pause_turn":
+            if not self.web:
+                raise LLMError("Claude 暫停了這一輪（沒有用到服務端工具，不應出現），請重試", status=200)
+            return ToolTurn(text="", raw=content, paused=True, web=searched, sources=sources)
         calls = []
         if response.stop_reason == "tool_use":      # 只有因為要調工具而停下時才執行：其他原因停下的，調用可能不完整
             for block in content:
@@ -337,7 +359,30 @@ class AnthropicProvider(LLMProvider):
         text = "".join(block.text for block in content if block.type == "text")
         if not calls and not text.strip():
             raise LLMError("Claude 沒有回覆內容", status=200)
-        return ToolTurn(text=text, calls=calls, raw=content)
+        return ToolTurn(text=text, calls=calls, raw=content, web=searched, sources=sources)
+
+    def _web(self, content: list) -> tuple[list[dict], list[dict]]:
+        """從一輪回覆裡取出聯網搜索的痕跡：搜了什麼、搜到哪些網頁（給頁面的「依據」），回答引用了哪幾段（給數字核對）。
+        搜索結果的正文是加密的，我們讀不到；讀得到的是標題、網址，和回答引用的那一小段原文（cited_text）。"""
+        searched: list[dict] = []
+        sources: list[dict] = []
+        for block in content:
+            if block.type == "server_tool_use" and block.name == "web_search":
+                query = block.input.get("query") if isinstance(block.input, dict) else None
+                self._searching[block.id] = str(query or "")
+            elif block.type == "web_search_tool_result":
+                found = block.content
+                if isinstance(found, list):             # 成功是一個列表（可以是空的）；出錯是一個帶 error_code 的對象
+                    result: dict = {"pages": [{"title": page.title, "url": page.url, "page_age": page.page_age}
+                                              for page in found]}
+                else:
+                    result = {"error": f"搜索沒有成功（{getattr(found, 'error_code', '原因不明')}）"}
+                searched.append({"query": self._searching.pop(block.tool_use_id, ""), "result": result})
+            elif block.type == "text":
+                for cite in getattr(block, "citations", None) or []:
+                    if cite.type == "web_search_result_location":
+                        sources.append({"url": cite.url, "title": cite.title, "cited_text": cite.cited_text})
+        return searched, sources
 
 
 def _echo(content: list) -> list:
@@ -345,7 +390,14 @@ def _echo(content: list) -> list:
     中途換過後備模型時內容裡有 fallback 塊：最後一個 fallback 塊之前的思考塊和工具調用是被拒絕的那個模型留下的，
     按官方要求不帶回（也就不執行）；它前面的文字和 fallback 塊本身留在原位。"""
     last = max((i for i, block in enumerate(content) if block.type == "fallback"), default=-1)
-    return [block for i, block in enumerate(content) if i >= last or block.type in ("text", "fallback")]
+    # 服務端工具（聯網搜索）成對的調用和結果可以留；只有調用、結果還沒回來的不留
+    answered = {getattr(block, "tool_use_id", None) for block in content[:max(last, 0)]
+                if block.type.endswith("_tool_result")}
+
+    def keep(block) -> bool:
+        return (block.type in ("text", "fallback") or block.type.endswith("_tool_result")
+                or (block.type == "server_tool_use" and block.id in answered))
+    return [block for i, block in enumerate(content) if i >= last or keep(block)]
 
 
 def _claude_usage(usage) -> tuple[int | None, int | None]:

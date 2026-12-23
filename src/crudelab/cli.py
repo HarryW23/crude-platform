@@ -885,11 +885,12 @@ def cmd_llm(args) -> int:
         try:
             with db.session_scope() as session:
                 value = save_choice(session, args.provider, args.model or "", args.thinking == "on", "local",
-                                    effort=args.effort)
+                                    effort=args.effort, web=args.web == "on")
         except LLMNotConfigured as exc:
             print(f"{exc}。可以先用 crudelab llm models 查看能用的模型名", file=sys.stderr)
             return 1
         mode = f"思考強度 {value['effort']}" if value["effort"] else f"思考模式{'開' if value['thinking'] else '關'}"
+        mode += "，聯網搜索開" if value["web"] else ""
         print(f"已改用 {value['provider']} / {value['model'] or '—'}，{mode}"
               "（和後台「大模型」頁是同一個設定，立即生效）。用 crudelab llm test 試一下")
         return 0
@@ -910,6 +911,7 @@ def cmd_llm(args) -> int:
     if args.action == "status":
         mode = (f"思考強度：{st['effort'] or '預設'}" if st["supports_effort"]
                 else f"思考模式：{'開' if st['thinking'] else '關'}")
+        mode += f"　聯網搜索：{'開' if st['web'] else '關'}" if st["supports_web"] else ""
         print(f"供應商：{st['provider_name']}　模型：{st['model'] or '—'}　{mode}"
               f"　（設定來自{st['source']}）\n{st['message']}")
         k = cfg.llm
@@ -1157,6 +1159,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--thinking", choices=["on", "off"], default="off", help="use 時：思考模式（只有 DeepSeek 支持）")
     p.add_argument("--effort", choices=["low", "medium", "high", "xhigh", "max"], default=None,
                    help="use 時：思考強度（只有 Claude 支持）；不給就用模型自己的預設")
+    p.add_argument("--web", choices=["on", "off"], default="off", help="use 時：問答能不能聯網搜索（只有 Claude 支持）")
     p.set_defaults(func=cmd_llm)
     p = sub.add_parser("local", help="本機設定（不含密鑰）：list / set 名字 值 / unset 名字。存在項目文件夾之外")
     p.add_argument("action", choices=["list", "set", "unset"])

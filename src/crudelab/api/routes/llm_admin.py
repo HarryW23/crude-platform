@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ...llm import LLMError, LLMNotConfigured, get_provider, limits, status
-from ...llm.registry import PROVIDERS, SUPPORTS_EFFORT, SUPPORTS_THINKING, model_lister, save_choice
+from ...llm.registry import PROVIDERS, SUPPORTS_EFFORT, SUPPORTS_THINKING, SUPPORTS_WEB, model_lister, save_choice
 from ...models import AuditLog, LLMCall, iso_utc, utcnow
 from ..deps import DB, AppState, get_actor, get_state
 
@@ -22,6 +22,7 @@ class ChoiceBody(BaseModel):
     thinking: bool = False
     base_url: str | None = Field(default=None, max_length=300)
     effort: str | None = Field(default=None, max_length=16)       # 思考強度（只有 Claude 用）；空：用模型的預設
+    web: bool = False                                             # 問答時能不能聯網搜索（只有 Claude 用）
 
 
 class ModelsBody(BaseModel):
@@ -39,8 +40,8 @@ def llm_usage(session: Session = DB, state: AppState = Depends(get_state)):
         .where(LLMCall.started_at >= since).group_by(LLMCall.purpose)).all()
     return {
         "status": st, "settings": state.cfg.llm.model_dump(), "timezone": state.cfg.schedule.timezone,
-        "providers": [{"code": k, "name": v, "thinking": k in SUPPORTS_THINKING, "effort": k in SUPPORTS_EFFORT}
-                      for k, v in PROVIDERS.items()],
+        "providers": [{"code": k, "name": v, "thinking": k in SUPPORTS_THINKING, "effort": k in SUPPORTS_EFFORT,
+                       "web": k in SUPPORTS_WEB} for k, v in PROVIDERS.items()],
         "usage": limits.usage(session),
         "pause": None if pause is None else {"until": iso_utc(pause.until), "reason": pause.reason},
         "by_purpose": [{"purpose": p, "name_zh": limits.PURPOSES.get(p, p), "calls": n, "prompt_tokens": int(a or 0),
@@ -81,7 +82,8 @@ def llm_test(state: AppState = Depends(get_state)):
 def llm_choice(body: ChoiceBody, session: Session = DB, actor: str = Depends(get_actor)):
     """選擇用哪一家、哪個型號、開不開思考模式、思考強度。立即生效（下一次調用就用新的設定）。"""
     try:
-        return save_choice(session, body.provider, body.model, body.thinking, actor, body.base_url, body.effort)
+        return save_choice(session, body.provider, body.model, body.thinking, actor, body.base_url, body.effort,
+                           body.web)
     except LLMNotConfigured as exc:
         raise HTTPException(400, str(exc)) from None
 

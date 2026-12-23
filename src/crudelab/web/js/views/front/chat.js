@@ -16,14 +16,21 @@ const EXAMPLES = ["現在 Brent 和 WTI 的價差是多少，處在一年裡的�
                   "山東燃料型煉廠的毛利是怎麼構成的？", "各模組的方向信號現在是什麼？",
                   "如果 OPEC 從下個月起每天少供應 1 百萬桶，持續三個月，平衡和價格會怎樣？"];
 
+// 回答引用的網頁（開了聯網搜索才有）。只認 http(s) 的鏈接
+function sourcesHtml(sources) {
+  const links = (sources ?? []).filter((s) => /^https?:\/\//.test(s.url));
+  return links.length ? `<div class="sources">來源：${links.map((s) =>
+    `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title || s.url)}</a>`).join("")}</div>` : "";
+}
+
 function turnHtml(t) {
   if (t.role === "user") return `<div class="bubble q">${esc(t.content)}</div>`;
   const steps = t.steps ?? [];
   return `<div class="bubble">${t.guard_passed === false
       ? `<div class="msg bad" style="white-space:normal">數字核對未通過：回答裡的這些數字在查到的數據中找不到，請勿採信：${t.unknown_numbers.map(esc).join("、")}</div>` : ""}${t.out_of_steps
-      ? '<div class="msg warn" style="white-space:normal">查詢次數用完了，下面只根據已經查到的內容回答，可能不完整。</div>' : ""}${esc(t.content)}
+      ? '<div class="msg warn" style="white-space:normal">查詢次數用完了，下面只根據已經查到的內容回答，可能不完整。</div>' : ""}${esc(t.content)}${sourcesHtml(t.sources)}
     <details><summary>${steps.length ? `依據：查了 ${steps.length} 次數據（${steps.map((s) => esc(s.tool)).join(" → ")}）` : "依據：這個回答沒有查任何數據"}
-      ${t.model ? ` · ${esc(t.provider)} / ${esc(t.model)}` : ""}${t.effort ? ` · 思考強度 ${esc(t.effort)}` : ""}${t.protocol ? ` · ${t.protocol === "native" ? "原生工具調用" : "通用協議"}` : ""}</summary>
+      ${t.model ? ` · ${esc(t.provider)} / ${esc(t.model)}` : ""}${t.effort ? ` · 思考強度 ${esc(t.effort)}` : ""}${t.web ? " · 聯網" : ""}${t.protocol ? ` · ${t.protocol === "native" ? "原生工具調用" : "通用協議"}` : ""}</summary>
       ${steps.map((s, i) => `<div class="mono" style="margin-top:8px">${i + 1}. ${esc(s.tool)}(${esc(JSON.stringify(s.args))})</div>
         <pre>${esc(JSON.stringify(s.result, null, 1))}</pre>`).join("")}</details></div>`;
 }
@@ -32,7 +39,7 @@ export async function render(main) {
   const llm = await api("/llm");
   main.innerHTML = `<div class="chat"><h2>問答</h2>
     <p class="sub">用自然語言提問。回答時，大模型只能調用系統的查詢工具取數，「如果…會怎樣」也是交給系統去算；回答裡的每個數字都會和查到的數據核對，展開「依據」可以看到每一步查了什麼。問答只能查詢和試算，不會修改任何數據。</p>
-    ${llm.configured ? `<p class="ink2"><span class="tag ok">${esc(llm.provider)} / ${esc(llm.model)}</span></p>`
+    ${llm.configured ? `<p class="ink2"><span class="tag ok">${esc(llm.provider)} / ${esc(llm.model)}</span>${llm.web ? ' <span class="tag">聯網搜索開</span>' : ""}</p>`
       : `<div class="msg warn">大模型未配置，問答暫時不能用。${esc(llm.message)}。配置方法見 README 的「大模型」一節。</div>`}
     <div id="log"></div>
     <p class="muted" data-readonly-only>只讀帳號不能使用問答（需要研究員權限）。</p>
@@ -83,7 +90,8 @@ export async function render(main) {
         history: before.map((t) => ({ role: t.role, content: String(t.content ?? "").slice(0, 8000) })) } });   // 接口每輪最多收 8000 字
       save([...load(), { role: "assistant", content: r.answer, steps: r.steps, guard_passed: r.guard_passed,
                          unknown_numbers: r.unknown_numbers, provider: r.provider, model: r.model, protocol: r.protocol,
-                         effort: r.effort ?? null, out_of_steps: r.out_of_steps === true }]);
+                         effort: r.effort ?? null, web: r.web === true, sources: r.sources ?? [],
+                         out_of_steps: r.out_of_steps === true }]);
     } catch (e) {
       const turns = load();
       if (turns.at(-1)?.role === "user" && turns.at(-1).content === question) turns.pop();     // 沒答成：問題退回輸入框

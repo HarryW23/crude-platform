@@ -91,3 +91,22 @@ def test_usage_log_shows_the_effort(claude_key, monkeypatch):
     assert provider.complete("s", "u", max_tokens=50) == "正常"
     session.expire_all()
     assert session.scalars(select(LLMCall.model)).all() == ["claude-opus-5-6（high）"]
+
+
+def test_web_search_switch_is_saved_for_claude_only(sites, claude_key):
+    """聯網搜索是後台的開關，預設關，只有 Claude 有；存下來之後問答用的那個對象帶着它。"""
+    session, admin = claude_key, sites["admin"]
+    listed = {p["code"]: p for p in admin.get("/api/llm/usage").json()["providers"]}
+    assert listed["anthropic"]["web"] is True and listed["deepseek"]["web"] is False
+    body = {"provider": "anthropic", "model": "claude-opus-5-6", "thinking": False}
+    assert admin.put("/api/llm/choice", json=body).json()["web"] is False              # 不給就是關
+    assert status(LLMSettings())["web"] is False and get_provider("chat", LLMSettings()).web is False
+    assert admin.put("/api/llm/choice", json={**body, "web": True}).json()["web"] is True
+    st = sites["front"].get("/api/llm").json()
+    assert st["supports_web"] is True and st["web"] is True
+    provider = get_provider("chat", LLMSettings())
+    assert provider.web is True and provider.inner.web is True
+    assert save_choice(session, "deepseek", "m", False, "t", web=True)["web"] is False   # 別家沒有，給了也不存
+    session.commit()
+    st = status(LLMSettings())
+    assert st["supports_web"] is False and st["web"] is False
