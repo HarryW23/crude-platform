@@ -114,6 +114,22 @@ function mountOverview(top, zone, o) {
 const SPLIT_LABEL = { trade_status: "船貨狀態", crude_quality: "品質", grade: "油種", origin_country: "來源國", destination_installation: "卸貨碼頭" };
 const splitName = (split) => SPLIT_LABEL[split] ?? split;
 
+// 按月的圖下面那句話：和按周的分法不一樣的地方都寫在這裡
+function monthNote(months, share, focusName) {
+  const ym = (w) => w.from.slice(0, 7);
+  const span = (list) => list.length > 1 ? `${ym(list[0])} 至 ${ym(list.at(-1))}` : ym(list[0]);
+  const mixed = months.filter((w) => !w.ahead && Object.keys(w.aheadValues).length), ahead = months.filter((w) => w.ahead);
+  const borrowed = months.filter((w) => w.as_of);
+  const mark = share && focusName ? "虛線" : "斜紋";
+  return `${share && focusName ? "每個點" : "每根柱"}是一個自然月（按周的圖從下載日起每 7 天一段，兩者對不上），只畫表裡排滿整月的 ${span(months)}。`
+    + (mixed.length ? `${span(mixed)} 是下載日所在的月，${share && focusName ? "含還沒到的量" : "實心是已到的，斜紋是還沒到的"}。` : "")
+    + (ahead.length ? `${span(ahead)} 整月還沒到，越往後越不全，${share ? "佔比不可靠" : "不要和左邊比高矮"}。` : "")
+    + (mixed.length || ahead.length ? `${mark}的部分含未裝船的預排量，和頁面上方的「海運到港預判」（只算已到加已裝船）不是一個口徑。` : "")
+    + (borrowed.length ? `${span(borrowed)} 最新的表已經排不到，取自當時下載的表，之後 Kpler 的修訂沒有計入。` : "")
+    + (share ? "" : "各月天數不同，日均看提示框。")
+    + (focusName ? `現在只看「${focusName}」；點圖例裡的「看全部」回到堆疊。` : "點圖例或表裡的一行，只看那一項。");
+}
+
 function mountSplit(panel, s, data) {
   // 卸貨碼頭顯示中文名（接口給的 labels）。鍵還是 Kpler 的英文名：點選、對省、和上次比都按鍵，這裡只換顯示
   const zh = s.labels ?? {};
@@ -132,12 +148,19 @@ function mountSplit(panel, s, data) {
   const plain = (key) => s.split === "crude_quality" && QUALITY[key] ? QUALITY[key]
     : s.split === "origin_country" && key === "Unknown" ? "來源不明" : generic[key] ? tagged(key) : zh[key] ?? key;
   const groupOf = s.groups ? (s.group_of ?? Object.fromEntries(s.rows.map((r) => [r.key, r.group]))) : null;
-  const stacked = (s.weekly ?? []).map((w) => {
+  // 按周和按月各備兩份：stacked 是圖上堆的那一層（卸貨碼頭那張是省），byKey 是原來的每一項。
+  // 按月的柱多一份 aheadValues：下載日所在的那個月裡還沒到的那部分
+  const regroup = (kb) => {
     const values = {};
-    for (const [key, kb] of Object.entries(w.kb)) { const name = groupOf ? groupOf[key] ?? key : key; values[name] = (values[name] ?? 0) + kb; }
-    return { ...w, values };
+    for (const [key, v] of Object.entries(kb ?? {})) { const name = groupOf ? groupOf[key] ?? key : key; values[name] = (values[name] ?? 0) + v; }
+    return values;
+  };
+  const bars = (list) => ({
+    stacked: (list ?? []).map((w) => ({ ...w, values: regroup(w.kb), aheadValues: regroup(w.ahead_kb) })),
+    byKey: (list ?? []).map((w) => ({ ...w, values: w.kb, aheadValues: w.ahead_kb ?? {} })),
   });
-  const byKey = (s.weekly ?? []).map((w) => ({ ...w, values: w.kb }));
+  const byPeriod = { week: bars(s.weekly), month: bars(s.monthly) };
+  let period = "week";                 // 圖上一根柱是一周還是一個月
   // 配色順序跟表的順序走（按量從大到小）：同一份表裡一項始終是一個顏色
   const series = (s.groups ?? s.rows).map((r) => ({ name: r.key, label: plain(r.key) }));
   const rowSeries = s.rows.map((r) => ({ name: r.key, label: plain(r.key) }));     // 點了某個碼頭：圖例是碼頭，不是省
@@ -168,25 +191,32 @@ function mountSplit(panel, s, data) {
       下載時間 ${esc(s.downloaded)}。</p>
     ${HOWTO[s.split] ? `<details class="howto"><summary class="muted">注意事項</summary><ul>${HOWTO[s.split].map((t) => `<li>${t}</li>`).join("")}</ul></details>` : ""}
     ${s.compare ? compareLine(s.compare) : ""}
-    <div class="tabs" style="margin:10px 0 4px" role="group" aria-label="圖上看什麼">
-      <button type="button" data-measure="amount" class="on">到港量</button><button type="button" data-measure="share">佔比</button></div>
+    <div class="chart-bar">
+      <div class="tabs" role="group" aria-label="圖上看什麼">
+        <button type="button" data-measure="amount" class="on">到港量</button><button type="button" data-measure="share">佔比</button></div>
+      <div class="tabs" role="group" aria-label="一根柱是多長時間">
+        <button type="button" data-period="week" class="on">按周</button><button type="button" data-period="month">按月</button></div>
+    </div>
     <div data-chart></div>
     <p class="muted" data-chart-note></p>
     ${s.groups ? `${groups}<details><summary class="muted">各碼頭（${s.rows.length} 個）</summary>${detail}</details>` : detail}`;
   const slot = panel.querySelector("[data-chart]"), note = panel.querySelector("[data-chart-note]");
   const drawChart = () => {
     const single = Boolean(focus && !focus.grouped);          // 正在看某個碼頭（卸貨碼頭那張表），不是某個省
+    const monthly = period === "month", { stacked, byKey } = byPeriod[period];
     const data = single ? byKey : stacked, names = single ? rowSeries : series;
-    slot.replaceChildren(weeklyStack(data, names, { share, focus: focus?.name ?? null, focusLabel: focus ? plain(focus.name) : null,
+    slot.replaceChildren(weeklyStack(data, names, { share, monthly, focus: focus?.name ?? null, focusLabel: focus ? plain(focus.name) : null,
       hideOther, labelOf: plain, onToggleOther: (hide) => { hideOther = hide; drawChart(); },
       // 點圖例換一項時留在原來的層級：看碼頭時圖例裡是碼頭，點了還是看碼頭（不然拿碼頭名去省的數裡找，整張圖是空的）
       onPick: (name) => { focus = name == null || focus?.name === name ? null : { name, grouped: !single }; drawChart(); } }));
     const past = stacked.filter((w) => !w.ahead).length, ahead = stacked.length - past;
-    note.textContent = !stacked.length ? "" : `${share && focus ? "每個點" : "每根柱"}是 7 天，從下載日往兩邊數（和表裡的第 1 周、第 2 周是同一個分法）：往回 ${past} 周，往後 ${ahead} 周。`
+    note.textContent = !stacked.length ? "" : monthly ? monthNote(stacked, share, focus ? plain(focus.name) : null)
+      : `${share && focus ? "每個點" : "每根柱"}是 7 天，從下載日往兩邊數（和表裡的第 1 周、第 2 周是同一個分法）：往回 ${past} 周，往後 ${ahead} 周。`
       + (share ? `現在看的是佔比：每一項佔那一周合計的百分之幾。${focus ? "虛線" : "斜紋"}的幾周還沒到，船少、又不全，佔比跳得很厲害，只看左邊${focus ? "實線" : "實心"}的幾周。`
         : "斜紋的幾周還沒到，越往後越不全（沒裝船的貨多半還沒出現），不要和左邊的柱比高矮。")
       + (focus ? `現在只看「${plain(focus.name)}」；點圖例裡的「看全部」回到堆疊。` : "點圖例或表裡的一行，只看那一項。");
     panel.querySelectorAll("[data-measure]").forEach((b) => b.classList.toggle("on", (b.dataset.measure === "share") === share));
+    panel.querySelectorAll("[data-period]").forEach((b) => b.classList.toggle("on", b.dataset.period === period));
     panel.querySelectorAll("tr.pick").forEach((tr) => tr.classList.toggle("on", !!focus && tr.dataset.focus === focus.name && (tr.dataset.grouped === "1") === focus.grouped));
   };
   const pick = (tr) => {
@@ -196,6 +226,10 @@ function mountSplit(panel, s, data) {
   };
   panel.querySelectorAll("[data-measure]").forEach((b) => b.addEventListener("click", () => {
     share = b.dataset.measure === "share";
+    drawChart();
+  }));
+  panel.querySelectorAll("[data-period]").forEach((b) => b.addEventListener("click", () => {
+    period = b.dataset.period;
     drawChart();
   }));
   panel.querySelectorAll("tr.pick").forEach((tr) => {
