@@ -14,6 +14,12 @@
   auto    （預設）DeepSeek、OpenAI、Claude 用 native，其他兼容接口用 json。
 兩種協議用同一套工具，結果一樣過數字核對，每一步都原樣返回給頁面。
 
+進度（on_event，問答頁邊查邊顯示用）：answer 一邊做一邊報事件，都是字典：
+  {"type": "round", "n": 第幾輪}      開始問模型新的一輪（頁面據此清掉上一輪還沒定稿的文字）
+  {"type": "text", "text": 增量}      這一輪模型正在寫的文字（只有能流式輸出的那幾家有）
+  {"type": "step", "step": {…}}       查完了一次數據（或搜完了一次網），內容和最後結果裡 steps 的一項相同
+最後的結果照舊由 answer 回傳。on_event 拋出異常（使用者停掉了）會中止這一題。
+
 額度（一個問題最多查幾次數據、單次結果給模型看多長）預設是 MAX_STEPS / MAX_RESULT_CHARS，各家可以不同
 （LLMProvider.chat_steps / chat_result_chars；Claude 給得多）。問模型的輪數（MAX_ROUNDS）各家一樣。
 """
@@ -46,6 +52,13 @@ from ..refinery import breakdown
 from ..schema import IndicatorDef
 from .base import LLMError, LLMProvider, ToolSpec
 from .guard import unknown_numbers
+
+Emit = Callable[[dict], None]
+
+
+def _silent(event: dict) -> None:
+    """沒有人聽進度時用的。"""
+
 
 MAX_STEPS = 8                 # 一個問題最多調幾次工具（預設；各家可以不同，見 LLMProvider.chat_steps）
 MAX_RESULT_CHARS = 7000       # 單次工具結果給模型看的長度上限（預設；各家可以不同，見 LLMProvider.chat_result_chars）
@@ -527,7 +540,8 @@ _RULES = """規則：
 - 工具結果裡標明缺數據、缺參數、樣本不足、待核對的地方，要如實告訴使用者，不要繞過或猜測。
 - 你只能查詢和試算，不能修改任何數據、參數、情境或事件。使用者要求修改時，告訴他去哪個頁面操作。
 - 使用者的假設裡沒有給數量時（例如只說「霍爾木茲中斷」而沒說影響多少），不要自己編一個數量：請他給出，或說明你用的是他在問題裡給的數字。
-- 回答用繁體中文，簡潔，先給結論再給依據。提到的每個數字都要說明是哪個指標、哪一天。"""
+- 回答用繁體中文，簡潔，先給結論再給依據。提到的每個數字都要說明是哪個指標、哪一天。
+- 頁面會排版 Markdown：幾個數並排比較時用表格，要點用列表，不要用標題把短回答切碎。"""
 
 
 def _budget(provider: LLMProvider | None, protocol: str = "native") -> tuple[int, int]:
@@ -655,7 +669,7 @@ def _finish(provider: LLMProvider, protocol: str, question: str, history_text: s
 
 
 def answer(provider: LLMProvider, session: Session, cfg: Config, question: str,
-           history: list[dict] | None = None, protocol: str = "auto") -> dict:
+           history: list[dict] | None = None, protocol: str = "auto", on_event: Emit | None = None) -> dict:
     """回答一個問題。回傳 {answer, steps, unknown_numbers, guard_passed, provider, model, protocol, effort,
     web, sources}。web：這一家開着聯網搜索；sources：回答引用的網頁 [{url, title}]（沒聯網就是空的）。
 
@@ -678,12 +692,21 @@ def answer(provider: LLMProvider, session: Session, cfg: Config, question: str,
     while turns and turns[-1]["role"] == "user":    # 末尾沒等到回答的問題（等回答時刷新了頁面）：後面緊跟新問題，不留
         turns = turns[:-1]
     history_text = "".join(f"{'使用者' if t['role'] == 'user' else '助手'}：{t['content']}\n" for t in turns)
-    if protocol_for(provider, protocol) == "native":
-        return _answer_native(provider, ctx, question, turns, history_text)
-    return _answer_json(provider, ctx, question, history_text)
+    emit = on_event or _silent
+    listen = getattr(provider, "listen", None)
+    if on_event is not None and listen is not None:
+        listen(lambda delta: emit({"type": "text", "text": delta}))
+    try:
+        if protocol_for(provider, protocol) == "native":
+            return _answer_native(provider, ctx, question, turns, history_text, emit)
+        return _answer_json(provider, ctx, question, history_text, emit)
+    finally:
+        if on_event is not None and listen is not None:
+            listen(None)
 
 
-def _answer_native(provider: LLMProvider, ctx: _Ctx, question: str, turns: list[dict], history_text: str) -> dict:
+def _answer_native(provider: LLMProvider, ctx: _Ctx, question: str, turns: list[dict], history_text: str,
+                   emit: Emit = _silent) -> dict:
     messages = [{"role": t["role"], "text": str(t["content"])} for t in turns] + [{"role": "user", "text": question}]
     max_steps, chars = _budget(provider)
     # 系統提示和工具一題裡不變：有的接口要求前面的內容不能改
@@ -694,10 +717,14 @@ def _answer_native(provider: LLMProvider, ctx: _Ctx, question: str, turns: list[
     def used() -> int:                              # 平台工具查了幾次；聯網搜索是對方執行的，另有它自己的次數上限
         return sum(1 for s in steps if not s.get("web"))
     # 輪數要有上限：參數解析失敗的調用不算一步，模型一直發壞參數的話，只看步數永遠停不下來
-    for _ in range(MAX_ROUNDS):
+    def record(step: dict) -> None:
+        steps.append(step)
+        emit({"type": "step", "step": step})
+    for n in range(1, MAX_ROUNDS + 1):
+        emit({"type": "round", "n": n})
         turn = provider.chat_tools(system, messages, specs, max_tokens=2000)
-        steps += [{"tool": "web_search", "args": {"query": w["query"]}, "result": w["result"], "web": True}
-                  for w in turn.web]
+        for w in turn.web:
+            record({"tool": "web_search", "args": {"query": w["query"]}, "result": w["result"], "web": True})
         cited += turn.sources
         if turn.paused:                             # 對方把這一輪暫停了（搜索還沒跑完）：原樣帶回，再問一次它接着做
             messages.append({"role": "assistant", "raw": turn.raw})
@@ -714,18 +741,23 @@ def _answer_native(provider: LLMProvider, ctx: _Ctx, question: str, turns: list[
                 result = {"error": f"{call.error}，請重新調用"}
             else:
                 result = _run_tool(ctx, call.name, call.args)
-                steps.append({"tool": call.name, "args": call.args, "result": result})
+                record({"tool": call.name, "args": call.args, "result": result})
             results.append((call.id, _shown(result, chars), "error" in result))
         messages += [{"role": "assistant", "raw": turn.raw}, {"role": "tool_results", "results": results}]
+    emit({"type": "round", "n": MAX_ROUNDS + 1})
     return _out_of_steps(provider, "native", question, history_text, steps, cited)
 
 
-def _answer_json(provider: LLMProvider, ctx: _Ctx, question: str, history_text: str) -> dict:
+def _answer_json(provider: LLMProvider, ctx: _Ctx, question: str, history_text: str, emit: Emit = _silent) -> dict:
     transcript = history_text + f"使用者：{question}\n"
     steps: list[dict] = []
     max_steps, chars = _budget(provider, "json")
     system = _system_prompt(max_steps)
-    for _ in range(MAX_ROUNDS):
+    listen = getattr(provider, "listen", None)
+    if listen is not None:
+        listen(None)                # 通用協議每一步輸出的是 JSON，不是給人看的文字：不轉給頁面
+    for n in range(1, MAX_ROUNDS + 1):
+        emit({"type": "round", "n": n})
         raw = provider.complete(system, transcript + "\n請輸出下一步的 JSON。", json=True, max_tokens=2000)
         reply = _parse(raw)
         if reply is None:                       # 不是 JSON：當作直接回答（照樣要過數字核對）
@@ -738,6 +770,8 @@ def _answer_json(provider: LLMProvider, ctx: _Ctx, question: str, history_text: 
             break
         result = _run_tool(ctx, name, args)
         steps.append({"tool": name, "args": args, "result": result})
+        emit({"type": "step", "step": steps[-1]})
         transcript += (f"你調用了 {name}({json.dumps(args, ensure_ascii=False, default=str)})，"
                        f"結果：{_shown(result, chars)}\n")
+    emit({"type": "round", "n": MAX_ROUNDS + 1})
     return _out_of_steps(provider, "json", question, history_text, steps)

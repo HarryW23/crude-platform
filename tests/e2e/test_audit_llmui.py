@@ -1,7 +1,7 @@
 """檢查修復的瀏覽器回歸：快速切換頁面、問答中途切走、預案的持續天數。
 
 運行：CRUDELAB_E2E=1 pytest tests/e2e
-大模型的接口（/api/llm、/api/chat）在瀏覽器裡攔下來用假的回覆，不發任何真實請求。
+大模型的接口（/api/llm、/api/chat/stream）在瀏覽器裡攔下來用假的回覆，不發任何真實請求。
 """
 import json
 import os
@@ -37,11 +37,21 @@ def nav(page, name: str) -> None:
 
 
 def stored(page) -> list[dict]:
-    return json.loads(page.evaluate("() => sessionStorage.getItem('chat-turns')") or "[]")
+    """瀏覽器裡存着的對話（只有一個時就是它的問答）。"""
+    conversations = json.loads(page.evaluate("() => localStorage.getItem('chat-conversations')") or "[]")
+    return conversations[0]["turns"] if conversations else []
 
 
 def bubbles(page) -> list[str]:
-    return page.eval_on_selector_all(".bubble", "els => els.map((b) => b.textContent.trim().slice(0, 6))")
+    """頁面上的問和答，各取開頭幾個字。等回答時那一塊進度不算。"""
+    return page.eval_on_selector_all(".msg-u, .msg-a:not(.live) .md",
+                                     "els => els.map((b) => b.textContent.trim().slice(0, 6))")
+
+
+def done(n: int) -> dict:
+    """推送接口答完時返回的內容。"""
+    return {"content_type": "text/event-stream",
+            "body": f"data: {json.dumps({'type': 'done', 'result': reply(n)}, ensure_ascii=False)}\n\n"}
 
 
 def test_slow_page_cannot_overwrite_the_page_opened_after_it(servers, page):  # noqa: F811
@@ -70,14 +80,14 @@ def test_slow_page_cannot_overwrite_the_page_opened_after_it(servers, page):  # 
 
 
 def test_chat_answer_survives_switching_pages(servers, page):  # noqa: F811
-    """問答中途切到別的頁面：問題和回答都要留著，回來能看到；等回答時不能清空；選字時的 Enter 不送出。"""
+    """問答中途切到別的頁面：問題和回答都要留著，回來能看到；選字時的 Enter 不送出；沒答成的問題退回輸入框。"""
     held, sent = [], []
 
     def on_chat(route):
         sent.append(route.request.post_data_json)
         held.append(route)
     page.route("**/api/llm", lambda route: route.fulfill(json=LLM))
-    page.route("**/api/chat", on_chat)
+    page.route("**/api/chat/stream", on_chat)
     page.goto(f"{servers['front']}/#chat")
     page.wait_for_selector("#q")
 
@@ -92,30 +102,30 @@ def test_chat_answer_survives_switching_pages(servers, page):  # noqa: F811
     # 1. 問了就切走，回答在別的頁面時到達
     page.fill("#q", "問題一")
     page.press("#q", "Enter")
-    page.wait_for_function("() => ['#clear', '#send'].every((s) => document.querySelector(s).disabled)")
-    assert [t["role"] for t in stored(page)] == ["user"]                       # 問題先存好了
+    page.wait_for_selector("#stop:not([hidden])")                              # 等回答時「送出」換成「停止」
+    assert page.is_hidden("#send") and [t["role"] for t in stored(page)] == ["user"]      # 問題先存好了
     nav(page, "calendar")
     page.wait_for_function("() => !document.querySelector('#q')")
-    held.pop().fulfill(json=reply(1))
-    page.wait_for_function("() => JSON.parse(sessionStorage.getItem('chat-turns')).length === 2")
+    held.pop().fulfill(**done(1))
+    page.wait_for_function("() => JSON.parse(localStorage.getItem('chat-conversations'))[0].turns.length === 2")
     page.wait_for_timeout(200)
-    assert page.locator(".bubble").count() == 0 and not page.errors            # 沒有往別的頁面上寫
+    assert page.locator(".msg-u, .msg-a").count() == 0 and not page.errors     # 沒有往別的頁面上寫
     nav(page, "chat")
-    page.wait_for_selector(".bubble")
-    assert bubbles(page) == ["問題一", "假的回答 1"] and page.is_enabled("#send") and page.is_enabled("#clear")
+    page.wait_for_selector(".msg-a")
+    assert bubbles(page) == ["問題一", "假的回答 1"] and page.is_visible("#send") and page.is_hidden("#stop")
 
-    # 2. 問了、切走、回答到之前又回來：看得到問題和「查詢中」，回答到了接在後面
+    # 2. 問了、切走、回答到之前又回來：看得到問題和進度，回答到了接在後面
     page.fill("#q", "問題二")
     page.click("#send")
     nav(page, "calendar")
     page.wait_for_function("() => !document.querySelector('#q')")
     nav(page, "chat")
-    page.wait_for_selector("#q")
-    assert bubbles(page) == ["問題一", "假的回答 1", "問題二"] and "查詢中" in page.inner_text("#msg")
-    assert page.is_disabled("#send") and page.is_disabled("#clear")
-    held.pop().fulfill(json=reply(2))
-    page.wait_for_function("() => document.querySelectorAll('.bubble').length === 4")
-    assert page.inner_text("#msg") == "" and page.is_enabled("#clear")
+    page.wait_for_selector(".msg-a.live")
+    assert bubbles(page) == ["問題一", "假的回答 1", "問題二"] and "思考中" in page.inner_text(".msg-a.live .progress")
+    assert page.is_hidden("#send") and page.is_visible("#stop")
+    held.pop().fulfill(**done(2))
+    page.wait_for_function("() => document.querySelectorAll('.msg-a:not(.live)').length === 2")
+    assert bubbles(page) == ["問題一", "假的回答 1", "問題二", "假的回答 2"] and page.inner_text("#msg") == ""
     assert [t["role"] for t in sent[-1]["history"]] == ["user", "assistant"]
 
     # 3. 不在頁面上時失敗了：回來時問題退回輸入框、看得到錯誤，對話沒有多出半截
@@ -124,12 +134,12 @@ def test_chat_answer_survives_switching_pages(servers, page):  # noqa: F811
     nav(page, "calendar")
     page.wait_for_function("() => !document.querySelector('#q')")
     held.pop().fulfill(status=502, json={"detail": "假的失敗"})
-    page.wait_for_function("() => JSON.parse(sessionStorage.getItem('chat-turns')).length === 4")
+    page.wait_for_function("() => JSON.parse(localStorage.getItem('chat-conversations'))[0].turns.length === 4")
     nav(page, "chat")
     page.wait_for_selector("#q")
     assert len(bubbles(page)) == 4 and page.input_value("#q") == "問題三" and "假的失敗" in page.inner_text("#msg")
-    page.click("#clear")
-    assert stored(page) == [] and page.locator(".bubble").count() == 0 and not page.errors
+    page.click("#new")                                                         # 開新對話：畫面清空，舊的留在列表裡
+    assert page.locator(".msg-u, .msg-a").count() == 0 and page.locator(".conv").count() == 1 and not page.errors
 
 
 def test_playbook_days_and_backtest_step_must_be_whole_numbers(servers, page):  # noqa: F811

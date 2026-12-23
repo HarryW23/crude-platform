@@ -529,3 +529,20 @@ def test_fallback_echo_keeps_paired_searches():
                B(type="fallback"), B(type="thinking"), B(type="tool_use", id="t1")]
     assert [getattr(b, "id", b.type) for b in _echo(content)] == ["s1", "web_search_tool_result", "text", "fallback",
                                                                  "thinking", "t1"]
+
+
+def test_claude_forwards_answer_text_as_it_arrives(claude_server):
+    """問答頁邊出字邊顯示：Claude 的回答文字一段一段到的時候就轉出去；工具調用的參數、思考不轉。"""
+    claude_server["replies"] += [
+        message([{"type": "thinking", "thinking": "", "signature": "sig"}, {"type": "text", "text": "先查一下。"},
+                 {"type": "tool_use", "id": "toolu_1", "name": "get_signals", "input": {}}], model="claude-opus-5-6"),
+        message([{"type": "text", "text": "答案"}], stop="end_turn", model="claude-haiku-5-5")]
+    heard = []
+    p = claude(claude_server["url"], "claude-opus-5-6")
+    p.listen(heard.append)
+    turn = p.chat_tools("s", [{"role": "user", "text": "q"}], chat.tool_specs())
+    assert heard == ["先查一下。"] and turn.text == "先查一下。" and [c.name for c in turn.calls] == ["get_signals"]
+    plain = claude(claude_server["url"], "claude-haiku-5-5")              # 不走後備接口的型號也一樣
+    plain.listen(heard.append)
+    plain.chat_tools("s", [{"role": "user", "text": "q"}], [])
+    assert heard == ["先查一下。", "答案"]

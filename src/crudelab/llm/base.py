@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -15,6 +16,13 @@ class LLMError(RuntimeError):
 
 class LLMNotConfigured(LLMError):
     """沒有配置大模型，或缺密鑰。"""
+
+
+class LLMCancelled(LLMError):
+    """使用者中途停掉了這一題。不是對方的錯：記成 200，不計入「連不上」的自動暫停。"""
+
+    def __init__(self, message: str = "已停止"):
+        super().__init__(message, status=200)
 
 
 @dataclass
@@ -63,6 +71,11 @@ class LLMProvider(ABC):
     last_usage: tuple[int | None, int | None] = (None, None)    # 最近一次調用的（輸入, 輸出）token 數
     effort: str | None = None       # 思考強度（low / medium / high / xhigh / max）；None：不發，用模型自己的預設
     web: bool = False               # 問答時能不能聯網搜索（後台的開關；只有支持的那幾家起作用）
+    # 問答頁邊出字邊顯示用：收到回答文字的增量時叫它。不能流式輸出的那幾家不叫（整段回覆到了再一次給）
+    on_text: Callable[[str], None] | None = None
+
+    def listen(self, on_text: Callable[[str], None] | None) -> None:
+        self.on_text = on_text
     # 問答裡一個問題的額度（見 chat.py）：最多查幾次數據、單次結果給模型看多長。能力強、上下文大的模型可以給多一些
     chat_steps: int = 8
     chat_result_chars: int = 7000
