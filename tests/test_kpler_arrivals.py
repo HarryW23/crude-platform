@@ -348,6 +348,23 @@ def test_terminals_added_on_2026_12_18():
     assert "Taidi Oil Terminal" not in arrivals.PROVINCE_OF            # 泰地在 4 個省都有碼頭，查不到是哪個
 
 
+def test_names_that_only_show_up_in_two_years_of_history():
+    """2026-12-23 他補了一份兩年的表：多出幾個三個月的表裡沒有的碼頭和泛稱，查得到的補上，查不到的不猜。"""
+    assert arrivals.PROVINCE_OF["Hengli Refinery"] == "遼寧" and arrivals.PROVINCE_OF["Huaying Storage"] == "廣東"
+    assert arrivals.PROVINCE_OF["Dongjiakou"] == arrivals.PROVINCE_OF["Wanhua Yantai"] == "山東"
+    assert {arrivals.PROVINCE_OF[name] for name in ("Huangze", "Dading Oil Storage Terminal", "Jinrun Terminal",
+                                                    "Huatai Eastern Bailianshan Oil Terminal")} == {"浙江"}
+    assert arrivals.terminal_name("Dongjiakou") == "董家口" != arrivals.terminal_name("Dongjiakou Oil Terminal")
+    for name in ("Yangshan", "Yadong Petrochemical", "Unidentified discharges (adjustment)"):      # 拿不準的不歸省
+        assert name not in arrivals.PROVINCE_OF
+    # EOPL 是馬來西亞外海的過駁區，不是油種；「某國 Crude」「某地區」這類也是泛稱
+    assert "來源未確認" in arrivals.GENERIC_GRADES["EOPL"] and "EOPL Heavy" in arrivals.GENERIC_GRADES
+    assert {"Venezuela Crude", "Kuwait Crude", "APAC", "S. Amer"} <= set(arrivals.GENERIC_GRADES)
+    assert "Kuwait" not in arrivals.GENERIC_GRADES                          # 科威特出口原油是具體油種
+    assert "Unidentified discharges (adjustment)" not in arrivals.GENERIC_GRADES
+    assert arrivals.CHART_MONTHS_BACK == 24
+
+
 def test_terminals_show_chinese_names_but_keep_kpler_keys(session, settings):
     """卸貨碼頭在頁面上顯示中文名：接口另給一份 labels（英文鍵 → 中文名），表、圖、歸省用的鍵還是 Kpler 的英文名。
     沒有中文名的（新碼頭、還沒查到的）不在 labels 裡，頁面照原樣顯示英文。"""

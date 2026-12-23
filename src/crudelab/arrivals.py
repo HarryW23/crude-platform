@@ -37,7 +37,8 @@ SOURCE = "kpler_xls"
 PAST_DAYS = 30                # 已到港看下載日之前這麼多天
 WEEKS = 4                     # 下載日起按周看幾周；再遠的另列
 CHART_WEEKS_BACK = 13         # 圖上往回畫幾周（表只帶三個月的歷史）
-CHART_MONTHS_BACK = 12        # 按月的圖往回最多畫幾個月（最新的表排不到的月份取自更早的下載，見 _monthly）
+CHART_MONTHS_BACK = 24        # 按月的圖往回最多畫幾個月（最新的表排不到的月份取自更早的下載，見 _monthly）。
+#                               他 2026-12-23 補了一份兩年的表（2024-12-23 起），要求上限放到兩年
 NEAR_DAYS = 14                # 和上一次下載比、預覽說明用的近端窗口：頭兩周
 FIRM_SHARE = 0.8              # 一周裡已到加已裝船的佔到這麼多，才算「基本定了」
 SPLIT_ORDER = ("trade_status", "crude_quality", "grade", "origin_country", "destination_installation",
@@ -54,6 +55,8 @@ PROVINCES = {
         "Rizhao": "日照",
         "Qingdao Huangdao": "青島黃島",
         "Dongjiakou Oil Terminal": "董家口油碼頭",
+        "Dongjiakou": "董家口",      # 以下兩個只在兩年的表裡出現過（2026-12-23）
+        "Wanhua Yantai": "萬華煙台",
         "Yantai": "煙台",
         "Dongying": "東營",
         "Shandong Yulong": "山東裕龍",
@@ -69,6 +72,13 @@ PROVINCES = {
         "Cezixiang": "冊子島",
         "Waidiao": "外釣島",
         "Wanzijiao": "萬字礁",      # 在舟山（他在 Kpler 裡看的）；中文名是他 2026-12-22 告訴的
+        # 以下四個只在兩年的表裡出現過，2026-12-23 查的，都在舟山：黃澤山在岱山縣衢山鎮（浙江省交通廳的報道）；
+        # 大鼎是上期能源的原油交割庫（Argus）；金潤是舟山市金潤石油轉運有限公司；白蓮山按島名（東白蓮島在六橫港區），
+        # Kpler 名字裡的 Huatai Eastern 沒查到是哪家公司，中文名只寫島名
+        "Huangze": "黃澤山",
+        "Dading Oil Storage Terminal": "大鼎油儲",
+        "Jinrun Terminal": "金潤石油轉運",
+        "Huatai Eastern Bailianshan Oil Terminal": "白蓮山油碼頭",
     },
     "廣東": {
         "Petrochina Jieyang Terminal": "中石油揭陽碼頭",
@@ -76,6 +86,7 @@ PROVINCES = {
         "Sinopec Maoming Oil Terminal": "中石化茂名油碼頭",
         "Sinopec Zhanjiang Zhongke Refinery": "中科煉化（湛江）",
         "Huizhou GPC Terminal": "惠州 GPC 碼頭",      # GPC 沒查到全稱，照字面留着
+        "Huaying Storage": "華瀛石化（惠州）",      # 惠州大亞灣華瀛石化的油庫和 30 萬噸碼頭（2026-12-23 查的）
         "Huizhou Refinery": "惠州煉廠",
     },
     "遼寧": {
@@ -83,6 +94,7 @@ PROVINCES = {
         "Xian Ren Dao": "仙人島",
         "Jinzhou Port": "錦州港",
         "Dalian Changxing Oil Terminal": "大連長興島油碼頭",
+        "Hengli Refinery": "恒力石化（大連）",      # 大連長興島，兩年的表裡佔 0.8%
         "HAPCO Refinery": "華錦阿美（盤錦）",      # Huajin Aramco，2026-12-18 查證（Aramco 公告、首船到港的報道）
     },
     "江蘇": {
@@ -135,6 +147,14 @@ GENERIC_GRADES = {
     "Ecuador Crude": "厄瓜多爾原油（品種未確認）",
     "Western Russia Crude": "俄羅斯西部原油（品種未確認）",
     "Condensate": "凝析油（品種未確認）",
+    # 以下只在兩年的表裡出現過（2026-12-23）。EOPL 是馬來西亞柔佛外海的船對船過駁區（East Outer Port Limits），
+    # 不是油種：它各月的量和來源國表裡的 Unknown 基本相同（2025 年頭四個月一桶不差），兩年合計佔 4.8%
+    "EOPL": "馬來西亞外海過駁原油（來源未確認）",
+    "EOPL Heavy": "馬來西亞外海過駁重質原油（來源未確認）",
+    "Venezuela Crude": "委內瑞拉原油（品種未確認）",
+    "Kuwait Crude": "科威特原油（品種未確認）",
+    "APAC": "亞太原油（品種未確認）",
+    "S. Amer": "南美原油（品種未確認）",
     "Crude": "原油（品種未確認）",
     "Crude/Co": "原油或凝析油（品種未確認）",
 }

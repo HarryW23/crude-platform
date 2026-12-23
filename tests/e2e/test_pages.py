@@ -530,7 +530,7 @@ def test_generic_grades_are_tagged_on_the_grade_table(servers, browser, tmp_path
         head = panel.locator("table tr").first.inner_text()
         assert "品種未確認佔比 30%" in head and "品種未確認佔比 75%" in head
         notes = panel.locator("details.howto")
-        assert notes.get_attribute("open") is None and notes.locator("li").count() == 6
+        assert notes.get_attribute("open") is None and notes.locator("li").count() == 7
         assert not notes.locator("li").first.is_visible()
         notes.locator("summary").click()
         assert notes.locator("li").first.is_visible()
