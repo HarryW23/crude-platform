@@ -57,6 +57,10 @@ class LLMProvider(ABC):
     name: str       # 供應商代號
     model: str      # 實際調用的模型
     last_usage: tuple[int | None, int | None] = (None, None)    # 最近一次調用的（輸入, 輸出）token 數
+    effort: str | None = None       # 思考強度（low / medium / high / xhigh / max）；None：不發，用模型自己的預設
+    # 問答裡一個問題的額度（見 chat.py）：最多查幾次數據、單次結果給模型看多長。能力強、上下文大的模型可以給多一些
+    chat_steps: int = 8
+    chat_result_chars: int = 7000
 
     @property
     def supports_tools(self) -> bool:

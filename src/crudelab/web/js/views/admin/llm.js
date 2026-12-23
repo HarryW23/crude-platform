@@ -1,4 +1,4 @@
-// 大模型：選哪一家、哪個型號、開不開思考模式；調用限制、最近 24 小時用量、自動暫停、最近的調用記錄（不含內容）。
+// 大模型：選哪一家、哪個型號、開不開思考模式（DeepSeek）、思考強度（Claude）；調用限制、最近 24 小時用量、自動暫停、最近的調用記錄（不含內容）。
 // 型號名從供應商的模型列表裡選（「查可用的模型」），不在頁面上寫死：供應商會改名、停用舊名字。
 import { api } from "../../api.js";
 import { errorBox, esc, num, time, zoneLabel } from "../../ui.js";
@@ -14,7 +14,8 @@ export async function render(main) {
     <p class="sub">用於抽取事件草稿、報告解讀和問答。在這裡選用哪一家、哪個型號、開不開思考模式，保存後立即生效；
     調用上限在 config/llm.yaml。密鑰用 <span class="mono">crudelab secret set</span> 在服務器上保存，不經過網頁。
     每次調用只記時間、用途、用量和結果，不記發出去的內容和回覆。</p>
-    ${s.configured ? `<div class="msg ok">現在用：${esc(s.provider_name)} / <span class="mono">${esc(s.model)}</span>，思考模式${s.thinking ? "開" : "關"}。${esc(s.message)}</div>`
+    ${s.configured ? `<div class="msg ok">現在用：${esc(s.provider_name)} / <span class="mono">${esc(s.model)}</span>，${s.supports_effort
+        ? `思考強度${esc(s.efforts.find((e) => e.code === s.effort)?.name ?? "預設")}` : `思考模式${s.thinking ? "開" : "關"}`}。${esc(s.message)}</div>`
       : `<div class="msg warn">${esc(s.message)}${keyName && !s.key_set ? `。在服務器上運行 <span class="mono">crudelab secret set ${keyName}</span>` : ""}</div>`}
     <div class="panel" id="choice"><h2>模型設定</h2>
       <div class="row" style="align-items:flex-end;gap:16px">
@@ -24,11 +25,13 @@ export async function render(main) {
         <label id="c-manual-wrap">或手動填寫<br><input id="c-manual" class="mono" style="width:220px" placeholder="型號名" value=""></label>
         <label id="c-base-wrap" hidden>接口地址<br><input id="c-base" class="mono" style="width:260px" placeholder="https://…" value="${s.provider === "compatible" ? esc(s.base_url ?? "") : ""}"></label>
         <span id="c-think-wrap"><span class="ink2">思考模式</span><br><label class="switch" title="思考模式"><input type="checkbox" id="c-think" ${s.thinking ? "checked" : ""} aria-label="思考模式"><span></span></label></span>
+        <label id="c-effort-wrap" hidden>思考強度<br><select id="c-effort"><option value="">預設</option>${s.efforts.map((e) => `<option value="${e.code}" ${e.code === s.effort ? "selected" : ""}>${esc(e.name)}</option>`).join("")}</select></label>
         <button class="btn primary" id="c-save">保存</button>
       </div>
       <div id="c-msg"></div>
       <p class="muted" style="margin:8px 0 0">「查可用的模型」會用你保存的密鑰向供應商查詢這個密鑰能用哪些模型（不耗 token），型號名以它返回的為準。
         思考模式只有 DeepSeek 支持：先推理再回答，回覆更慢、用的 token 多得多；抽取事件和寫解讀一般不需要，複雜的問答可以試試。
+        思考強度只有 Claude 支持：越高想得越久、越貴，「預設」由模型自己定；這裡選的是平時用的一檔，問答頁可以逐題另選。
         ${s.source !== "後台" ? `目前的設定來自${esc(s.source)}；在這裡保存後以這裡為準。` : ""}</p>
     </div>
     ${d.pause ? `<div class="msg bad">已自動暫停到 ${time(d.pause.until)}（${esc(zoneLabel())}）：${esc(d.pause.reason)}。確認處理好之後再解除。
@@ -63,7 +66,7 @@ export async function render(main) {
     try {
       const r = await api("/llm/test", { method: "POST" });
       await render(main);
-      main.querySelector("#msg").innerHTML = `<div class="msg ok">連通正常：${esc(r.provider)} / ${esc(r.model)}${r.thinking ? "（思考模式）" : ""}，回覆「${esc(r.reply)}」，token 輸入 ${num(r.tokens[0], 0)} / 輸出 ${num(r.tokens[1], 0)}。</div>`;
+      main.querySelector("#msg").innerHTML = `<div class="msg ok">連通正常：${esc(r.provider)} / ${esc(r.model)}${r.thinking ? "（思考模式）" : ""}${r.effort ? `（思考強度 ${esc(r.effort)}）` : ""}，回覆「${esc(r.reply)}」，token 輸入 ${num(r.tokens[0], 0)} / 輸出 ${num(r.tokens[1], 0)}。</div>`;
     } catch (e) { msg.innerHTML = errorBox(e); ev.target.disabled = false; }
   });
   main.querySelector("#reset")?.addEventListener("click", async () => {
@@ -86,8 +89,10 @@ function mountChoice(main, s) {
   };
   const sync = () => {
     const none = provider.value === "none";
-    const thinking = provider.value === "deepseek";
+    const thinking = provider.value === "deepseek", effort = provider.value === "anthropic";
     $("#c-think-wrap").style.visibility = thinking ? "visible" : "hidden";
+    $("#c-think-wrap").hidden = effort;                 // Claude：這個位置換成思考強度
+    $("#c-effort-wrap").hidden = !effort;
     $("#c-base-wrap").hidden = provider.value !== "compatible";
     for (const el of [model, manual, $("#c-list")]) el.disabled = none;
   };
@@ -116,7 +121,8 @@ function mountChoice(main, s) {
     ev.target.disabled = true;
     try {
       await api("/llm/choice", { method: "PUT", json: { provider: provider.value, model: chosen, thinking: $("#c-think").checked,
-                                                         base_url: $("#c-base").value.trim() || null } });
+                                                         base_url: $("#c-base").value.trim() || null,
+                                                         effort: $("#c-effort").value || null } });
       await render(main);
       main.querySelector("#c-msg").innerHTML = '<div class="msg ok">已保存，立即生效。建議點下面的「連通測試」確認一下。</div>';
     } catch (e) { msg.innerHTML = errorBox(e); ev.target.disabled = false; }

@@ -1136,3 +1136,58 @@ def test_every_submenu_has_a_landing_spot(servers, browser):
                 missing.append(f"{item['title']} › {section['title']}（{key}）")
     page.close()
     assert not missing, missing
+
+
+def test_claude_effort_on_the_admin_and_chat_pages(servers, browser):
+    """思考強度（只有 Claude 有）：後台選 Claude 時出現強度的選單、收起思考模式的開關；問答頁的輸入框旁邊可以逐題另選，
+    選的那一檔隨問題發出去、記在瀏覽器裡，回答的「依據」那一行標出用的是哪一檔。別家不出現這個選單。"""
+    page = browser.new_page(viewport={"width": WIDTH, "height": 900})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(f"{servers['admin']}/#llm")
+    page.wait_for_selector("#c-provider")
+    page.select_option("#c-provider", "anthropic")
+    assert page.locator("#c-effort-wrap").is_visible() and not page.locator("#c-think-wrap").is_visible()
+    assert page.locator("#c-effort option").all_text_contents() == ["預設", "低", "中", "高", "很高", "最高"]
+    page.select_option("#c-provider", "deepseek")
+    assert not page.locator("#c-effort-wrap").is_visible() and page.locator("#c-think-wrap").is_visible()
+
+    efforts = [{"code": c, "name": n} for c, n in (("low", "低"), ("medium", "中"), ("high", "高"), ("xhigh", "很高"),
+                                                   ("max", "最高"))]
+    state = {"configured": True, "provider": "anthropic", "provider_name": "Claude", "model": "claude-opus-5-6",
+             "message": "", "supports_effort": True, "effort": "high", "efforts": efforts}
+    sent = []
+
+    def answer(route):
+        sent.append(route.request.post_data_json)
+        route.fulfill(json={"answer": "好", "steps": [], "unknown_numbers": [], "guard_passed": True,
+                            "provider": "anthropic", "model": "claude-opus-5-6", "protocol": "native",
+                            "effort": sent[-1]["effort"] or "high"})
+    page.route("**/api/llm", lambda route: route.fulfill(json=state))
+    page.route("**/api/chat", answer)
+    page.goto(f"{servers['front']}/#chat")
+    page.wait_for_selector("#effort")
+    # 由低到高排；後台設的那一檔（高）預先選中，它的值是空：照後台的來
+    assert page.locator("#effort option").all_text_contents() == [
+        "思考：低", "思考：中", "思考：高", "思考：很高", "思考：最高"]
+    assert page.locator("#effort").input_value() == ""
+    assert page.locator("#effort option:checked").inner_text() == "思考：高"
+    page.fill("#q", "第一題")
+    page.keyboard.press("Enter")
+    page.locator(".bubble details summary", has_text="思考強度 high").wait_for()
+    page.select_option("#effort", "max")
+    page.fill("#q", "第二題")
+    page.keyboard.press("Enter")
+    page.locator(".bubble details summary", has_text="思考強度 max").wait_for()
+    assert [(b["question"], b["effort"]) for b in sent] == [("第一題", None), ("第二題", "max")]
+    page.reload()                                                        # 選的那一檔記在瀏覽器裡
+    page.wait_for_selector("#effort")
+    assert page.locator("#effort").input_value() == "max"
+    page.evaluate("sessionStorage.clear(); localStorage.removeItem('chat-effort')")
+    state.update(provider="deepseek", provider_name="DeepSeek", model="deepseek-flash", supports_effort=False,
+                 effort=None)
+    page.reload()
+    page.wait_for_selector("#q")
+    assert not page.locator("#effort").count()                           # 別家沒有這個選單
+    page.close()
+    assert not errors, errors

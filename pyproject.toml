@@ -18,11 +18,12 @@ dependencies = [
   "xlrd>=2.0.1",                          # 舊版 .xls（xlrd 2.x 只讀 .xls），見 connectors/excel.py
   "pypdf>=6.0",                           # OPEC 月報 PDF 裡的產量表，見 connectors/momr.py（純 Python，不用裝別的）
   "python-docx>=1.1",                     # 報告導出 Word，見 report_docx.py
+  "anthropic>=1.0",                       # Claude 的官方 SDK，見 llm/providers.py（不用 Claude 時不會被加載）
 ]
 
 [project.optional-dependencies]
 postgres = ["psycopg[binary]>=3.1"]
-anthropic = ["anthropic>=1.0"]
+anthropic = ["anthropic>=1.0"]       # 現在是基本依賴了；這一項留着，舊的安裝命令 pip install -e ".[anthropic]" 照樣能用
 dev = ["pytest>=8.0", "ruff>=0.6", "xlwt>=1.3.0", "httpx2>=2.16", "anthropic>=1.0", "coverage>=7.10", "mypy>=1.10",
        "types-PyYAML", "hypothesis>=6.100", "pytest-xdist>=3.6"]   # xlwt 造 .xls；httpx2 給測試客戶端；anthropic 測 Claude 的請求格式；
                                                # coverage / mypy 是 CI 的品質門檻；hypothesis 做性質測試；

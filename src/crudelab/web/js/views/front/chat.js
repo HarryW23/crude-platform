@@ -3,6 +3,7 @@ import { errorBox, esc } from "../../ui.js";
 
 // 對話只保存在這個瀏覽器分頁裡；關掉分頁就沒有了。伺服器只在操作日誌裡記下問了什麼、用了哪些工具。
 const KEY = "chat-turns";
+const EFFORT_KEY = "chat-effort";     // 逐題選的思考強度，記在這個瀏覽器裡（空：用後台設的那一檔）
 const load = () => { try { return JSON.parse(sessionStorage.getItem(KEY)) ?? []; } catch { return []; } };
 const save = (turns) => sessionStorage.setItem(KEY, JSON.stringify(turns.slice(-40)));
 
@@ -22,7 +23,7 @@ function turnHtml(t) {
       ? `<div class="msg bad" style="white-space:normal">數字核對未通過：回答裡的這些數字在查到的數據中找不到，請勿採信：${t.unknown_numbers.map(esc).join("、")}</div>` : ""}${t.out_of_steps
       ? '<div class="msg warn" style="white-space:normal">查詢次數用完了，下面只根據已經查到的內容回答，可能不完整。</div>' : ""}${esc(t.content)}
     <details><summary>${steps.length ? `依據：查了 ${steps.length} 次數據（${steps.map((s) => esc(s.tool)).join(" → ")}）` : "依據：這個回答沒有查任何數據"}
-      ${t.model ? ` · ${esc(t.provider)} / ${esc(t.model)}` : ""}${t.protocol ? ` · ${t.protocol === "native" ? "原生工具調用" : "通用協議"}` : ""}</summary>
+      ${t.model ? ` · ${esc(t.provider)} / ${esc(t.model)}` : ""}${t.effort ? ` · 思考強度 ${esc(t.effort)}` : ""}${t.protocol ? ` · ${t.protocol === "native" ? "原生工具調用" : "通用協議"}` : ""}</summary>
       ${steps.map((s, i) => `<div class="mono" style="margin-top:8px">${i + 1}. ${esc(s.tool)}(${esc(JSON.stringify(s.args))})</div>
         <pre>${esc(JSON.stringify(s.result, null, 1))}</pre>`).join("")}</details></div>`;
 }
@@ -37,9 +38,17 @@ export async function render(main) {
     <p class="muted" data-readonly-only>只讀帳號不能使用問答（需要研究員權限）。</p>
     <div class="chips" id="chips" data-write>${EXAMPLES.map((q) => `<button>${esc(q)}</button>`).join("")}</div>
     <div class="row" data-write><textarea id="q" rows="2" placeholder="輸入問題，Enter 送出，Shift+Enter 換行" style="flex:1" ${llm.configured ? "" : "disabled"}></textarea>
+      ${llm.configured && llm.supports_effort ? `<select id="effort" title="思考強度" aria-label="思考強度">
+        ${llm.effort ? "" : '<option value="">思考：預設</option>'}
+        ${llm.efforts.map((e) => `<option value="${e.code === llm.effort ? "" : e.code}" ${e.code === llm.effort ? "selected" : ""}>思考：${esc(e.name)}</option>`).join("")}</select>` : ""}
       <button class="btn primary" id="send" ${llm.configured ? "" : "disabled"}>送出</button>
       <button class="btn" id="clear">清空對話</button></div><div id="msg"></div></div>`;
   const $ = (id) => main.querySelector("#" + id);
+  if ($("effort")) {
+    const saved = localStorage.getItem(EFFORT_KEY) ?? "";
+    if ([...$("effort").options].some((o) => o.value === saved)) $("effort").value = saved;
+    $("effort").addEventListener("change", () => localStorage.setItem(EFFORT_KEY, $("effort").value));
+  }
   const draw = () => {
     if (!main.isConnected) return;                  // 已經切到別的頁面：不動畫面，內容都在 sessionStorage 裡，回來會重畫
     const turns = load();
@@ -47,7 +56,7 @@ export async function render(main) {
     $("chips").hidden = turns.length > 0;
     $("send").disabled = busy || !llm.configured;
     $("clear").disabled = busy;                     // 等回答時不能清空：回答回來會接在被清掉的對話後面
-    if (busy) $("msg").innerHTML = '<div class="msg" data-busy>查詢中… 需要查幾次數據，可能要十幾秒。</div>';
+    if (busy) $("msg").innerHTML = `<div class="msg" data-busy>查詢中… 需要查幾次數據，${llm.supports_effort ? "思考強度高時可能要幾分鐘。" : "可能要十幾秒。"}</div>`;
     else if (failed) {
       if (!$("q").value) $("q").value = failed.question;
       $("msg").innerHTML = errorBox(new Error(failed.message));
@@ -70,10 +79,11 @@ export async function render(main) {
     $("q").value = "";
     draw();
     try {
-      const r = await api("/chat", { json: { question, history: before.map((t) => ({ role: t.role, content: String(t.content ?? "").slice(0, 8000) })) } });   // 接口每輪最多收 8000 字
+      const r = await api("/chat", { json: { question, effort: $("effort")?.value || null,
+        history: before.map((t) => ({ role: t.role, content: String(t.content ?? "").slice(0, 8000) })) } });   // 接口每輪最多收 8000 字
       save([...load(), { role: "assistant", content: r.answer, steps: r.steps, guard_passed: r.guard_passed,
                          unknown_numbers: r.unknown_numbers, provider: r.provider, model: r.model, protocol: r.protocol,
-                         out_of_steps: r.out_of_steps === true }]);
+                         effort: r.effort ?? null, out_of_steps: r.out_of_steps === true }]);
     } catch (e) {
       const turns = load();
       if (turns.at(-1)?.role === "user" && turns.at(-1).content === question) turns.pop();     // 沒答成：問題退回輸入框

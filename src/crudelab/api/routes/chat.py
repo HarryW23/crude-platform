@@ -21,6 +21,7 @@ class Turn(BaseModel):
 class ChatRequest(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
     history: list[Turn] = Field(default=[], max_length=40)    # 之前的問答（只要文字），由頁面保存並帶上
+    effort: str | None = Field(default=None, max_length=16)   # 這一題的思考強度（只有 Claude 用）；不給就用後台存的
 
 
 @router.get("/chat/tools")
@@ -34,7 +35,8 @@ def chat(body: ChatRequest, session: Session = DB, state: AppState = Depends(get
          actor: str = Depends(get_actor)):
     """回答一個問題。回傳回答、完整的取數過程（steps），以及數字核對的結果。問答不會修改任何數據。"""
     try:
-        result = chat_service.answer(get_provider("chat", state.cfg.llm), session, state.cfg, body.question,
+        result = chat_service.answer(get_provider("chat", state.cfg.llm, effort=body.effort), session, state.cfg,
+                                     body.question,
                                      [t.model_dump() for t in body.history], protocol=state.cfg.llm.chat_protocol)
     except LLMNotConfigured as exc:
         raise HTTPException(409, str(exc)) from exc
@@ -43,5 +45,5 @@ def chat(body: ChatRequest, session: Session = DB, state: AppState = Depends(get
     session.add(AuditLog(actor=actor, action="chat", entity="llm",
                          entity_id=f"{result['provider']}/{result['model']}"[:128],
                          detail={"question": body.question[:300], "tools": [s["tool"] for s in result["steps"]],
-                                 "guard_passed": result["guard_passed"]}))
+                                 "guard_passed": result["guard_passed"], "effort": result.get("effort")}))
     return result

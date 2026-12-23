@@ -884,11 +884,13 @@ def cmd_llm(args) -> int:
             return 1
         try:
             with db.session_scope() as session:
-                value = save_choice(session, args.provider, args.model or "", args.thinking == "on", "local")
+                value = save_choice(session, args.provider, args.model or "", args.thinking == "on", "local",
+                                    effort=args.effort)
         except LLMNotConfigured as exc:
             print(f"{exc}。可以先用 crudelab llm models 查看能用的模型名", file=sys.stderr)
             return 1
-        print(f"已改用 {value['provider']} / {value['model'] or '—'}，思考模式{'開' if value['thinking'] else '關'}"
+        mode = f"思考強度 {value['effort']}" if value["effort"] else f"思考模式{'開' if value['thinking'] else '關'}"
+        print(f"已改用 {value['provider']} / {value['model'] or '—'}，{mode}"
               "（和後台「大模型」頁是同一個設定，立即生效）。用 crudelab llm test 試一下")
         return 0
     if args.action == "models":
@@ -906,7 +908,9 @@ def cmd_llm(args) -> int:
         print(f"已解除 {n} 個自動暫停" if n else "目前沒有自動暫停")
         return 0
     if args.action == "status":
-        print(f"供應商：{st['provider_name']}　模型：{st['model'] or '—'}　思考模式：{'開' if st['thinking'] else '關'}"
+        mode = (f"思考強度：{st['effort'] or '預設'}" if st["supports_effort"]
+                else f"思考模式：{'開' if st['thinking'] else '關'}")
+        print(f"供應商：{st['provider_name']}　模型：{st['model'] or '—'}　{mode}"
               f"　（設定來自{st['source']}）\n{st['message']}")
         k = cfg.llm
         print(f"限制：每分鐘 {k.max_requests_per_minute} 次，24 小時 {k.max_requests_per_day} 次 / "
@@ -1151,6 +1155,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="use 時：用哪一家；models 時：查哪一家（不給就查當前選的）")
     p.add_argument("--model", help="use 時：型號名，以 crudelab llm models 列出的為準")
     p.add_argument("--thinking", choices=["on", "off"], default="off", help="use 時：思考模式（只有 DeepSeek 支持）")
+    p.add_argument("--effort", choices=["low", "medium", "high", "xhigh", "max"], default=None,
+                   help="use 時：思考強度（只有 Claude 支持）；不給就用模型自己的預設")
     p.set_defaults(func=cmd_llm)
     p = sub.add_parser("local", help="本機設定（不含密鑰）：list / set 名字 值 / unset 名字。存在項目文件夾之外")
     p.add_argument("action", choices=["list", "set", "unset"])

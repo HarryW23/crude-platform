@@ -12,7 +12,10 @@
   json    通用協議：每一步讓模型輸出一個 JSON，要麼是 {"tool": 名字, "args": {...}}，要麼是 {"answer": 文字}。
           任何能輸出文字的模型都能用；給不支持原生工具調用的兼容接口用。
   auto    （預設）DeepSeek、OpenAI、Claude 用 native，其他兼容接口用 json。
-兩種協議用同一套工具、同一個步數上限，結果一樣過數字核對，每一步都原樣返回給頁面。
+兩種協議用同一套工具，結果一樣過數字核對，每一步都原樣返回給頁面。
+
+額度（一個問題最多查幾次數據、單次結果給模型看多長）預設是 MAX_STEPS / MAX_RESULT_CHARS，各家可以不同
+（LLMProvider.chat_steps / chat_result_chars；Claude 給得多）。問模型的輪數（MAX_ROUNDS）各家一樣。
 """
 from __future__ import annotations
 
@@ -44,8 +47,10 @@ from ..schema import IndicatorDef
 from .base import LLMError, LLMProvider, ToolSpec
 from .guard import unknown_numbers
 
-MAX_STEPS = 8                 # 一個問題最多調幾次工具
-MAX_RESULT_CHARS = 7000       # 單次工具結果給模型看的長度上限
+MAX_STEPS = 8                 # 一個問題最多調幾次工具（預設；各家可以不同，見 LLMProvider.chat_steps）
+MAX_RESULT_CHARS = 7000       # 單次工具結果給模型看的長度上限（預設；各家可以不同，見 LLMProvider.chat_result_chars）
+MAX_ROUNDS = MAX_STEPS + 1    # 一個問題最多問模型幾輪：不隨供應商變。加上查滿後的那一次作答，一題最多調用 10 次大模型
+                              # （config/llm.yaml 的每分鐘上限按這個數留的）。一輪能同時查幾個數的模型，次數可以比輪數多
 MAX_HISTORY_TURNS = 6
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.M)
 
@@ -518,18 +523,29 @@ _RULES = """規則：
 - 不要自己做算術。需要「如果…會怎樣」時調用 what_if，讓系統去算；需要差值、變化時用工具結果裡已有的字段；
   需要一段時間的合計、平均，或幾條序列相乘相除（總量、金額、比值）時調用 calc，讓系統去算。
 - 中國的原油到港量（Kpler 到港表：按月合計、來源國、油種、品質、卸貨省）不在序列和指標裡，用 get_arrivals 查。
-- 查詢次數有限（最多 {steps} 次）。先想好要哪幾個數，能一次查到的不要分幾次；查不到的就照實說缺什麼，不要反覆試。
+- 查詢次數有限（{limit}）。先想好要哪幾個數，能一次查到的不要分幾次；查不到的就照實說缺什麼，不要反覆試。
 - 工具結果裡標明缺數據、缺參數、樣本不足、待核對的地方，要如實告訴使用者，不要繞過或猜測。
 - 你只能查詢和試算，不能修改任何數據、參數、情境或事件。使用者要求修改時，告訴他去哪個頁面操作。
 - 使用者的假設裡沒有給數量時（例如只說「霍爾木茲中斷」而沒說影響多少），不要自己編一個數量：請他給出，或說明你用的是他在問題裡給的數字。
 - 回答用繁體中文，簡潔，先給結論再給依據。提到的每個數字都要說明是哪個指標、哪一天。"""
 
 
-def _system_prompt() -> str:
+def _budget(provider: LLMProvider | None, protocol: str = "native") -> tuple[int, int]:
+    """這一家在問答裡的額度：（最多查幾次數據, 單次結果給模型看多長）。
+    通用協議一輪只能查一個，次數多於輪數也用不上，按預設的來。"""
+    steps = int(getattr(provider, "chat_steps", MAX_STEPS)) if protocol == "native" else MAX_STEPS
+    return max(1, steps), int(getattr(provider, "chat_result_chars", MAX_RESULT_CHARS))
+
+
+def _limit(steps: int) -> str:
+    return f"最多 {steps} 次" + (f"，分在最多 {MAX_ROUNDS} 輪裡，同一輪可以同時查幾個" if steps > MAX_STEPS else "")
+
+
+def _system_prompt(steps: int = MAX_STEPS) -> str:
     """通用協議（json）的系統提示：工具清單和輸出格式都寫在這裡。"""
     return f"""你是一個原油研究平台的查詢助手。使用者用自然語言提問，你通過調用工具取得數據，然後回答。今天是 {date.today()}。
 
-{_RULES.format(steps=MAX_STEPS)}
+{_RULES.format(limit=_limit(steps))}
 
 每一步只輸出一個 JSON 對象，不要輸出別的文字：
 - 需要數據時：{{"tool": "工具名", "args": {{...}}}}
@@ -539,11 +555,11 @@ def _system_prompt() -> str:
 {chr(10).join("- " + doc for _, doc in TOOLS.values())}"""
 
 
-def _native_system_prompt() -> str:
+def _native_system_prompt(steps: int = MAX_STEPS) -> str:
     """原生工具調用的系統提示：工具和參數由接口另外傳，這裡只寫規則。"""
     return f"""你是一個原油研究平台的查詢助手。使用者用自然語言提問，你通過調用提供的工具取得數據，然後回答。今天是 {date.today()}。
 
-{_RULES.format(steps=MAX_STEPS)}
+{_RULES.format(limit=_limit(steps))}
 
 需要數據就調用工具（可以一次調幾個）；數據夠了就直接用文字回答，不要再調工具。"""
 
@@ -573,10 +589,10 @@ def _run_tool(ctx: _Ctx, name, args) -> dict:
         return {"error": f"參數的類型不對，查詢被拒絕（{type(exc).__name__}）"}
 
 
-def _shown(result: dict) -> str:
+def _shown(result: dict, limit: int = MAX_RESULT_CHARS) -> str:
     text = json.dumps(result, ensure_ascii=False, default=str)
-    if len(text) > MAX_RESULT_CHARS:
-        text = text[:MAX_RESULT_CHARS] + "…（結果過長，已截斷；請用更具體的查詢）"
+    if len(text) > limit:
+        text = text[:limit] + "…（結果過長，已截斷；請用更具體的查詢）"
     return text
 
 
@@ -595,19 +611,20 @@ def _out_of_steps(provider: LLMProvider, protocol: str, question: str, history_t
     """查滿了次數還沒有回答：不再給工具，讓它只用已經查到的東西作答（答不了的部分說明缺什麼），而不是直接報錯。
     原來查滿就報「請把問題問得更具體一些」，前面查到的全部白費，使用者也不知道卡在哪。
     兩種協議都走一次普通的文字回覆（不帶工具）：各家接口對「帶着工具調用的歷史卻不許再調工具」的要求不一樣，這樣最穩。"""
+    max_steps, chars = _budget(provider, protocol)
     if not steps:                       # 一次都沒查成（模型一直發壞的調用）：沒有東西可答，照原來的報錯
-        raise LLMError(f"查了 {MAX_STEPS} 步仍沒有得出回答，已停止。請把問題問得更具體一些")
-    asked = "".join(f"第 {i} 次：{s['tool']}({json.dumps(s['args'], ensure_ascii=False, default=str)})\n結果：{_shown(s['result'])}\n"
-                    for i, s in enumerate(steps, 1))
+        raise LLMError(f"查了 {max_steps} 步仍沒有得出回答，已停止。請把問題問得更具體一些")
+    asked = "".join(f"第 {i} 次：{s['tool']}({json.dumps(s['args'], ensure_ascii=False, default=str)})\n"
+                    f"結果：{_shown(s['result'], chars)}\n" for i, s in enumerate(steps, 1))
     system = f"""你是一個原油研究平台的查詢助手。今天是 {date.today()}。
 
-{_RULES.format(steps=MAX_STEPS)}
+{_RULES.format(limit=_limit(max_steps))}
 
-這個問題已經查滿了 {MAX_STEPS} 次，不能再查。請只用下面已經查到的結果回答：能答的部分直接答；答不了的部分說明缺什麼數據、
+這個問題的查詢次數已經用完（查了 {len(steps)} 次），不能再查。請只用下面已經查到的結果回答：能答的部分直接答；答不了的部分說明缺什麼數據、
 或者為什麼算不出來，並告訴使用者可以怎樣問得更具體。不要輸出 JSON，不要再提出要調用工具。"""
     text = provider.complete(system, f"{history_text}使用者：{question}\n\n已經查到的：\n{asked}", max_tokens=2000).strip()
     if not text:
-        raise LLMError(f"查了 {MAX_STEPS} 步仍沒有得出回答，已停止。請把問題問得更具體一些")
+        raise LLMError(f"查了 {max_steps} 步仍沒有得出回答，已停止。請把問題問得更具體一些")
     return {**_finish(provider, protocol, question, history_text, text, steps), "out_of_steps": True}
 
 
@@ -616,12 +633,13 @@ def _finish(provider: LLMProvider, protocol: str, question: str, history_text: s
     reference = question + history_text + json.dumps([s["result"] for s in steps], ensure_ascii=False, default=str)
     unknown = unknown_numbers(text, reference)
     return {"answer": text, "steps": steps, "unknown_numbers": unknown, "guard_passed": not unknown,
-            "provider": provider.name, "model": provider.model, "protocol": protocol}
+            "provider": provider.name, "model": provider.model, "protocol": protocol,
+            "effort": getattr(provider, "effort", None)}
 
 
 def answer(provider: LLMProvider, session: Session, cfg: Config, question: str,
            history: list[dict] | None = None, protocol: str = "auto") -> dict:
-    """回答一個問題。回傳 {answer, steps, unknown_numbers, guard_passed, provider, model, protocol}。
+    """回答一個問題。回傳 {answer, steps, unknown_numbers, guard_passed, provider, model, protocol, effort}。
 
     steps 是完整的取數過程：每一步調了什麼工具、參數是什麼、結果是什麼。protocol 見文件開頭。
     """
@@ -649,25 +667,26 @@ def answer(provider: LLMProvider, session: Session, cfg: Config, question: str,
 
 def _answer_native(provider: LLMProvider, ctx: _Ctx, question: str, turns: list[dict], history_text: str) -> dict:
     messages = [{"role": t["role"], "text": str(t["content"])} for t in turns] + [{"role": "user", "text": question}]
-    specs, system = tool_specs(), _native_system_prompt()
+    max_steps, chars = _budget(provider)
+    specs, system = tool_specs(), _native_system_prompt(max_steps)       # 一題裡不變：有的接口要求前面的內容不能改
     steps: list[dict] = []
     # 輪數要有上限：參數解析失敗的調用不算一步，模型一直發壞參數的話，只看步數永遠停不下來
-    for _ in range(MAX_STEPS + 1):
+    for _ in range(MAX_ROUNDS):
         turn = provider.chat_tools(system, messages, specs, max_tokens=2000)
         if not turn.calls:
             return _finish(provider, "native", question, history_text, turn.text.strip(), steps)
-        if len(steps) >= MAX_STEPS:
+        if len(steps) >= max_steps:
             break
         results = []
         for call in turn.calls:
-            if len(steps) >= MAX_STEPS:             # 這一輪調得太多：多出的不執行，告訴模型
-                result = {"error": f"已達到 {MAX_STEPS} 次查詢的上限，這次沒有執行。請用已有的數據回答"}
+            if len(steps) >= max_steps:             # 這一輪調得太多：多出的不執行，告訴模型
+                result = {"error": f"已達到 {max_steps} 次查詢的上限，這次沒有執行。請用已有的數據回答"}
             elif call.args is None:
                 result = {"error": f"{call.error}，請重新調用"}
             else:
                 result = _run_tool(ctx, call.name, call.args)
                 steps.append({"tool": call.name, "args": call.args, "result": result})
-            results.append((call.id, _shown(result), "error" in result))
+            results.append((call.id, _shown(result, chars), "error" in result))
         messages += [{"role": "assistant", "raw": turn.raw}, {"role": "tool_results", "results": results}]
     return _out_of_steps(provider, "native", question, history_text, steps)
 
@@ -675,8 +694,9 @@ def _answer_native(provider: LLMProvider, ctx: _Ctx, question: str, turns: list[
 def _answer_json(provider: LLMProvider, ctx: _Ctx, question: str, history_text: str) -> dict:
     transcript = history_text + f"使用者：{question}\n"
     steps: list[dict] = []
-    system = _system_prompt()
-    for _ in range(MAX_STEPS + 1):
+    max_steps, chars = _budget(provider, "json")
+    system = _system_prompt(max_steps)
+    for _ in range(MAX_ROUNDS):
         raw = provider.complete(system, transcript + "\n請輸出下一步的 JSON。", json=True, max_tokens=2000)
         reply = _parse(raw)
         if reply is None:                       # 不是 JSON：當作直接回答（照樣要過數字核對）
@@ -685,9 +705,10 @@ def _answer_json(provider: LLMProvider, ctx: _Ctx, question: str, history_text: 
             # 核對只拿歷史對話當依據，不拿 transcript：那裡面有模型自己寫進工具參數的數字，不能算「已知」
             return _finish(provider, "json", question, history_text, str(reply["answer"]).strip(), steps)
         name, args = reply.get("tool"), reply.get("args") or {}
-        if len(steps) >= MAX_STEPS:
+        if len(steps) >= max_steps:
             break
         result = _run_tool(ctx, name, args)
         steps.append({"tool": name, "args": args, "result": result})
-        transcript += f"你調用了 {name}({json.dumps(args, ensure_ascii=False, default=str)})，結果：{_shown(result)}\n"
+        transcript += (f"你調用了 {name}({json.dumps(args, ensure_ascii=False, default=str)})，"
+                       f"結果：{_shown(result, chars)}\n")
     return _out_of_steps(provider, "json", question, history_text, steps)

@@ -671,6 +671,34 @@ Kpler 的英文碼頭名仍是唯一的鍵（庫裡的快照、接口、點選�
 沒有中文名的照原樣顯示英文（對照表裡寫空字串，或以後新出現的碼頭）。`Wanzijiao` 是「萬字礁」（舟山，他告訴的），現在 40 個都有中文名。
 `Huizhou GPC Terminal` 的 GPC 沒查到全稱，寫成「惠州 GPC 碼頭」。逐筆船貨、山東供需那兩個分頁的碼頭名來自他上傳的清單，沒有動。
 
+### Claude 接成完整版：Opus 5.6、思考強度可調（2026-12-23）
+
+起因：他覺得問答裡的 DeepSeek flash「太蠢」，要接 Opus 5.6、思考強度自己調。平台原來就有 Claude 的接入，
+但只有最基本的一問一答。這次按官方文檔補全（`llm/providers.py` 的 `AnthropicProvider`，開頭的說明裡有逐項的理由）：
+- **思考強度**：low / medium / high / xhigh / max 五檔（`registry.EFFORTS`）。選了才發 `thinking={type: adaptive}` 加
+  `output_config={effort}`，不選兩個都不發（Opus 5.6 的預設是 medium，思考關不掉）。**不按型號寫死誰支持什麼**：
+  不支持的型號回 400，訊息裡提示改回「預設」。後台「大模型」頁選平時用的一檔（存在 `llm.choice` 的 `effort`），
+  問答頁輸入框旁邊可以逐題另選（`POST /api/chat` 的 `effort`，記在瀏覽器的 localStorage）；`crudelab llm use --effort`。
+- **流式**：一律 `messages.stream()` 收完再用。高強度一輪可以幾分鐘，不流式會被 HTTP 超時切斷。
+  超時至少 600 秒（管的是多久沒收到東西），另有一輪 15 分鐘的總時限（`TURN_LIMIT`）。
+- **輸出長度按強度留**（思考算在輸出裡）：沒選 / 低 / 中 16000，高 32000，很高 / 最高 64000。
+  連通測試那種只要 50 的請求給 4000（原來照 50 給：思考關不掉的型號會先把 50 用完，報「被截斷」）。
+- **緩存**：系統提示標成可緩存，加頂層的 `cache_control`。用量記的是處理過的 token 總量（含緩存寫入和命中），
+  所以後台的 token 數會比別家大、按它估的花費是上限；`max_tokens_per_day`（150 萬）可能要調大，等他實際用了再看。
+- **後備**：`_CLAUDE_WITH_FALLBACK` 加了 opus-5-6、sonnet-5-6。中途換過後備模型的回覆帶回下一輪時，最後一個
+  fallback 塊之前的思考塊和工具調用不帶回、不執行（`_echo`，官方要求）；用量把每一次嘗試都算上（`usage.iterations`）。
+- **只在因為要調工具而停下時才執行工具**（`stop_reason == "tool_use"`）。
+- **問答的額度按家給**（`LLMProvider.chat_steps / chat_result_chars`，`chat._budget`）：預設 8 次、7000 字；Claude 24 次、
+  2 萬字。問模型的輪數（`chat.MAX_ROUNDS` = 9）各家一樣，所以一題仍然最多調用 10 次大模型，頻率上限不用改。
+  規矩沒有放寬：數字只能來自工具結果、不自己算、回答過數字核對。
+- **anthropic 套件改成基本依賴**（`pyproject.toml`）：啟動腳本只裝基本依賴，原來是可選項，他的 Mac 上沒有裝。
+  版本仍是鎖定的 2.11.0，需要的參數它都有。
+沒做的：沒有開 `eager_input_streaming`（工具參數只是幾個短字段，開了接口就不替我們校驗參數）；沒有顯示思考摘要
+（頁面上少寫字）；沒有接聯網搜索（和「數字只能來自平台的數據」的規矩衝突，要他定）；DeepSeek 的思考沒有加檔位。
+**沒有用真實密鑰調用過**：請求格式是用官方 SDK 打到本機的假服務器驗的（流式事件、後備、緩存標記、用量都在
+`tests/test_chat_native.py`）。他要做的：`crudelab secret set ANTHROPIC_API_KEY`，後台選 Claude → 查可用的模型 →
+`claude-opus-5-6` → 選強度 → 保存 → 連通測試。Opus 5.6 要求帳戶保留 30 天數據（零數據保留的帳戶會 400）。
+
 ### 外部審計第六輪（2026-12-23，範圍 5421d6b..1f0ba0c，7 條，全部復現、全部改了）
 
 其中兩條是第五輪修復帶出來的副作用（4、5），五條是剛換的 ECharts 堆疊圖和下拉菜單的問題。

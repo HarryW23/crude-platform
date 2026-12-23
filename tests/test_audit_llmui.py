@@ -227,7 +227,8 @@ def test_blank_title_drops_one_draft_not_the_whole_extraction(sites, cfg, monkey
 # ------------------------------ Claude 的接入 ------------------------------
 
 def test_claude_client_never_retries_and_uses_the_configured_timeout(session, monkeypatch):
-    """SDK 預設會自動重試 2 次：必須關掉。超時用 config/llm.yaml 的 timeout_seconds。"""
+    """SDK 預設會自動重試 2 次：必須關掉。超時用 config/llm.yaml 的 timeout_seconds，但至少 600 秒：
+    流式接收時它管的是「多久沒收到任何東西」，高強度思考開頭可能靜默較久。"""
     pytest.importorskip("anthropic")
     from crudelab.llm import registry
     monkeypatch.setenv("ANTHROPIC_API_KEY", CLAUDE_KEY)
@@ -237,12 +238,13 @@ def test_claude_client_never_retries_and_uses_the_configured_timeout(session, mo
     monkeypatch.setenv("CRUDELAB_LLM_MODEL", "claude-test")
     provider = registry._raw_provider(LLMSettings(timeout_seconds=77))
     assert isinstance(provider, AnthropicProvider)
-    assert provider._client.max_retries == 0 and provider._client.timeout == 77
+    assert provider._client.max_retries == 0 and provider._client.timeout == 600 and provider.effort is None
     assert AnthropicProvider("claude-test", CLAUDE_KEY)._client.max_retries == 0
 
 
-def test_claude_small_requests_keep_the_callers_max_tokens():
-    """連通測試只要 50 個 token：照調用方給的來（舊型號不接受 16000）；一般調用仍留出思考的長度。"""
+def test_claude_small_requests_get_a_small_but_workable_max_tokens():
+    """連通測試只要 50 個 token：不留一般調用那麼多（舊型號不接受 16000），但也不能照 50 給。
+    思考關不掉的型號（Opus 5.6）會先把這 50 用完，連通測試就報「被截斷」；一般調用仍留出思考的長度。"""
     pytest.importorskip("anthropic")
     provider, sent = AnthropicProvider("claude-test", CLAUDE_KEY), []
 
@@ -257,7 +259,7 @@ def test_claude_small_requests_keep_the_callers_max_tokens():
     provider.complete("s", "u", max_tokens=2000)
     provider.chat_tools("s", [{"role": "user", "text": "q"}], [], max_tokens=2000)
     provider.complete("s", "u", max_tokens=32000)
-    assert [r["max_tokens"] for r in sent] == [50, 16000, 16000, 32000]
+    assert [r["max_tokens"] for r in sent] == [4000, 16000, 16000, 32000]
 
 
 # ------------------------------ H44-2 同時失敗時的暫停記錄 ------------------------------

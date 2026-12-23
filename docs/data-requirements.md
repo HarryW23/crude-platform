@@ -817,11 +817,11 @@ IEA / OPEC 的供需只用於和 EIA 口徑對照，不影響平衡表本身。O
 
 型號不內置預設值，從供應商返回的模型列表裡選（供應商會改名、停用舊名字）。
 
-| 供應商 | 憑證 | 思考模式 | 狀態 |
+| 供應商 | 憑證 | 思考 | 狀態 |
 |---|---|---|---|
-| DeepSeek | `DEEPSEEK_API_KEY` | 支持（請求參數 `thinking`） | 請求格式用本機模擬服務驗過；沒有用真實密鑰調用過 |
+| DeepSeek | `DEEPSEEK_API_KEY` | 開 / 關（請求參數 `thinking`） | 請求格式用本機模擬服務驗過；沒有用真實密鑰調用過 |
 | OpenAI | `OPENAI_API_KEY` | 不支持 | 與 DeepSeek 共用同一段接入代碼；沒有用真實密鑰調用過 |
-| Claude | `ANTHROPIC_API_KEY` | 不支持 | 沒有調用過 |
+| Claude | `ANTHROPIC_API_KEY` | 思考強度五檔（`output_config.effort`） | 請求格式用官方 SDK 打到本機模擬服務驗過；沒有用真實密鑰調用過 |
 
 **用大模型時，數據會離開你的系統。** 發給供應商的內容：
 

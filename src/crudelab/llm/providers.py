@@ -9,18 +9,28 @@ Claude 的接口不同，用 Anthropic 官方 SDK。
                     思考模式下 DeepSeek 的 reasoning_content 要在同一題的後續請求裡原樣帶回。
   Claude            tools=[{name, description, input_schema}]，回覆裡的 tool_use 塊；結果用 user 消息裡的
                     tool_result 塊交回（同一輪的全部結果放在一條消息裡）。助手這一輪的 content 原樣帶回（含思考塊）。
+
+Claude 的請求（2026-12-23 按官方文檔補全，原來只有最基本的一問一答）：
+  思考強度  選了才發：thinking={type: adaptive} 加 output_config={effort}。不選就兩個都不發，用模型自己的預設
+            （Opus 5.6 的預設是 medium，而且思考關不掉）。不按型號寫死「誰支持什麼」：不支持的型號會回 400，訊息裡說明。
+  流式      一律用流式接收再拼成完整回覆：高強度思考一輪可以好幾分鐘，不流式會被 HTTP 超時切斷。
+  緩存      系統提示（和它前面的工具定義）標成可緩存，頂層的 cache_control 再讓逐輪變長的對話也緩存：
+            問答一題要來回好幾輪，每輪都帶着前面的全部內容，緩存命中的部分按原價的 5%–10% 計費。
+  後備      見 _CLAUDE_WITH_FALLBACK。中途換過模型的回覆帶回時要去掉被拒絕那個模型的思考塊和工具調用（_echo）。
 """
 from __future__ import annotations
 
 import json as jsonlib
+import time
+from typing import Any
 
 import httpx
 
 from .base import LLMError, LLMProvider, ToolCall, ToolSpec, ToolTurn
 
 # 這些 Claude 模型可能因安全策略拒絕請求；按官方建議開啟服務端後備，讓請求自動改由後備模型完成
-_CLAUDE_WITH_FALLBACK = ("claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-fable-5-1",
-                         "claude-fable-5-2")
+_CLAUDE_WITH_FALLBACK = ("claude-opus-5-6", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-6",
+                         "claude-sonnet-5-5", "claude-fable-5-1", "claude-fable-5-2")
 
 
 class OpenAICompatibleProvider(LLMProvider):
@@ -169,20 +179,25 @@ def _parse_args(raw) -> tuple[dict | None, str | None]:
 
 
 class AnthropicProvider(LLMProvider):
-    """Claude。需要另外安裝：pip install -e ".[anthropic]"。"""
+    """Claude。用 Anthropic 官方 SDK（和其他依賴一起安裝）。"""
 
     name = "anthropic"
+    # 問答的額度比別家大：一輪能同時查好幾個數（所以次數給多，輪數不變），上下文 100 萬 token（所以單次結果給長）
+    chat_steps = 24
+    chat_result_chars = 20000
 
-    # 新型號預設會思考，思考也算在輸出長度裡：一般調用至少留這麼多，免得回覆被截斷。
-    # 調用方只要很短的回覆（連通測試要 50）時照它給的來：輸出上限只有 4K / 8K 的舊型號不接受 16000。
-    MIN_MAX_TOKENS = 16000
-    SMALL_REQUEST = 256
+    # 思考也算在輸出長度裡（不管返不返回），留得不夠回覆會被截斷。按思考強度留；None 是沒選（用模型的預設強度）
+    MAX_TOKENS = {None: 16000, "low": 16000, "medium": 16000, "high": 32000, "xhigh": 64000, "max": 64000}
+    # 調用方只要很短的回覆（連通測試要 50）時不留那麼多，但也不能照 50 給：思考關不掉的型號會先把這 50 用完
+    SMALL_REQUEST, SMALL_MAX_TOKENS = 256, 4000
+    TURN_LIMIT = 900.0          # 一次請求從發出到收完最長等這麼多秒（流式的每個事件都會重置讀取超時，所以另外設總時限）
 
-    def __init__(self, model: str, api_key: str | None = None, timeout: float | None = None):
+    def __init__(self, model: str, api_key: str | None = None, timeout: float | None = None,
+                 effort: str | None = None):
         try:
             import anthropic
         except ImportError as exc:
-            raise LLMError('沒有安裝 anthropic 套件，請運行 pip install -e ".[anthropic]"') from exc
+            raise LLMError("沒有安裝 anthropic 套件：更新一下平台（雙擊更新腳本）會自動裝上") from exc
         self._sdk = anthropic
         # 給了 key 就用它（來自密鑰文件）；沒給則交給 SDK 按自己的順序找（環境變量、ant auth login 的登錄檔）
         # max_retries=0：SDK 預設會自動重試 2 次，和「失敗就停、不自動重試」的規矩相悖（見 limits.py）
@@ -193,6 +208,7 @@ class AnthropicProvider(LLMProvider):
             options["api_key"] = api_key
         self._client = anthropic.Anthropic(**options)
         self.model = model
+        self.effort = effort or None
 
     def list_models(self) -> list[str]:
         sdk = self._sdk
@@ -205,39 +221,81 @@ class AnthropicProvider(LLMProvider):
         except sdk.APIConnectionError:
             raise LLMError("連不上 Claude") from None
 
+    def _max_tokens(self, requested: int) -> int:
+        if requested <= self.SMALL_REQUEST:
+            return self.SMALL_MAX_TOKENS
+        return max(requested, self.MAX_TOKENS.get(self.effort, 16000))
+
+    def _request(self, max_tokens: int, system: str, messages: list[dict], tools: list[dict] | None = None) -> dict:
+        request: dict = {
+            "model": self.model, "max_tokens": self._max_tokens(max_tokens),
+            # 系統提示這一塊的標記：它和它前面的工具定義每一輪都一樣，有一個固定的緩存讀取點；
+            # 頂層的 cache_control：自動標在最後一塊上，隨着對話變長往後移，前面幾輪的內容也讀緩存
+            "system": [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
+            "cache_control": {"type": "ephemeral"},
+            "messages": messages}
+        if tools:
+            # 不開 eager_input_streaming：工具參數只是幾個短字段，沒有要邊生成邊看的大段內容；
+            # 開了之後接口不再替我們校驗參數是不是完整的 JSON
+            request["tools"] = tools
+        if self.effort:
+            request["thinking"] = {"type": "adaptive"}
+            request["output_config"] = {"effort": self.effort}
+        return request
+
     def _create(self, request: dict):
-        """發一次請求並檢查結束原因。有服務端後備的型號走 beta 接口（被安全策略拒絕時自動改由後備模型完成）。"""
+        """發一次請求（流式接收，拼成完整回覆）並檢查結束原因。
+        有服務端後備的型號走 beta 接口（被安全策略拒絕時自動改由後備模型完成）。"""
         sdk = self._sdk
+        deadline = time.monotonic() + self.TURN_LIMIT
+        manager: Any            # 兩個接口返回的類型不同，用法一樣
         try:
             if self.model in _CLAUDE_WITH_FALLBACK:
-                response = self._client.beta.messages.create(
+                manager = self._client.beta.messages.stream(
                     betas=["server-side-fallback-2026-07-01"], fallbacks="default", **request)
             else:
-                response = self._client.messages.create(**request)
+                manager = self._client.messages.stream(**request)
+            with manager as stream:
+                for _ in stream:
+                    if time.monotonic() > deadline:
+                        raise LLMError(f"Claude 這一輪超過 {int(self.TURN_LIMIT // 60)} 分鐘還沒有答完，已中止。"
+                                       "可以把思考強度調低一檔再試", status=200)
+                response = stream.get_final_message()
+        # 錯誤訊息只用狀態碼和我們自己的說明：不轉述對方返回的原文
         except sdk.AuthenticationError:
             raise LLMError("Claude 的密鑰無效", status=401) from None
+        except sdk.PermissionDeniedError:
+            raise LLMError("Claude 回報錯誤 403：這個密鑰沒有權限用這個模型", status=403) from None
+        except sdk.NotFoundError:
+            raise LLMError(f"Claude 回報錯誤 404：沒有 {self.model} 這個模型（型號名以「查可用的模型」為準）",
+                           status=404) from None
+        except sdk.BadRequestError:
+            why = (f"這個型號可能不支持思考強度「{self.effort}」，在後台改成「預設」再試；" if self.effort else "")
+            raise LLMError(f"Claude 回報錯誤 400：請求被拒絕（{why}也可能是模型名不對、"
+                           "帳戶的數據保留設置不符合這個型號的要求，或內容審核）", status=400) from None
         except sdk.RateLimitError:
             raise LLMError("Claude 觸發了頻率限制，請稍後再試", status=429) from None
         except sdk.APIStatusError as exc:
-            raise LLMError(f"Claude 回報錯誤 {exc.status_code}", status=exc.status_code) from None
+            # 流式接收到一半時對方報錯（多半是過載）：HTTP 狀態碼已經是 200，按服務端錯誤記
+            code = exc.status_code if exc.status_code >= 400 else 500
+            raise LLMError(f"Claude 回報錯誤 {code}" + ("（對方服務出錯或過載，請稍後再試）" if code >= 500 else ""),
+                           status=code) from None
+        except sdk.APITimeoutError:
+            raise LLMError("等 Claude 回覆超時") from None
         except sdk.APIConnectionError:
             raise LLMError("連不上 Claude") from None
-        usage = getattr(response, "usage", None)
-        self.last_usage = (getattr(usage, "input_tokens", None), getattr(usage, "output_tokens", None))
+        self.last_usage = _claude_usage(getattr(response, "usage", None))
         if response.stop_reason == "refusal":
             raise LLMError("Claude 拒絕了這個請求", status=200)        # 對方正常應答：記 200，不算「連不上」
         if response.stop_reason == "max_tokens":
-            raise LLMError("Claude 的回覆因長度上限被截斷，結果不完整", status=200)
+            raise LLMError("Claude 的回覆因長度上限被截斷，結果不完整"
+                           + ("（思考用掉了大部分長度：把思考強度調低一檔再試）" if self.effort else ""), status=200)
         return response
-
-    def _max_tokens(self, requested: int) -> int:
-        return requested if requested <= self.SMALL_REQUEST else max(requested, self.MIN_MAX_TOKENS)
 
     def complete(self, system: str, user: str, *, json: bool = False, max_tokens: int = 4000) -> str:
         if json:
             system += "\n\n只輸出一個 JSON 對象，不要加任何說明文字或代碼塊標記。"
-        response = self._create(dict(model=self.model, max_tokens=self._max_tokens(max_tokens), system=system,
-                                     messages=[{"role": "user", "content": user}]))
+        response = self._create(self._request(max_tokens, system, [{"role": "user", "content": user}]))
         text = "".join(block.text for block in response.content if block.type == "text")
         if not text:
             raise LLMError("Claude 沒有回覆內容", status=200)
@@ -264,18 +322,40 @@ class AnthropicProvider(LLMProvider):
     def chat_tools(self, system: str, messages: list[dict], tools: list[ToolSpec], *,
                    max_tokens: int = 4000) -> ToolTurn:
         # tool_choice 用預設的 auto：新型號不接受強制調用（any / tool 會 400），由系統提示引導
-        response = self._create(dict(model=self.model, max_tokens=self._max_tokens(max_tokens), system=system,
-                                     messages=self._messages(messages),
-                                     tools=[{"name": t.name, "description": t.description,
-                                             "input_schema": t.parameters} for t in tools]))
+        response = self._create(self._request(
+            max_tokens, system, self._messages(messages),
+            tools=[{"name": t.name, "description": t.description, "input_schema": t.parameters} for t in tools]))
         if response.stop_reason == "pause_turn":
             raise LLMError("Claude 暫停了這一輪（沒有用到服務端工具，不應出現），請重試", status=200)
+        content = _echo(response.content)
         calls = []
-        for block in response.content:
-            if block.type == "tool_use":
-                args, error = _parse_args(block.input)
-                calls.append(ToolCall(id=block.id, name=block.name, args=args, error=error))
-        text = "".join(block.text for block in response.content if block.type == "text")
+        if response.stop_reason == "tool_use":      # 只有因為要調工具而停下時才執行：其他原因停下的，調用可能不完整
+            for block in content:
+                if block.type == "tool_use":
+                    args, error = _parse_args(block.input)
+                    calls.append(ToolCall(id=block.id, name=block.name, args=args, error=error))
+        text = "".join(block.text for block in content if block.type == "text")
         if not calls and not text.strip():
             raise LLMError("Claude 沒有回覆內容", status=200)
-        return ToolTurn(text=text, calls=calls, raw=response.content)
+        return ToolTurn(text=text, calls=calls, raw=content)
+
+
+def _echo(content: list) -> list:
+    """下一輪要帶回的助手內容。一般是原樣（思考塊不能動，空的也要留）。
+    中途換過後備模型時內容裡有 fallback 塊：最後一個 fallback 塊之前的思考塊和工具調用是被拒絕的那個模型留下的，
+    按官方要求不帶回（也就不執行）；它前面的文字和 fallback 塊本身留在原位。"""
+    last = max((i for i, block in enumerate(content) if block.type == "fallback"), default=-1)
+    return [block for i, block in enumerate(content) if i >= last or block.type in ("text", "fallback")]
+
+
+def _claude_usage(usage) -> tuple[int | None, int | None]:
+    """（輸入, 輸出）token 數。輸入包含寫入緩存和從緩存讀的：都是這次請求處理的 token，用量上限按它算
+    （緩存讀取實際便宜得多，所以按這個數估的花費是上限）。換過後備模型時頂層的 usage 只算最後作答的那一次，
+    iterations 裡才是每一次嘗試的明細。"""
+    if usage is None:
+        return None, None
+    parts = getattr(usage, "iterations", None) or [usage]
+
+    def total(*fields: str) -> int:
+        return sum(int(getattr(part, f, 0) or 0) for part in parts for f in fields)
+    return total("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"), total("output_tokens")

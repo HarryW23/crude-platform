@@ -126,6 +126,8 @@ class LimitedProvider(LLMProvider):
         self.inner, self.limits = inner, limits
         self.purpose = purpose if purpose in PURPOSES else "other"
         self.name, self.model = inner.name, inner.model
+        self.effort = inner.effort
+        self.chat_steps, self.chat_result_chars = inner.chat_steps, inner.chat_result_chars
 
     def complete(self, system: str, user: str, *, json: bool = False, max_tokens: int = 4000) -> str:
         return self._run(lambda: self.inner.complete(system, user, json=json, max_tokens=max_tokens))
@@ -152,6 +154,7 @@ class LimitedProvider(LLMProvider):
         with db.session_scope() as session:
             _check(session, self.limits, self.name)          # 等待期間別的進程可能已經用掉了額度
             model = (self.model or "—") + ("（思考）" if self.thinking else "")
+            model += f"（{self.effort}）" if self.effort else ""
             call = LLMCall(provider=self.name, model=model[:128], purpose=self.purpose, status="running")
             session.add(call)
             session.flush()
