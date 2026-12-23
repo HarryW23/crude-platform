@@ -36,8 +36,8 @@ from .models import ImportBatch, KplerArrival, KplerArrivalSnapshot
 SOURCE = "kpler_xls"
 PAST_DAYS = 30                # 已到港看下載日之前這麼多天
 WEEKS = 4                     # 下載日起按周看幾周；再遠的另列
-CHART_WEEKS_BACK = 13         # 圖上往回畫幾周（表只帶三個月的歷史）
-CHART_MONTHS_BACK = 24        # 按月的圖往回最多畫幾個月（最新的表排不到的月份取自更早的下載，見 _monthly）。
+CHART_WEEKS_BACK = 104        # 按周的圖往回最多畫幾周（兩年；最新的表只帶三個月，更早的取自更早的下載，見 _chart_bars）
+CHART_MONTHS_BACK = 24        # 按月的圖往回最多畫幾個月（最新的表排不到的月份取自更早的下載，見 _chart_bars）。
 #                               他 2026-12-23 補了一份兩年的表（2024-12-23 起），要求上限放到兩年
 NEAR_DAYS = 14                # 和上一次下載比、預覽說明用的近端窗口：頭兩周
 FIRM_SHARE = 0.8              # 一周裡已到加已裝船的佔到這麼多，才算「基本定了」
@@ -309,80 +309,90 @@ def _add(row: dict, bucket: str | int, kb: float) -> None:
         row[bucket] += kb
 
 
-def _weekly(cells: list[tuple[date, str, float]], snapshot: KplerArrivalSnapshot) -> list[dict]:
-    """畫圖用：每 7 天一段的到港量，各項分開（千桶）。分段從下載日往兩邊數（和表裡「第 1 周、第 2 周」同一個分法），
-    下載日之前最多 CHART_WEEKS_BACK 段；只給整 7 天都在表裡的段，湊不滿一周的頭尾不畫（不然那根柱會矮一截）。"""
-    as_of = snapshot.as_of
-    first_k = max(-((as_of - snapshot.first_date).days // 7), -CHART_WEEKS_BACK)
-    last_k = ((snapshot.last_date - as_of).days + 1) // 7 - 1          # 下載日當天算第 1 周的第一天
-    sums: dict[int, dict[str, float]] = {k: {} for k in range(first_k, last_k + 1)}
-    for day, key, kb in cells:
-        slot = sums.get((day - as_of).days // 7)
-        if slot is not None:
-            slot[key] = slot.get(key, 0.0) + kb
-    return [{"from": (as_of + timedelta(days=7 * k)).isoformat(), "to": (as_of + timedelta(days=7 * k + 6)).isoformat(),
-             "ahead": k >= 0, "kb": sums[k]} for k in sorted(sums)]
-
-
 def _next_month(first: date) -> date:
     return date(first.year + first.month // 12, first.month % 12 + 1, 1)
 
 
-def _monthly(session: Session, snapshot: KplerArrivalSnapshot, cells: list[tuple[date, str, float]]) -> list[dict]:
-    """畫圖用：每個自然月一段的到港量，各項分開（千桶）。和按周的不是同一個分法（那個從下載日起每 7 天一段）。
-    只給表裡排滿整月的月份，湊不滿的頭尾不畫。下載日所在的月一部分已到、一部分還沒到：kb 是整月的，
-    ahead_kb 是其中下載日起還沒到的；整月都沒到的 ahead 為真。
-    最新的表排不到的更早月份取自更早的下載：最後一份排滿該月的快照（as_of 是它的下載日，那以後 Kpler 的修訂不計入），
-    一直往回接到接不上（中間缺一個月就停，不留空檔）或滿 CHART_MONTHS_BACK 個月為止。"""
-    def blank(first: date, source: KplerArrivalSnapshot) -> dict:
-        return {"from": first.isoformat(), "to": (_next_month(first) - timedelta(days=1)).isoformat(),
-                "days": _month_days(first), "ahead": first >= source.as_of, "kb": {}, "ahead_kb": {},
+def _chart_bars(session: Session, snapshot: KplerArrivalSnapshot,
+                cells: list[tuple[date, str, float]]) -> tuple[list[dict], list[dict]]:
+    """畫圖用的兩種分法，各項分開（千桶）：(按周, 按月)。
+    按周：每 7 天一段，從下載日往兩邊數（和表裡「第 1 周、第 2 周」同一個分法），往回最多 CHART_WEEKS_BACK 段。
+    按月：自然月，從下載日所在的月往回最多 CHART_MONTHS_BACK 個月。兩種分法的數對不上。
+    只給表裡排滿的段，湊不滿的頭尾不畫（不然那根柱會矮一截）。
+    每一段：kb 是整段的量；下載日落在段裡時 ahead_kb 是其中下載日起還沒到的；整段都沒到的 ahead 為真。
+    最新的表排不到的更早的段取自更早的下載：最後一份排滿該段的快照（as_of 是它的下載日，那以後 Kpler 的修訂不計入），
+    一直往回接到接不上（中間缺一段就停，不留空檔）或到上限為止。"""
+    as_of, one = snapshot.as_of, timedelta(days=1)
+
+    def week_span(k: int) -> tuple[date, date]:
+        return as_of + timedelta(days=7 * k), as_of + timedelta(days=7 * k + 6)
+
+    def month_span(first: date) -> tuple[date, date]:
+        return first, _next_month(first) - one
+
+    def blank(span: tuple[date, date], source: KplerArrivalSnapshot) -> dict:
+        return {"from": span[0].isoformat(), "to": span[1].isoformat(), "days": (span[1] - span[0]).days + 1,
+                "ahead": span[0] >= source.as_of, "kb": {}, "ahead_kb": {},
                 "as_of": None if source.id == snapshot.id else source.as_of.isoformat()}
 
-    def fill(slots: dict[date, dict], rows: list[tuple[date, str, float]], source: KplerArrivalSnapshot) -> None:
+    def covers(source: KplerArrivalSnapshot, span: tuple[date, date]) -> bool:
+        return source.first_date <= span[0] and source.last_date >= span[1]
+
+    def fill(rows: list[tuple[date, str, float]], source: KplerArrivalSnapshot, weeks: dict, months: dict) -> None:
         for day, key, kb in rows:
-            slot = slots.get(day.replace(day=1))
-            if slot is None:
-                continue
-            slot["kb"][key] = slot["kb"].get(key, 0.0) + kb
-            if day >= source.as_of and not slot["ahead"]:           # 整月都沒到的不用再分
-                slot["ahead_kb"][key] = slot["ahead_kb"].get(key, 0.0) + kb
+            for slot in (weeks.get((day - as_of).days // 7), months.get(day.replace(day=1))):
+                if slot is None:
+                    continue
+                slot["kb"][key] = slot["kb"].get(key, 0.0) + kb
+                if day >= source.as_of and not slot["ahead"]:           # 整段都沒到的不用再分
+                    slot["ahead_kb"][key] = slot["ahead_kb"].get(key, 0.0) + kb
 
-    def covers(source: KplerArrivalSnapshot, first: date) -> bool:
-        return source.first_date <= first and source.last_date >= _next_month(first) - timedelta(days=1)
-
-    start = snapshot.first_date if snapshot.first_date.day == 1 else _next_month(snapshot.first_date.replace(day=1))
+    # 最新這份表排滿的段
+    first_week = -((as_of - snapshot.first_date).days // 7)
+    weeks = {k: blank(week_span(k), snapshot)
+             for k in range(max(first_week, -CHART_WEEKS_BACK), ((snapshot.last_date - as_of).days + 1) // 7)}
+    first_day = snapshot.first_date
+    first_month = first_day if first_day.day == 1 else _next_month(first_day.replace(day=1))
     months: dict[date, dict] = {}
-    month = start
-    while covers(snapshot, month):
-        months[month] = blank(month, snapshot)
+    month = first_month
+    while covers(snapshot, month_span(month)):
+        months[month] = blank(month_span(month), snapshot)
         month = _next_month(month)
-    fill(months, cells, snapshot)
+    fill(cells, snapshot, weeks, months)
 
-    # 更早的月份：從最新的表排不到的那個月起一個月一個月往回找
-    oldest = snapshot.as_of.replace(day=1)
+    # 更早的段：一段一段往回找，各取最後一份排滿它的下載
+    oldest_month = as_of.replace(day=1)
     for _ in range(CHART_MONTHS_BACK):
-        oldest = (oldest - timedelta(days=1)).replace(day=1)
+        oldest_month = (oldest_month - one).replace(day=1)
     earlier = session.scalars(select(KplerArrivalSnapshot).where(
         KplerArrivalSnapshot.zone == snapshot.zone, KplerArrivalSnapshot.split == snapshot.split,
         KplerArrivalSnapshot.as_of <= snapshot.as_of, KplerArrivalSnapshot.id != snapshot.id,
-        KplerArrivalSnapshot.first_date < start).order_by(
+        KplerArrivalSnapshot.first_date < max(first_month, week_span(first_week)[0])).order_by(
             KplerArrivalSnapshot.as_of.desc(), KplerArrivalSnapshot.id.desc())).all()
-    borrowed: dict[int, tuple[KplerArrivalSnapshot, dict[date, dict]]] = {}
-    month = (start - timedelta(days=1)).replace(day=1)
-    while earlier and month >= oldest:
-        source = next((s for s in earlier if covers(s, month)), None)
+    borrowed: dict[int, tuple[KplerArrivalSnapshot, dict, dict]] = {}       # 快照 id → (快照, 它給的周, 它給的月)
+    k = first_week - 1
+    while earlier and k >= -CHART_WEEKS_BACK:
+        source = next((s for s in earlier if covers(s, week_span(k))), None)
         if source is None:
             break
-        borrowed.setdefault(source.id, (source, {}))[1][month] = blank(month, source)
-        month = (month - timedelta(days=1)).replace(day=1)
-    for source, slots in borrowed.values():
+        borrowed.setdefault(source.id, (source, {}, {}))[1][k] = blank(week_span(k), source)
+        k -= 1
+    month = (first_month - one).replace(day=1)
+    while earlier and month >= oldest_month:
+        source = next((s for s in earlier if covers(s, month_span(month))), None)
+        if source is None:
+            break
+        borrowed.setdefault(source.id, (source, {}, {}))[2][month] = blank(month_span(month), source)
+        month = (month - one).replace(day=1)
+    for source, its_weeks, its_months in borrowed.values():               # 一份快照只查一次，周和月一起填
+        spans = [week_span(k) for k in its_weeks] + [month_span(m) for m in its_months]
         rows = session.execute(select(KplerArrival.arrival_date, KplerArrival.key, KplerArrival.kb).where(
-            KplerArrival.snapshot_id == source.id, KplerArrival.arrival_date >= min(slots),
-            KplerArrival.arrival_date < _next_month(max(slots))))
-        fill(slots, [(d, k, v) for d, k, v in rows], source)
-        months.update(slots)
-    return [months[m] for m in sorted(months) if m >= oldest]
+            KplerArrival.snapshot_id == source.id, KplerArrival.arrival_date >= min(a for a, _ in spans),
+            KplerArrival.arrival_date <= max(b for _, b in spans)))
+        fill([(d, key, v) for d, key, v in rows], source, its_weeks, its_months)
+        weeks.update(its_weeks)
+        months.update(its_months)
+    return [weeks[k] for k in sorted(weeks)], [months[m] for m in sorted(months) if m >= oldest_month]
 
 
 def _split_summary(session: Session, snapshot: KplerArrivalSnapshot) -> dict:
@@ -463,8 +473,8 @@ def _split_summary(session: Session, snapshot: KplerArrivalSnapshot) -> dict:
            "past_days": past_days, "arrived_kb": total["arrived"],
            "arrived_kbd": total["arrived"] / past_days if past_days else None,
            "weeks_kb": total["weeks"], "near_kb": sum(total["weeks"][:NEAR_DAYS // 7]),
-           "beyond_kb": total["beyond"], "compare": compare, "rows": table, "weekly": _weekly(cells, snapshot),
-           "monthly": _monthly(session, snapshot, cells)}
+           "beyond_kb": total["beyond"], "compare": compare, "rows": table}
+    out["weekly"], out["monthly"] = _chart_bars(session, snapshot, cells)
     if snapshot.split == "grade":           # 泛稱（沒認出具體油種的）：哪幾行是、各佔多少（還沒到的幾周會高得多）
         generic = [key for key in rows if key in GENERIC_GRADES]
         # 說明和前綴也給圖上才有的泛稱（只在更早的周、月出現過，表裡沒有）；佔比照舊只算表裡的

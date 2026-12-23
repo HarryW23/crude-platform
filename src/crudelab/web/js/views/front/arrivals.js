@@ -1,7 +1,8 @@
 // 赴華到港：Kpler 到港表的最新一份快照。口徑見 arrivals.py 開頭：可信的邊界跟着「船裝了沒有」走，
 // 當月預判 = 已到 + 已裝船在途；其他拆分按到港周分；配套看中國庫存和伊朗水上原油。
 import { api } from "../../api.js";
-import { arrivalBars, lineChart, weeklyStack } from "../../charts.js";
+import { arrivalBars, lineChart } from "../../charts.js";
+import { stackView } from "../../stackchart.js";
 import { adminLink } from "../../site.js";
 import { errorBox, esc, num, signed } from "../../ui.js";
 
@@ -195,6 +196,7 @@ function mountSplit(panel, s, data) {
     <div class="chart-bar">
       <div class="tabs" role="group" aria-label="圖上看什麼">
         <button type="button" data-measure="amount" class="on">到港量</button><button type="button" data-measure="share">佔比</button></div>
+      <div class="tabs quiet" role="group" aria-label="看多長時間" data-ranges hidden></div>
       <div class="tabs" role="group" aria-label="一根柱是多長時間">
         <button type="button" data-period="week" class="on">按周</button><button type="button" data-period="month">按月</button></div>
     </div>
@@ -202,17 +204,19 @@ function mountSplit(panel, s, data) {
     <p class="muted" data-chart-note></p>
     ${s.groups ? `${groups}<details><summary class="muted">各碼頭（${s.rows.length} 個）</summary>${detail}</details>` : detail}`;
   const slot = panel.querySelector("[data-chart]"), note = panel.querySelector("[data-chart-note]");
+  const view = stackView(slot, { ranges: panel.querySelector("[data-ranges]") });      // 圖只建一次，之後每次狀態變了更新它
   const drawChart = () => {
     const single = Boolean(focus && !focus.grouped);          // 正在看某個碼頭（卸貨碼頭那張表），不是某個省
     const monthly = period === "month", { stacked, byKey } = byPeriod[period];
     const data = single ? byKey : stacked, names = single ? rowSeries : series;
-    slot.replaceChildren(weeklyStack(data, names, { share, monthly, focus: focus?.name ?? null, focusLabel: focus ? plain(focus.name) : null,
+    view.update(data, names, { share, monthly, focus: focus?.name ?? null, focusLabel: focus ? plain(focus.name) : null,
       hideOther, labelOf: plain, neutral: single ? [] : s.neutral ?? [], onToggleOther: (hide) => { hideOther = hide; drawChart(); },
       // 點圖例換一項時留在原來的層級：看碼頭時圖例裡是碼頭，點了還是看碼頭（不然拿碼頭名去省的數裡找，整張圖是空的）
-      onPick: (name) => { focus = name == null || focus?.name === name ? null : { name, grouped: !single }; drawChart(); } }));
-    const past = stacked.filter((w) => !w.ahead).length, ahead = stacked.length - past;
+      onPick: (name) => { focus = name == null || focus?.name === name ? null : { name, grouped: !single }; drawChart(); } });
+    const past = stacked.filter((w) => !w.ahead).length, ahead = stacked.length - past, older = stacked.filter((w) => w.as_of).length;
     note.textContent = !stacked.length ? "" : monthly ? monthNote(stacked, share, focus ? plain(focus.name) : null)
       : `${share && focus ? "每個點" : "每根柱"}是 7 天，從下載日往兩邊數（和表裡的第 1 周、第 2 周是同一個分法）：往回 ${past} 周，往後 ${ahead} 周。`
+      + (older ? `更早的 ${older} 周最新的表已經排不到，取自當時下載的表，之後 Kpler 的修訂沒有計入。` : "")
       + (share ? `現在看的是佔比：每一項佔那一周合計的百分之幾。${focus ? "虛線" : "斜紋"}的幾周還沒到，船少、又不全，佔比跳得很厲害，只看左邊${focus ? "實線" : "實心"}的幾周。`
         : "斜紋的幾周還沒到，越往後越不全（沒裝船的貨多半還沒出現），不要和左邊的柱比高矮。")
       + (focus ? `現在只看「${plain(focus.name)}」；點圖例裡的「看全部」回到堆疊。` : "點圖例或表裡的一行，只看那一項。");

@@ -87,6 +87,47 @@ def browser():
         b.close()
 
 
+def stack(chart) -> dict:
+    """赴華到港的堆疊圖是用 ECharts 畫在畫布上的，頁面裡查不到一段一段的柱：圖把自己的圖表對象掛在放圖的元素上
+    （el.stack，見 web/js/stackchart.js），從那裡讀畫了什麼。series 不含看不見的那兩條（滑塊輪廓、柱頂合計）。"""
+    chart.locator("canvas").first.wait_for()
+    return chart.evaluate("""el => {
+      const o = el.stack.chart.getOption();
+      const all = o.series.filter(Boolean);                  // 換過序列之後，原來的位置上會留空
+      return { labels: o.xAxis[0].data, zoom: [o.dataZoom[0].startValue, o.dataZoom[0].endValue], ymax: o.yAxis[0].max,
+        totals: all.find((s) => s.id === "total")?.label.show ?? false,
+        series: all.filter((s) => s.id !== "outline" && s.id !== "total").map((s) => ({
+          id: s.id, name: s.name, type: s.type, color: s.itemStyle && s.itemStyle.color, data: s.data,
+          hatched: Boolean(s.itemStyle && s.itemStyle.decal),
+          dashed: Array.isArray(s.lineStyle && s.lineStyle.type) })) };
+    }""")
+
+
+def drawn(chart) -> set[str]:
+    """圖上畫出來的各項的名字（有量的柱或線）。"""
+    return {s["name"] for s in stack(chart)["series"] if any(s["data"])}
+
+
+def point_at(chart, index: int, value: float | None = None) -> tuple[float, float]:
+    """第 index 根柱在頁面上的位置；給了 value 就是縱軸上那個數的高度，不給就是圖的半腰。"""
+    chart.scroll_into_view_if_needed()
+    return tuple(chart.evaluate("""(el, [i, v]) => {
+      const c = el.stack.chart, box = el.querySelector("canvas").getBoundingClientRect();
+      const label = c.getOption().xAxis[0].data[i];
+      const x = c.convertToPixel({ xAxisIndex: 0 }, label);
+      const y = v == null ? box.height / 2 : c.convertToPixel({ yAxisIndex: 0 }, v);
+      return [box.left + x, box.top + y];
+    }""", [index, value]))
+
+
+def hover_bar(page, chart, index: int):
+    """鼠標停在第 index 根柱上，回傳提示框。"""
+    page.mouse.move(*point_at(chart, index))
+    tip = chart.locator(".stack-tip")
+    tip.wait_for()
+    return tip
+
+
 def check_page(page, url: str) -> list[str]:
     errors: list[str] = []
     page.on("pageerror", lambda e: errors.append(f"腳本錯誤：{e}"))
@@ -258,28 +299,28 @@ def test_arrival_tables_have_a_weekly_chart_that_can_focus_on_one_item(servers, 
         page.goto(f"{servers['front']}/#arrivals")
         page.click('[data-view="flows"]')
         chart = page.locator("[data-split] [data-chart]").first
-        chart.locator("svg").wait_for()
+        assert drawn(chart) == {"ESPO", "Tupi", "Oman"}                         # 堆疊：三項都在
         assert chart.locator(".legend button").count() == 3
-        assert chart.locator("svg g rect[fill='var(--stack-1)']").count() > 0
-        assert chart.locator("svg g rect[fill='var(--stack-2)']").count() > 0           # 堆疊：第二項也在
         page.locator("[data-split] tr.pick", has_text="Tupi").first.click()
-        chart.locator("svg g rect[fill='var(--stack-2)']").first.wait_for()            # 圖是重畫的，等它畫出來
-        assert chart.locator("svg g rect[fill='var(--stack-1)']").count() == 0          # 只看 Tupi：別的顏色不見了
+        assert drawn(chart) == {"Tupi"}                                         # 只看 Tupi：別的不畫了
         assert "只看「Tupi」" in page.locator("[data-split] [data-chart-note]").first.inner_text()
         chart.locator('[data-focus=""]').click()
-        chart.locator("svg g rect[fill='var(--stack-1)']").first.wait_for()
-        box = chart.locator("svg rect.hit").bounding_box()
-        page.mouse.move(box["x"] + box["width"] * 0.3, box["y"] + 40)
-        assert "合計" in chart.locator(".tip").inner_text() and "萬桶" in chart.locator(".tip").inner_text()
+        assert drawn(chart) == {"ESPO", "Tupi", "Oman"}
+        tip = hover_bar(page, chart, 1)
+        assert "合計" in tip.inner_text() and "萬桶" in tip.inner_text()
+        page.mouse.click(*point_at(chart, 1, 1000))                             # 點柱子最下面那一段（ESPO 4,200 萬桶）
+        assert drawn(chart) == {"ESPO"}
+        assert "on" in chart.locator('.legend [data-focus="ESPO"]').get_attribute("class")
+        page.mouse.click(*point_at(chart, 1, 1000))                             # 再點一下回到全部
+        assert drawn(chart) == {"ESPO", "Tupi", "Oman"}
         page.locator('[data-split] [data-measure="share"]').first.click()     # 切到佔比：每根柱到 100%
-        chart.locator("svg text", has_text="100%").first.wait_for()
+        assert stack(chart)["ymax"] == 100
         assert "佔當周合計 %" in chart.locator(".legend").inner_text()
         page.locator("[data-split] tr.pick", has_text="Tupi").first.click()     # 佔比 + 只看一項
-        # 單項的佔比是折線，不是柱（水平的線沒有高度，等它出現在頁面裡就行）
-        chart.locator("svg g.trace path[stroke='var(--stack-2)']").first.wait_for(state="attached")
-        assert chart.locator("svg g rect[fill^='var(--stack-']").count() == 0
-        assert chart.locator("svg g.trace path[stroke-dasharray]").count() == 1            # 還沒到的幾周是虛線
-        assert chart.locator("svg g.trace circle").count() >= 4
+        lines = stack(chart)["series"]                                          # 單項的佔比是折線，不是柱
+        assert [(x["type"], x["name"], x["dashed"]) for x in lines] == [("line", "Tupi", False), ("line", "Tupi", True)]
+        assert sum(v is not None for v in lines[0]["data"]) == 4                # 已到的 4 周是實線
+        assert sum(v is not None for v in lines[1]["data"]) >= 2                # 還沒到的接着畫虛線
         assert "現在看的是佔比" in page.locator("[data-split] [data-chart-note]").first.inner_text()
     finally:
         with urlopen(f"{servers['admin']}/api/imports") as response:
@@ -412,7 +453,7 @@ def test_switching_terminals_from_the_legend_keeps_the_terminal_view(servers, br
         page.goto(f"{servers['front']}/#arrivals")
         page.click('[data-view="flows"]')
         panel = page.locator("[data-split]", has=page.locator("details")).first
-        panel.locator("[data-chart] svg").wait_for()
+        panel.locator("[data-chart] canvas").first.wait_for()
         panel.locator("details summary").click()
         row = panel.locator('details tr.pick[data-focus="Rizhao"]')          # 鍵是 Kpler 的英文名，顯示的是中文名
         assert row.locator("td").first.inner_text() == "日照"
@@ -420,7 +461,7 @@ def test_switching_terminals_from_the_legend_keeps_the_terminal_view(servers, br
         row.click()
         chart = panel.locator("[data-chart]")
         chart.locator('.legend [data-focus="Dalian"]').click()
-        chart.locator("svg g rect[fill^='var(--stack-']").first.wait_for()            # 換成 Dalian 之後照樣有柱
+        assert drawn(chart) == {"Dalian"}                                             # 換成 Dalian 之後照樣有柱
         assert "只看「大連」" in panel.locator("[data-chart-note]").inner_text()
         assert chart.locator('.legend [data-focus="Dalian"]').inner_text() == "大連"
         assert chart.locator(".legend button", has_text="其他").count() == 0
@@ -474,17 +515,14 @@ def test_other_is_hidden_when_it_is_most_of_the_chart(servers, browser, tmp_path
         page.goto(f"{servers['front']}/#arrivals")
         page.click('[data-view="flows"]')
         chart = page.locator("[data-split] [data-chart]").first
-        chart.locator("svg").wait_for()
+        rest = lambda: [s for s in stack(chart)["series"] if s["id"] in ("arrived:", "coming:")]      # noqa: E731 「其他」那一段
+        assert rest() == []                                                     # 默認不畫
         assert chart.locator(".legend button:not([data-other]):not([data-focus=''])").count() == 16
         other = chart.locator("[data-other]")
         assert "其他 60%" in other.inner_text() and "off" in other.get_attribute("class")
-        assert chart.locator("svg g rect[fill='var(--other-fill)']").count() == 0       # 默認不畫
-        chart.scroll_into_view_if_needed()
-        box = chart.locator("svg rect.hit").bounding_box()
-        page.mouse.move(box["x"] + box["width"] * 0.1, box["y"] + 100)
-        chart.locator(".tip", has_text="其他 24 項（沒畫）").wait_for()
+        assert "其他 24 項（沒畫）" in hover_bar(page, chart, 0).inner_text()
         other.click()
-        chart.locator("svg g rect[fill='var(--other-fill)']").first.wait_for()          # 點一下畫出來
+        assert any(rest()[0]["data"])                                           # 點一下畫出來
     finally:
         with urlopen(f"{servers['admin']}/api/imports") as response:
             mine = [b["id"] for b in json.load(response) if b["filename"] == path.name and b["status"] != "reverted"]
@@ -519,7 +557,7 @@ def test_generic_grades_are_tagged_on_the_grade_table(servers, browser, tmp_path
         page.goto(f"{servers['front']}/#arrivals")
         page.click('[data-view="flows"]')
         panel = page.locator("[data-split]", has=page.locator("h2", has_text="按油種"))
-        panel.locator("[data-chart] svg").wait_for()
+        panel.locator("[data-chart] canvas").first.wait_for()
         cells = [t.split("\n")[0] for t in panel.locator("table tr.pick td:first-child").all_inner_texts()]
         assert "unspec-ME中東原油（品種未確認）" in [c.replace(" ", "") for c in cells]
         assert "unspec-Arab沙特原油（等級未確認）" in [c.replace(" ", "") for c in cells]
@@ -567,30 +605,29 @@ def test_split_chart_switches_between_weeks_and_months(servers, browser, tmp_pat
         page.click('[data-view="flows"]')
         panel = page.locator("[data-split]").first
         chart, note = panel.locator("[data-chart]"), panel.locator("[data-chart-note]")
-        chart.locator("svg").wait_for()
+        assert not stack(chart)["totals"]                                # 按周不在柱頂寫合計
         assert "萬桶 / 周" in chart.locator(".legend").inner_text() and "每根柱是 7 天" in note.inner_text()
         assert "on" in panel.locator('[data-period="week"]').get_attribute("class")
         panel.locator('[data-period="month"]').click()
         assert "on" in panel.locator('[data-period="month"]').get_attribute("class")
         assert "萬桶 / 月" in chart.locator(".legend").inner_text()
-        ticks = chart.locator("svg text").all_text_contents()
-        assert [t for t in ticks if t.startswith("202")] == ["2026-10", "2026-11", "2026-12", "2027-01"]
-        fills = [bar.locator("rect").evaluate_all("list => list.map((r) => r.getAttribute('fill'))")
-                 for bar in chart.locator("svg > g").all()]
-        assert [len(f) for f in fills] == [3, 3, 6, 3]                   # 12 月：三項已到的在下、三項還沒到的在上
-        assert all(not f.startswith("url(") for f in fills[0]) and all(f.startswith("url(") for f in fills[3])
-        assert [f.startswith("url(") for f in fills[2]] == [False] * 3 + [True] * 3
+        s = stack(chart)
+        assert [label[:7] for label in s["labels"]] == ["2026-10", "2026-11", "2026-12", "2027-01"] and s["totals"]
+        solid = [x for x in s["series"] if x["id"].startswith("arrived:")]
+        hatch = [x for x in s["series"] if x["id"].startswith("coming:")]
+        assert len(solid) == len(hatch) == 3
+        assert not any(x["hatched"] for x in solid) and all(x["hatched"] for x in hatch)
+        # 每個月畫了幾段：12 月三項已到的（實心）在下、三項還沒到的（斜紋）在上；1 月整月沒到，只有斜紋
+        assert [sum(bool(x["data"][i]) for x in solid) for i in range(4)] == [3, 3, 3, 0]
+        assert [sum(bool(x["data"][i]) for x in hatch) for i in range(4)] == [0, 0, 3, 3]
+        assert [x["id"] for x in s["series"]] == [x["id"] for x in solid + hatch]          # 實心的一層在斜紋的一層下面
         text = note.inner_text()
         assert "自然月" in text and "2026-12 是下載日所在的月" in text and "2027-01 整月還沒到" in text
-        chart.scroll_into_view_if_needed()
-        box = chart.locator("svg rect.hit").bounding_box()
-        page.mouse.move(box["x"] + box["width"] * 0.62, box["y"] + 60)            # 第三根：12 月
-        tip = chart.locator(".tip")
-        tip.wait_for()
+        tip = hover_bar(page, chart, 2)                                  # 第三根：12 月
         assert "2026-12（31 天）" in tip.inner_text() and "日均 10,000 千桶/日" in tip.inner_text()
         assert "其中還沒到的 18,000 萬桶" in tip.inner_text()
         panel.locator('[data-measure="share"]').click()                  # 佔比也按月
-        assert "佔當月合計 %" in chart.locator(".legend").inner_text()
+        assert "佔當月合計 %" in chart.locator(".legend").inner_text() and not stack(chart)["totals"]
         panel.locator('[data-period="week"]').click()
         assert "佔當周合計 %" in chart.locator(".legend").inner_text() and "每根柱是 7 天" in note.inner_text()
     finally:
@@ -633,7 +670,7 @@ def test_stack_colours_follow_what_the_chart_shows(servers, browser, tmp_path):
         page.click('[data-view="flows"]')
         panel = page.locator("[data-split]", has=page.locator("h2", has_text="按油種"))
         chart = panel.locator("[data-chart]")
-        chart.locator("svg").wait_for()
+        chart.locator("canvas").first.wait_for()
         assert panel.locator("tr.pick", has_text="Old Big").count() == 0             # 表裡沒有它
         panel.locator('[data-period="month"]').click()
         coloured = chart.locator(".legend button:not([data-other]):not([data-focus=''])")
@@ -641,8 +678,111 @@ def test_stack_colours_follow_what_the_chart_shows(servers, browser, tmp_path):
         assert len(legend) == 16 and legend[:3] == ["Steady", "Old Big", "Small 00"]   # 按 10 月到 1 月的合計排
         assert "Spike" in legend                                         # 合計最小，但在 1 月那根柱裡排第二
         assert "Small 12" in legend and "Small 13" not in legend         # 補到 16 個為止，後面的歸「其他」
-        assert chart.locator("svg g rect[fill='var(--stack-16)'], svg g rect[fill^='url(#'][fill$='-15)']").count() > 0
+        bars = [x for x in stack(chart)["series"] if x["id"].startswith("arrived:")]
+        assert [x["name"] for x in bars[:2]] == ["Steady", "Old Big"] and len(bars) == 17    # 16 項加「其他」
+        last = page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--stack-16').trim()")
+        assert bars[15]["color"] == last and bars[15]["name"] == "Spike"            # 第 16 種顏色也用上了
         assert "其他" in chart.locator("[data-other]").inner_text()
+    finally:
+        with urlopen(f"{servers['admin']}/api/imports") as response:
+            mine = [b["id"] for b in json.load(response) if b["filename"] == path.name and b["status"] != "reverted"]
+        for batch in mine:
+            urlopen(Request(f"{servers['admin']}/api/imports/{batch}/revert", method="POST")).close()
+        page.close()
+    assert not errors, errors
+
+
+def test_stack_chart_zooms_and_offers_ranges(servers, browser, tmp_path):
+    """堆疊圖可以縮放：柱多的時候（按周往回四十多周）先只看近半年，上面有「近 3 個月 / 近 6 個月 / 全部」，
+    點哪個看哪段；自己用滾輪縮放之後哪個都不亮；換成按月重新定看哪一段。歷史不夠長的檔位（近 1 年）不給。"""
+    import json
+    import sys
+    from urllib.request import Request, urlopen
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from test_kpler_arrivals import QUALITIES, QUALITY_NAME, table
+    path = tmp_path / QUALITY_NAME                       # 2026-12-14 下載，往回 300 天（42 整周）、往後 8 周
+    path.write_bytes(table(QUALITIES, {d: [6000.0, 3000.0, 1000.0] for d in range(-300, 57)}, days=(-300, 56)))
+    page = browser.new_page(viewport={"width": WIDTH, "height": 900})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(f"{servers['admin']}/#import")
+    page.wait_for_selector("#file")
+    page.set_input_files("#file", str(path))
+    page.click("#go")
+    page.click("#commit")
+    page.wait_for_selector(".msg.ok")
+    try:
+        page.goto(f"{servers['front']}/#arrivals")
+        page.click('[data-view="flows"]')
+        panel = page.locator("[data-split]").first
+        chart, ranges = panel.locator("[data-chart]"), panel.locator("[data-ranges]")
+        # 往回 42 周、往後 8 周，一共 50 根：先看最近 26 周和往後的 8 周
+        assert len(stack(chart)["labels"]) == 50 and stack(chart)["zoom"] == [16, 49]
+        assert ranges.locator("button").all_inner_texts() == ["近 3 個月", "近 6 個月", "全部"]
+        assert ranges.locator("button.on").inner_text() == "近 6 個月"
+        ranges.locator("button", has_text="全部").click()
+        assert stack(chart)["zoom"] == [0, 49] and ranges.locator("button.on").inner_text() == "全部"
+        ranges.locator("button", has_text="近 3 個月").click()
+        assert stack(chart)["zoom"] == [29, 49]
+        page.mouse.move(*point_at(chart, 40))
+        page.mouse.wheel(0, -300)                                        # 滾輪放大：看的段變短，上面那排哪個都不亮
+        page.wait_for_function(
+            "el => { const z = el.stack.chart.getOption().dataZoom[0]; return z.endValue - z.startValue < 20; }",
+            arg=chart.element_handle())
+        assert ranges.locator("button.on").count() == 0
+        panel.locator('[data-period="month"]').click()                   # 按月：9 個整月加兩個沒到齊的，全看
+        months = stack(chart)
+        assert months["zoom"] == [0, len(months["labels"]) - 1] and ranges.locator("button.on").inner_text() == "全部"
+        assert ranges.locator("button").all_inner_texts() == ["近 3 個月", "近 6 個月", "全部"]
+    finally:
+        with urlopen(f"{servers['admin']}/api/imports") as response:
+            mine = [b["id"] for b in json.load(response) if b["filename"] == path.name and b["status"] != "reverted"]
+        for batch in mine:
+            urlopen(Request(f"{servers['admin']}/api/imports/{batch}/revert", method="POST")).close()
+        page.close()
+    assert not errors, errors
+
+
+def test_stack_chart_falls_back_to_the_plain_one_without_the_library(servers, browser, tmp_path):
+    """圖表庫載入不了（文件丟了、網絡斷了一下）：退回原來用 SVG 畫的那張，內容一樣，只是不能縮放，
+    也沒有選時間段的那排。"""
+    import json
+    import sys
+    from urllib.request import Request, urlopen
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from test_kpler_arrivals import QUALITIES, QUALITY_NAME, table
+    path = tmp_path / QUALITY_NAME
+    path.write_bytes(table(QUALITIES, {d: [6000.0, 3000.0, 1000.0] for d in range(-75, 57)}, days=(-75, 56)))
+    page = browser.new_page(viewport={"width": WIDTH, "height": 900})
+    page.route("**/vendor/echarts/**", lambda route: route.abort())
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(f"{servers['admin']}/#import")
+    page.wait_for_selector("#file")
+    page.set_input_files("#file", str(path))
+    page.click("#go")
+    page.click("#commit")
+    page.wait_for_selector(".msg.ok")
+    try:
+        page.goto(f"{servers['front']}/#arrivals")
+        page.click('[data-view="flows"]')
+        panel = page.locator("[data-split]").first
+        chart = panel.locator("[data-chart]")
+        chart.locator("svg").wait_for()
+        assert chart.evaluate("el => el.stack.engine") == "svg" and chart.locator("canvas").count() == 0
+        assert not panel.locator("[data-ranges]").is_visible()
+        assert chart.locator("svg g rect[fill='var(--stack-1)']").count() > 0
+        assert chart.locator(".legend button").count() == 3
+        panel.locator('[data-period="month"]').click()                   # 切換照樣能用
+        chart.locator("svg text", has_text="2026-10").wait_for()
+        fills = [bar.locator("rect").evaluate_all("list => list.map((r) => r.getAttribute('fill'))")
+                 for bar in chart.locator("svg > g").all()]
+        assert [len(f) for f in fills] == [3, 3, 6, 3]                   # 12 月：三項已到的在下、三項還沒到的在上
+        box = chart.locator("svg rect.hit").bounding_box()
+        page.mouse.move(box["x"] + box["width"] * 0.62, box["y"] + 60)
+        chart.locator(".tip", has_text="2026-12（31 天）").wait_for()
+        chart.locator(".legend button").first.click()                    # 點圖例只看一項
+        assert "現在只看" in panel.locator("[data-chart-note]").inner_text()
     finally:
         with urlopen(f"{servers['admin']}/api/imports") as response:
             mine = [b["id"] for b in json.load(response) if b["filename"] == path.name and b["status"] != "reverted"]
