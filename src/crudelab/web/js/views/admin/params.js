@@ -8,9 +8,10 @@ export async function render(main) {
   main.innerHTML = `<h2>參數</h2>
     <p class="sub">公式和模型裡用到的所有常數。每個值都帶生效日期：填了生效日期，只影響那天之後的計算，歷史結果不變；不填則視為更正目前的值。所有改動都保留。</p>
     <div class="row" style="margin-bottom:14px"><input id="q" placeholder="搜尋" size="20" aria-label="搜尋">
-      <label><input type="checkbox" id="todo"> 只看待處理（缺值、待核對或該更新）</label></div><div id="due"></div><div id="calib"></div><div id="editor"></div><div id="list"></div>`;
+      <label><input type="checkbox" id="todo"> 只看待處理（缺值、待核對或該更新）</label></div><div id="due"></div><div id="calib"></div><div id="editor"></div><div id="list"></div><div id="kpler"></div>`;
   const $ = (id) => main.querySelector("#" + id);
   calibration($("calib"), () => render(main));
+  kplerFactors($("kpler"));
 
   const late = (p) => p.review && p.review.status !== "ok";
   const overdue = rows.filter((p) => p.review?.status === "due");
@@ -102,4 +103,17 @@ async function calibration(box, reload) {
     try { await api(`/calibration/${c.run_id}/adopt`, { method: "POST" }); await reload(); }
     catch (e) { box.querySelector("#cmsg").innerHTML = errorBox(e); }
   });
+}
+
+
+// Kpler 自己用的換算：從庫裡的逐筆清單推出來的，只在這裡看（不能改，不另存）。還沒導入過逐筆清單就不顯示
+async function kplerFactors(box) {
+  let data;
+  try { data = await api("/arrivals/kpler-factors"); } catch { return; }
+  if (!data.grades.length) return;
+  box.innerHTML = `<div class="panel"><h2>Kpler 的換算 <span class="muted">由逐筆清單推出 · 只存在本機</span></h2>
+    <p class="sub">桶 = 立方米 × ${data.bbl_per_m3}；噸 = 立方米 × 密度。筆數少的油種密度還不準。</p>
+    <div class="scroll"><table><tr><th>油種</th><th class="n">密度（公斤/立方米）</th><th class="n">桶/噸</th><th>品質分類</th><th class="n">依據的筆數</th></tr>
+    ${data.grades.map((g) => `<tr><td>${esc(g.grade)}</td><td class="n">${num(g.kg_per_m3, 3)}${g.consistent ? "" : ' <span class="tag warn" title="各筆貨推出來的密度不一致：Kpler 中途改過">不一致</span>'}</td>
+      <td class="n">${num(g.bbl_per_t, 3)}</td><td>${esc(g.quality ?? "未歸類")}</td><td class="n">${g.cargoes}</td></tr>`).join("")}</table></div></div>`;
 }

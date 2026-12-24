@@ -1,16 +1,16 @@
 // 「赴華到港」頁的三個分頁（到港總量與結構、逐筆船貨、山東供需）和後兩個分頁的內容。
-// 逐筆船貨只在同一份快照裡交叉篩選，分貨量不和 Flows（到港表）相加。數據來自 /api/arrivals 的 cargo、shandong。
+// 逐筆船貨是最新一次下載的 Kpler 逐筆清單（和那次的到港表逐日核對過），在同一次下載裡交叉篩選。
+// 數據來自 /api/arrivals 的 cargo、shandong。
 import { adminLink } from "../../site.js";
 import { esc, num, signed } from "../../ui.js";
 
 const STATES = new Map([["Delivered", "已到港"], ["In Transit", "在途"], ["Loading", "裝船中"], ["Scheduled", "排期未裝"]]);
 const fields = { status: "狀態", grade: "油種", quality: "品質", origin: "來源國", province: "省份",
-  port: "目的港", terminal: "碼頭", refinery: "收貨煉廠" };
-const names = { ...fields, vessel: "船名", imo: "IMO", day: "目的地日期", barrels: "桶數" };
+  port: "目的港", terminal: "碼頭", sources: "貨量來歷" };
+const names = { ...fields, vessel: "船名", imo: "IMO", day: "到港日", barrels: "桶數" };
 const value = (r, k) => r[k] || "未知";
 const display = (k, v) => esc(k === "status" ? STATES.get(v) : v || "未知");
 const amount = (b) => num(b / 10000, 2);
-const stamp = (s) => esc(s.replace("T", " ").replace("Z", " UTC"));
 const change = (r) => r.new ? "新增" : Object.entries(r.before)
   .map(([k, v]) => names[k] + "原為 " + (k === "barrels" ? amount(v) + " 萬桶" : display(k, v))).join("、") || "—";
 
@@ -40,10 +40,8 @@ export function research(main, data) {
 
 function board(el, c) {
   if (!c) {
-    el.innerHTML = `<div class="panel"><h2>尚未導入逐筆船貨</h2>
-      <p>現有 Flows 按日匯總，認不出哪艘船載了哪種油、準備卸在哪個港。</p>
-      <p class="sub">到${adminLink("import", "數據導入")}直接上傳赴華原油逐筆 Excel 或 CSV，平台按表頭認每一列，列的順序不用調。
-      每筆分貨保留編號、狀態和桶數，油種或碼頭不明可留空。導入後可按狀態、油種、品質和目的地交叉查詢。</p></div>`;
+    el.innerHTML = `<div class="panel"><h2>尚未導入逐筆清單</h2>
+      <p class="sub">到${adminLink("import", "數據導入")}先傳「按船貨狀態」的到港日表，再傳同一次下載的 Kpler 逐筆清單（export.xlsx）。</p></div>`;
     return;
   }
   const filters = Object.entries(fields).map(([k, label]) => {
@@ -51,44 +49,42 @@ function board(el, c) {
     return `<label>${label} <select data-field="${k}"><option value="">全部</option>
       ${options.map((v) => `<option value="${esc(v)}">${display(k, v)}</option>`).join("")}</select></label>`;
   }).join("");
-  el.innerHTML = `<div class="panel"><h2>赴華原油分貨 <span class="muted">批次 #${c.batch} · ${c.received ? "首次接收" : "快照"} ${stamp(c.captured)}</span></h2>
-    <p class="sub">本批次單獨計量。Delivered 代表已到，未必已入廠。省份按碼頭或港名匹配，煉廠僅列填報值。</p>
+  el.innerHTML = `<div class="panel"><h2>赴華原油逐筆 <span class="muted">${esc(c.downloaded)} 下載 · ${esc(c.from)} 至 ${esc(c.to)}</span></h2>
+    ${c.gaps.length ? `<p class="sub"><span class="tag warn">${c.gaps.map(([a, b]) => a === b ? a : a + " 至 " + b).join("、")} 這次沒有導入清單</span></p>` : ""}
     <div class="cargo-filters">${filters}
       <label>到港窗口 <select id="window"><option value="">全部日期</option><option value="-7">近 7 日已到</option>
         ${[7,14,30].map((d) => `<option value="${d}">未來 ${d} 日在途</option>`).join("")}
-        <option value="late">在途 · ETA 已過</option><option value="unknown">在途 · ETA 未知</option></select></label>
+        <option value="late">在途 · 到港日已過</option></select></label>
       <label>船舶或分貨<input type="search" aria-label="船名、IMO 或貨號" placeholder="船名、IMO 或貨號" id="lookup"></label>
       <button class="btn" id="clear">重設</button>
     </div><div class="stat" id="totals" aria-live="polite" style="margin-top:18px"></div>
-    <p class="muted">日期窗口含${c.received ? "首次接收當天（原表缺快照時間）" : "快照當天"}，按 UTC 日曆日。無 ETA 或已過期的在途貨物不計入未來窗口。數量單位為萬桶。</p>
     </div>
     <div class="panel"><div class="row"><h2>供應結構</h2><label>按 <select id="group">
     ${Object.entries(fields).filter(([k]) => k !== "status").map(([k, label]) => `<option value="${k}">${label}</option>`).join("")}
     </select> 匯總</label><span class="muted">點名稱篩選下方明細</span></div><div class="scroll" id="pivot"></div></div>
-    <div class="panel"><h2>分貨明細 <span class="muted">${c.previous ? `對比 #${c.previous_batch} · ${stamp(c.previous)}` : "首份快照"}</span></h2>
+    <div class="panel"><h2>逐筆明細 <span class="muted">${c.previous ? `對比 ${esc(c.previous)} 下載` : "首次下載"}</span></h2>
     <div class="scroll" id="lines"></div><div id="pages" class="row" style="margin-top:12px"></div>
-    ${c.missing.length ? `<details><summary>上批有、本批未見 ${c.missing.length} 筆（全批次，不能據此判定取消）</summary>
-      <div class="scroll"><table><tr><th>貨號</th><th>船名</th><th>原狀態</th><th>油種</th><th>萬桶</th><th>原目的港</th></tr>
+    ${c.missing.length ? `<details><summary>上次有、這次清單裡沒有 ${c.missing.length} 筆</summary>
+      <div class="scroll"><table><tr><th>貨號</th><th>船名</th><th>原狀態</th><th>油種</th><th>萬桶</th><th>原到港日</th><th>原目的港</th></tr>
       ${c.missing.map((r) => `<tr><td>${esc(r.id)}</td><td>${esc(r.vessel)}</td><td>${display("status",r.status)}</td>
-      <td>${esc(r.grade)}</td><td>${amount(r.barrels)}</td><td>${esc(r.port)}</td></tr>`).join("")}</table></div></details>` : ""}
+      <td>${esc(r.grade)}</td><td>${amount(r.barrels)}</td><td>${esc(r.day)}</td><td>${esc(value(r,"port"))}</td></tr>`).join("")}</table></div></details>` : ""}
     </div>`;
   const by = (s) => el.querySelector(s);
   const selects = [...el.querySelectorAll("[data-field]")];
-  const base = Date.parse(c.captured.slice(0, 10));
+  const base = Date.parse(c.as_of);
   function inWindow(r, window) {
     if (!window) return true;
-    const days = r.day ? (Date.parse(r.day) - base) / 86400000 : null;
-    if (window === "-7") return r.status === "Delivered" && days != null && days > -7 && days <= 0;
+    const days = (Date.parse(r.day) - base) / 86400000;        // 離下載日幾天（清單裡每筆都有到港日）
+    if (window === "-7") return r.status === "Delivered" && days > -7 && days <= 0;
     if (r.status !== "In Transit") return false;
-    if (window === "unknown") return days == null;
-    if (window === "late") return days != null && days < 0;
-    return days != null && days >= 0 && days < Number(window);
+    if (window === "late") return days < 0;
+    return days >= 0 && days < Number(window);
   }
   function refresh() {
     const q = by("#lookup").value.trim().toLowerCase(), group = by("#group").value, range = by("#window").value;
     const rows = c.rows.filter((r) => selects.every((s) => !s.value || value(r, s.dataset.field) === s.value)
       && inWindow(r, range) && [r.id, r.imo, r.vessel].some((v) => v.toLowerCase().includes(q)))
-      .sort((a,b) => (a.day || "Z").localeCompare(b.day || "Z"));
+      .sort((a,b) => a.day.localeCompare(b.day));
     const groups = new Map(), totals = new Map();
     for (const r of rows) {
       const key = value(r, group);
@@ -110,13 +106,14 @@ function board(el, c) {
     }));
     function page(n) {
       const limit = 50;
-      by("#lines").innerHTML = `<table><tr><th>目的地日 / ETA</th><th>船名 / IMO</th><th>狀態</th><th class="n">萬桶</th>
-        <th>油種 / 品質</th><th>來源</th><th>省份 / 目的港 / 碼頭</th><th>煉廠</th><th>貨號 / 原表行</th><th>較上批</th></tr>
-        ${rows.slice(n*limit,(n+1)*limit).map((r) => `<tr><td class="nw">${esc(r.day || "未知")}</td>
+      by("#lines").innerHTML = `<table><tr><th>到港日</th><th>船名 / IMO</th><th>狀態</th><th class="n">萬桶</th><th class="n">萬噸</th>
+        <th>油種 / 品質</th><th>來源</th><th>省份 / 目的港 / 碼頭</th><th>貨量來歷</th><th>貨號</th><th>較上次</th></tr>
+        ${rows.slice(n*limit,(n+1)*limit).map((r) => `<tr><td class="nw">${esc(r.day)}</td>
         <td>${esc(r.vessel)}<br>${esc(r.imo)}</td><td>${display("status",r.status)}</td><td class="n">${amount(r.barrels)}</td>
+        <td class="n">${amount(r.tonnes)}</td>
         <td>${esc(value(r,"grade"))}<br>${esc(value(r,"quality"))}</td><td>${esc(value(r,"origin"))}</td>
         <td>${esc(r.province)} · ${esc(value(r,"port"))}<br>${esc(value(r,"terminal"))}</td>
-        <td>${esc(value(r,"refinery"))}</td><td>${esc(r.id)} · ${r.row}</td><td>${change(r)}</td></tr>`).join("")}</table>`;
+        <td>${esc(value(r,"sources"))}</td><td>${esc(r.id)}</td><td>${change(r)}</td></tr>`).join("")}</table>`;
       by("#pages").innerHTML = rows.length > limit ? `<button class="btn" id="prev" ${n ? "" : "disabled"}>上一頁</button>
         第 ${n+1} / ${Math.ceil(rows.length/limit)} 頁<button class="btn" id="next" ${(n+1)*limit >= rows.length ? "disabled" : ""}>下一頁</button>` : "";
       by("#prev")?.addEventListener("click", () => page(n - 1));

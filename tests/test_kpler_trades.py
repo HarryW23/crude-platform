@@ -618,14 +618,29 @@ def test_densities_come_from_the_rows(session, settings):
         assert entry["bbl_per_t"] == pytest.approx(BBL_PER_M3 / density) and entry["cargoes"] == 123
 
 
+def test_kpler_factors_are_shown_on_the_admin_site_only(session, settings, admin, client, cfg):
+    download(session, settings)
+    session.commit()
+    data = admin.get("/api/arrivals/kpler-factors").json()
+    assert data["bbl_per_m3"] == BBL_PER_M3
+    found = {g["grade"]: g for g in data["grades"]}
+    assert found["Merey"]["kg_per_m3"] == pytest.approx(960.0) and found["Merey"]["quality"] == "Heavy Sour"
+    assert found["Merey"]["bbl_per_t"] == pytest.approx(BBL_PER_M3 / 0.96) and found["Crude"]["quality"] == "Unknown"
+    assert client.get("/api/arrivals/kpler-factors").status_code == 404        # 前台沒有這個接口
+    # 參數表裡給人看的那個常數和程序裡折桶用的是同一個數（互為倒數，各取 7 位）
+    shown = cfg.parameters["M3_PER_BBL"]
+    assert shown.verified and shown.value == round(1 / BBL_PER_M3, 7) == 0.1589873
+
+
 def test_inbox_takes_table_and_lists_in_name_order(session, settings, cfg):
     """一次下載的文件一起放進收件夾：按文件名的先後，到港表（China…）排在清單（export…）前面，各自入庫。"""
     from crudelab import jobs
     inbox = settings.data_dir / "inbox"
     inbox.mkdir(parents=True)
     cargoes = fleet()
-    files = {name_of("trade status"): status_table(cargoes), "export.xlsx": export(quarter(cargoes, 2026, 4)),
-             "export-2.xlsx": export(quarter(cargoes, 2027, 1))}
+    # 到港表的名字改成排在 export 後面的（別的卸貨國、被人改過名）：清單照樣留到最後
+    files = {"zz " + name_of("trade status"): status_table(cargoes), "export.xlsx": export(quarter(cargoes, 2026, 4)),
+             "Export (1).xlsx": export(quarter(cargoes, 2027, 1))}
     for name, content in files.items():
         (inbox / name).write_bytes(content)
         os.utime(inbox / name, (time.time() - 120,) * 2)

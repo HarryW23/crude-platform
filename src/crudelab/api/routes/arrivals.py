@@ -6,10 +6,11 @@ from typing import Literal
 from fastapi import APIRouter
 from sqlalchemy.orm import Session
 
-from ... import arrivals
+from ... import arrivals, cargo
 from ..deps import DB
 
 router = APIRouter(tags=["arrivals"])
+admin_router = APIRouter(tags=["arrivals"])
 
 
 @router.get("/arrivals")
@@ -23,3 +24,13 @@ def arrival_summary(zone: str | None = None, unit: Literal["kb", "kt"] = "kb", s
     （還沒導入過千噸版時退回 kb），overview 和 splits 裡名字帶 kb、kbd 的數都是這個單位；zones 裡每個卸貨地的
     units 是它有哪幾種單位的表。"""
     return arrivals.summary(session, zone, unit)
+
+
+@admin_router.get("/arrivals/kpler-factors")
+def kpler_factors(zone: str = "China", session: Session = DB):
+    """Kpler 自己用的換算，從庫裡的逐筆清單推出來（只在後台看，不另存、不進倉庫）：
+    每個油種的密度（公斤/立方米）、折合的桶/噸、推出來的品質分類、依據了多少筆貨。
+    還沒導入過逐筆清單時 grades 是空的。"""
+    kinds = cargo.classes(session, zone)
+    return {"bbl_per_m3": cargo.BBL_PER_M3,
+            "grades": [{**entry, "quality": kinds.get(entry["grade"])} for entry in cargo.densities(session, zone)]}

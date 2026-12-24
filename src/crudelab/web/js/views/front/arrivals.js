@@ -43,8 +43,7 @@ const pct1 = (v) => v == null ? "—" : num(v * 100, 1) + "%";
 const md = (iso) => iso.slice(5);
 const kbd = (v) => v == null ? "—" : num(v, 0);
 const HOW = `在 Kpler 終端 Cargo analytics → Flows：To 選 China，From 留空，Imports，Crude/Co，<b>Predictive</b>，粒度 D（按日），日期 3 months，
-  Split 分別選 Trade status（船貨狀態）、Crude quality（品質）、Grades（油種）、Origin countries（來源國）、Destination installations（卸貨碼頭），
-  各下載一份 Excel，文件名不要改`;
+  Split 選 Trade status（船貨狀態）下載一份 Excel（文件名不要改）；再把粒度改成 Q，逐根點柱子、把側欄的 Trades 滾到底導出逐筆清單`;
 
 export async function render(main) {
   let seq = 0;                        // 切換卸貨地時，後點的那個說了算：先發的請求晚回來不再往頁面上寫
@@ -57,7 +56,7 @@ export async function render(main) {
     if (!data.zones.length) {
       main.innerHTML = `<h2>赴華到港</h2><div id="research"></div><section id="flows">
         <div class="panel"><p class="muted">還沒有導入過 Kpler 的到港表。</p>
-        <p class="sub">${HOW}，在${adminLink("import", "數據導入")}頁上傳或放進收件夾。逐步操作見 docs/kpler數據獲取流程.txt 第八節。</p></div>
+        <p class="sub">${HOW}，在${adminLink("import", "數據導入")}頁上傳或放進收件夾。逐步操作見 docs/kpler下載清單.md。</p></div>
         <div class="panel" id="arr-stocks" data-section="stocks" data-title="中國庫存和伊朗"></div></section>`;
       mountStocks(main.querySelector("#arr-stocks"), data.stocks);
       research(main, data);
@@ -73,7 +72,7 @@ export async function render(main) {
     main.innerHTML = `<h2>赴華到港</h2><div id="research"></div><section id="flows">
       <div class="row" style="align-items:flex-start;flex-wrap:nowrap">
         <p class="sub" style="flex:1;margin-top:0">Kpler Flows · 船貨狀態、品質、油種、來源國和碼頭分別匯總。表頭百分比只適用於全周合計，不能推算個別油種的在途量。${data.unit === "kt"
-          ? "現在看的是千噸版的表；下面的庫存仍是桶。" : ""}</p>${unitTabs}</div>
+          ? "現在看的是噸（Kpler 按它的密度折的）；下面的庫存仍是桶。" : ""}</p>${unitTabs}</div>
       ${data.zones.length > 1 ? `<div class="tabs" style="margin-bottom:12px">${data.zones.map((z) =>
         `<button data-zone="${esc(z.zone)}" class="${z.zone === data.zone ? "on" : ""}">${esc(z.zone)}</button>`).join("")}</div>` : ""}
       <div class="panel" id="arr-head"></div>

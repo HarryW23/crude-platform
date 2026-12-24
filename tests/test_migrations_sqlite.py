@@ -159,3 +159,79 @@ def test_rechecked_grade_factors_reach_existing_databases_without_touching_edite
         alembic.attributes["connection"] = conn
         command.downgrade(alembic, "0036")
     assert latest() == ({marine: 7.30, baltic: 7.25, gharib: 7.00}, 3)
+
+
+def test_trade_list_migration_retires_the_old_template_and_comes_back_cleanly(tmp_path):
+    """0038 照真實的 Kpler 逐筆清單重建 kpler_cargo。升級：到港快照一格不少；按舊模板導入過的批次標成已撤銷、行刪掉
+    （只預覽過的不動）；一個批次可以有幾份快照了。降級：由清單算出來的快照、清單和它們的行刪掉，批次標成已撤銷，
+    直接讀文件的快照原樣留着。"""
+    engine = old_db(tmp_path, "0037")
+    alembic = db.alembic_config()
+    plain = sa.create_engine(engine.url)         # 改表要關着外鍵檢查做（和平台升級時一樣，見 db.migrate）
+    batch = ("INSERT INTO import_batch (id, source_code, filename, sha256, stored_path, status, created_at, "
+             "created_by, mapping) VALUES ({id}, 'kpler_xls', 'f{id}.xlsx', 'h{id}', 'p', '{status}', "
+             "'2026-12-14 00:00:00', 'x', '{mapping}')")
+    with engine.begin() as conn:
+        conn.execute(sa.text("INSERT INTO data_source (code, name, kind, status, priority) "
+                             "VALUES ('kpler_xls', 'Kpler', 'excel', 'active', 1)"))
+        conn.execute(sa.text(batch.format(id=1, status="committed", mapping='{"__arrivals__": "trade_status"}')))
+        conn.execute(sa.text(batch.format(id=2, status="committed", mapping='{"__arrivals__": "china_trades"}')))
+        conn.execute(sa.text(batch.format(id=3, status="previewed", mapping='{"__arrivals__": "china_trades"}')))
+        conn.execute(sa.text(
+            "INSERT INTO kpler_arrival_snapshot (id, batch_id, zone, split, as_of, downloaded, unit, first_date, "
+            "last_date, created_at) VALUES (1, 1, 'China', 'trade_status', '2026-12-14', '2026-12-14 02:13', 'kb', "
+            "'2026-11-14', '2027-02-08', '2026-12-14 00:00:00')"))
+        conn.execute(sa.text("INSERT INTO kpler_arrival (snapshot_id, arrival_date, key, kb) "
+                             "VALUES (1, '2026-12-01', 'Delivered', 9000)"))
+        conn.execute(sa.text(
+            "INSERT INTO kpler_cargo (batch_id, captured, cargo_id, vessel, imo, status, barrels, grade, quality, "
+            "origin, port, terminal, refinery, source_row) VALUES (2, '2026-12-14 00:00:00', 'C1', 'V', '', "
+            "'Delivered', 700000, '', '', '', '', '', '', 2)"))
+    with plain.begin() as conn:
+        alembic.attributes["connection"] = conn
+        command.upgrade(alembic, "0038")
+    with engine.begin() as conn:
+        assert conn.execute(sa.text("PRAGMA foreign_key_check")).all() == []
+        assert conn.execute(sa.text("SELECT kb FROM kpler_arrival")).scalars().all() == [9000.0]
+        assert conn.execute(sa.text("SELECT derived_from FROM kpler_arrival_snapshot")).scalars().all() == [None]
+        assert conn.execute(sa.text("SELECT id, status, reverted_by FROM import_batch ORDER BY id")).all() == [
+            (1, "committed", None), (2, "reverted", "upgrade-0038"), (3, "previewed", None)]
+        assert conn.execute(sa.text("SELECT COUNT(*) FROM kpler_cargo")).scalar() == 0
+        columns = {r[1] for r in conn.execute(sa.text("PRAGMA table_info(kpler_cargo)"))}
+        assert {"trade_id", "shipment_id", "m3", "tonnes", "destination_at"} <= columns and "captured" not in columns
+        # 一份清單（批次 4）和由它算出來的兩份快照，都記在同一個批次上
+        conn.execute(sa.text(batch.format(id=4, status="committed", mapping='{"__arrivals__": "kpler_trades"}')))
+        conn.execute(sa.text(
+            "INSERT INTO kpler_trade_list (batch_id, zone, anchor_id, as_of, downloaded, first_date, last_date, "
+            "cargoes, dropped, created_at) VALUES (4, 'China', 1, '2026-12-14', '2026-12-14 02:13', '2026-11-14', "
+            "'2026-12-31', 1, 0, '2026-12-14 00:00:00')"))
+        conn.execute(sa.text(
+            "INSERT INTO kpler_cargo (batch_id, source_row, trade_id, shipment_id, vessel, imo, status, "
+            "destination_date, destination_at, m3, tonnes, product, grade, origin, origin_port, origin_terminal, port, "
+            "terminal, sources, buyer, seller) VALUES (4, 2, '1', '2', 'V', '', 'Delivered', '2026-12-01', "
+            "'2026-12-01 08:00:00', 100000, 87000, 'Crude', 'ESPO', '', '', '', '', '', '', '', '')"))
+        for snapshot, unit in ((2, "kb"), (3, "kt")):
+            conn.execute(sa.text(
+                "INSERT INTO kpler_arrival_snapshot (id, batch_id, derived_from, zone, split, as_of, downloaded, unit, "
+                f"first_date, last_date, created_at) VALUES ({snapshot}, 4, 1, 'China', 'grade', '2026-12-14', "
+                f"'2026-12-14 02:13', '{unit}', '2026-11-14', '2027-02-08', '2026-12-14 00:00:00')"))
+            conn.execute(sa.text("INSERT INTO kpler_arrival (snapshot_id, arrival_date, key, kb) "
+                                 f"VALUES ({snapshot}, '2026-12-01', 'ESPO', 600)"))
+    with plain.begin() as conn:
+        alembic.attributes["connection"] = conn
+        command.downgrade(alembic, "0037")
+    with engine.connect() as conn:
+        assert conn.execute(sa.text("PRAGMA foreign_key_check")).all() == []
+        assert conn.execute(sa.text("SELECT id FROM kpler_arrival_snapshot")).scalars().all() == [1]
+        assert conn.execute(sa.text("SELECT snapshot_id, kb FROM kpler_arrival")).all() == [(1, 9000.0)]
+        assert dict(conn.execute(sa.text("SELECT id, reverted_by FROM import_batch")).all()) == {
+            1: None, 2: "upgrade-0038", 3: None, 4: "downgrade-0038"}
+        assert conn.execute(sa.text("SELECT COUNT(*) FROM kpler_cargo")).scalar() == 0
+        tables = set(conn.execute(sa.text("SELECT name FROM sqlite_master WHERE type = 'table'")).scalars())
+        assert "kpler_trade_list" not in tables
+    with plain.begin() as conn:                                      # 再升回來：結構和頭一次一樣
+        alembic.attributes["connection"] = conn
+        command.upgrade(alembic, "0038")
+    with engine.connect() as conn:
+        assert conn.execute(sa.text("SELECT COUNT(*) FROM kpler_trade_list")).scalar() == 0
+        assert conn.execute(sa.text("SELECT id FROM kpler_arrival_snapshot")).scalars().all() == [1]

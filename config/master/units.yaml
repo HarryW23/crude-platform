@@ -9,6 +9,7 @@ atoms:
   - {code: bbl, name_zh: 桶}
   - {code: t,   name_zh: 噸}
   - {code: gal, name_zh: 加侖}
+  - {code: m3,  name_zh: 立方米}
   - {code: kb,  name_zh: 千桶}
   - {code: mb,  name_zh: 百萬桶}
   - {code: wt,  name_zh: 萬噸}
