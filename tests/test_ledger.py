@@ -6,7 +6,9 @@
 """
 import json
 import os
+import re
 import shutil
+import stat
 import time
 from datetime import date, datetime, timedelta
 
@@ -20,6 +22,7 @@ from crudelab import backup, clock, db, ledger, purge
 from crudelab.config import normalize_alias
 from crudelab.import_revert import revert_batch
 from crudelab.imports import commit_batch, preview_file
+from crudelab.ingest import Obs, write_observations
 from crudelab.master import sync_to_db
 from crudelab.models import (
     AuditLog,
@@ -166,6 +169,8 @@ def test_arrival_table_trade_list_revert_and_purge_are_recorded(session, setting
     cargoes = fleet()
     table = load(session, settings, status_table(cargoes), name_of("trade status"))
     trades = load(session, settings, export(quarter(cargoes, 2026, 4)), "export.xlsx")
+    session.commit()
+    assert [(e["kind"], "reconstructed" in e) for e in files(settings)] == [("arrivals", False), ("trades", False)]
     revert_batch(session, trades, "amy", dry_run=True)                         # 只看會改多少：不記
     revert_batch(session, trades, "amy")
     other = load(session, settings, two_days("BRENT_M1", 70), "mine.csv", "excel_other")
@@ -176,7 +181,7 @@ def test_arrival_table_trade_list_revert_and_purge_are_recorded(session, setting
         ("import", "arrivals"), ("import", "trades"), ("revert", None), ("import", "series"), ("purge", None)]
     assert [r.batch_id for r in rows(session)] == [table, trades, trades, other, None]
     arrival, listed, reverted, _, purged = entries
-    assert "Kpler 到港表（China，trade_status，kb），下載日 2026-12-14" in arrival["summary"]
+    assert "Kpler 到港表（China，按船貨狀態拆分，千桶），下載日 2026-12-14" in arrival["summary"]   # 不寫代碼
     assert "逐筆清單 · China" in listed["summary"] and listed["file"]["name"] == "export.xlsx"
     assert arrival["source_code"] == listed["source_code"] == "kpler_xls" and arrival["vintage"] is None
     assert reverted["target"] == listed["id"] and reverted["actor"] == "amy" and "export.xlsx" in reverted["summary"]
@@ -250,7 +255,12 @@ def test_a_missed_file_is_written_by_the_next_sync(session, settings, monkeypatc
         session.commit()                                                       # 不報錯：數據已經提交了
     assert session.get(ImportBatch, batch).status == "committed"
     assert [r.filed for r in rows(session)] == [False] and files(settings) == []
-    assert ledger.sync(settings) == 1 and ledger.sync(settings) == 0
+    names = []
+    with monkeypatch.context() as watched:                                     # 臨時文件的名字是備份會跳過的那一種
+        replace = os.replace
+        watched.setattr(ledger.os, "replace", lambda src, dst: (names.append(os.path.basename(src)), replace(src, dst)))
+        assert ledger.sync(settings) == 1 and ledger.sync(settings) == 0
+    assert len(names) == 1 and names[0].startswith(".upload-") and names[0].endswith(".tmp")
     entry, = files(settings)
     assert entry == rows(session)[0].payload and rows(session)[0].filed is True
     path, = ledger.directory(settings).iterdir()                               # 文件寫了、表裡還沒標上：補標，文件不動
@@ -267,6 +277,9 @@ def test_replay_after_putting_back_last_nights_database_gives_the_same_data(sess
     """昨晚的庫放回去之後重做：數據點（值、入庫時間、期號）、到港快照、逐筆清單、批次狀態都和出事之前一樣。
     「當時」定在 2026-12-15：沒給報告期的按期序列記成那一天、Kpler 周度表裡第 51 周算還沒結束——重做時也一樣。"""
     cargoes = fleet()
+    write_observations(session, [Obs("BRENT_M1", date(2026, 9, 20), 99.0, "後台手動錄入")], "manual", actor="amy")
+    load(session, settings, csv("Date,WTI_M1", *(f"2026-09-{d},{d + 50}" for d in range(10, 14))), "base.csv",
+         "reuters_xls", minute=-1)
     load(session, settings, csv("Date,BRENT_M1", "2026-09-01,70", "2026-09-02,71", "2026-09-03,72"), "a.csv",
          "reuters_xls", minute=0)
     session.commit()
@@ -291,37 +304,53 @@ def test_replay_after_putting_back_last_nights_database_gives_the_same_data(sess
         purge.purge_source(session, "excel_other")
     with clock.at(THEN + timedelta(minutes=12)):
         revert_batch(session, tonnes, "amy")
+    # 和後台手動錄入的不一樣、當時選了「改用文件裡的」
+    load(session, settings, two_days("BRENT_M1", 70, 20), "manual.csv", "reuters_xls", minute=13,
+         replace_manual=["BRENT_M1"])
+    # 要先核對的問題（量級差了一千倍）當時確認過
+    scaled = csv("Date,WTI_M1", *(f"2026-09-{d},{d + 50}000" for d in range(10, 14)))
+    assert preview_file(session, settings, scaled, "looked-at-2.csv", "reuters_xls")["hold"]
+    load(session, settings, scaled, "scaled.csv", "reuters_xls", minute=14, accept_hold=True)
+    # 數據源是人指定的，和按文件內容認出來的不一樣
+    chosen = csv("日期,BRENT_M1", "2026-09-25,80", "2026-09-26,81")
+    assert preview_file(session, settings, chosen, "looked-at-3.csv", "auto")["source_code"] != "excel_other"
+    load(session, settings, chosen, "chosen.csv", "excel_other", minute=15)
     session.commit()
     before = state(session)
+    assert ("BRENT_M1", date(2026, 9, 20), "reuters_xls", 70.0, "manual.csv") in {o[:5] for o in before["observations"]}
+    assert "manual" not in {o[2] for o in before["observations"]}             # 手填的那個點換成了文件裡的
+    assert ("WTI_M1", date(2026, 9, 10), "reuters_xls", 60000.0) in {o[:4] for o in before["observations"]}
+    assert ("BRENT_M1", date(2026, 9, 25), "excel_other", 80.0) in {o[:4] for o in before["observations"]}
     assert {v[3] for v in before["vintages"]} == {THEN.date()}                 # 期號是當時那一天
     weeks = sorted(o[1] for o in before["observations"] if o[0] == "KPLER_INV_WORLD")
     assert weeks == [date(2026, 11, 23), date(2026, 11, 30), date(2026, 12, 7)]          # 第 51 周當時還沒結束
     assert sum(s[7] for s in before["snapshots"]) >= 4 and len(before["trade_lists"]) == 2      # 有由清單算出來的
     assert {s[2] for s in before["snapshots"] if not s[7]} == {"kb"}           # 千噸版撤銷了
     assert ("b.csv", "reverted") in {b[:2] for b in before["batches"]}
-    assert len(files(settings)) == 13
+    assert len(files(settings)) == 17
     session.close()
 
     put_back(settings, tmp_path / "last-night.db")
     check = db.get_session()
-    assert len(rows(check)) == 1 and state(check) != before                    # 回到昨晚：之後做的都不在
+    assert len(rows(check)) == 2 and state(check) != before                    # 回到昨晚：之後做的都不在
     check.close()
     listed = ledger.replay(settings, dry_run=True)
-    assert len(listed["pending"]) == 12 and listed["applied"] == []
+    assert len(listed["pending"]) == 15 and listed["applied"] == [] and listed["older"] == []
     result = ledger.replay(settings)
-    assert len(result["applied"]) == 12 and result["failed"] == []
+    assert len(result["applied"]) == 15 and result["failed"] == [] and result["older"] == []
     check = db.get_session()
     assert state(check) == before
     assert [r.entry_id for r in rows(check)] == [e["id"] for e in files(settings)]       # 按原來的編號記
-    assert [r.at for r in rows(check)] == [THEN + timedelta(minutes=n) for n in range(13)]
-    assert all(r.filed for r in rows(check)) and len(files(settings)) == 13    # 不另寫文件
-    assert check.scalar(select(func.count()).select_from(ImportBatch).where(ImportBatch.status == "previewed")) == 0
+    assert [r.at for r in rows(check)] == [THEN + timedelta(minutes=n) for n in range(-1, 16)]
+    assert all(r.filed for r in rows(check)) and len(files(settings)) == 17    # 不另寫文件
+    # 只預覽過的不重做；數據源是人指定的那一份重做時多預覽了一次（先按內容認，認出來的不對才照當時的）
+    assert check.scalar(select(func.count()).select_from(ImportBatch).where(ImportBatch.status == "previewed")) == 1
     check.close()
 
     again = ledger.replay(settings)                                            # 再做一次：什麼都不發生
-    assert again == {"pending": [], "applied": [], "failed": []}
+    assert again == {"pending": [], "applied": [], "failed": [], "older": []}
     check = db.get_session()
-    assert state(check) == before and len(rows(check)) == 13 and len(files(settings)) == 13
+    assert state(check) == before and len(rows(check)) == 17 and len(files(settings)) == 17
     check.close()
 
 
@@ -381,13 +410,17 @@ def test_replay_stops_at_a_missing_raw_file_and_can_skip_it(session, settings, t
     raw.unlink()                                                               # 乾脆不在了
     result = ledger.replay(settings, skip_failed=True)
     assert [e["file"]["name"] for e in result["applied"]] == ["b.csv"]         # 跳過它，後面的照做
-    assert "a.csv 不在了" in result["failed"][0][1] and "放回 data/raw/" in result["failed"][0][1]
+    reason = result["failed"][0][1]
+    assert "a.csv 不在了" in reason and f"放回 data/raw/{first['file']['path']}" in reason
+    assert "那裡沒有（上一次備份之後才導入的文件還沒抄過去）就找到當初導入的那個文件" in reason     # 未必在 raw-store
     check = db.get_session()
     assert {o[0] for o in state(check)["observations"]} == {"WTI_M1"}
     check.close()
 
-    raw.write_bytes(good)                                                      # 從 raw-store 放回來之後再做
-    result = ledger.replay(settings)
+    raw.write_bytes(good)                                                      # 文件放回來了
+    result = ledger.replay(settings)                                           # 它已經比庫裡最新的一條早：不自動補
+    assert result["applied"] == [] and [e["file"]["name"] for e in result["older"]] == ["a.csv"]
+    result = ledger.replay(settings, include_older=True)                          # 明說要補才補
     assert [e["file"]["name"] for e in result["applied"]] == ["a.csv"] and result["failed"] == []
     check = db.get_session()
     assert state(check) == before
@@ -448,7 +481,7 @@ def test_batches_from_before_the_ledger_are_backfilled_once_and_can_be_replayed(
     assert ledger.backfill(session) == 7
     session.commit()
     assert [r.entry_id for r in rows(session)] == [e["id"] for e in entries] and len(files(settings)) == 7
-    assert ledger.pending(session, ledger.directory(settings)) == []
+    assert ledger.pending(session, ledger.directory(settings)) == ([], [])
     session.close()
 
     put_back(settings, templates["base"][0] / "test.db")                       # 空庫（表結構最新、配置同步過）
@@ -493,10 +526,15 @@ def test_backup_carries_the_ledger_and_restore_keeps_newer_entries(session, sett
     assert len(names) == 2 and names[0] == first                              # 備份之後記的那一條還在
     check = db.get_session()
     assert len(rows(check)) == 1
-    newer, = ledger.pending(check, ledger.directory(settings))
-    assert newer["file"]["name"] == "b.csv"
+    later, older = ledger.pending(check, ledger.directory(settings))
+    assert [e["file"]["name"] for e in later] == ["b.csv"] and older == []
+    if os.name != "nt":                                                        # 放回來的台賬文件還是只有本人能讀
+        assert {stat.S_IMODE(p.stat().st_mode) for p in ledger.directory(settings).iterdir()} == {0o600}
     check.close()
-    assert len(ledger.replay(settings)["applied"]) == 1
+    folder = ledger.directory(settings)                                        # 有人把台賬文件複製了一份：還是只做一次
+    shutil.copyfile(folder / names[1], folder / names[1].replace(".json", " - Copy.json"))
+    result = ledger.replay(settings)
+    assert len(result["applied"]) == 1 and result["failed"] == []
     check = db.get_session()
     assert state(check) == before
     check.close()
@@ -528,9 +566,11 @@ def test_command_line_restore_says_how_many_entries_to_replay(tmp_path, capsys):
 
     db._engine = None
     code, out, _ = run("restore", name, "--yes", "--force")
-    assert code == 0 and "導入台賬裡有 3 條是這份備份之後做的" in out and "\n  crudelab replay\n" in out
+    assert code == 0 and "導入台賬裡有 3 條文件入庫、撤銷、清除比恢復出來的數據庫新" in out
+    assert "\n  crudelab replay\n" in out and "比庫裡最新的記錄還早" not in out.split("crudelab replay\n")[0]
     code, out, _ = run("replay", "--dry-run")
-    assert code == 0 and out.count("\n  2026-") == 3 and "b.csv" in out and "清除數據源 excel_other" in out
+    listed = re.findall(r"^  \d{4}-\d\d-\d\d \d\d:\d\d:\d\d  (入庫|清除)  ", out, re.M)      # 一條一行，不看是哪一年
+    assert code == 0 and listed == ["入庫", "入庫", "清除"] and "b.csv" in out and "清除數據源 excel_other" in out
     raw = next(p for p in get_settings().raw_dir.rglob("*_c.csv"))
     hidden = raw.with_name("moved-away")
     raw.rename(hidden)
@@ -546,3 +586,364 @@ def test_command_line_restore_says_how_many_entries_to_replay(tmp_path, capsys):
     code, out, _ = run("replay")
     assert code == 0 and "沒有要重做的" in out
     assert json.loads(sorted(folder.iterdir())[0].read_text(encoding="utf-8"))["file"]["name"] == "a.csv"
+
+
+# ------------------------------ 先後：只看記下的時刻 ------------------------------
+
+def test_same_instant_or_a_clock_set_back_still_gives_an_order(session, settings):
+    """兩次入庫讀到同一刻、時鐘被調回去：記下的時刻照樣一條比一條晚（後一條取前一條之後一微秒），
+    文件的順序就是入庫的順序，寫入時刻（撤銷靠它）也各不相同。"""
+    with clock.at(THEN):
+        first = load(session, settings, two_days("BRENT_M1", 70), "first.csv", "reuters_xls")
+        second = load(session, settings, two_days("BRENT_M1", 700), "second.csv", "reuters_xls")
+    with clock.at(THEN - timedelta(hours=1)):                                  # 時鐘調回去了一小時
+        revert_batch(session, second, "amy")
+        purge.purge_source(session, "excel_other")
+    session.commit()
+    moments = [r.at for r in rows(session)]
+    assert moments == [THEN + timedelta(microseconds=n) for n in range(4)]
+    assert [e.get("file", {}).get("name") or e["op"] for e in files(settings)] == [
+        "first.csv", "second.csv", "revert", "purge"]
+    written = [session.get(ImportBatch, b).undo["written_at"] for b in (first, second)]
+    assert written == [m.isoformat() for m in moments[:2]]
+    assert session.get(ImportBatch, second).reverted_at == moments[2]
+    assert [o.value for o in session.scalars(select(Observation).order_by(Observation.obs_date))] == [70, 71]
+
+
+# ------------------------------ 恢復備份是為了丟掉某些操作 ------------------------------
+
+@sqlite_only
+def test_an_import_dropped_by_restoring_is_not_brought_back_later(session, settings, tmp_path):
+    """導錯了文件，恢復到之前的備份把它丟掉（不重做），接着導了對的。以後數據庫真的壞了、恢復再重做：
+    只補備份之後做的；那個導錯的文件比庫裡最新的記錄早，不補，只列出來，--discard-older 把它歸檔。"""
+    load(session, settings, two_days("BRENT_M1", 70), "good.csv", "reuters_xls", minute=0)
+    session.commit()
+    keep_database(settings, tmp_path)
+    load(session, settings, two_days("BRENT_M1", 7000), "wrong.csv", "reuters_xls", minute=1)
+    session.commit()
+    session.close()
+    put_back(settings, tmp_path / "last-night.db")                             # 有意退回去：不重做
+    check = db.get_session()
+    later, older = ledger.pending(check, ledger.directory(settings))
+    assert [e["file"]["name"] for e in later] == ["wrong.csv"] and older == []          # 這時它還算「備份之後做的」
+    load(check, settings, two_days("BRENT_M1", 72), "right.csv", "reuters_xls", minute=2)
+    check.commit()
+    later, older = ledger.pending(check, ledger.directory(settings))
+    assert later == [] and [e["file"]["name"] for e in older] == ["wrong.csv"]          # 庫裡有更新的了：不再補
+    backup._snapshot_sqlite(settings.data_dir / "test.db", tmp_path / "tonight.db")
+    load(check, settings, two_days("WTI_M1", 65), "more.csv", "reuters_xls", minute=3)
+    check.commit()
+    before = state(check)
+    check.close()
+
+    put_back(settings, tmp_path / "tonight.db")                                # 這回是真的壞了
+    listed = ledger.replay(settings, dry_run=True)
+    assert [e["file"]["name"] for e in listed["pending"]] == ["more.csv"]
+    assert [e["file"]["name"] for e in listed["older"]] == ["wrong.csv"]
+    result = ledger.replay(settings)
+    assert [e["file"]["name"] for e in result["applied"]] == ["more.csv"] and result["failed"] == []
+    assert [e["file"]["name"] for e in result["older"]] == ["wrong.csv"]
+    check = db.get_session()
+    assert state(check) == before                                              # 對的數還在，沒有被導錯的文件蓋掉
+    assert [o.value for o in check.scalars(select(Observation).where(Observation.series_code == "BRENT_M1")
+                                           .order_by(Observation.obs_date))] == [72, 73]
+    check.close()
+
+    folder = ledger.directory(settings)
+    name, = [p.name for p in folder.glob("*.json") if "wrong.csv" in p.read_text(encoding="utf-8")]
+    moved, later = ledger.discard_older(settings, dry_run=True)
+    assert [e["file"]["name"] for e in moved] == ["wrong.csv"] and later == [] and (folder / name).exists()
+    moved, later = ledger.discard_older(settings)                              # 歸檔：文件移走，留着不刪
+    assert [e["file"]["name"] for e in moved] == ["wrong.csv"] and later == []
+    assert not (folder / name).exists() and (folder / ledger.DISCARDED / name).exists()
+    assert ledger.replay(settings) == {"pending": [], "applied": [], "failed": [], "older": []}
+    shutil.copyfile(folder / ledger.DISCARDED / name, folder / name)           # 恢復備份又把它放了回來：還是不算
+    assert len(files(settings)) == 3
+    put_back(settings, tmp_path / "last-night.db")                             # 退回到最早那一份：歸檔了的也不補
+    moved, later = ledger.discard_older(settings)                              # 歸檔只動比庫裡最新的早的：這時不動
+    assert moved == [] and [e["file"]["name"] for e in later] == ["right.csv", "more.csv"]
+    assert len(files(settings)) == 3
+    assert [e["file"]["name"] for e in ledger.replay(settings)["applied"]] == ["right.csv", "more.csv"]
+    check = db.get_session()
+    assert state(check) == before
+    check.close()
+
+
+@sqlite_only
+def test_a_mistaken_purge_undone_by_restoring_is_not_done_again(session, settings, tmp_path):
+    """清錯了數據源，恢復備份救回來。之後數據庫壞了、恢復再重做：那次清除不會被再做一遍。"""
+    load(session, settings, two_days("BRENT_M1", 70), "a.csv", "reuters_xls", minute=0)
+    session.commit()
+    keep_database(settings, tmp_path)
+    with clock.at(THEN + timedelta(minutes=1)):
+        purge.purge_source(session, "reuters_xls")                             # 清錯了
+    session.commit()
+    session.close()
+    put_back(settings, tmp_path / "last-night.db")                             # 恢復備份救回來，不重做
+    check = db.get_session()
+    load(check, settings, two_days("BRENT_M1", 72, 3), "b.csv", "reuters_xls", minute=2)
+    check.commit()
+    backup._snapshot_sqlite(settings.data_dir / "test.db", tmp_path / "tonight.db")
+    load(check, settings, two_days("BRENT_M1", 74, 5), "d.csv", "reuters_xls", minute=3)
+    check.commit()
+    before = state(check)
+    check.close()
+    put_back(settings, tmp_path / "tonight.db")
+    result = ledger.replay(settings)
+    assert [e["file"]["name"] for e in result["applied"]] == ["d.csv"]
+    assert [(e["op"], e["source_code"]) for e in result["older"]] == [("purge", "reuters_xls")]
+    check = db.get_session()
+    assert state(check) == before and len(before["observations"]) == 6        # 三個文件的數都在
+    check.close()
+
+
+@sqlite_only
+def test_older_entries_are_applied_only_when_asked(session, settings, tmp_path):
+    """恢復之後沒重做就先導了新文件：備份之後的那些已經比庫裡最新的記錄早，重做不自動補（會蓋掉新導的數）；
+    --include-older 才按當時的先後一起補。平時（恢復完馬上重做）不受影響，見上面幾個測試。"""
+    keep_database(settings, tmp_path)
+    load(session, settings, two_days("BRENT_M1", 70), "monday.csv", "reuters_xls", minute=0)
+    load(session, settings, two_days("WTI_M1", 65), "tuesday.csv", "reuters_xls", minute=1)
+    session.commit()
+    session.close()
+    put_back(settings, tmp_path / "last-night.db")
+    check = db.get_session()
+    load(check, settings, two_days("BRENT_M1", 72), "today.csv", "reuters_xls", minute=2)       # 改正了周一的數
+    check.commit()
+    check.close()
+    result = ledger.replay(settings)
+    assert result["pending"] == [] and [e["file"]["name"] for e in result["older"]] == ["monday.csv", "tuesday.csv"]
+    check = db.get_session()
+    assert [o.value for o in check.scalars(select(Observation).order_by(Observation.obs_date))] == [72, 73]
+    check.close()
+    listed = ledger.replay(settings, dry_run=True, include_older=True)
+    assert [e["file"]["name"] for e in listed["pending"]] == ["monday.csv", "tuesday.csv"] and listed["older"] == []
+    result = ledger.replay(settings, include_older=True)
+    assert [e["file"]["name"] for e in result["applied"]] == ["monday.csv", "tuesday.csv"] and result["failed"] == []
+    check = db.get_session()
+    assert {o.series_code for o in check.scalars(select(Observation))} == {"BRENT_M1", "WTI_M1"}
+    assert [r.at for r in rows(check)] == [THEN + timedelta(minutes=n) for n in (2, 0, 1)]     # 按當時的時刻記
+    assert ledger.pending(check, ledger.directory(settings)) == ([], [])
+    check.close()
+
+
+def test_command_line_after_a_restore_meant_to_drop_an_import(tmp_path, capsys):
+    """命令行走一遍：恢復之後說清兩種台賬（備份之後做的 / 比庫裡最新的還早的），replay 只補前一種，
+    --discard-older 歸檔後一種；收件夾裡已經重做過的文件移到 done/。"""
+    from crudelab.cli import main
+    from crudelab.config import load_config
+    from crudelab.settings import get_settings
+
+    def run(*argv) -> tuple[int, str, str]:
+        code = main(list(argv))
+        out = capsys.readouterr()
+        return code, out.out, out.err
+    for name, value, day in (("good.csv", 70, 1), ("wrong.csv", 7000, 1), ("right.csv", 72, 1), ("more.csv", 80, 5)):
+        (tmp_path / name).write_bytes(two_days("BRENT_M1", value, day))
+    settings = get_settings()
+    cfg = load_config(settings.config_dir)
+    assert run("init")[0] == 0
+    assert run("import", str(tmp_path / "good.csv"), "--source", "reuters_xls")[0] == 0
+    first = backup.create(settings, cfg, "manual", now=datetime(2026, 12, 1).astimezone())["name"]
+    assert run("import", str(tmp_path / "wrong.csv"), "--source", "reuters_xls")[0] == 0
+    db._engine = None
+    code, out, _ = run("restore", first, "--yes", "--force")                   # 有意退回去，丟掉 wrong.csv
+    assert code == 0 and "導入台賬裡有 1 條文件入庫、撤銷、清除比恢復出來的數據庫新" in out
+    assert "這次恢復就是為了丟掉這些操作" in out and "不要運行 crudelab replay" in out
+    assert "crudelab replay --discard-older" in out and "還早，沒有補" not in out
+    code, out, _ = run("replay", "--discard-older")                            # 太早運行歸檔：什麼都不動，更不會補
+    assert code == 0 and "沒有要歸檔的" in out and "另有 1 條比庫裡最新的記錄晚" in out and "wrong.csv" in out
+    with db.session_scope() as s:
+        assert [o.value for o in s.scalars(select(Observation).order_by(Observation.obs_date))] == [70, 71]
+    assert len(list(ledger.directory(settings).glob("*.json"))) == 2
+    assert run("import", str(tmp_path / "right.csv"), "--source", "reuters_xls")[0] == 0
+    second = backup.create(settings, cfg, "manual", now=datetime(2026, 12, 2).astimezone())["name"]
+    assert run("import", str(tmp_path / "more.csv"), "--source", "reuters_xls")[0] == 0
+
+    db._engine = None
+    code, out, _ = run("restore", second, "--yes", "--force")                  # 這回是數據庫壞了
+    assert code == 0 and "導入台賬裡有 1 條文件入庫、撤銷、清除比恢復出來的數據庫新" in out
+    assert "另有 1 條比庫裡最新的記錄還早，沒有補：多半是之前恢復備份時有意丟掉的操作" in out
+    early = out.split("還早，沒有補")[1]
+    assert re.search(r"^  \d{4}-\d\d-\d\d \d\d:\d\d:\d\d  入庫  wrong\.csv：", early, re.M) and "more.csv" not in early
+    assert "crudelab replay --discard-older" in early and "crudelab replay --include-older" in early
+    code, out, _ = run("replay", "--dry-run")
+    todo, early = out.split("另有 1 條比庫裡最新的記錄還早，沒有補")
+    assert code == 0 and "要照台賬重做的有 1 條" in todo and "more.csv" in todo and "wrong.csv" not in todo
+    assert "入庫  wrong.csv" in early and "--discard-older" in early and "--include-older" in early
+    inbox = settings.data_dir / "inbox"                                        # 備份時還在收件夾裡的，恢復時放了回來
+    inbox.mkdir(exist_ok=True)
+    shutil.copyfile(tmp_path / "more.csv", inbox / "more.csv")
+    shutil.copyfile(tmp_path / "wrong.csv", inbox / "other.csv")
+    code, out, _ = run("replay")
+    assert code == 0 and "已重做" in out and "重做了 1 條" in out and "另有 1 條比庫裡最新的記錄還早，沒有補" in out
+    assert not (inbox / "more.csv").exists() and len(list((inbox / "done").glob("*_more.csv"))) == 1
+    assert (inbox / "other.csv").exists()                                      # 沒重做的不動
+    with db.session_scope() as s:
+        assert [o.value for o in s.scalars(select(Observation).order_by(Observation.obs_date))] == [72, 73, 80, 81]
+    code, out, _ = run("replay", "--discard-older", "--dry-run")
+    assert code == 0 and "會移到 data/ledger/discarded/" in out and "wrong.csv" in out
+    code, out, _ = run("replay", "--discard-older")
+    assert code == 0 and "已移到" in out and "wrong.csv" in out
+    folder = ledger.directory(settings)
+    assert len(list(folder.glob("*.json"))) == 3 and len(list((folder / ledger.DISCARDED).glob("*.json"))) == 1
+    code, out, _ = run("replay")
+    assert code == 0 and "沒有要重做的" in out and "還早" not in out
+    with pytest.raises(SystemExit):                                            # 兩個只能選一個
+        main(["replay", "--discard-older", "--include-older"])
+    capsys.readouterr()
+
+
+# ------------------------------ 表和文件對不上的時候 ------------------------------
+
+def test_sync_rewrites_lost_damaged_and_edited_files_from_the_table(session, settings, cfg):
+    """表裡記着寫過了，文件卻不在了（文件夾丟了）、壞了、被改過：init、備份之前、重做之前都照表裡的內容重寫。
+    同一條被人複製了一份也不礙事。"""
+    load(session, settings, two_days("BRENT_M1", 70), "a.csv", "reuters_xls")
+    load(session, settings, two_days("WTI_M1", 65), "b.csv", "reuters_xls")
+    session.commit()
+    folder = ledger.directory(settings)
+    whole = {p.name: p.read_text(encoding="utf-8") for p in folder.iterdir()}
+    first, second = sorted(whole)
+
+    def intact() -> bool:
+        return {p.name: p.read_text(encoding="utf-8") for p in folder.glob("*.json")} == whole
+    shutil.rmtree(folder)                                                      # 整個文件夾丟了
+    assert ledger.sync(settings) == 2 and intact() and ledger.sync(settings) == 0
+    (folder / first).write_text(whole[first][:40], encoding="utf-8")           # 一個文件只剩半截
+    backup.create(settings, cfg, "manual", now=datetime(2026, 12, 1).astimezone())       # 備份之前
+    assert intact()
+    (folder / second).write_text(whole[second].replace("b.csv", "c.csv"), encoding="utf-8")      # 被人改過
+    (folder / first).unlink()
+    shutil.copyfile(folder / second, folder / second.replace(".json", " - Copy.json"))            # 還複製了一份
+    assert ledger.replay(settings) == {"pending": [], "applied": [], "failed": [], "older": []}
+    (folder / second.replace(".json", " - Copy.json")).unlink()
+    assert intact()                                                            # 重做之前
+    session.execute(update(ImportLedger).values(filed=False))
+    session.commit()
+    shutil.rmtree(folder)
+    assert backup.create(settings, cfg, "manual", now=datetime(2026, 12, 2).astimezone()) and intact()
+    session.execute(update(ImportLedger).values(filed=False))                  # 提交了、文件沒寫成：重做之前也補
+    session.commit()
+    shutil.rmtree(folder)
+    ledger.replay(settings, dry_run=True)
+    assert intact() and all(r.filed for r in rows(session))
+
+
+def test_crudelab_init_writes_missed_files_and_retries_when_another_process_got_there_first(monkeypatch, capsys):
+    from sqlalchemy.exc import IntegrityError
+
+    from crudelab import master
+    from crudelab.cli import main
+    from crudelab.settings import get_settings
+    settings = get_settings()
+    assert main(["init"]) == 0
+    with db.session_scope() as s:
+        load(s, settings, two_days("BRENT_M1", 70), "a.csv", "reuters_xls")
+    with db.session_scope() as s:
+        s.execute(update(ImportLedger).values(filed=False))
+    shutil.rmtree(ledger.directory(settings))
+    real, calls = master.sync_to_db, []
+
+    def racing(session, cfg):
+        """另一個進程搶先補記了同一批台賬：這邊第一次撞上唯一鍵。"""
+        calls.append(1)
+        if len(calls) == 1:
+            raise IntegrityError("INSERT INTO import_ledger", {}, Exception("UNIQUE constraint failed"))
+        return real(session, cfg)
+    monkeypatch.setattr(master, "sync_to_db", racing)
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    assert main(["init"]) == 0 and len(calls) == 2
+    assert [e["file"]["name"] for e in files(settings)] == ["a.csv"]           # init 補寫了沒寫成的文件
+    capsys.readouterr()
+
+
+def test_backup_without_a_database_still_fails_and_creates_nothing(capsys):
+    """還沒初始化過（或數據目錄指錯了）就備份：照舊報錯，不會順手建出一個空庫再把它當成一份好備份。"""
+    from crudelab.cli import main
+    from crudelab.settings import get_settings
+    settings = get_settings()
+    assert main(["backup"]) == 1
+    assert "還沒有初始化過" in capsys.readouterr().err
+    assert not list(settings.data_dir.rglob("*.db")) and not list(settings.data_dir.rglob("*.tar.gz"))
+
+
+# ------------------------------ 補記：已有文件的、撤銷時間變了的 ------------------------------
+
+def test_backfill_takes_over_existing_files_instead_of_writing_second_ones(session, settings):
+    """表被刪過又建回來（表結構降級再升級）：平時記的台賬文件還在。補記時認出同一次操作的文件，按它的編號記，
+    不另寫一份——不然原來的文件成了「庫裡沒有的」，重做會把每個文件再導一遍。"""
+    load(session, settings, two_days("BRENT_M1", 70), "a.csv", "reuters_xls")
+    again = load(session, settings, two_days("BRENT_M1", 70), "a.csv", "reuters_xls")      # 同一個文件導了兩次
+    table = load(session, settings, QUALITY, QUALITY_NAME)                     # 到港表：批次上沒記寫入時刻
+    revert_batch(session, again, "amy")
+    load(session, settings, two_days("WTI_M1", 65), "mine.csv", "excel_other")
+    purge.purge_source(session, "excel_other", "amy")
+    session.commit()
+    entries = files(settings)
+    assert len(entries) == 6 and not any("reconstructed" in e for e in entries)
+    session.execute(ImportLedger.__table__.delete())                           # 表沒了，文件還在
+    session.commit()
+    assert ledger.backfill(session) == 6
+    session.commit()
+    assert files(settings) == entries                                          # 沒有多寫文件
+    assert [(r.entry_id, r.payload, r.filed) for r in rows(session)] == [(e["id"], e, True) for e in entries]
+    assert [r.batch_id for r in rows(session)][:3] == [again - 1, again, table]
+    assert ledger.pending(session, ledger.directory(settings)) == ([], [])
+
+
+def test_backfilled_revert_keeps_its_id_and_an_already_reverted_batch_does_not_stop_replay(session, settings):
+    """補記的撤銷，編號只看它撤的是哪一條：撤銷時間變了（遷移 0038 把舊模板的批次標成撤銷，時間是遷移那一刻；
+    恢復更早的備份會再跑一次）再補，還是同一個編號。庫裡那一批已經是撤銷了的，重做到撤銷它的台賬時只記上，不停下。"""
+    batch = load(session, settings, two_days("BRENT_M1", 70), "a.csv", "reuters_xls")
+    revert_batch(session, batch, "amy")
+    before_the_ledger(session, settings)
+    assert ledger.backfill(session) == 2
+    session.commit()
+    imported, reverted = files(settings)
+    before_the_ledger(session, settings)                                       # 表和文件都沒了，撤銷時間也變了
+    session.get(ImportBatch, batch).reverted_at += timedelta(hours=3)
+    session.commit()
+    assert ledger.backfill(session) == 2
+    session.commit()
+    assert [r.entry_id for r in rows(session)] == [imported["id"], reverted["id"]]
+    assert [e["id"] for e in files(settings)] == [imported["id"], reverted["id"]]
+    reverted = files(settings)[1]
+    assert ledger.pending(session, ledger.directory(settings)) == ([], [])
+
+    other = {**reverted, "id": "0" * 32, "at": "2099-01-01T00:00:00.000000Z"}  # 另一個編號的台賬撤的是同一批
+    (ledger.directory(settings) / ledger._file_name(other)).write_text(json.dumps(other), encoding="utf-8")
+    session.close()
+    result = ledger.replay(settings)
+    assert [e["id"] for e in result["applied"]] == ["0" * 32] and result["failed"] == []
+    assert session.get(ImportBatch, batch).status == "reverted"
+
+
+def test_backfill_works_out_replace_manual_and_names_old_arrival_tables_properly(session, settings):
+    write_observations(session, [Obs("BRENT_M1", date(2026, 9, 1), 99.0, "後台手動錄入")], "manual", actor="amy")
+    load(session, settings, two_days("BRENT_M1", 70), "m.csv", "reuters_xls", replace_manual=["BRENT_M1"])
+    table = session.get(ImportBatch, load(session, settings, QUALITY, QUALITY_NAME))
+    table.stats = {**table.stats, "arrivals": {k: v for k, v in table.stats["arrivals"].items() if k != "unit"}}
+    before_the_ledger(session, settings)                                       # 很早的到港表批次沒記單位
+    assert ledger.backfill(session) == 2
+    session.commit()
+    series, arrival = files(settings)
+    assert series["options"] == {"mapping": {}, "learn": False, "replace_manual": ["BRENT_M1"], "accept_hold": True}
+    assert "Kpler 到港表（China，按品質拆分，千桶）" in arrival["summary"] and "None" not in arrival["summary"]
+
+
+def test_restoring_a_backup_from_before_the_ledger_backfills_it(session, settings, cfg):
+    """恢復一份有台賬之前做的備份：裡面的批次當場補記（編號和當初補記的一樣），所以分得出哪些是備份之後做的。"""
+    load(session, settings, two_days("BRENT_M1", 70), "a.csv", "reuters_xls")
+    before_the_ledger(session, settings)
+    made = backup.create(settings, cfg, "manual", now=datetime(2026, 12, 1).astimezone())
+    assert sync_to_db(session, cfg)["ledger_backfilled"] == 1                  # 更新之後第一次啟動
+    load(session, settings, two_days("WTI_M1", 65), "b.csv", "reuters_xls")
+    session.commit()
+    session.close()
+    backup.restore(settings, cfg, backup.directory(settings, cfg) / made["name"])
+    check = db.get_session()
+    assert [r.entry_id for r in rows(check)] == [files(settings)[0]["id"]]
+    later, older = ledger.pending(check, ledger.directory(settings))
+    assert [e["file"]["name"] for e in later] == ["b.csv"] and older == []
+    check.close()

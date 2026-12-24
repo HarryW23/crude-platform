@@ -624,7 +624,7 @@ def commit_batch(session: Session, batch_id: int, mapping: dict[str, str | None]
     options = {"mapping": chosen, "learn": learn, "replace_manual": sorted(set(replace_manual or [])),
                "accept_hold": accept_hold}        # 入庫時實際給的選項：記進導入台賬，數據庫恢復後照它重做
     if arrivals.is_arrival_batch(batch):
-        moment = utcnow()
+        moment = ledger.moment(session, utcnow())
         result = _commit_arrivals(session, batch, actor)
         ledger.record_import(session, batch, at=moment, actor=actor, options=options)
         return result
@@ -656,7 +656,7 @@ def commit_batch(session: Session, batch_id: int, mapping: dict[str, str | None]
                                   + "。核對過確實要導入：頁面上勾選「我核對過了」，命令行加 --accept-hold")
     if batch.vintage is not None:
         observations = [replace(o, vintage=batch.vintage) for o in observations]
-    written = utcnow()
+    written = ledger.moment(session, utcnow())     # 入庫的時刻：一定比台賬裡上一條晚（時鐘調回去過也一樣）
     undo: dict = {"written_at": written.isoformat()}       # 撤銷時找「這一批覆蓋掉的舊值」：修訂記錄裡同一時刻被取代的
     conflicts, conflict_rows = manual_conflicts(session, observations)
     replaced = _replace_manual(session, conflict_rows, sorted(set(replace_manual or [])), actor, written, undo)

@@ -5,7 +5,8 @@
 這張表記這些；同樣的內容另存文件在 data/ledger/（跟着備份走），crudelab replay 照文件重做（見 ledger.py）。
 有這張表之前入庫的批次，啟動時按批次記錄補記（ledger.backfill），不在遷移裡做：補記要寫文件。
 
-降級：表刪掉。data/ledger/ 裡的文件不動（升回來之後，補記出來的是同樣的編號，和文件對得上）。
+降級：表刪掉。data/ledger/ 裡的文件不動。升回來之後啟動時補記：同一次操作已經有文件的按那個文件的編號記
+（ledger.backfill 先認文件），不會多出一份、也不會被當成沒做過的再做一遍。
 
 Revision ID: 0039
 Revises: 0038

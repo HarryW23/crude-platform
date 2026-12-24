@@ -38,7 +38,8 @@ pre-restore（恢復前自動做的）。裡面：
      配置文件預設不動（它們在 git 裡），加 --with-config 才覆蓋。
   5. 升級表結構到當前版本，記一條日誌。
   備份之後做的文件入庫、撤銷、清除不在恢復出來的庫裡，但 data/ledger/ 裡它們的台賬還在（恢復不刪多出來的文件）：
-  命令行恢復完會說有幾條，用 crudelab replay 補回來。
+  命令行恢復完會說有幾條，用 crudelab replay 補回來。恢復就是為了丟掉它們的話不要補；庫裡之後有了更新的操作，
+  它們就不會再被補（見 ledger.pending），恢復完會把這樣的另列出來。
 
 PostgreSQL 的連接信息（含密碼）通過環境變量交給 pg_dump / pg_restore，不出現在命令行參數裡（命令行參數別的用戶看得到）；
 它們的錯誤輸出先脫敏再給人看。
@@ -385,8 +386,11 @@ def _create(settings: Settings, cfg: Config, label: str, now: datetime | None) -
     if label not in LABELS:
         raise BackupError(f"不認識的備份類型 {label}")
     now = now or datetime.now(UTC)
-    from . import ledger
-    ledger.sync(settings)                    # 導入台賬有還沒寫成文件的先補寫：備份裡的台賬要和數據庫對得上
+    if database_kind(settings) != "sqlite" or _sqlite_path(settings).exists():
+        # 導入台賬有還沒寫成文件的先補寫：備份裡的台賬要和數據庫對得上。
+        # 庫文件不存在時不做：一連上 SQLite 就會建出一個空庫，下面「還沒有初始化過」就報不出來了
+        from . import ledger
+        ledger.sync(settings)
     target = directory(settings, cfg)
     target.mkdir(parents=True, exist_ok=True)
     _private(target, 0o700)
@@ -692,6 +696,8 @@ def restore(settings: Settings, cfg: Config, path: Path, *, with_config: bool = 
             dest.parent.mkdir(parents=True, exist_ok=True)
             with dest.open("wb") as f:
                 shutil.copyfileobj(stream, f, CHUNK)
+            if not member.mode & 0o077:      # 備份時只有本人能讀的文件（導入台賬）：放回去也只有本人能讀
+                _private(dest, 0o600)
         if db._engine is not None:
             db._engine.dispose()
         if kind == "sqlite":

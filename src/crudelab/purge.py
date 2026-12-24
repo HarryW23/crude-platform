@@ -29,7 +29,8 @@ def purge_source(session: Session, source_code: str, actor: str = "local") -> di
         session.execute(delete(column.class_).where(column == source_code))
     if source_code == arrivals.SOURCE:               # Kpler 的到港快照也記在這個數據源名下：一起刪
         counts["deleted_arrival_snapshots"] = arrivals.purge(session)
-    now = utcnow()                                   # 操作日誌和台賬記同一個時刻：補記台賬時靠它認出這一次已經記過
+    # 操作日誌和台賬記同一個時刻：補記台賬時靠它認出這一次已經記過
+    now = ledger.moment(session, utcnow())
     session.add(AuditLog(ts=now, actor=actor, action="purge", entity="data_source", entity_id=source_code,
                          detail=counts))
     ledger.record_purge(session, source_code, at=now, actor=actor, counts=counts)

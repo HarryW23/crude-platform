@@ -135,7 +135,7 @@ def revert_batch(session: Session, batch_id: int, actor: str = "local", dry_run:
         gone_plan = {"restored": 0, "removed": dropped["arrival_cells"], "vintage_removed": 0, "vintage_restored": 0,
                      "manual_restored": 0, "series": [], **dropped}
         if not dry_run:
-            batch.status, batch.reverted_at, batch.reverted_by = "reverted", utcnow(), actor
+            batch.status, batch.reverted_at, batch.reverted_by = "reverted", ledger.moment(session, utcnow()), actor
             batch.stats = {**(batch.stats or {}), "reverted": dropped}
             session.add(AuditLog(actor=actor, action="revert_import", entity="import_batch", entity_id=str(batch_id),
                                  detail={"filename": batch.filename, **gone_plan}))
@@ -194,7 +194,7 @@ def revert_batch(session: Session, batch_id: int, actor: str = "local", dry_run:
     if dry_run:
         return {"batch_id": batch_id, "filename": batch.filename, "dry_run": True, **plan}
 
-    now = utcnow()
+    now = ledger.moment(session, utcnow())
     who = REVERT_ACTOR.format(id=batch_id)
     if current:             # 被撤銷的值記進修訂記錄（批量寫：一批可能有二十多萬個點）
         session.execute(insert(ObservationRevision), [
