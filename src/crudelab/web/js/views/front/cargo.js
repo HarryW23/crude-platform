@@ -59,10 +59,10 @@ function board(el, c) {
       <button class="btn" id="clear">重設</button>
     </div><div class="stat" id="totals" aria-live="polite" style="margin-top:18px"></div>
     </div>
-    <div class="panel"><div class="row"><h2>供應結構</h2><label>按 <select id="group">
+    <div class="panel" data-anchor="cargo_mix"><div class="row"><h2>供應結構</h2><label>按 <select id="group">
     ${Object.entries(fields).filter(([k]) => k !== "status").map(([k, label]) => `<option value="${k}">${label}</option>`).join("")}
     </select> 匯總</label><span class="muted">點名稱篩選下方明細</span></div><div class="scroll" id="pivot"></div></div>
-    <div class="panel"><h2>逐筆明細 <span class="muted">${c.previous ? `對比 ${esc(c.previous)} 下載` : "首次下載"}</span></h2>
+    <div class="panel" data-anchor="cargo_lines"><h2>逐筆明細 <span class="muted">${c.previous ? `對比 ${esc(c.previous)} 下載` : "首次下載"}</span></h2>
     <div class="scroll" id="lines"></div><div id="pages" class="row" style="margin-top:12px"></div>
     ${c.missing.length ? `<details><summary>上次有、這次清單裡沒有 ${c.missing.length} 筆</summary>
       <div class="scroll"><table><tr><th>貨號</th><th>船名</th><th>原狀態</th><th>油種</th><th>萬桶</th><th>原到港日</th><th>原目的港</th></tr>
@@ -136,7 +136,7 @@ function shandong(el, {metrics, supply}) {
     ["CN_SD_TEAPOT_TANK", "地煉原油庫容率", "%"],
   ];
   // 有千噸版的碼頭表時後端給的是千噸（和下面的加工量、港口庫存同是萬噸），否則千桶
-  el.innerHTML = `<div class="panel"><h2>山東港口供應 <span class="muted">${supply?.unit === "kt" ? "萬噸" : "萬桶"} · 按卸貨碼頭</span></h2>
+  el.innerHTML = `<div class="panel" data-anchor="sd_supply"><h2>山東港口供應 <span class="muted">${supply?.unit === "kt" ? "萬噸" : "萬桶"} · 按卸貨碼頭</span></h2>
     ${supply ? `<p class="sub">全國碼頭表 #${supply.batch} · ${esc(supply.downloaded)}。按日期劃分，預排包含未裝船；未分省不攤入山東。</p>
       <div class="scroll"><table><tr><th>到港窗口</th><th>日期口徑</th><th class="n">歸入山東</th><th class="n">全國未分省</th><th class="n">全國合計</th><th class="n">全國可分省比例</th></tr>
       ${supply.windows.map((w) => `<tr><td>${w.start} 至 ${w.end}</td><td>${w.forecast ? "預排" : "歷史"}</td>
@@ -144,7 +144,7 @@ function shandong(el, {metrics, supply}) {
         <td class="n">${w.total ? num(100*(1-w.unmapped/w.total),1)+"%" : "—"}</td></tr>`).join("")}</table></div>
         <p class="muted">未來碼頭未定時，已歸入山東的量偏低。零筆已識別不代表沒有船赴山東。</p>` :
       "<p>等待到港數據：導入按船貨狀態的日表和同一次下載的逐筆清單之後，這裡按卸貨碼頭歸省。</p>"}</div>
-    <div class="panel"><h2>煉廠需求與庫存</h2><div class="scroll"><table><tr><th>觀測項</th><th>最新日期</th><th class="n">最新值</th><th class="n">七天前</th><th class="n">周變化</th></tr>
+    <div class="panel" data-anchor="sd_refining"><h2>煉廠需求與庫存</h2><div class="scroll"><table><tr><th>觀測項</th><th>最新日期</th><th class="n">最新值</th><th class="n">七天前</th><th class="n">周變化</th></tr>
     ${labels.map(([code,label,unit]) => {
       const m = metrics[code], pct = unit === "%";
       return `<tr><td>${label}（${unit}）<br><span class="muted">${code}</span></td><td>${m?.date || "待導入"}</td>

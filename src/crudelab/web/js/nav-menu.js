@@ -1,13 +1,18 @@
 // 標題欄的下拉菜單：鼠標停在標題上，從標題欄下面滑出一塊鋪滿整行的毛玻璃面板，列出那一頁的子菜單（config/menu.yaml）。
 // 整個頁面只有一塊面板：在標題之間橫着移，面板不關，只換內容、改高度。下面的頁面壓暗。
-// 鍵盤：Tab 到標題就開，↓ 進菜單，↑↓ 在裡面移，Esc 關。觸屏：點一下標題開菜單，再點一下才進頁面。
+// 面板裡分三欄：頁面名 → 子菜單（頁面上的一塊）→ 那一塊裡面的圖表或指標。鼠標停在哪個子菜單上，右邊就列出它裡面的東西；
+// 往右邊斜着移過去的路上碰到別的子菜單不會換掉（見 aiming）。
+// 鍵盤：Tab 到標題就開，↓ 進菜單，↑↓ 在一欄裡移，→ 進右邊那一欄，← 回來，Esc 關。
+// 觸屏：點一下標題開菜單，再點一下才進頁面；有下一級的子菜單也是點一下先展開，再點一下才過去。
 import { loadMenu } from "./menu.js";
 import { esc } from "./ui.js";
 
 const OPEN_DELAY = 70;        // 還沒開時停這麼久才開：鼠標路過標題欄不閃
 const CLOSE_DELAY = 170;      // 離開後等這麼久才關：從標題移到面板的路上不關
+const AIM_DELAY = 320;        // 鼠標正往右邊那一欄去的時候，路過別的子菜單要停這麼久才換過去
+const AIM_SLACK = 48;         // 判斷「正往右邊那一欄去」時，那一欄上下各放寬這麼多像素
 
-// nav：標題欄裡放標題按鈕的容器（按鈕已經在裡面，data-page 是頁面代號）；go(頁面, 子菜單)：點了子菜單之後做什麼
+// nav：標題欄裡放標題按鈕的容器（按鈕已經在裡面，data-page 是頁面代號）；go(頁面, 子菜單, 第三級)：點了菜單項之後做什麼（第三級沒有就是 undefined）
 export async function mountNavMenu(nav, go) {
   const menu = await loadMenu();
   const header = nav.closest("header");
@@ -27,23 +32,54 @@ export async function mountNavMenu(nav, go) {
     button.setAttribute("aria-haspopup", "true");
     button.setAttribute("aria-expanded", "false");
     const blocks = page.sections.filter((s) => s.block), rest = page.sections.filter((s) => !s.block);
-    const groups = blocks.length && rest.length ? [["圖表與模型", blocks], ["指標", rest]] : [["", page.sections]];
+    // 有看板的頁面分兩組：頁面自己的圖表和模型在前，一張張指標表在後（和頁面從上到下的順序一樣）
+    const groups = rest.length ? [["圖表與模型", blocks], ["指標", rest]].filter(([, list]) => list.length) : [["", page.sections]];
+    const nested = page.sections.some((s) => s.children?.length);
     // 只讀帳號看不到的區塊（記一筆、新的回測、新增事件）：菜單裡也不列，點了只會落到空處（CSS 按 data-write 藏）
-    const item = (s) => `<a href="#${page.key}/${s.key}" tabindex="-1" data-page="${page.key}" data-sub="${s.key}"${s.write ? " data-write" : ""}>
-      <span><strong>${esc(s.title)}</strong>${s.hint ? `<small>${esc(s.hint)}</small>` : ""}</span><i aria-hidden="true">→</i></a>`;
+    const item = (s) => `<a class="l2${s.children?.length ? " parent" : ""}" href="#${page.key}/${s.key}" tabindex="-1" data-page="${page.key}" data-sub="${s.key}"${s.write ? " data-write" : ""}${
+        s.children?.length ? ' aria-haspopup="true" aria-expanded="false"' : ""}>
+      <span><strong>${esc(s.title)}</strong>${s.hint ? `<small>${esc(s.hint)}</small>` : ""}</span><i aria-hidden="true">${s.children?.length ? "›" : "→"}</i></a>`;
+    // 第三級：一個子菜單一塊，只顯示鼠標（或鍵盤）正停着的那個子菜單的
+    const kid = (s, c) => `<a class="l3 ${c.kind}" href="#${page.key}/${s.key}/${c.key}" tabindex="-1" data-page="${page.key}" data-sub="${s.key}" data-child="${esc(c.key)}"${c.write ? " data-write" : ""}>
+      <strong>${esc(c.title)}</strong>${c.hint ? `<small>${esc(c.hint)}</small>` : ""}</a>`;
+    const rows = (n) => Math.ceil(n / Math.ceil(n / 6));
+    const pane = nested ? `<div class="nav-l3">${page.sections.filter((s) => s.children?.length).map((s) => `<div class="kids" data-for="${s.key}"${s.write ? " data-write" : ""}>
+        <b>${esc(s.title)}</b><div style="--rows:${rows(s.children.length)}">${s.children.map((c) => kid(s, c)).join("")}</div></div>`).join("")}</div>` : "";
     const body = document.createElement("div");
-    body.className = "nav-sheet-body";
-    body.innerHTML = `<div class="lead"><b>${esc(page.title)}</b>${page.hint ? `<small>${esc(page.hint)}</small>` : ""}</div>` +
-      groups.map(([name, list]) => `<div class="group">${name ? `<b>${name}</b>` : ""}
-        <div style="--rows:${list.length > 4 ? Math.ceil(list.length / 2) : list.length}">${list.map(item).join("")}</div></div>`).join("");
+    body.className = `nav-sheet-body${nested ? " nested" : ""}`;
+    body.innerHTML = `<div class="lead"><b>${esc(page.title)}</b>${page.hint ? `<small>${esc(page.hint)}</small>` : ""}</div>
+      <div class="nav-l2">${groups.map(([name, list]) => `<div class="group">${name ? `<b>${name}</b>` : ""}
+        <div style="--rows:${nested || list.length <= 4 ? list.length : Math.ceil(list.length / 2)}">${list.map(item).join("")}</div></div>`).join("")}</div>${pane}`;
     sheet.append(body);
     bodies[page.key] = body;
   }
 
-  const state = { open: null, openTimer: 0, closeTimer: 0, keyboard: false, touch: false };
-  const timers = () => { clearTimeout(state.openTimer); clearTimeout(state.closeTimer); };
+  const state = { open: null, openTimer: 0, closeTimer: 0, aimTimer: 0, keyboard: false, touch: false, prev: null, last: null };
+  const timers = () => { clearTimeout(state.openTimer); clearTimeout(state.closeTimer); clearTimeout(state.aimTimer); };
+  const shown = (el) => el.offsetParent !== null;
+  // 右邊那一欄換成哪個子菜單的內容；不給就挑第一個有下一級、看得見的子菜單
+  const activate = (key, sub) => {
+    const body = bodies[key];
+    if (!body?.classList.contains("nested")) return;
+    const parents = [...body.querySelectorAll("a.l2.parent")].filter(shown);
+    const pick = parents.find((a) => a.dataset.sub === sub) ?? (sub ? null : parents.find((a) => a.classList.contains("active")) ?? parents[0]);
+    if (!pick) return;
+    for (const a of body.querySelectorAll("a.l2.parent")) { a.classList.toggle("active", a === pick); a.setAttribute("aria-expanded", String(a === pick)); }
+    for (const k of body.querySelectorAll(".kids")) k.classList.toggle("on", k.dataset.for === pick.dataset.sub);
+  };
+  // 右邊那一欄留出最高的那一塊的高度：鼠標在子菜單之間移的時候面板不忽高忽低
+  const size = (body) => {
+    const pane = body.querySelector(".nav-l3");
+    if (!pane || pane.dataset.sized) return;
+    let height = 0;
+    for (const k of pane.children) { k.classList.add("measure"); height = Math.max(height, k.offsetHeight); k.classList.remove("measure"); }
+    pane.style.minHeight = `${height}px`;
+    pane.dataset.sized = "1";
+  };
   const place = (key) => {
     for (const [k, body] of Object.entries(bodies)) body.classList.toggle("on", k === key);
+    size(bodies[key]);
+    activate(key);
     const bottom = header.getBoundingClientRect().bottom;
     sheet.style.top = `${bottom}px`;
     sheet.style.height = `${bodies[key].offsetHeight}px`;
@@ -52,14 +88,25 @@ export async function mountNavMenu(nav, go) {
     sheet.classList.toggle("clip", bodies[key].offsetHeight > window.innerHeight - bottom - 16);
     sheet.scrollTop = 0;                  // 換到另一個菜單：從頭看，不停在上一個菜單滾到的位置
   };
-  // 菜單裡看得見的項：只讀帳號那幾項（data-write）是藏起來的，鍵盤不能落到上面（落不上去，還會卡在那裡）
-  const visible = (key) => [...(bodies[key]?.querySelectorAll("a") ?? [])].filter((a) => a.offsetParent !== null);
+  // 菜單裡看得見的項：只讀帳號那幾項（data-write）是藏起來的，鍵盤不能落到上面（落不上去，還會卡在那裡）。
+  // 一欄一欄地算：子菜單一欄，右邊正顯示着的那一塊一欄
+  const visible = (key, level = "l2") => [...(bodies[key]?.querySelectorAll(level === "l2" ? "a.l2" : ".kids.on a.l3") ?? [])].filter(shown);
+  // 鼠標是不是正朝右邊那一欄移過去（從上一個位置到現在，夾在它左邊上下兩個角之間）：是的話路過的子菜單先不換
+  const aiming = (pane) => {
+    const { prev, last } = state;
+    if (!prev || !last || last.x <= prev.x) return false;
+    const box = pane.getBoundingClientRect();
+    if (last.x >= box.left) return false;
+    const slope = (from, x, y) => (y - from.y) / (x - from.x);
+    return slope(last, box.left, box.top - AIM_SLACK) < slope(prev, box.left, box.top - AIM_SLACK)
+      && slope(last, box.left, box.bottom + AIM_SLACK) > slope(prev, box.left, box.bottom + AIM_SLACK);
+  };
   const mark = (key) => {
     for (const [k, b] of Object.entries(buttons)) { b.classList.toggle("hot", k === key); b.setAttribute("aria-expanded", String(k === key)); }
   };
   const close = () => {
     timers();
-    state.open = null;
+    state.open = null; state.prev = state.last = null;
     sheet.classList.remove("open"); scrim.classList.remove("on"); header.classList.remove("lit");
     mark(null);
   };
@@ -120,26 +167,65 @@ export async function mountNavMenu(nav, go) {
     }, true);
   }
   sheet.addEventListener("pointerenter", () => clearTimeout(state.closeTimer));
-  sheet.addEventListener("pointerleave", (e) => { if (e.pointerType !== "touch") later(); });
+  sheet.addEventListener("pointerleave", (e) => { if (e.pointerType !== "touch") { clearTimeout(state.aimTimer); later(); } });
+  sheet.addEventListener("pointermove", (e) => {
+    if (e.pointerType === "touch") return;
+    state.prev = state.last; state.last = { x: e.clientX, y: e.clientY };
+  });
+  // 鼠標移到一個子菜單上：右邊換成它的內容。正往右邊那一欄去的路上碰到的不馬上換，停住了才換
+  sheet.addEventListener("pointerover", (e) => {
+    if (e.pointerType === "touch" || state.open === null) return;
+    if (e.target.closest(".nav-l3")) { clearTimeout(state.aimTimer); return; }
+    const a = e.target.closest("a.l2");
+    if (!a || a.classList.contains("active")) return;
+    clearTimeout(state.aimTimer);
+    const pane = bodies[state.open]?.querySelector(".nav-l3");
+    if (!a.classList.contains("parent") || !pane) return;       // 沒有下一級的：右邊留着原來的，不清空（不然一路移下來右邊一閃一閃）
+    const key = state.open, sub = a.dataset.sub;
+    if (aiming(pane)) state.aimTimer = setTimeout(() => { if (state.open === key && a.matches(":hover")) activate(key, sub); }, AIM_DELAY);
+    else activate(key, sub);
+  });
+  sheet.addEventListener("focusin", (e) => {
+    const a = e.target.closest("a.l2.parent");
+    if (a && state.open !== null) activate(state.open, a.dataset.sub);
+  });
   sheet.addEventListener("click", (e) => {
     const a = e.target.closest("a[data-sub]");
     if (!a) return;
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) { close(); return; }      // 按着 Ctrl / Cmd 點：照常開新分頁
     e.preventDefault();
+    // 觸屏沒有「停在上面」：有下一級的子菜單點第一下只展開右邊，再點一下才過去
+    if (state.touch && a.matches(".l2.parent") && !a.classList.contains("active")) { activate(state.open, a.dataset.sub); return; }
     close();
-    go(a.dataset.page, a.dataset.sub);
+    go(a.dataset.page, a.dataset.sub, a.dataset.child);
   });
   sheet.addEventListener("keydown", (e) => {
-    const links = visible(state.open), i = links.indexOf(document.activeElement);
+    const at = document.activeElement, inPane = Boolean(at?.closest?.(".nav-l3"));
+    const links = visible(state.open, inPane ? "l3" : "l2"), i = links.indexOf(at);
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       links[(i + (e.key === "ArrowDown" ? 1 : links.length - 1)) % links.length]?.focus();
+    }
+    if (e.key === "ArrowRight" && !inPane && at?.matches?.("a.l2.parent")) {       // 進右邊那一欄
+      e.preventDefault();
+      activate(state.open, at.dataset.sub);
+      visible(state.open, "l3")[0]?.focus();
+    }
+    if (e.key === "ArrowLeft" && inPane) {                                         // 回到它所屬的子菜單
+      e.preventDefault();
+      bodies[state.open]?.querySelector("a.l2.active")?.focus();
     }
     if (e.key === "Escape") {               // 關掉、焦點回到標題；這一次回到標題不算「鍵盤移到標題」，不然馬上又打開
       const button = buttons[state.open];
       close(); state.keyboard = false; button?.focus();
     }
   });
-  window.addEventListener("resize", close);
+  window.addEventListener("resize", () => {
+    close();
+    for (const body of Object.values(bodies)) {                 // 窗口寬度變了，右邊那一欄各塊的高度也會變：下次打開重新量
+      const pane = body.querySelector(".nav-l3");
+      if (pane) { delete pane.dataset.sized; pane.style.minHeight = ""; }
+    }
+  });
   window.addEventListener("hashchange", close);
 }

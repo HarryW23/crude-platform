@@ -519,6 +519,9 @@ def board_indicators(cfg: Config, module: str) -> list[str]:
     return [code for code, ind in cfg.indicators.items() if ind.module == module and not ind.hidden and not ind.model]
 
 
+MENU_MORE = "more"          # 放指標的子菜單下面「其餘 N 個」那一項的代號（接口 /menu 自動加的）
+
+
 def _validate_menu(cfg: Config) -> list[str]:
     """menu.yaml 自己寫錯的地方：頁面、子菜單重名，列了不存在或不屬於這一頁的指標，一個指標放了兩次。
     指標還沒有位置不算錯（頁面把它排在最後的「未歸類」）：位置只管顯示，不該讓整份配置失效；
@@ -533,6 +536,11 @@ def _validate_menu(cfg: Config) -> list[str]:
         where = f"menu.yaml 的 {page.key}（{page.title}）"
         keys = [s.key for s in page.sections]
         errors += [f"{where}：子菜單 {k} 寫了兩次" for k in sorted({k for k in keys if keys.count(k) > 1})]
+        # 第三級的代號在一頁裡不能重：網址 #頁面/子菜單/代號 落到頁面裡 data-anchor="代號" 的那一個元素
+        kids = [c.key for s in page.sections for c in s.children]
+        errors += [f"{where}：第三級的代號 {k} 寫了兩次（一頁裡不能重）" for k in sorted({k for k in kids if kids.count(k) > 1})]
+        errors += [f"{where}：第三級的代號 {k} 和這一頁的子菜單同名" for k in sorted(set(kids) & set(keys))]
+        errors += [f"{where}：第三級的代號 {k} 是保留的（「其餘 N 個」用它）" for k in sorted(set(kids) & {MENU_MORE})]
         placed = [code for s in page.sections for code in (*s.core, *s.more)]
         for s in page.sections:
             listed = [*s.core, *s.more, *s.also]

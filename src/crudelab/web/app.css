@@ -94,6 +94,25 @@ nav button:hover, nav button.hot { color: var(--ink); }
 .nav-sheet a i { font-style: normal; color: var(--muted); opacity: 0; transform: translateX(-4px); transition: opacity .15s, transform .2s; }
 .nav-sheet a:hover, .nav-sheet a:focus-visible { background: var(--glass-hover); outline: none; }
 .nav-sheet a:hover i, .nav-sheet a:focus-visible i { opacity: 1; transform: none; }
+/* 三欄：頁面名 | 子菜單 | 正停着的那個子菜單裡面的圖表或指標。沒有第三級的頁面（總覽、財經日曆）照舊兩欄 */
+.nav-l2 { display: flex; flex-wrap: wrap; gap: 10px 44px; min-width: 0; }
+.nav-sheet-body.nested { flex-wrap: nowrap; gap: 0 28px; }
+.nested .nav-l2 { flex-direction: column; flex-wrap: nowrap; flex: none; gap: 8px; }
+.nested .nav-l2 a { width: 268px; }
+.nav-sheet a.l2.parent i { opacity: .5; transform: none; font-size: 15px; line-height: 1; }      /* 有下一級：箭頭一直在 */
+.nav-sheet a.l2.active { background: var(--glass-hover); }
+.nav-sheet a.l2.active i { opacity: 1; color: var(--ink); }
+.nav-l3 { flex: 1; min-width: 0; border-left: 1px solid var(--glass-edge); padding-left: 24px; }
+.nav-l3 .kids { display: none; }
+.nav-l3 .kids.on, .nav-l3 .kids.measure { display: block; }
+.nav-l3 .kids.on { animation: nav-kids .16s ease; }
+@keyframes nav-kids { from { opacity: 0; transform: translateX(-4px); } to { opacity: 1; transform: none; } }
+.nav-l3 .kids > b { display: block; font-size: 11px; font-weight: 600; letter-spacing: .08em; color: var(--muted); padding: 4px 10px 6px; }
+.nav-l3 .kids > div { display: grid; grid-auto-flow: column; grid-template-rows: repeat(var(--rows, 6), auto); gap: 2px 6px; justify-content: start; }
+.nav-sheet a.l3 { width: 264px; padding: 7px 10px; gap: 8px; align-items: baseline; }
+.nav-sheet a.l3 strong { font-weight: 500; flex: none; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nav-sheet a.l3 small { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nav-sheet a.l3.more strong { color: var(--ink-2); font-weight: 400; }
 .nav-scrim { position: fixed; inset: 0; z-index: 5; background: var(--scrim); opacity: 0; visibility: hidden; pointer-events: none;
   -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); transition: opacity .25s ease, visibility 0s linear .25s; }
 .nav-scrim.on { opacity: 1; visibility: visible; transition-delay: 0s; }
@@ -101,9 +120,11 @@ nav button:hover, nav button.hot { color: var(--ink); }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   header, header.lit, .nav-sheet { background: var(--surface); }
 }
-@media (max-width: 720px) { .nav-sheet .lead { width: 100%; } .nav-sheet .group > div { --rows: 99 !important; }
+@media (max-width: 720px) { .nav-sheet .lead { width: 100%; } .nav-sheet .group > div, .nav-l3 .kids > div { --rows: 99 !important; }
+  .nav-sheet-body.nested { flex-wrap: wrap; } .nested .nav-l2 { flex: 1 1 100%; } .nav-l3 { flex: 1 1 100%; border-left: 0; padding-left: 0; }
   .nav-sheet a { width: min(240px, calc(100vw - 76px)); } .nav-sheet-body { gap: 10px 20px; padding: 18px 18px 22px; } .nav-sheet { overflow-y: auto; } .nav-sheet-body:not(.on) { display: none; } }
-@media (prefers-reduced-motion: reduce) { header, .nav-sheet, .nav-sheet-body, .nav-sheet a i, .nav-scrim { transition-duration: .01ms; } }
+@media (prefers-reduced-motion: reduce) { header, .nav-sheet, .nav-sheet-body, .nav-sheet a i, .nav-scrim { transition-duration: .01ms; }
+  .nav-l3 .kids.on { animation: none; } }
 main { max-width: 1840px; margin: 0 auto; padding: 20px 28px 48px; }
 /* 頁內的子菜單跳轉：停在標題欄下面。有它的頁面，右邊的詳情欄和跳轉的落點都往下讓出它的高度 */
 .subnav { position: sticky; top: 47px; z-index: 4; display: flex; gap: 6px; flex-wrap: wrap; margin: -20px -28px 16px; padding: 8px 28px;
@@ -111,7 +132,10 @@ main { max-width: 1840px; margin: 0 auto; padding: 20px 28px 48px; }
 .subnav button { border: 1px solid var(--hairline); background: var(--surface); color: var(--ink-2); border-radius: 999px;
   padding: 3px 12px; font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
 .subnav button:hover { color: var(--ink); border-color: var(--axis); }
-[data-section] { scroll-margin-top: 104px; }
+[data-section], [data-anchor] { scroll-margin-top: 104px; }
+/* 從菜單落到一塊之後，它的邊閃一下再淡掉：頁面短、不用滾的時候也看得出點的是哪一塊 */
+@keyframes landed { from { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 80%, transparent); } to { box-shadow: 0 0 0 2px transparent; } }
+.landed { animation: landed 1.5s ease-out; }
 .page:has(> .subnav) .split > .detail { top: 104px; max-height: calc(100vh - 120px); }
 .panel > details > summary { cursor: pointer; padding: 8px 0 2px; }
 .panel > details[open] > summary { margin-bottom: 6px; }
