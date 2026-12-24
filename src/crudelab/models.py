@@ -39,6 +39,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     false,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -582,16 +583,23 @@ class KplerCargo(Base):
 
 
 class KplerArrivalSnapshot(Base):
-    """Kpler 到港表的一次下載：某個卸貨地、某種拆分方式、某個下載日的一份快照（見 arrivals.py）。
-    不進序列：它是 Predictive 口徑（含 Kpler 預測的在途），和序列裡 Actual 口徑的月度進口不是一回事。
-    每次下載各存一份、互不覆蓋，所以能回看「當時看到在途多少」。"""
+    """Kpler 到港表的一份快照：某個卸貨地、某種拆分方式、某一次下載（見 arrivals.py）。兩種來歷：
+    直接讀下載的到港表得來的（derived_from 是空的）：一次導入一份，每次下載各存一份、互不覆蓋，撤銷那次導入時刪掉；
+    由逐筆清單算出來的（derived_from 指向核對清單用的那份按船貨狀態的表，見 cargo.py）：那份表名下每種拆分、
+    每種單位各一份，清單有增減時原地重算，清單不夠了就拿掉；batch_id 是和那份表對上的清單裡最後導入的那一批。
+    不進序列：它是 Predictive 口徑（含 Kpler 預測的在途），和序列裡 Actual 口徑的月度進口不是一回事。"""
     __tablename__ = "kpler_arrival_snapshot"
-    __table_args__ = (Index("ix_kpler_arrival_snapshot_zone_split", "zone", "split", "as_of"),)
+    __table_args__ = (
+        Index("ix_kpler_arrival_snapshot_zone_split", "zone", "split", "as_of"),
+        # 直接讀文件的：一次導入只能有一份（同一個批次被入庫兩次的話第二次會被數據庫擋下）
+        Index("uq_kpler_arrival_snapshot_file_batch", "batch_id", unique=True,
+              sqlite_where=text("derived_from IS NULL"), postgresql_where=text("derived_from IS NULL")),
+        # 由清單算出來的：一份表名下每種拆分、每種單位只能有一份（derived_from 是空的不受這一條管）
+        UniqueConstraint("derived_from", "split", "unit"),
+    )
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    batch_id: Mapped[int] = mapped_column(ForeignKey("import_batch.id"), index=True)    # 哪一次導入（撤銷時按它刪）
-    # 空 = 直接從下載的到港表讀的；有值 = 由逐筆清單算出來的（cargo.rebuild），值是核對清單用的那份按船貨狀態的表。
-    # 算出來的幾份（四種拆分的千桶、五種拆分的千噸）記在同一個批次上：和那份表對上的清單裡最後導入的
-    derived_from: Mapped[int | None] = mapped_column(ForeignKey("kpler_arrival_snapshot.id"), index=True)
+    batch_id: Mapped[int] = mapped_column(ForeignKey("import_batch.id"), index=True)    # 哪一次導入；算出來的見上
+    derived_from: Mapped[int | None] = mapped_column(ForeignKey("kpler_arrival_snapshot.id"), index=True)   # 見上
     zone: Mapped[str] = mapped_column(String(64))                    # 卸貨地，照 Kpler 的寫法（China、Shandong）
     split: Mapped[str] = mapped_column(String(64))                   # 拆分方式（grade、crude_quality…）
     as_of: Mapped[date] = mapped_column(Date)                        # 下載日：之前算已到港，當天和之後算在途

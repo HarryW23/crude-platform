@@ -6,8 +6,9 @@
   - kpler_cargo 原來的列是照猜的表頭定的（China Trades 模板），和真實導出對不上，沒有人導入過真實數據。
     這裡整張表重建。萬一庫裡有按舊模板導入的批次：行刪掉，批次標成已撤銷（原文件還在 data/raw）。
   - kpler_trade_list：一份清單一行，記它和哪一份按船貨狀態的到港表對上了、核對過哪些日子。
-  - kpler_arrival_snapshot：一次導入只能有一份快照的限制去掉（一份清單算出九份）；
-    加 derived_from：空 = 從下載的到港表讀的，有值 = 由清單算出來的。
+  - kpler_arrival_snapshot：加 derived_from：空 = 從下載的到港表讀的，有值 = 由清單算出來的。
+    「一次導入只能有一份快照」改成只管從文件讀的（一份清單要算出九份）；算出來的另有一條：
+    一份表名下每種拆分、每種單位只能有一份。
 
 降級：由清單算出來的快照、清單和它們的行都刪掉，對應的批次標成已撤銷（原文件還在，升回來之後重新導入就行）。
 
@@ -54,6 +55,12 @@ def upgrade() -> None:
                                     'kpler_arrival_snapshot', ['derived_from'], ['id'])
         batch_op.create_index(batch_op.f('ix_kpler_arrival_snapshot_batch_id'), ['batch_id'], unique=False)
         batch_op.create_index(batch_op.f('ix_kpler_arrival_snapshot_derived_from'), ['derived_from'], unique=False)
+        # 直接讀文件的快照，一次導入仍然只能有一份；由清單算出來的，一份表名下每種拆分、每種單位一份
+        batch_op.create_index('uq_kpler_arrival_snapshot_file_batch', ['batch_id'], unique=True,
+                              sqlite_where=sa.text('derived_from IS NULL'),
+                              postgresql_where=sa.text('derived_from IS NULL'))
+        batch_op.create_unique_constraint(batch_op.f('uq_kpler_arrival_snapshot_derived_from'),
+                                          ['derived_from', 'split', 'unit'])
     op.create_table(
         'kpler_trade_list',
         sa.Column('id', sa.Integer(), nullable=False),
@@ -124,6 +131,8 @@ def downgrade() -> None:
     op.drop_table('kpler_cargo')
     op.drop_table('kpler_trade_list')
     with op.batch_alter_table('kpler_arrival_snapshot', schema=None) as batch_op:
+        batch_op.drop_constraint(batch_op.f('uq_kpler_arrival_snapshot_derived_from'), type_='unique')
+        batch_op.drop_index('uq_kpler_arrival_snapshot_file_batch')
         batch_op.drop_index(batch_op.f('ix_kpler_arrival_snapshot_derived_from'))
         batch_op.drop_index(batch_op.f('ix_kpler_arrival_snapshot_batch_id'))
         batch_op.drop_constraint(batch_op.f('fk_kpler_arrival_snapshot_derived_from_kpler_arrival_snapshot'),

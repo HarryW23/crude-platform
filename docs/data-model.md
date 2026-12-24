@@ -236,13 +236,13 @@
 
 ## kpler_arrival_snapshot
 
-Kpler 到港表的一次下載：某個卸貨地、某種拆分方式、某個下載日的一份快照（見 arrivals.py）。 不進序列：它是 Predictive 口徑（含 Kpler 預測的在途），和序列裡 Actual 口徑的月度進口不是一回事。 每次下載各存一份、互不覆蓋，所以能回看「當時看到在途多少」。
+Kpler 到港表的一份快照：某個卸貨地、某種拆分方式、某一次下載（見 arrivals.py）。兩種來歷： 直接讀下載的到港表得來的（derived_from 是空的）：一次導入一份，每次下載各存一份、互不覆蓋，撤銷那次導入時刪掉； 由逐筆清單算出來的（derived_from 指向核對清單用的那份按船貨狀態的表，見 cargo.py）：那份表名下每種拆分、 每種單位各一份，清單有增減時原地重算，清單不夠了就拿掉；batch_id 是和那份表對上的清單裡最後導入的那一批。 不進序列：它是 Predictive 口徑（含 Kpler 預測的在途），和序列裡 Actual 口徑的月度進口不是一回事。
 
 | 列 | 類型 | 可空 | 鍵 | 說明 |
 |---|---|---|---|---|
 | `id` | INTEGER | 否 | PK | 自增主鍵 |
-| `batch_id` | INTEGER | 否 | FK IX | 哪一次導入（撤銷時按它刪）；→ import_batch.id |
-| `derived_from` | INTEGER | 是 | FK IX | → kpler_arrival_snapshot.id |
+| `batch_id` | INTEGER | 否 | FK IX | 哪一次導入；算出來的見上；→ import_batch.id |
+| `derived_from` | INTEGER | 是 | FK IX | 見上；→ kpler_arrival_snapshot.id |
 | `zone` | VARCHAR(64) | 否 |  | 卸貨地，照 Kpler 的寫法（China、Shandong） |
 | `split` | VARCHAR(64) | 否 |  | 拆分方式（grade、crude_quality…） |
 | `as_of` | DATE | 否 |  | 下載日：之前算已到港，當天和之後算在途 |
@@ -252,6 +252,7 @@ Kpler 到港表的一次下載：某個卸貨地、某種拆分方式、某個�
 | `last_date` | DATE | 否 |  | 表裡的最後一天 |
 | `created_at` | DATETIME | 否 |  | 記錄建立時間（UTC） |
 
+- 唯一：derived_from, split, unit
 - 索引：zone, split, as_of
 
 ## kpler_cargo

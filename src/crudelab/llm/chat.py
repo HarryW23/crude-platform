@@ -305,6 +305,9 @@ def tool_get_arrivals(ctx: _Ctx, by: str = "total", month_from: str | None = Non
     data = arrival_service.summary(ctx.session, "China", unit=ARRIVAL_UNITS[unit])
     # 沒有 China 的表時 summary 會給排在最前的別的卸貨地（例如只導過 Shandong）：不能當成全國的量給出去
     splits = {s["split"]: s for s in data["splits"]} if data["zone"] == "China" else {}
+    if not splits and data["zone"] == "China" and data["overview"] is not None:
+        raise ToolError("庫裡只有 China 按船貨狀態的到港表，還沒有按油種、來源國這些拆分的"
+                        "（這一次下載的逐筆清單沒有導全），查不到分月的到港量")
     if not splits:
         raise ToolError("還沒有導入卸貨地是 China 的 Kpler 到港表，查不到到港量")
     if not tonnes and data["unit"] != "kb":        # 只導過千噸版：summary 給的是噸，不能當成桶給出去

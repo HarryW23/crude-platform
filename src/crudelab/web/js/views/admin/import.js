@@ -39,7 +39,8 @@ export async function render(main) {
         const plan = await api(`/imports/${id}/revert?dry_run=true`, { method: "POST" });
         const ok = window.confirm(plan.arrival_snapshots != null
           ? `撤銷批次 ${id}（${plan.filename}）：\n這是 Kpler 的到港表或逐筆清單，整份刪掉（${plan.arrival_cells} 行）`
-            + (plan.arrival_snapshots > 1 ? `，由它算出來的 ${plan.arrival_snapshots} 份到港拆分也一起拿掉` : "")
+            + (plan.arrival_snapshots > 1 ? `，由它算出來的 ${plan.arrival_snapshots} 份到港拆分也一起拿掉`
+              : plan.recomputed ? `，由它算出來的 ${plan.recomputed} 份到港拆分會用剩下的清單重算` : "")
             + "。不留修訂記錄，刪了要再看就重新上傳。確定撤銷？"
           : `撤銷批次 ${id}（${plan.filename}）：\n`
           + `刪掉這一批新加的 ${plan.removed} 個數據點，恢復被它覆蓋的 ${plan.restored} 個舊值`

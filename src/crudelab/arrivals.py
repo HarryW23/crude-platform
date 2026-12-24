@@ -13,7 +13,8 @@
     來源國的 Unknown 就叫「來源不明」，不當成伊朗油（逐日對卸貨碼頭驗過，只有四成上下落在山東）。
   - 卸貨碼頭按省加總（PROVINCES，Claude 按碼頭名分的，分不準的歸「未分省」）。先卸在一個港再轉走的油
     Kpler 記在第一個卸貨港，分省的數會因此偏。全國合計不受影響（下載時 Include intra-country flows 要關着）。
-  - 每次下載各存一份快照，不覆蓋。同一個卸貨地、同一種拆分，頁面看下載日最新的一份（同一天下了幾次看最後導入的），
+  - 每次下載各存一份快照，不覆蓋。同一個卸貨地、同一種拆分，頁面看下載日最新的一份（同一天下了幾次看下載時間
+    最晚的，見 NEWEST_FIRST），
     並和上一個下載日的那份比。
 不進指標和信號。配套的中國庫存、伊朗水上原油是普通的周度序列（connectors/kpler.py），頁面並排放。
 """
@@ -299,15 +300,20 @@ def describe(session: Session, parsed: ArrivalFile) -> tuple[dict, list[str], li
         KplerArrivalSnapshot.derived_from.is_(None))).all()
     if same:
         notes.append(f"{parsed.as_of} 這一天已經導入過 {parsed.zone} 按{parsed.split_name}的表"
-                     f"（批次 {', '.join(str(s.batch_id) for s in same)}）：再導入會另存一份，頁面看最後導入的這一份")
+                     f"（批次 {', '.join(str(s.batch_id) for s in same)}）：再導入會另存一份，"
+                     "頁面看下載時間最晚的那一份（時間一樣看後導入的）")
     if parsed.unit == "kt":
         # 量級在千噸版的範圍裡，也可能是一份留着篩選條件的千桶表（有千噸版之前這種表是直接拒收的）。
         # 所以要和同一天下載、同一種拆分的千桶版逐格對得上才直接收；對不上、或者沒有千桶版可對，都要人核對
         reset = "如果這份其實是千桶版，那是 From / Vessels 留着別的篩選條件：點 Reset all 重新設、重新下載"
+        # 先找 Kpler 自己的千桶版；沒有才用由逐筆清單算出來的（千桶和 Kpler 的表一樣）。算出來的品質那一種不拿來對：
+        # 它的分類是平台推的，可能有「未歸類」，和 Kpler 的品質表不是逐列對應的
         twin = session.scalars(select(KplerArrivalSnapshot).where(
             KplerArrivalSnapshot.zone == parsed.zone, KplerArrivalSnapshot.split == parsed.split,
             KplerArrivalSnapshot.as_of == parsed.as_of, KplerArrivalSnapshot.unit == "kb").order_by(
-                KplerArrivalSnapshot.id.desc())).first()
+                KplerArrivalSnapshot.derived_from.is_not(None), KplerArrivalSnapshot.id.desc())).first()
+        if twin is not None and twin.derived_from is not None and parsed.split == "crude_quality":
+            twin = None
         checked = _twin_check(session, parsed, twin) if twin is not None else None
         if twin is None:
             hold.append(f"按量級認成了千噸版，但還沒有導入同一天、同一種拆分的千桶版，沒法核對。"
@@ -402,10 +408,13 @@ NEWEST_FIRST = (KplerArrivalSnapshot.as_of.desc(), KplerArrivalSnapshot.download
 
 
 def _same_download(base: KplerArrivalSnapshot, snapshot: KplerArrivalSnapshot) -> bool:
-    """snapshot 和 base（總覽用的那份表）是不是同一次下載。由逐筆清單算出來的認它核對用的那份表；
-    直接讀文件的只能按下載日認（一次下載的幾張表各差一兩分鐘）。"""
-    if snapshot.derived_from is not None and base.split == "trade_status":
-        return snapshot.derived_from == (base.derived_from if base.derived_from is not None else base.id)
+    """snapshot 和 base（總覽用的那份表）是不是同一次下載。
+    由逐筆清單算出來的快照，下載時間就是它核對用的那份按船貨狀態千桶表的：總覽用的正是那份表（或者也是由它算出來的）
+    才算同一次，看下載日加下載時間（不看編號：同一份表導了兩次的也算同一次）。
+    其餘的只能按下載日認：一次下載的幾張文件原表各差一兩分鐘；總覽用的是 Kpler 自己的千噸版狀態表時也一樣。"""
+    anchored = base.split == "trade_status" and (base.derived_from is not None or base.unit == "kb")
+    if snapshot.derived_from is not None and anchored:
+        return (base.as_of, base.downloaded) == (snapshot.as_of, snapshot.downloaded)
     return base.as_of == snapshot.as_of
 
 
@@ -827,10 +836,10 @@ def shandong(session: Session) -> dict:
                                           "unit": snapshot.unit, "windows": windows}}
 
 
-def _cargo(session: Session) -> dict | None:
-    """最新一次下載的逐筆清單（cargo.summary），每筆加上省份：按卸貨碼頭歸；碼頭沒填的按目的港
+def _cargo(session: Session, zone: str) -> dict | None:
+    """這個卸貨地最新一次下載的逐筆清單（cargo.summary），每筆加上省份：按卸貨碼頭歸；碼頭沒填的按目的港
     （PORT_PROVINCES；清單裡目的港寫的是國名的就是港口也沒定，歸「未分省」）。"""
-    data = cargo.summary(session)
+    data = cargo.summary(session, zone)
     if data is None:
         return None
     for row in data["rows"] + data["missing"]:
@@ -852,11 +861,11 @@ def summary(session: Session, zone: str | None = None, unit: str = "kb") -> dict
     for z in available:
         z["splits"] = z.pop("splits_by_unit")[unit if unit in z["units"] else z["units"][0]]
     stocks = _stocks(session)
-    empty = {"cargo": _cargo(session), "shandong": shandong(session), "unit": unit,
-             "past_days": PAST_DAYS, "weeks": WEEKS, "near_days": NEAR_DAYS, "stocks": stocks}
-    if not available:
+    chosen = next((z for z in available if z["zone"] == zone), available[0]) if available else None
+    empty = {"cargo": _cargo(session, chosen["zone"] if chosen else "China"), "shandong": shandong(session),
+             "unit": unit, "past_days": PAST_DAYS, "weeks": WEEKS, "near_days": NEAR_DAYS, "stocks": stocks}
+    if chosen is None:
         return {"zones": [], "zone": None, "overview": None, "splits": [], **empty}
-    chosen = next((z for z in available if z["zone"] == zone), available[0])
     unit = empty["unit"] = unit if unit in chosen["units"] else chosen["units"][0]
     snapshots = [s for s in (_latest(session, chosen["zone"], split, unit=unit) for split in chosen["splits"])
                  if s is not None]
@@ -868,6 +877,11 @@ def summary(session: Session, zone: str | None = None, unit: str = "kb") -> dict
     base = status or next(s for s in snapshots if s.as_of == newest)
     overview = _overview(session, chosen["zone"], base)
     overview["stale"] = base.as_of < newest
+    if unit == "kt" and base.derived_from is not None:
+        # 噸是由清單算的：最新那次下載只導了按船貨狀態的日表、清單還沒導全時，噸還停在上一次，要標出來
+        newest_table = _latest(session, chosen["zone"], "trade_status")
+        if newest_table is not None and (newest_table.as_of, newest_table.downloaded) > (base.as_of, base.downloaded):
+            overview["stale"] = True
     overview["earlier_from"] = base.split
     if not overview["earlier_months"]:              # 這份表往前排得短（日期選了 1 month）：用排得最長的那份算前幾個月
         longest = min(snapshots, key=lambda s: (s.first_date, -s.id))
@@ -884,8 +898,9 @@ def summary(session: Session, zone: str | None = None, unit: str = "kb") -> dict
             continue
         s = _split_summary(session, snapshot)
         together = _same_download(base, snapshot)
-        # 這種拆分的表沒有跟着最新那次一起下載：頁面要標出來，免得混着看
-        s["stale"] = snapshot.as_of < newest or not together
+        # 這種拆分的表沒有跟着最新那次一起下載：頁面要標出來，免得混着看。文件原表只按下載日比（比總覽新的不算舊）；
+        # 算出來的還要是總覽那份表算的
+        s["stale"] = snapshot.as_of < newest or (snapshot.derived_from is not None and not together)
         s["derived"] = snapshot.derived_from is not None       # 由逐筆清單算出來的，不是直接下載的表
         # 每一周有多少是已到加已裝船的：只有和船貨狀態的表同一次下載的才對得上
         s["weeks_firm_share"] = [firm.get((snapshot.as_of + timedelta(days=7 * k)).isoformat())

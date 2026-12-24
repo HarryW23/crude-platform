@@ -143,7 +143,7 @@ function shandong(el, {metrics, supply}) {
         <td class="n">${num(w.sd/10,1)}</td><td class="n">${num(w.unmapped/10,1)}</td><td class="n">${num(w.total/10,1)}</td>
         <td class="n">${w.total ? num(100*(1-w.unmapped/w.total),1)+"%" : "—"}</td></tr>`).join("")}</table></div>
         <p class="muted">未來碼頭未定時，已歸入山東的量偏低。零筆已識別不代表沒有船赴山東。</p>` :
-      "<p>等待 China 按 Destination installations 拆分的日表。</p>"}</div>
+      "<p>等待到港數據：導入按船貨狀態的日表和同一次下載的逐筆清單之後，這裡按卸貨碼頭歸省。</p>"}</div>
     <div class="panel"><h2>煉廠需求與庫存</h2><div class="scroll"><table><tr><th>觀測項</th><th>最新日期</th><th class="n">最新值</th><th class="n">七天前</th><th class="n">周變化</th></tr>
     ${labels.map(([code,label,unit]) => {
       const m = metrics[code], pct = unit === "%";

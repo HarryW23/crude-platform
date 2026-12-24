@@ -72,7 +72,7 @@ export async function render(main) {
     main.innerHTML = `<h2>赴華到港</h2><div id="research"></div><section id="flows">
       <div class="row" style="align-items:flex-start;flex-wrap:nowrap">
         <p class="sub" style="flex:1;margin-top:0">Kpler Flows · 船貨狀態、品質、油種、來源國和碼頭分別匯總。表頭百分比只適用於全周合計，不能推算個別油種的在途量。${data.unit === "kt"
-          ? "現在看的是噸（Kpler 按它的密度折的）；下面的庫存仍是桶。" : ""}</p>${unitTabs}</div>
+          ? "現在看的是噸；下面的庫存仍是桶。" : ""}</p>${unitTabs}</div>
       ${data.zones.length > 1 ? `<div class="tabs" style="margin-bottom:12px">${data.zones.map((z) =>
         `<button data-zone="${esc(z.zone)}" class="${z.zone === data.zone ? "on" : ""}">${esc(z.zone)}</button>`).join("")}</div>` : ""}
       <div class="panel" id="arr-head"></div>
@@ -204,7 +204,7 @@ function mountSplit(panel, s, data) {
   const groups = s.groups ? `<div class="scroll"><table>${headRow("省")}${s.groups.map((g) => row({ ...g, label: esc(g.key), change_kb: null }, false, true)).join("")}${total}</table></div>` : "";
   panel.innerHTML = `<h2>按${esc(s.groups ? "省和卸貨碼頭" : s.split_name)}
       ${s.stale ? `<span class="tag warn">這份是 ${esc(s.downloaded)} 下載的，比其他的舊</span>` : ""}</h2>
-    <p class="sub">${esc(CAVEATS[s.split] ?? "")} 按到港日期統計，未核實每筆狀態。歷史為下載日之前 ${s.past_days} 天（日均 ${kbd(s.arrived_kbd)} ${U.small}/日）；
+    <p class="sub">${s.derived && s.split === "crude_quality" ? "分類是平台從「按油種」「按品質」兩張表推的，推不出的列在「未歸類」。" : ""}${esc(CAVEATS[s.split] ?? "")} 按到港日期統計，未核實每筆狀態。歷史為下載日之前 ${s.past_days} 天（日均 ${kbd(s.arrived_kbd)} ${U.small}/日）；
       還沒到的按到港周分，下載日 ${esc(md(s.as_of))} 起每 7 天一周${firm.some((v) => v != null) ? "，表頭為全周已到加在途的比例，含未裝船的預排量只列在各行總數中" : "；和船貨狀態的表不是同一天下載的，沒法標每周裝船的比例"}。
       下載時間 ${esc(s.downloaded)}。</p>
     ${HOWTO[s.split] ? `<details class="howto"><summary class="muted">注意事項</summary><ul>${HOWTO[s.split].map((t) => `<li>${t}</li>`).join("")}</ul></details>` : ""}
