@@ -27,6 +27,7 @@ from pathlib import Path
 
 from openpyxl import load_workbook
 
+from .. import clock
 from .excel import parse_date, parse_number
 from .kpler import SHEET
 
@@ -46,13 +47,15 @@ CHINA_KTD = (400.0, 2400.0)
 UNITS = {"kb": "千桶", "kt": "千噸"}
 MIN_PAST_DAYS = 7                     # 下載日之前至少要有這麼多天，才看得出已到港的量級
 HOW = ("Kpler 終端 Cargo analytics → Flows：To 選卸貨地（例如 China），From 留空，Imports，Crude/Co，Predictive，"
-       "粒度 D（按日），日期 3 months，單位 kbd（要看萬噸的話，同樣的設置把單位改成 kt 再各下一份），"
-       "Include intra-country flows 關着，Split 選一種拆分"
-       "（Trade status、Crude quality、Grades、Origin countries、Destination installations），下載 Excel，文件名不要改")
+       "粒度 D（按日），日期 3 months，單位 kbd，Include intra-country flows 關着，Split 選 Trade status"
+       "（日常只要這一種，其餘的拆分和噸數由逐筆清單算；Crude quality、Grades、Origin countries、"
+       "Destination installations 的表和千噸版也收），下載 Excel，文件名不要改")
 
 
-# 赴華逐筆清單（connectors/china_trades.py）在批次上的記號：到港表的拆分方式不能叫這個
-TRADES = "china_trades"
+# 批次上記拆分方式的地方，逐筆清單記的是這兩個名字（現在的 connectors/kpler_trades.py，和已經不用的舊模板），
+# 到港表的拆分方式不能叫這個
+RESERVED = ("kpler_trades", "china_trades")
+OLD_TRADES = "china_trades"
 
 
 # Excel 算不出來時格子裡的字（後面幾個是新版 Excel 才有的）
@@ -130,9 +133,9 @@ def read(path: Path, filename: str, today: date | None = None) -> ArrivalFile | 
     split = re.sub(r"s$", "", found.group(1).strip("_"))            # grades / grade、ports / port 當成一樣
     split = {"destination_countrie": "destination_country", "origin_countrie": "origin_country",
              "trade_statu": "trade_status", "cargo_statu": "cargo_status"}.get(split, split)
-    if split == TRADES:
-        raise ArrivalFileError(f"Kpler 的表「{title}」：這是按日匯總的表，不能當逐筆船貨清單用"
-                               "（逐筆清單用後台導入頁的 China Trades 模板）")
+    if split in RESERVED:
+        raise ArrivalFileError(f"Kpler 的表「{title}」：這是按日匯總的表，不能當逐筆清單用"
+                               "（逐筆清單是在 Flows 裡點柱子、從側欄 Trades 導出的 export.xlsx）")
     year, month, day, hour, minute = map(int, stamp.groups())
     try:
         as_of = date(year, month, day)
@@ -140,7 +143,7 @@ def read(path: Path, filename: str, today: date | None = None) -> ArrivalFile | 
             raise ValueError
     except ValueError:
         raise ArrivalFileError(f"Kpler 的表「{title}」：文件名裡的下載日期 {stamp.group(0)} 不是一個日子") from None
-    today = today or date.today()
+    today = today or clock.fixed_day() or date.today()              # 照台賬重做時是當時那一天（見 clock.py）
     if as_of > today + timedelta(days=1):                           # 差一天以內是時區
         raise ArrivalFileError(f"Kpler 的表「{title}」：文件名裡的下載日期 {as_of} 晚於今天，文件名被改過？")
 

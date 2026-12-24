@@ -27,6 +27,8 @@ from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
 
+from .. import clock
+
 SOURCE = "iea_omr"
 CAPTION = re.compile(r"OPEC\+\s+crude\s+oil\s+production", re.I)
 PUBLISHED = re.compile(r"Published\s+(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})")
@@ -514,7 +516,7 @@ def _capacity_points(session, observations=(),
     for o in observations:
         if o.series_code not in CAPACITY_PARAMS:
             continue
-        issue = o.vintage or vintage or date.today()
+        issue = o.vintage or vintage or clock.fixed_day() or date.today()
         months = newest.setdefault(o.series_code, {})
         if o.obs_date not in months or issue >= months[o.obs_date][0]:
             months[o.obs_date] = (issue, float(o.value))

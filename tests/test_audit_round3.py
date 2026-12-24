@@ -68,10 +68,12 @@ def test_arrival_table_with_an_excel_error_is_rejected(session, settings):
 
 
 def test_trade_list_with_an_excel_error_is_rejected(session, settings):
-    csv = ("Vessel IMO,Trade Status,Cargo Id,Destination Country,Volume (bbl),Grade,Start (destination)\n"
-           "1234567,Delivered,C1,China,700000,#NAME?,2025-01-01\n")
-    with pytest.raises(ImportFlowError, match="Excel 的錯誤值"):
-        preview_file(session, settings, csv.encode(), "trades.csv", "auto")
+    """逐筆清單裡有一格是 Excel 的錯誤值：整份拒收（原來針對舊模板，2026-12-24 改成 Kpler 真實導出的格式）。"""
+    from test_kpler_trades import HEADER, export, fleet, row_of
+    row = row_of(fleet()[0])
+    row[HEADER.index("Grade")] = "#NAME?"
+    with pytest.raises(ImportFlowError, match="第 2 行：有一格是 Excel 的錯誤值"):
+        preview_file(session, settings, export([], rows=[row]), "export.xlsx", "auto")
 
 
 def test_inbox_file_that_cannot_be_moved_fails_the_job(session, settings, cfg, sample_path, monkeypatch):

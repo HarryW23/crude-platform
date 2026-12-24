@@ -58,13 +58,6 @@ def commit(batch_id: int, body: CommitRequest, session: Session = DB,
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
-@admin_router.get("/imports/templates/china_trades.xlsx")
-def cargo_template():
-    from ...connectors.china_trades import template
-    return Response(template(), media_type=XLSX,
-                    headers={"Content-Disposition": 'attachment; filename="china_trades.xlsx"'})
-
-
 @admin_router.get("/imports/templates/opec_production.xlsx")
 def opec_template(state: AppState = Depends(get_state)):
     """OPEC 月報產量的導入模板（從配置生成）。"""
@@ -86,6 +79,7 @@ def revert(batch_id: int, dry_run: bool = False, session: Session = DB, actor: s
 def list_imports(session: Session = DB):
     rows = session.scalars(select(ImportBatch).where(ImportBatch.status.in_(("committed", "reverted")))
                            .order_by(ImportBatch.id.desc()).limit(100))
-    return [{"id": b.id, "filename": b.filename, "source_code": b.source_code, "created_at": b.created_at,
-             "created_by": b.created_by, "stats": b.stats, "status": b.status, "reverted_at": b.reverted_at,
-             "reverted_by": b.reverted_by} for b in rows]
+    from ... import cargo
+    return [{"id": b.id, "filename": b.filename, "label": cargo.label(b.stats), "source_code": b.source_code,
+             "created_at": b.created_at, "created_by": b.created_by, "stats": b.stats, "status": b.status,
+             "reverted_at": b.reverted_at, "reverted_by": b.reverted_by} for b in rows]

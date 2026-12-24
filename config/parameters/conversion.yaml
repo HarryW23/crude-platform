@@ -12,6 +12,10 @@
 
 - {key: GAL_PER_BBL, name_zh: 每桶加侖數, value: 42, unit: gal/bbl, group: 單位換算, verified: true,
    description: 美制定義值}
+- {key: M3_PER_BBL, name_zh: 每桶立方米數, value: 0.1589873, unit: m3/bbl, group: 單位換算, verified: true,
+   description: "1 桶 = 42 美制加侖 = 0.158987294928 立方米（定義值），取 7 位。Kpler 每筆貨存的是整數立方米，桶數是它乘 6.2898106（這個數的倒數取 7 位）得來的：
+     2026-12-24 拿真實的到港表和逐筆清單驗過。平台由逐筆清單折桶時用的就是 6.2898106，寫在程序裡（connectors/kpler_trades.py），
+     不讀這個參數：改這裡不會改變已經算出來的數，這個參數是給人看和給公式用的"}
 - {key: BBL_PER_T_GASOIL, name_zh: 柴油 桶/噸, value: 7.45, unit: bbl/t, group: 單位換算, verified: true,
    description: "ICE 柴油、西北歐柴油折桶的係數。核對：ICE 低硫柴油裂解合約規格寫明 1 噸 = 7.45 桶，Platts 船用柴油也用 7.45（2026-12-21）"}
 - {key: BBL_PER_T_GASOLINE, name_zh: 汽油 桶/噸, value: 8.33, unit: bbl/t, group: 單位換算, verified: true,

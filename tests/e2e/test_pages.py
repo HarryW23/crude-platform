@@ -269,45 +269,74 @@ def test_import_page_asks_again_when_a_hand_mapped_column_looks_wrong(servers, b
 
 
 def test_china_trade_filters_only_count_matching_cargo(servers, browser, tmp_path):
-    import io
-
-    from openpyxl import load_workbook
-
+    """逐筆船貨頁：先傳按船貨狀態的到港表，再傳同一次下載的兩份逐筆清單；頁面在同一次下載裡交叉篩選。
+    清單沒滾到底就導出的，預覽時就拒收並說明原因。"""
+    import json
+    import sys
+    from urllib.request import Request, urlopen
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from test_kpler_trades import AS_OF, export, fleet, name_of, quarter, status_table
+    cargoes = fleet()
+    files = {name_of("trade status"): status_table(cargoes), "export.xlsx": export(quarter(cargoes, 2026, 4)),
+             "export-2.xlsx": export(quarter(cargoes, 2027, 1)),
+             "export-short.xlsx": export([c for c in quarter(cargoes, 2026, 4) if c["day"].day >= 20])}
+    for name, content in files.items():
+        (tmp_path / name).write_bytes(content)
     page = browser.new_page(viewport={"width": WIDTH, "height": 900})
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(f"{servers['admin']}/#import")
-    with page.expect_download() as download:
-        page.locator('a[href$="china_trades.xlsx"]').click()
-    book = load_workbook(io.BytesIO(download.value.path().read_bytes()))
-    for i, (state, grade, terminal, eta) in enumerate([
-        ("In Transit", "ESPO", "Rizhao", "2025-01-10"), ("Scheduled", "ESPO", "Rizhao", "2025-01-09"),
-        ("In Transit", "ESPO", "Dalian", "2025-01-08"), ("In Transit", "Oman", "Rizhao", None),
-    ]):
-        book.active.append(["2025-01-04 00:00", f"A{i}", "Ship <One>", "", state, 720000, grade, "Unknown",
-                            "Unknown", "China", "", terminal, eta, ""])
-    path = tmp_path / "trades.xlsx"
-    book.save(path)
-    page.set_input_files("#file", str(path))
-    page.click("#go")
-    page.click("#commit")
-    page.wait_for_selector(".msg.ok")
-    page.goto(f"{servers['front']}/#arrivals")
-    page.click('[data-view="cargo"]')
-    page.select_option('[data-field="province"]', "山東")
-    page.click('[data-pick="ESPO"]')
-    assert "2 筆" in page.inner_text("#totals")
-    page.select_option("#window", "7")
-    assert "1 筆" in page.inner_text("#totals")
-    lines = page.inner_text("#lines")
-    assert "A0" in lines and "72.00" in lines and "Ship <One>" in lines and "A1" not in lines and "A2" not in lines
-    page.click("#clear")
-    page.select_option("#window", "unknown")
-    assert "A3" in page.inner_text("#lines") and "1 筆" in page.inner_text("#totals")
-    page.click('[data-view="sd"]')
-    assert "地煉加工量" in page.inner_text("#sd")
-    assert not errors
-    page.close()
+    page.wait_for_selector("#file")
+    try:
+        page.set_input_files("#file", str(tmp_path / "export.xlsx"))          # 還沒有到港表：拒收
+        page.click("#go")
+        page.wait_for_selector("#out .msg.bad")
+        assert "先導入那張表" in page.inner_text("#out")
+        for name in (name_of("trade status"), "export.xlsx"):
+            page.set_input_files("#file", str(tmp_path / name))
+            page.click("#go")
+            page.wait_for_selector("#commit")
+            page.click("#commit")
+            page.wait_for_selector(".msg.ok")
+        assert "還沒有逐筆清單" in page.inner_text("#out")                     # 下個季度的還沒導
+        page.set_input_files("#file", str(tmp_path / "export-short.xlsx"))
+        page.click("#go")
+        page.wait_for_selector("#out .msg.bad")
+        assert "沒滾到最底下" in page.inner_text("#out")
+        page.set_input_files("#file", str(tmp_path / "export-2.xlsx"))
+        page.click("#go")
+        page.wait_for_selector("#commit")
+        assert "每一天、每種狀態都一致" in page.inner_text("#out")
+        page.click("#commit")
+        page.wait_for_selector(".msg.ok")
+        assert "已經由逐筆清單算出來" in page.inner_text("#out")
+        assert "逐筆清單 · China · 2027-01-01 至 2027-01-31 · 155 筆" in page.inner_text("#hist")
+        page.goto(f"{servers['front']}/#arrivals")
+        page.click('[data-view="cargo"]')
+        assert f"{AS_OF} 02:13 下載" in page.inner_text("#cargo")
+        page.select_option('[data-field="province"]', "山東")
+        page.click('[data-pick="ESPO"]')
+        assert "79 筆" in page.inner_text("#totals")                # 下載日前 30 天起，每天一筆 ESPO 卸在日照
+        page.select_option("#window", "7")
+        assert "7 筆" in page.inner_text("#totals")
+        lines = page.inner_text("#lines")
+        assert "TANKER" in lines and "Rizhao" in lines and "Market,Port" in lines
+        page.select_option("#window", "late")
+        assert "0 筆" in page.inner_text("#totals") and "沒有符合條件的分貨" in page.inner_text("#pivot")
+        page.click("#clear")
+        page.select_option('[data-field="quality"]', "未歸類")                 # 沒導過按油種、按品質的表：分類推不出來
+        assert f"{5 * 79} 筆" in page.inner_text("#totals")
+        page.click('[data-view="flows"]')
+        assert "未歸類" in page.inner_text("#flows") and "萬噸" in page.inner_text("#flows")
+        page.click('[data-view="sd"]')
+        assert "地煉加工量" in page.inner_text("#sd") and "萬噸" in page.inner_text("#sd")
+    finally:
+        with urlopen(f"{servers['admin']}/api/imports") as response:
+            mine = [b["id"] for b in json.load(response) if b["filename"] in files and b["status"] != "reverted"]
+        for batch in sorted(mine, reverse=True):                               # 清單先撤，它們對着的那份表最後撤
+            urlopen(Request(f"{servers['admin']}/api/imports/{batch}/revert", method="POST")).close()
+        page.close()
+    assert not errors, errors
 
 
 def test_arrival_tables_have_a_weekly_chart_that_can_focus_on_one_item(servers, browser, tmp_path):

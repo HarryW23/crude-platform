@@ -4,7 +4,7 @@ from typing import get_args
 import pytest
 import sqlalchemy as sa
 
-from crudelab import auth, backtest, domain, events, reports, schema
+from crudelab import auth, backtest, domain, events, ledger, reports, schema
 from crudelab.llm import limits
 from crudelab.models import Base, Event, JobRun
 
@@ -22,6 +22,7 @@ def test_domain_matches_business_definitions():
     assert domain.MODULES == get_args(schema.Module)
     assert domain.EVENT_CATEGORIES == events.CATEGORIES and domain.EVENT_STATUSES == events.STATUSES
     assert domain.ROLES == auth.ROLES
+    assert domain.LEDGER_OPS == ledger.OPS
     assert set(domain.REPORT_KINDS) == set(reports.KINDS)
     assert set(domain.LLM_PURPOSES) == set(limits.PURPOSES)
     assert set(domain.BACKTEST_MODES) == set(backtest.MODES)

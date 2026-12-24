@@ -24,6 +24,7 @@ ALIAS_ORIGINS = ("config", "learned")
 
 # 導入
 IMPORT_STATUSES = ("previewed", "committed", "reverted")
+LEDGER_OPS = ("import", "revert", "purge")       # 導入台賬記的三種操作（ledger.OPS）
 
 # 判斷與產出
 EVENT_CATEGORIES = ("conflict", "chokepoint", "sanction", "opec_policy", "outage", "policy", "demand", "other")
@@ -52,6 +53,7 @@ CHECKED: dict[str, dict[str, tuple]] = {
     "series": {"kind": SERIES_KINDS, "frequency": FREQUENCIES, "module": MODULES},
     "series_alias": {"origin": ALIAS_ORIGINS},
     "import_batch": {"status": IMPORT_STATUSES},
+    "import_ledger": {"op": LEDGER_OPS},
     "event": {"category": EVENT_CATEGORIES, "status": EVENT_STATUSES, "origin": EVENT_ORIGINS},
     "report": {"kind": REPORT_KINDS},
     "backtest_run": {"status": BACKTEST_STATUSES, "mode": BACKTEST_MODES},

@@ -27,6 +27,8 @@ import re
 from datetime import date, timedelta
 from pathlib import Path
 
+from .. import clock
+
 PREFIX = "kpler:"
 # Kpler 下載的工作表名：「區域 粒度 種類 (商品…」，例如 World monthly exports (Crude-Co…
 SHEET = re.compile(r"^(?P<zone>.+?)\s+(?P<granularity>daily|weekly|monthly|quarterly|yearly)\s+"
@@ -76,7 +78,7 @@ def downloaded_on(name: str, today: date | None = None) -> date | None:
         day = date(*map(int, m.groups()))
     except ValueError:
         return None
-    return day if day <= (today or date.today()) + timedelta(days=1) else None
+    return day if day <= (today or clock.fixed_day() or date.today()) + timedelta(days=1) else None
 
 
 def _current(period: date, granularity: str, today: date) -> bool:
@@ -114,7 +116,7 @@ def _on_water(title: str, grid: list[list], name: str, today: date) -> str | Non
 
 def adapt(path: Path, grids: dict[str, list[list]], today: date | None = None) -> dict[str, str]:
     """把 Kpler 下載的表改成一般的寬表（就地改 grids），回傳 {工作表名: 說明}。不是 Kpler 的表不動。"""
-    today = today or date.today()
+    today = today or clock.fixed_day() or date.today()      # 照台賬重做時是當時那一天：哪些期「還沒結束」和當時一樣
     notes: dict[str, str] = {}
     name = path.name.lower()
     today = min(downloaded_on(name, today) or today, today)      # 文件名裡有下載日期就按那一天算「還沒結束」

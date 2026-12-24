@@ -6,12 +6,13 @@ import os
 import re
 import tempfile
 from dataclasses import replace
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from . import clock, ledger
 from .config import normalize_alias
 from .connectors.excel import SheetPreview, parse_workbook
 from .import_checks import consistency_warnings, quality_warnings, scale_warnings, screen
@@ -20,6 +21,7 @@ from .models import (
     AuditLog,
     DataSource,
     ImportBatch,
+    KplerTradeList,
     Observation,
     ObservationRevision,
     ObservationVintage,
@@ -99,16 +101,16 @@ def _known_workbook(stored: Path) -> bool:
 
 
 def _read_snapshot(stored: Path, content: bytes, filename: str):
-    """不進序列、另存快照的兩種文件：Kpler 到港表（按日匯總）和赴華逐筆船貨清單。都不是回傳 None，走一般的導入流程。
+    """不進序列、另存快照的兩種文件：Kpler 到港表（按日匯總）和 Kpler 逐筆清單。都不是回傳 None，走一般的導入流程。
     先按原有的規則認已知的數據源（路透導出、到港表、鋼聯、Kpler 的表、OPEC 模板），都不是才按表頭去認逐筆清單。
     是、但內容不能用的拋 ArrivalFileError。"""
-    from .connectors import china_trades, kpler_arrivals
+    from .connectors import kpler_arrivals, kpler_trades
     if is_lseg_export(content, filename):
         return None
     arrival = kpler_arrivals.read(stored, filename)
     if arrival is not None or _known_workbook(stored):
         return arrival
-    return china_trades.read(stored)
+    return kpler_trades.read(stored)
 
 
 def _check_source(chosen: str, detected: str | None) -> None:
@@ -379,30 +381,34 @@ def _preview_arrivals(session: Session, arrival, filename: str, digest: str, sto
         raise ImportFlowError("這是 Kpler 終端下載的表，數據源要選「Kpler（終端下載）」")
     _require_file_source(session, arrivals.SOURCE)
     from . import cargo
-    from .connectors.china_trades import TradeFile
-    meta = {arrivals.MARK: arrival.split}
-    if isinstance(arrival, TradeFile) and arrival.platform_time:
-        # 文件裡沒有快照時間：用平台第一次收到這個文件的時間，記在批次上；同一個文件再傳，沿用第一次的，先後順序不變
-        previous = session.scalar(select(ImportBatch).where(
-            ImportBatch.sha256 == digest, ImportBatch.source_code == arrivals.SOURCE
-        ).order_by(ImportBatch.id).limit(1))
-        if previous and (previous.mapping or {}).get(arrivals.RECEIVED):
-            arrival.captured = datetime.fromisoformat((previous.mapping or {})[arrivals.RECEIVED])
-        meta[arrivals.RECEIVED] = arrival.captured.isoformat()
-    batch = ImportBatch(source_code=arrivals.SOURCE, filename=filename, sha256=digest, stored_path=str(stored),
-                        status="previewed", created_by=actor, vintage=None, mapping=meta)
+    from .connectors.kpler_trades import TradeList
+    meta: dict = {arrivals.MARK: arrival.split}
     hold: list[str] = []
-    if isinstance(arrival, TradeFile):
-        info, warnings = cargo.describe(arrival)
+    if isinstance(arrival, TradeList):
+        # 清單要和庫裡一份按船貨狀態的到港表逐日對得上才收（下載時間取自那份表），對不上的說明差在哪
+        found = cargo.match(session, arrival)
+        if found is None or not found.matched:
+            raise ImportFlowError(cargo.refusal(session, arrival, found))
+        info, warnings = cargo.describe(arrival, found)
+        meta[arrivals.EXPECTED] = found.anchor.id     # 入庫時要還是對着這一份表（cargo.store）
     else:
         info, warnings, hold = arrivals.describe(session, arrival)
         warnings += hold
+    batch = ImportBatch(source_code=arrivals.SOURCE, filename=filename, sha256=digest, stored_path=str(stored),
+                        status="previewed", created_by=actor, vintage=None, mapping=meta)
     batch.stats = {"hold": hold} if hold else None          # 入庫時（commit_batch）據此要求確認
     session.add(batch)
     session.flush()
     earlier = session.scalars(select(ImportBatch.id).where(
         ImportBatch.sha256 == digest, ImportBatch.status == "committed")).all()
-    if earlier:
+    if earlier and isinstance(arrival, TradeList):
+        anchors = {t.anchor_id for t in session.scalars(select(KplerTradeList).where(
+            KplerTradeList.batch_id.in_(earlier)))}
+        warnings.append(f"同一個文件之前已導入過（批次 {', '.join(map(str, earlier))}）。"
+                        + ("那一次記在另一份日表名下，這一次記到上面這一份名下"
+                           if anchors and meta[arrivals.EXPECTED] not in anchors else
+                           "再導入不會算兩遍，也不用重複導"))
+    elif earlier:
         warnings.append(f"同一個文件之前已導入過（批次 {', '.join(map(str, earlier))}），"
                         "再導入會多存一份一樣的快照，不用重複導")
     if vintage is not None:
@@ -424,15 +430,28 @@ def _commit_arrivals(session: Session, batch: ImportBatch, actor: str) -> dict:
     if parsed is None:
         raise ImportFlowError(f"批次 {batch.id} 的原文件讀不出 Kpler 到港表了，沒有入庫；請重新上傳、預覽")
     from . import cargo
-    from .connectors.china_trades import TradeFile
-    if parsed.split != (batch.mapping or {}).get(arrivals.MARK):
+    from .connectors.kpler_trades import TradeList
+    mapping = batch.mapping or {}
+    if parsed.split != mapping.get(arrivals.MARK):
         raise ImportFlowError(f"批次 {batch.id} 的原文件重讀出來和預覽時不是同一種表，沒有入庫；請重新上傳、預覽")
-    batch.stats = (cargo.store(session, batch, parsed) if isinstance(parsed, TradeFile)
-                   else arrivals.store(session, batch, parsed))
+    if isinstance(parsed, TradeList):
+        try:
+            batch.stats = cargo.store(session, batch, parsed, mapping.get(arrivals.EXPECTED))
+        except ValueError as exc:
+            raise ImportFlowError(str(exc)) from exc
+        built = cargo.rebuild(session, parsed.zone, [batch.stats["arrivals"]["anchor"]])
+    else:
+        batch.stats = arrivals.store(session, batch, parsed)
+        built = None
+        if parsed.unit == "kb" and parsed.split in ("grade", "crude_quality"):
+            built = cargo.rebuild(session, parsed.zone)  # 品質分類是從這兩種表裡推的：每一次下載的品質拆分都重算
+    note = cargo.status_note(built)
+    if note:
+        batch.stats = {**batch.stats, "notes": [note]}
     batch.status = "committed"
     session.add(AuditLog(actor=actor, action="import", entity="import_batch", entity_id=str(batch.id),
                          detail={"filename": batch.filename, **batch.stats}))
-    return {"batch_id": batch.id, **batch.stats, "unmapped": [], "warnings": []}
+    return {"batch_id": batch.id, **batch.stats, "unmapped": [], "warnings": [note] if note else []}
 
 
 def preview_file(session: Session, settings: Settings, content: bytes, filename: str,
@@ -484,7 +503,8 @@ def preview_file(session: Session, settings: Settings, content: bytes, filename:
         vintage = iea_published(stored)
         if vintage is not None:
             cover_note = f"報告期按頁面上的發佈日期（Published）記為 {vintage}（補錄舊報告也不用另填）"
-    if vintage is not None and vintage > date.today() + timedelta(days=1):       # 差一天以內是時區，和入庫時一樣
+    today = clock.fixed_day() or date.today()                # 照台賬重做時是當時那一天（見 clock.py）
+    if vintage is not None and vintage > today + timedelta(days=1):              # 差一天以內是時區，和入庫時一樣
         raise ImportFlowError(f"報告期 {vintage} 晚於今天：期號是報告的發佈日期")
     detected = detect_source(stored, content, filename, previews)
     if source_code == AUTO and detected is None and fallback_source is not None:
@@ -570,7 +590,8 @@ def preview_file(session: Session, settings: Settings, content: bytes, filename:
 
 def commit_batch(session: Session, batch_id: int, mapping: dict[str, str | None] | None = None,
                  learn: bool = True, actor: str = "local", replace_manual: list[str] | None = None,
-                 accept_hold: bool = False, shown_hold: list[str] | None = None) -> dict:
+                 accept_hold: bool = False, shown_hold: list[str] | None = None,
+                 explicit: dict[str, str | None] | None = None) -> dict:
     """replace_manual：文件裡的數和後台手動錄入的不一樣時（預覽的 manual_conflicts），這些序列改用文件裡的；
     沒列出的序列照舊用手填的。
     accept_hold：預覽裡有要先核對的問題（hold：疑似數據源、單位或篩選條件錯了）時，要明確確認才入庫。
@@ -578,7 +599,10 @@ def commit_batch(session: Session, batch_id: int, mapping: dict[str, str | None]
     mapping 指定了對應時，按實際要寫的數據再查一遍 hold：有預覽裡沒列出過的問題就不入庫（ImportHoldError 帶着
     這些問題），看過、確認了再入庫。
     shown_hold：頁面上已經列給人看過的問題（頁面每次都傳）。給了就以它為準：還有沒列出過的問題時，
-    即使 accept_hold 也不入庫——那個勾是對着之前列出的問題打的。"""
+    即使 accept_hold 也不入庫——那個勾是對着之前列出的問題打的。
+    explicit：只在照導入台賬重做時給（ledger.replay）。那時 mapping 是當時每一列最後的對應（不靠現在庫裡的別名
+    再認一遍），explicit 是其中當時由人指定的那幾列：只有它們會被記成別名，和當時一樣。
+    平時不給，mapping 就是人指定的。"""
     batch = session.get(ImportBatch, batch_id)
     if batch is None:
         raise ImportFlowError(f"找不到導入批次 {batch_id}")
@@ -594,9 +618,16 @@ def commit_batch(session: Session, batch_id: int, mapping: dict[str, str | None]
     if held and not accept_hold:
         raise ImportFlowError("這一批有要先核對的問題，沒有入庫：" + "；".join(held)
                               + "。核對過確實要導入：頁面上勾選「我核對過了」，命令行加 --accept-hold")
-    if arrivals.is_arrival_batch(batch):
-        return _commit_arrivals(session, batch, actor)
+    from .ingest import utcnow
     mapping = dict(mapping or {})
+    chosen = mapping if explicit is None else dict(explicit)       # 人指定的那幾列
+    options = {"mapping": chosen, "learn": learn, "replace_manual": sorted(set(replace_manual or [])),
+               "accept_hold": accept_hold}        # 入庫時實際給的選項：記進導入台賬，數據庫恢復後照它重做
+    if arrivals.is_arrival_batch(batch):
+        moment = ledger.moment(session, utcnow())
+        result = _commit_arrivals(session, batch, actor)
+        ledger.record_import(session, batch, at=moment, actor=actor, options=options)
+        return result
     known = set(session.scalars(select(Series.code).where(Series.active)))
     bad = sorted({c for c in [*mapping.values(), *(replace_manual or [])] if c and c not in known})
     if bad:
@@ -625,8 +656,7 @@ def commit_batch(session: Session, batch_id: int, mapping: dict[str, str | None]
                                   + "。核對過確實要導入：頁面上勾選「我核對過了」，命令行加 --accept-hold")
     if batch.vintage is not None:
         observations = [replace(o, vintage=batch.vintage) for o in observations]
-    from .ingest import utcnow
-    written = utcnow()
+    written = ledger.moment(session, utcnow())     # 入庫的時刻：一定比台賬裡上一條晚（時鐘調回去過也一樣）
     undo: dict = {"written_at": written.isoformat()}       # 撤銷時找「這一批覆蓋掉的舊值」：修訂記錄裡同一時刻被取代的
     conflicts, conflict_rows = manual_conflicts(session, observations)
     replaced = _replace_manual(session, conflict_rows, sorted(set(replace_manual or [])), actor, written, undo)
@@ -649,7 +679,7 @@ def commit_batch(session: Session, batch_id: int, mapping: dict[str, str | None]
         existing = {a.alias_norm: a for a in session.scalars(select(SeriesAlias))}
         for sheet in previews:
             for col in sheet.columns:
-                target = mapping.get(col.key)
+                target = chosen.get(col.key)
                 norm = normalize_alias(col.label)
                 if not target or target == col.series_code or not col.candidates or not norm or len(norm) > 128:
                     continue                                 # 太長的表頭不學（存不下），下次照樣手動指定
@@ -678,6 +708,9 @@ def commit_batch(session: Session, batch_id: int, mapping: dict[str, str | None]
                                      "points": replaced}))
     session.add(AuditLog(actor=actor, action="import", entity="import_batch", entity_id=str(batch.id),
                          detail={"filename": batch.filename, **batch.stats}))
+    days = [o.obs_date for o in observations]
+    ledger.record_import(session, batch, at=written, actor=actor, options=options,
+                         span=(min(days), max(days)) if days else None)
     warnings = _duplicates(previews, mapping) + param_notes
     if stats.get("older_vintage"):
         warnings.append(f"這份報告（報告期 {batch.vintage}）比庫裡已有的舊：{stats['older_vintage']} 個數據點"

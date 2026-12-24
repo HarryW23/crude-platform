@@ -18,6 +18,8 @@
   crudelab purge-source demo          刪除某個數據源的全部數據點
   crudelab coverage eia               某個數據源下每條序列的點數、起止日期、最新值
   crudelab revert-import [批次號]      撤銷一次導入（不給批次號：列出最近的導入）
+  crudelab replay [--dry-run]         數據庫恢復之後，照導入台賬把備份之後做的文件導入、撤銷、清除補回來（見 ledger.py）
+  crudelab replay --discard-older     庫裡沒有、卻比庫裡最新一條記錄還早的台賬（恢復備份時有意丟掉的操作）：歸檔，不再提
 """
 from __future__ import annotations
 
@@ -27,7 +29,7 @@ import os
 import sys
 from pathlib import Path
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import select
 
 from . import db
 from .settings import get_settings
@@ -35,8 +37,12 @@ from .settings import get_settings
 
 def _init() -> dict:
     """升級表結構、按配置同步。改了數據的（升級了表結構、按配置移除了數據點）都打印出來，不悄悄發生。"""
-    from sqlalchemy import create_engine
+    import time
 
+    from sqlalchemy import create_engine
+    from sqlalchemy.exc import IntegrityError, OperationalError
+
+    from . import ledger
     from .config import load_config
     from .master import sync_to_db
     settings = get_settings()
@@ -51,14 +57,27 @@ def _init() -> dict:
     if before and before != after:
         print(f"表結構已從 {before} 升級到 {after}")
     cfg = load_config(settings.config_dir)
-    with db.session_scope() as session:
-        stats = sync_to_db(session, cfg)
+    for attempt in range(3):
+        try:
+            with db.session_scope() as session:
+                stats = sync_to_db(session, cfg)
+            break
+        except (IntegrityError, OperationalError):
+            # 兩個命令同時啟動（例如更新後第一次，都在補記導入台賬）：先寫的贏，後寫的撞上唯一鍵或鎖等待超時。
+            # 稍等再試，那時對方的行已經在了（和服務啟動時一樣，見 api/deps.py 的 AppState._load）
+            if attempt == 2:
+                raise
+            time.sleep(0.2 * (attempt + 1))
     if stats.get("removed_points"):
         print(f"按配置（data_from、bad_days、價格為 0）移除了 {stats['removed_points']} 個已入庫的數據點，"
               "舊值在修訂記錄裡，按時點查詢仍然看得到；明細在操作日誌（remove_points）")
     if stats.get("rescaled_points"):
         print(f"按配置（rescale：數據商寫錯單位的時段）換算了 {stats['rescaled_points']} 個已入庫的數據點，"
               "舊值在修訂記錄裡，按時點查詢仍然看得到；明細在操作日誌（rescale_points）")
+    if stats.get("ledger_backfilled"):
+        print(f"有導入台賬之前做的 {stats['ledger_backfilled']} 次文件入庫、撤銷、清除已補記進台賬"
+              f"（{ledger.directory(settings)}），數據沒有改動")
+    ledger.sync(settings)                   # 提交了、台賬文件還沒寫成的（進程中途沒了）：這裡補寫
     return stats
 
 
@@ -276,8 +295,10 @@ def cmd_revert_import(args) -> int:
         try:
             plan = revert_batch(session, args.batch, dry_run=True)
             if "arrival_snapshots" in plan:
-                print(f"批次 #{args.batch}（{plan['filename']}）是 Kpler 到港表：整份快照刪掉"
-                      f"（{plan['arrival_cells']} 格）。到港快照不留修訂記錄，刪了要再看就重新上傳")
+                also = (f"，由它算出來的 {plan['arrival_snapshots']} 份到港拆分一起拿掉" if plan.get("arrival_snapshots", 0) > 1
+                        else f"，由它算出來的 {plan['recomputed']} 份到港拆分用剩下的清單重算" if plan.get("recomputed") else "")
+                print(f"批次 #{args.batch}（{plan['filename']}）是 Kpler 的到港表或逐筆清單：整份刪掉"
+                      f"（{plan['arrival_cells']} 行）{also}。不留修訂記錄，刪了要再看就重新上傳")
             else:
                 print(f"批次 #{args.batch}（{plan['filename']}）：刪掉這一批新加的 {plan['removed']} 個數據點，"
                   f"恢復被它覆蓋的 {plan['restored']} 個舊值；按期保存的記錄刪 {plan['vintage_removed']} 行、"
@@ -295,8 +316,103 @@ def cmd_revert_import(args) -> int:
             return 1
     print(f"已撤銷批次 #{done['batch_id']}：刪掉 {done['removed']} 個點，恢復 {done['restored']} 個舊值"
           + (f"，放回 {done['manual_restored']} 個手動錄入" if done["manual_restored"] else "")
-          + "（撤銷前的數留在修訂記錄裡，按時點查詢仍然看得到）")
+          + ("" if "arrival_snapshots" in done else "（撤銷前的數留在修訂記錄裡，按時點查詢仍然看得到）"))
     return 0
+
+
+def _ledger_lines(entries: list[dict]) -> str:
+    """台賬一條一行：時刻（UTC）、做了什麼、摘要。"""
+    from . import ledger
+    return "\n".join(f"  {e['at'][:19].replace('T', ' ')}  {ledger.OP_NAMES.get(e['op'], e['op'])}  {e.get('summary') or ''}"
+                     for e in entries)
+
+
+OLDER_HEAD = "{n} 條比庫裡最新的記錄還早，沒有補：多半是之前恢復備份時有意丟掉的操作（時間是 UTC）"
+OLDER_CHOICES = ("  確定不要它們：crudelab replay --discard-older（只把文件移到 data/ledger/discarded/，留着不刪，以後不再提）\n"
+                 "  確實要補：crudelab replay --include-older（和其餘的一起按當時的先後做；"
+                 "同一個數據點之後又導入過的，會被它蓋回舊的數）")
+
+
+def _discard_older(settings, dry_run: bool) -> int:
+    """crudelab replay --discard-older：只歸檔，什麼都不重做。"""
+    from . import ledger
+    moved, later = ledger.discard_older(settings, dry_run=dry_run)
+    if moved and dry_run:
+        print(f"{len(moved)} 條比庫裡最新的記錄還早，會移到 data/ledger/discarded/（不補，以後不再提；時間是 UTC）：")
+        print(_ledger_lines(moved) + "\n（--dry-run：只列出，沒有改動）")
+    elif moved:
+        print(f"{len(moved)} 條比庫裡最新的記錄還早的台賬已移到 "
+              f"{ledger.directory(settings) / ledger.DISCARDED}（沒有補，以後不再提）：")
+        print(_ledger_lines(moved))
+    else:
+        print("庫裡沒有、又比庫裡最新的記錄還早的台賬一條都沒有，沒有要歸檔的")
+    if later:
+        print(f"另有 {len(later)} 條比庫裡最新的記錄晚（備份之後做的），這條命令不動它們（時間是 UTC）：\n"
+              + _ledger_lines(later) + "\n"
+              "  要補回來：crudelab replay\n"
+              "  要丟掉它們：等下一次文件入庫、撤銷或清除之後再運行這條命令；"
+              "不想等，把它們的文件移到 data/ledger/discarded/（文件名以上面的時間開頭）")
+    return 0
+
+
+def cmd_replay(args) -> int:
+    """照導入台賬重做：台賬文件裡有、數據庫裡沒有、比庫裡最新一條記錄還晚的文件入庫、撤銷、清除，按當時的先後補回來。
+    數據庫恢復到備份之後用；什麼都不缺時不做任何事，所以多跑一次沒有關係。
+    庫裡沒有、卻比庫裡最新一條還早的（之前恢復備份時有意丟掉的操作、跳過沒做成的）不補，只列出來：
+    --discard-older 把它們歸檔（只歸檔，什麼都不重做），--include-older 一起補。退出碼：有沒做成的是 1。"""
+    from . import jobs, ledger
+    from .config import load_config
+    _init()
+    settings = get_settings()
+    inboxes = [jobs.inbox_dir(settings, job) for job in load_config(settings.config_dir).schedule.jobs
+               if job.action == "import_folder" and job.folder]
+    try:
+        if args.discard_older:
+            return _discard_older(settings, args.dry_run)
+        result = ledger.replay(settings, dry_run=args.dry_run, skip_failed=args.skip_failed,
+                               include_older=args.include_older, inboxes=inboxes)
+    except ledger.LedgerError as exc:
+        print(f"沒有重做：{exc}", file=sys.stderr)
+        return 1
+    todo, early = result["pending"], result["older"]
+    if args.dry_run:
+        if todo:
+            print(f"數據庫裡沒有、要照台賬重做的有 {len(todo)} 條（時間是 UTC，按這個順序做）：")
+            print(_ledger_lines(todo))
+        else:
+            print("沒有要重做的")
+        if early:
+            print("另有 " + OLDER_HEAD.format(n=len(early)) + "：\n" + _ledger_lines(early) + "\n" + OLDER_CHOICES)
+        print("（--dry-run：只列出，沒有改動）")
+        return 0
+    if not todo and not early:
+        print("台賬裡的每一條數據庫裡都有了，沒有要重做的")
+        return 0
+    for entry in result["applied"]:
+        print("已重做" + _ledger_lines([entry]))
+    for entry, reason in result["failed"]:
+        print(f"沒做成{_ledger_lines([entry])}\n    台賬編號 {entry['id']}：{reason}", file=sys.stderr)
+    left = len(todo) - len(result["applied"]) - len(result["failed"])
+    if todo:
+        print(f"重做了 {len(result['applied'])} 條" + (f"，{len(result['failed'])} 條沒做成" if result["failed"] else "")
+              + (f"，後面還有 {left} 條沒有做" if left else ""))
+    else:
+        print("沒有要重做的")
+    if left:
+        print("停在第一條沒做成的地方（後面的可能要靠它）。按上面的原因處理後再運行 crudelab replay，會從這一條接着做；"
+              "確定先不管它，加 --skip-failed 跳過它做後面的", file=sys.stderr)
+    elif result["failed"]:
+        with db.session_scope() as session:
+            again = {entry["id"] for entry in ledger.pending(session, ledger.directory(settings))[0]}
+        if any(entry["id"] not in again for entry, _ in result["failed"]):
+            print("沒做成的後面已經有做成的了：它現在比庫裡最新的記錄早，下次 crudelab replay 不會自動再試。"
+                  "按上面的原因處理後用 crudelab replay --include-older 補做（同一個數據點後面的文件也有的話，"
+                  "會被它蓋回舊的數）；確定不要了用 crudelab replay --discard-older 歸檔", file=sys.stderr)
+        else:
+            print("沒做成的那幾條下次運行 crudelab replay 還會再試", file=sys.stderr)
+    if early:
+        print("另有 " + OLDER_HEAD.format(n=len(early)) + "：\n" + _ledger_lines(early) + "\n" + OLDER_CHOICES)
+    return 1 if result["failed"] else 0
 
 
 def cmd_pull(args) -> int:
@@ -822,6 +938,26 @@ def cmd_restore(args) -> int:
           + (f"\n注意：有 {result['raw_missing']} 個原始文件在原始文件庫裡缺失或已損壞，沒有放回；數據庫已恢復。"
              if result.get("raw_missing") else ""))
     print("密鑰不在備份裡：如果是在新機器上恢復，用 crudelab secret list 檢查並重新錄入。")
+    from . import ledger
+    try:
+        ledger.sync(settings)           # 庫裡有、文件壞了的先照庫重寫：下面只看庫裡沒有的
+        with db.session_scope() as session:
+            later, early = ledger.pending(session, ledger.directory(settings))
+    except ledger.LedgerError as exc:
+        print(f"注意：{exc}", file=sys.stderr)
+        return 0
+    if later:
+        print(f"導入台賬裡有 {len(later)} 條文件入庫、撤銷、清除比恢復出來的數據庫新（這份備份之後做的），庫裡沒有。\n"
+              "要把備份之後做的補回來（先做這一步，再啟動服務、導入新文件）：\n"
+              "  crudelab replay\n"
+              "（先看會做什麼：crudelab replay --dry-run。從接口取的數由定時任務再取；"
+              "備份之後手動錄入的數、改的參數、記的觀點不在台賬裡，要重新做）\n"
+              "這次恢復就是為了丟掉這些操作（導錯了文件、清錯了數據源）的話：不要運行 crudelab replay，放着就行。"
+              "之後再有一次文件入庫、撤銷或清除，它們就比庫裡最新的記錄早，replay 不會再補；"
+              "那之後可以用 crudelab replay --discard-older 把它們歸檔")
+    if early:
+        print(("另有 " if later else "導入台賬裡有 ") + OLDER_HEAD.format(n=len(early)) + "：\n" + _ledger_lines(early)
+              + "\ncrudelab replay 不會動它們。\n" + OLDER_CHOICES)
     return 0
 
 
@@ -1055,28 +1191,17 @@ def cmd_make_sample(args) -> int:
 
 
 def cmd_purge(args) -> int:
-    """刪除一個數據源的全部數據：主表、修訂歷史、按期保存的各期記錄，在同一個事務裡一起刪，記進操作日誌。
-    只刪主表會留下各期記錄，按報告期還原（回測）時還會讀到已刪的數據。"""
-    from .models import AuditLog, Observation, ObservationRevision, ObservationVintage
+    """刪除一個數據源的全部數據（見 purge.purge_source）。不加 --yes 只說會刪多少。"""
+    from . import purge
     _init()
-    columns = {"deleted": Observation.source_code, "deleted_revisions": ObservationRevision.source_code,
-               "deleted_issues": ObservationVintage.source_code}            # 三張表，按數據源刪
     with db.session_scope() as session:
-        counts = {name: session.scalar(select(func.count()).where(column == args.source)) or 0
-                  for name, column in columns.items()}
-        from . import arrivals
-        snapshots = arrivals.count(session) if args.source == arrivals.SOURCE else 0
-        extra = f"、{snapshots} 份到港 / 逐筆船貨快照" if snapshots else ""
+        counts = purge.count(session, args.source)
+        extra = f"、{counts['snapshots']} 份到港 / 逐筆船貨快照" if counts["snapshots"] else ""
         if not args.yes:
             print(f"數據源 {args.source} 共有 {counts['deleted']} 個數據點、{counts['deleted_issues']} 條按期記錄、"
                   f"{counts['deleted_revisions']} 條修訂歷史{extra}。確認刪除請加 --yes")
             return 1
-        for column in columns.values():
-            session.execute(delete(column.class_).where(column == args.source))
-        if args.source == arrivals.SOURCE:               # Kpler 的到港快照也記在這個數據源名下：一起刪
-            counts["deleted_arrival_snapshots"] = arrivals.purge(session)
-        session.add(AuditLog(actor="local", action="purge", entity="data_source", entity_id=args.source,
-                             detail=counts))
+        purge.purge_source(session, args.source)
     print(f"已刪除 {counts['deleted']} 個數據點、{counts['deleted_issues']} 條按期記錄、"
           f"{counts['deleted_revisions']} 條修訂歷史{extra}")
     return 0
@@ -1113,6 +1238,17 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("batch", nargs="?", type=int, help="批次號（後台導入記錄裡的「批次」）")
     p.add_argument("--yes", action="store_true", help="不再問確認")
     p.set_defaults(func=cmd_revert_import)
+    p = sub.add_parser("replay", help="數據庫恢復之後，照導入台賬把備份之後做的文件入庫、撤銷、清除補回來")
+    p.add_argument("--dry-run", action="store_true", help="只列出會重做哪些，不改動")
+    p.add_argument("--skip-failed", action="store_true",
+                   help="有一條做不成時跳過它接着做後面的，最後一起列出（預設停在第一條做不成的）")
+    group = p.add_mutually_exclusive_group()
+    group.add_argument("--discard-older", action="store_true",
+                       help="庫裡沒有、卻比庫裡最新一條記錄還早的台賬（恢復備份時有意丟掉的操作）：移到 data/ledger/discarded/，"
+                            "以後不再補。只歸檔，什麼都不重做")
+    group.add_argument("--include-older", action="store_true",
+                       help="庫裡沒有、卻比庫裡最新一條記錄還早的台賬也按當時的先後一起補（預設不補，只列出）")
+    p.set_defaults(func=cmd_replay)
     p = sub.add_parser("coverage", help="某個數據源下每條序列的點數、起止日期、最新值（核對接口取數用）")
     p.add_argument("source")
     p.set_defaults(func=cmd_coverage)

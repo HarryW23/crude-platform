@@ -81,13 +81,16 @@ def _import_folder(session: Session, cfg: Config, settings: Settings, job: JobDe
     folder = inbox_dir(settings, job)
     for sub in (folder, folder / "done", folder / "failed"):
         sub.mkdir(parents=True, exist_ok=True)
-    ready = [p for p in sorted(folder.iterdir())
+    # 按文件名的先後導入，但 Kpler 的逐筆清單（一律叫 export.xlsx、export (1).xlsx……）排到最後：
+    # 它要和同一次下載的到港表對得上才收，那張表得先入庫
+    ready = [p for p in sorted(folder.iterdir(), key=lambda p: (p.name.lower().startswith("export"), p.name))
              if p.is_file() and p.suffix.lower() in IMPORTABLE and time.time() - p.stat().st_mtime >= SETTLE_SECONDS]
     if not ready:
         return "skipped", "收件夾裡沒有待導入的文件", {}
     stamp = utcnow().strftime("%Y%m%d-%H%M%S")
-    files, failed, stuck = [], 0, 0
-    for path in ready:
+
+    def attempt(path: Path) -> dict:
+        """導入一個文件。回傳它在任務記錄裡的那一項；被拒收（不是出錯）的帶 refused：別的文件入庫之後也許就收了。"""
         entry: dict = {"file": path.name}
         try:
             with session.begin_nested():
@@ -102,30 +105,47 @@ def _import_folder(session: Session, cfg: Config, settings: Settings, job: JobDe
                 result = commit_batch(session, preview["batch_id"], actor=ACTOR)
             entry.update(inserted=result["inserted"], updated=result["updated"],
                          unmapped=result["unmapped_columns"], warnings=preview["warnings"],
-                         manual_kept=result["manual_kept"])
+                         manual_kept=result["manual_kept"], notes=result.get("notes", []))
             # 先提交再移文件：文件進了 done/ 就不會再被導入，數據必須已經真的寫進庫裡。
             # 否則後面的文件或移動出錯、整個任務回滾時，done/ 裡的文件對應的數據就丟了
             session.commit()
-            target = folder / "done"
-        except (ImportFlowError, IngestError, OSError) as exc:
+        except ImportFlowError as exc:
+            entry.update(error=credentials.redact(exc), refused=True)
+        except (IngestError, OSError) as exc:
             entry["error"] = credentials.redact(exc)
-            failed += 1
-            target = folder / "failed"
         except Exception as exc:      # 意料之外：只丟掉這個文件沒提交的部分，其他文件照常導入；原文進日誌（有脫敏）
             session.rollback()
             log.exception("收件夾任務 %s 導入 %s 時發生未預期的錯誤", job.code, path.name)
             entry["error"] = f"未預期的錯誤（{type(exc).__name__}），詳情見服務器日誌"
-            failed += 1
-            target = folder / "failed"
+        return entry
+
+    def settle(path: Path, entry: dict) -> None:
+        """導完的文件移走：入了庫的進 done/，沒入庫的進 failed/。"""
+        entry.pop("refused", None)
+        target = folder / ("failed" if "error" in entry else "done")
         try:
             shutil.move(str(path), str(target / f"{stamp}_{path.name}"))
         except OSError as exc:        # 文件被人移走、沒有權限：只記在這個文件上，後面的文件照常導入
             if "error" not in entry:  # 數據已經入庫、文件卻還留在收件夾：下一輪會再導一遍。算失敗，要有人去看
                 entry["stuck"] = True
-                stuck += 1
             entry.setdefault("error", f"文件沒能移走（{type(exc).__name__}）")
             log.warning("收件夾任務 %s：%s 沒能移到 %s（%s）", job.code, path.name, target.name, type(exc).__name__)
-        files.append(entry)
+
+    # 被拒收的先不移走：這一輪別的文件入庫之後再試一次。有的文件要等另一個先入庫才收
+    # （逐筆清單等同一次下載的到港表、千噸版的到港表等同一天的千桶版），而文件名不一定排得對
+    found = {path: attempt(path) for path in ready}
+    for path, entry in found.items():
+        if not entry.get("refused"):
+            settle(path, entry)
+    waiting = [path for path, entry in found.items() if entry.get("refused")]
+    if any("error" not in entry for entry in found.values()):
+        for path in waiting:
+            found[path] = attempt(path)
+    for path in waiting:
+        settle(path, found[path])
+    files = [found[path] for path in ready]
+    stuck = sum(1 for f in files if f.get("stuck"))
+    failed = sum(1 for f in files if "error" in f and not f.get("stuck"))
     done = [f for f in files if "error" not in f or f.get("stuck")]
     message = (f"導入 {len(done)} 個文件，新增 {sum(f['inserted'] for f in done)}，"
                f"更新 {sum(f['updated'] for f in done)}")
@@ -136,6 +156,9 @@ def _import_folder(session: Session, cfg: Config, settings: Settings, job: JobDe
     if kept:                # 自動導入沒有人選：一律保留手動錄入的，但要說出來
         message += (f"；有 {kept} 個數據點和後台手動錄入的不一樣，繼續用手填的"
                     "（要改用文件裡的：到「數據導入」頁把文件再上傳一次，在預覽裡選）")
+    notes = [note for f in done for note in f.get("notes", [])]
+    if notes:               # 逐筆清單：由它算出來的到港拆分更新了沒有、還缺什麼。幾份清單各說一遍的話只留最後一句
+        message += "；" + notes[-1]
     if failed:
         message += f"；{failed} 個文件失敗，已移到 failed/"
     if stuck:
