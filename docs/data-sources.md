@@ -191,9 +191,9 @@ python lseg_export.py export --days 3700
 
 **霍爾木茲海峽過船記錄**：Strait of Hormuz 頁，Commodity、Deadweight 都不篩，日期範圍從當年 1 月 1 日起，點右上角 Download，文件名不要改（`2026-12-20_23_20_soh_crossing.xlsx`），一周一次。表裡一行一次過船，平台按天匯總成序列：霍爾木茲：出海灣的原油（Kpler）、霍爾木茲：出海灣的滿載原油輪（Kpler）、霍爾木茲：出海灣的成品油（Kpler）、霍爾木茲：出海灣的滿載 LNG 船（Kpler）、霍爾木茲：進海灣的空載大型油輪（Kpler）、霍爾木茲：全部貨船過船數（Kpler）、霍爾木茲：走正常航道的過船數（Kpler）、霍爾木茲：出海灣的沙特原油（Kpler）、霍爾木茲：出海灣的伊拉克原油（Kpler）、霍爾木茲：出海灣的阿聯酋原油（Kpler）、霍爾木茲：出海灣的科威特原油（Kpler）、霍爾木茲：出海灣的伊朗原油（Kpler）、霍爾木茲：出海灣的卡塔爾原油（Kpler）。Kpler 標為初步數的最新兩天不讀；再往前七天是暫定數，下次導入會更新。單日的數跳得很大，看指標裡的 7 天、30 天平均。
 
-**赴華到港（前台同名頁面）**：Cargo → Flows，To 選 China、From 留空、Imports、Crude/Co、**Predictive**、粒度 D（按日）、日期 3 months、單位 kbd、Include intra-country flows 關着，Split 分別選 Trade status（船貨狀態）、Crude quality（品質）、Grades（油種）、Origin countries（來源國）、Destination installations（卸貨碼頭），一周兩次各下載一份，文件名不要改，和上面四個文件一樣上傳或放進收件夾。每次下載另存一份快照，不進指標。要看萬噸時把單位改成 kt 再各下一份（平台按量級認成千噸版，另存，頁面上切換着看）。下完把 Predictive 切回 Actual。配套每周各下一份：Oil Inventories 的 Locations 改成 China（下完改回 World），和 Cargo → Fleet metrics 的 Origins 選 Iran、Metric 選 Commodities on water；這兩份進序列。逐步操作見 `docs/kpler數據獲取流程.txt` 第八節。
+**赴華到港（前台同名頁面）**：Cargo → Flows，To 選 China、From 留空、Imports、Crude/Co、**Predictive**、日期 3 months、單位 kbd、Include intra-country flows 關着。一周兩次，每次下兩樣：（1）粒度 D、Split 選 Trade status（船貨狀態）的日表一張，文件名不要改；（2）粒度改成 Q、Split 改成 Total，逐根點柱子，把側欄的 Trades 滾到底導出逐筆清單（`export.xlsx`，一個季度一份，本季度和下一季度每次都要，上一季度只在新季度頭 30 天裡要）。和上面四個文件一樣上傳或放進收件夾（日表先入庫，清單才收）。清單要和日表逐日、逐狀態對得上才收，下載時間取自日表；品質、油種、來源國、卸貨碼頭四種拆分和全部的噸數由平台從清單算出來，另存快照，不進指標。以前的做法（五種拆分各下一張日表，要看萬噸再各下一張千噸版）照舊可以導入，只是不用再下了。下完把 Predictive 切回 Actual。配套每周各下一份：Oil Inventories 的 Locations 改成 China（下完改回 World），和 Cargo → Fleet metrics 的 Origins 選 Iran、Metric 選 Commodities on water；這兩份進序列。對着打勾的清單見 `docs/kpler下載清單.md`，逐步操作見 `docs/kpler數據獲取流程.txt` 第八節。
 
-**赴華逐筆船貨（「赴華到港」頁的「逐筆船貨」分頁）**：一行一筆分貨（船名或 IMO、貨號、狀態、桶數、油種、目的港、日期）的清單，Excel 或 CSV 原樣上傳，平台按表頭認每一列；也可以填後台導入頁的 China Trades 模板。每份文件是某一刻的完整清單，另存一批快照，不進序列和指標，和上面按日匯總的到港表不相加。什麼時候有新的清單什麼時候導，沒有固定頻率。**還沒有拿真實的 Kpler 逐筆導出文件驗過**：在 Kpler 終端哪個頁面導出、表頭叫什麼都沒核實，第一次導入先看預覽裡認出的列和各狀態的合計對不對，被拒收就把文件和提示發給開發的人。怎麼用、怎麼判讀見 `docs/china-cargo.md`。
+**逐筆船貨（「赴華到港」頁的「逐筆船貨」分頁）**：就是上面那幾份逐筆清單，一行一筆到港的貨（船、油種、立方米、噸、來源國、卸貨碼頭、到港日、狀態），2026-12-24 拿真實導出的文件驗過。頁面看最新一次下載的，和上一個下載日的逐筆比。怎麼判讀見 `docs/china-cargo.md`。
 
 ## OPEC 月報
 
