@@ -1331,6 +1331,25 @@ def test_nav_third_level_shows_what_is_inside_a_section_and_lands_on_it(servers,
     page.locator(".nav-sheet-body.on .lead b", has_text="財經日曆").wait_for()
     assert page.locator(".nav-sheet-body.on .nav-l3").count() == 0
     page.keyboard.press("Escape")
+    # 子菜單那一欄在面板左邊：從靠右的標題（推演）斜着往下移到自己的子菜單，路上擦過左邊鄰居（財經日曆）的標題，
+    # 菜單不能換到鄰居那一頁（原來會換，點下去到了別的頁面）；橫着移到另一個標題照舊馬上換
+    page.mouse.move(700, 800)
+    page.wait_for_selector(".nav-sheet:not(.open)", state="attached")
+    title = page.locator('nav button[data-page="outlook"]').bounding_box()
+    page.mouse.move(title["x"] + title["width"] / 2, title["y"] + title["height"] / 2)
+    page.locator(".nav-sheet-body.on .lead b", has_text="推演").wait_for()
+    item = page.locator('.nav-sheet-body.on a.l2[data-sub="projection"]').bounding_box()
+    crossed = page.locator('nav button[data-page="calendar"]').bounding_box()
+    assert item["x"] + item["width"] / 2 < crossed["x"]                  # 這條路確實要經過財經日曆的標題
+    page.mouse.move(item["x"] + item["width"] / 2, item["y"] + item["height"] / 2, steps=20)
+    page.wait_for_timeout(500)                                   # 比「停住了才換」等得久：真會換的話這時已經換了
+    assert page.locator(".nav-sheet-body.on .lead b").inner_text() == "推演"
+    assert page.locator('.nav-sheet-body.on a.l2[data-sub="projection"]').evaluate("el => el.matches(':hover')")
+    page.mouse.move(title["x"] + title["width"] / 2, title["y"] + title["height"] / 2, steps=20)
+    other = page.locator('nav button[data-page="backtest"]').bounding_box()
+    page.mouse.move(other["x"] + other["width"] / 2, other["y"] + other["height"] / 2, steps=8)
+    page.locator(".nav-sheet-body.on .lead b", has_text="回測").wait_for(timeout=2000)
+    page.keyboard.press("Escape")
     # 赴華到港的「中國庫存和伊朗」原來是子菜單，現在歸在「到港總量與結構」下面：舊網址照樣落到那一塊
     page.goto(f"{servers['front']}/#calendar")
     page.goto(f"{servers['front']}/#arrivals/stocks")
