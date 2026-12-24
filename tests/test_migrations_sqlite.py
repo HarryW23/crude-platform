@@ -130,3 +130,32 @@ def test_downgrading_past_the_arrival_unit_removes_the_kt_snapshots(tmp_path):
         command.upgrade(alembic, "head")
     with engine.connect() as conn:
         assert conn.execute(sa.text("SELECT unit FROM kpler_arrival_snapshot")).scalars().all() == ["kb"]
+
+
+def test_rechecked_grade_factors_reach_existing_databases_without_touching_edited_ones(tmp_path):
+    """0037：三個油種的桶/噸改了數。配置的初始值只在參數第一次建出來時寫進庫，已經有庫的靠這條遷移補一條更正；
+    在後台改過的（不再只有配置初始值那一條）不動。參數值只增不改，原來那條還在。"""
+    engine = old_db(tmp_path, "0036")
+    alembic = db.alembic_config()
+    with engine.begin() as conn:
+        for key, value, by in (("BBL_PER_T_QATAR_MARINE", 7.30, "config"), ("BBL_PER_T_KALININGRAD", 7.25, "config"),
+                               ("BBL_PER_T_RAS_GHARIB", 7.00, "local")):            # 這一個使用者自己改過
+            conn.execute(sa.text("INSERT INTO parameter (key, name_zh, unit, grp, verified, active) "
+                                 f"VALUES ('{key}', 'x', 'bbl/t', 'g', 0, 1)"))
+            conn.execute(sa.text("INSERT INTO parameter_version (key, valid_from, value, note, created_at, created_by) "
+                                 f"VALUES ('{key}', '1900-01-01', {value}, 'n', '2026-12-23 00:00:00', '{by}')"))
+    plain = sa.create_engine(engine.url)
+    with plain.begin() as conn:
+        alembic.attributes["connection"] = conn
+        command.upgrade(alembic, "0037")
+
+    def latest() -> dict:
+        with engine.connect() as conn:
+            rows = conn.execute(sa.text("SELECT key, value FROM parameter_version ORDER BY id")).all()
+        return {key: value for key, value in rows}, len(rows)
+    marine, baltic, gharib = "BBL_PER_T_QATAR_MARINE", "BBL_PER_T_KALININGRAD", "BBL_PER_T_RAS_GHARIB"
+    assert latest() == ({marine: 7.23, baltic: 7.53, gharib: 7.00}, 5)
+    with plain.begin() as conn:                          # 降回去：補的那兩條拿掉，原來的都在
+        alembic.attributes["connection"] = conn
+        command.downgrade(alembic, "0036")
+    assert latest() == ({marine: 7.30, baltic: 7.25, gharib: 7.00}, 3)
