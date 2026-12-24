@@ -563,8 +563,9 @@ class KplerArrivalSnapshot(Base):
     split: Mapped[str] = mapped_column(String(64))                   # 拆分方式（grade、crude_quality…）
     as_of: Mapped[date] = mapped_column(Date)                        # 下載日：之前算已到港，當天和之後算在途
     downloaded: Mapped[str] = mapped_column(String(16))              # 文件名裡的下載時間（下載那台電腦的當地時間）
-    # 兩種單位各存各的、各看各的，互不混算：Kpler 的重量是它的原始量，桶數是它按每個油種一個固定密度折出來的，
-    # 所以要噸就直接下噸的，不拿桶數去折
+    # 兩種單位各存各的、各看各的，互不混算。Kpler 庫裡每筆貨存的是整數立方米（2026-12-24 拿真實數據驗過，
+    # 見 docs/handoff.md）：桶數是立方米乘一個固定常數，噸數是立方米乘它給那個油種定的密度。
+    # 千噸版就是「Kpler 按它自己的密度表折好的噸」：非油種的拆分（碼頭、來源國）只有下這一版才拿得到
     unit: Mapped[str] = mapped_column(String(8), default="kb", server_default="kb")    # 這份表的單位：kb 千桶 / kt 千噸
     first_date: Mapped[date] = mapped_column(Date)                   # 表裡的第一天
     last_date: Mapped[date] = mapped_column(Date)                    # 表裡的最後一天

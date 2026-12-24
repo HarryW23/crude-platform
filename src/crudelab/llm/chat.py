@@ -386,7 +386,7 @@ def tool_get_arrivals(ctx: _Ctx, by: str = "total", month_from: str | None = Non
                        "avg_price_usd_bbl": total_usd / (priced_kb * 1000) if priced_kb else None,
                        "months_without_price": unpriced,
                        "how": "粗算：各月到港量 × 這個價格的當月均價，再加總；均價是按量加權的。不是海關統計的進口金額"})
-    units = ("wan_t 萬噸，yi_t 億噸，kt_per_day 千噸/日（Kpler 千噸版的表：是它自己的重量，不是拿桶數折的）" if tonnes
+    units = ("wan_t 萬噸，yi_t 億噸，kt_per_day 千噸/日（Kpler 千噸版的表：它按自己的密度表折好的噸）" if tonnes
              else "wan_bbl 萬桶，yi_bbl 億桶，kbd 千桶/日，value_yi_usd 億美元")
     return {"zone": "China", "split": by, "unit": unit, "downloaded": split["as_of"], "units": units,
             "period": period, "months": rows,
@@ -574,7 +574,7 @@ _RULES = """規則：
 - 不要自己做算術。需要「如果…會怎樣」時調用 what_if，讓系統去算；需要差值、變化時用工具結果裡已有的字段；
   需要一段時間的合計、平均，或幾條序列相乘相除（總量、金額、比值）時調用 calc，讓系統去算。
 - 中國的原油到港量（Kpler 到港表：按月合計、來源國、油種、品質、卸貨省）不在序列和指標裡，用 get_arrivals 查。
-  要和海關、統計局、隆眾這些按噸報的數比時用 unit="t" 查 Kpler 自己的噸數，不要拿桶數乘除換算係數；查不到噸數就照實說。
+  要和海關、統計局、隆眾這些按噸報的數比時用 unit="t" 查 Kpler 折好的噸數，不要自己拿桶數乘除換算係數；查不到噸數就照實說。
 - 查詢次數有限（{limit}）。先想好要哪幾個數，能一次查到的不要分幾次；查不到的就照實說缺什麼，不要反覆試。
 - 工具結果裡標明缺數據、缺參數、樣本不足、待核對的地方，要如實告訴使用者，不要繞過或猜測。
 - 你只能查詢和試算，不能修改任何數據、參數、情境或事件。使用者要求修改時，告訴他去哪個頁面操作。

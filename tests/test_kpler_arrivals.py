@@ -545,7 +545,7 @@ def test_reimporting_the_original_repairs_a_damaged_stored_copy(session, setting
 
 
 # ------------------------------ 千噸版（2026-12-23） ------------------------------
-# Kpler 的重量是它的原始量，桶數是它按每個油種一個固定密度折出來的。下載時單位另選 kt 得到千噸版：
+# Kpler 的桶數和噸數之間是每個油種一個固定密度（噸是它折出來的）。下載時單位另選 kt 得到千噸版：
 # 文件名、工作表名和千桶版一樣，文件裡沒有寫單位，平台按量級認；兩種各存各的，頁面上切換着看。
 
 def tonnes(daily: dict[int, list[float]], bbl_per_t: float = 7.2) -> dict[int, list[float]]:

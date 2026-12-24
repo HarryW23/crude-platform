@@ -746,7 +746,7 @@ def _stocks(session: Session) -> dict:
 
 def _terminal_table(session: Session) -> KplerArrivalSnapshot | None:
     """「山東供需」用哪一份卸貨碼頭表。旁邊並列的加工量、港口庫存都是萬噸，所以有千噸版就用千噸版
-    （Kpler 自己的噸數，不用拿桶去折）。千噸版比千桶版舊（最近一次沒下千噸版）時用新的千桶版：
+    （Kpler 按它自己的密度表折好的噸，不用我們再折）。千噸版比千桶版舊（最近一次沒下千噸版）時用新的千桶版：
     寧可單位不同，不拿舊數。"""
     barrels = _latest(session, "China", "destination_installation")
     tonnes = _latest(session, "China", "destination_installation", unit="kt")
