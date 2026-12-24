@@ -20,7 +20,7 @@
 from __future__ import annotations
 
 import hashlib
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -28,13 +28,13 @@ from sqlalchemy import delete, func, insert, select
 from sqlalchemy.orm import Session
 
 from . import cargo
-from .connectors import china_trades, kpler_arrivals
-from .connectors.china_trades import TradeFile
-from .connectors.kpler_arrivals import SPLIT_NAMES, TRADES, ArrivalFile, ArrivalFileError
+from .connectors import kpler_arrivals, kpler_trades
+from .connectors.kpler_arrivals import SPLIT_NAMES, ArrivalFile, ArrivalFileError
+from .connectors.kpler_trades import TradeList
 from .models import ImportBatch, KplerArrival, KplerArrivalSnapshot
 
 SOURCE = "kpler_xls"
-PAST_DAYS = 30                # 已到港看下載日之前這麼多天
+PAST_DAYS = cargo.PAST_DAYS   # 已到港看下載日之前這麼多天（30）
 WEEKS = 4                     # 下載日起按周看幾周；再遠的另列
 CHART_WEEKS_BACK = 104        # 按周的圖往回最多畫幾周（兩年；最新的表只帶三個月，更早的取自更早的下載，見 _chart_bars）
 CHART_MONTHS_BACK = 24        # 按月的圖往回最多畫幾個月（最新的表排不到的月份取自更早的下載，見 _chart_bars）。
@@ -123,6 +123,20 @@ PROVINCES = {
 }
 PROVINCE_OF = {name: province for province, names in PROVINCES.items() for name in names}
 UNKNOWN_PLACE, NO_PROVINCE = "碼頭不明", "未分省"
+# 逐筆清單裡的目的港（Kpler 的 Zone Destination）→ 省。只給「逐筆船貨」頁用：一筆貨的卸貨碼頭還沒定、
+# 但港口已經定了的時候，按港口歸省（到港表按卸貨碼頭的那種拆分不受影響，沒定碼頭的照舊是 Unknown）。
+# 都是港口、海灣的地名，按地理位置歸；2026-12-24 拿三個季度的清單對過：這些港口下面有碼頭的行，碼頭全在同一個省。
+# 不在這裡的歸「未分省」：Lanqiao（Kpler 這個區跨山東日照嵐山和江蘇連雲港，清單裡兩個省的碼頭都有）、
+# China（港口也沒定）、Hong Kong Light.（海上過駁區）。
+PORT_PROVINCES = {port: province for province, ports in {
+    "山東": ("Dongjiakou", "Dongying", "Laizhou", "Longkou", "Qingdao", "Rizhao Area", "Rizhao Port", "Shandong",
+           "Yantai", "Yantai Area"),
+    "遼寧": ("Bayuquan", "Changxing", "Dalian", "Huludao", "Panjin"),
+    "河北": ("Caofeidian",), "天津": ("Tianjin",), "江蘇": ("Lianyungang",),
+    "浙江": ("Ningbo", "Ningbo Area", "Zhoushan", "Zhoushan Islands"),
+    "福建": ("Dongshan Bay", "Quanzhou"), "廣東": ("Huizhou", "Jieyang", "Maoming", "Zhanjiang"),
+    "廣西": ("Qinzhou",), "海南": ("Yangpu",),
+}.items() for port in ports}
 # 還分不了省、但知道中文名的：Taidi 是泰地石化（它在溫州、嘉興、連雲港、廈門、黃驊都有碼頭，
 # Kpler 上只寫「多用途進口碼頭」，沒寫在哪）
 TERMINAL_NAMES = {
@@ -281,7 +295,8 @@ def describe(session: Session, parsed: ArrivalFile) -> tuple[dict, list[str], li
     hold = [parsed.doubt] if parsed.doubt else []
     same = session.scalars(select(KplerArrivalSnapshot).where(
         KplerArrivalSnapshot.zone == parsed.zone, KplerArrivalSnapshot.split == parsed.split,
-        KplerArrivalSnapshot.as_of == parsed.as_of, KplerArrivalSnapshot.unit == parsed.unit)).all()
+        KplerArrivalSnapshot.as_of == parsed.as_of, KplerArrivalSnapshot.unit == parsed.unit,
+        KplerArrivalSnapshot.derived_from.is_(None))).all()
     if same:
         notes.append(f"{parsed.as_of} 這一天已經導入過 {parsed.zone} 按{parsed.split_name}的表"
                      f"（批次 {', '.join(str(s.batch_id) for s in same)}）：再導入會另存一份，頁面看最後導入的這一份")
@@ -331,7 +346,7 @@ def store(session: Session, batch: ImportBatch, parsed: ArrivalFile) -> dict:
 
 
 MARK = "__arrivals__"          # 預覽時記在批次的 mapping 裡：入庫、撤銷時據此走這裡，不走序列那一套
-RECEIVED = "received_utc"      # 逐筆清單裡沒有快照時間的：平台第一次收到這個文件的時間，也記在 mapping 裡
+EXPECTED = "expected"          # 逐筆清單預覽時對上的是哪一份到港表、對得上沒有，也記在 mapping 裡：入庫時要還是那樣
 
 
 def is_arrival_batch(batch: ImportBatch) -> bool:
@@ -339,10 +354,18 @@ def is_arrival_batch(batch: ImportBatch) -> bool:
 
 
 def revert(session: Session, batch: ImportBatch, dry_run: bool) -> dict:
-    """撤銷：這一批存的那份快照整份刪掉（快照之間互不覆蓋，不用恢復什麼）。回傳刪了多少格。"""
-    if cargo.has_snapshot(session, batch):     # 逐筆清單的批次
+    """撤銷：這一批存的那份快照整份刪掉（快照之間互不覆蓋，不用恢復什麼）。回傳刪了多少格。
+    逐筆清單的批次交給 cargo.revert（連同由它算出來的快照）。有逐筆清單是拿這份到港表對的時候不讓撤銷
+    （拋 ArrivalFileError）：清單的下載時間是從它來的，要先撤銷那些清單。"""
+    if cargo.trade_list(session, batch) is not None:
         return cargo.revert(session, batch, dry_run)
-    ids = list(session.scalars(select(KplerArrivalSnapshot.id).where(KplerArrivalSnapshot.batch_id == batch.id)))
+    found = session.execute(select(KplerArrivalSnapshot.id, KplerArrivalSnapshot.zone).where(
+        KplerArrivalSnapshot.batch_id == batch.id)).all()
+    ids = [snapshot_id for snapshot_id, _ in found]
+    blocked = cargo.anchored(session, ids)
+    if blocked:
+        raise ArrivalFileError(f"批次 {batch.id} 這份到港表有逐筆清單是拿它核對的（批次 "
+                               f"{'、'.join(map(str, blocked))}）：它們的下載時間取自這份表，先撤銷那些清單")
     cells = session.scalar(select(func.count()).select_from(KplerArrival).where(
         KplerArrival.snapshot_id.in_(ids))) if ids else 0
     if not dry_run and ids:
@@ -350,16 +373,18 @@ def revert(session: Session, batch: ImportBatch, dry_run: bool) -> dict:
                         execution_options={"synchronize_session": False})
         session.execute(delete(KplerArrivalSnapshot).where(KplerArrivalSnapshot.id.in_(ids)),
                         execution_options={"synchronize_session": False})
+        for zone in {zone for _, zone in found}:        # 按油種、按品質的表沒了：品質分類要重推，算出來的跟着重算
+            cargo.rebuild(session, zone)
     return {"arrival_snapshots": len(ids), "arrival_cells": int(cells or 0)}
 
 
 def count(session: Session) -> int:
-    """到港快照和逐筆快照一共幾份（清除數據源之前先告訴用戶要刪多少）。"""
+    """到港快照（含由逐筆清單算出來的）和逐筆清單一共幾份（清除數據源之前先告訴用戶要刪多少）。"""
     return int((session.scalar(select(func.count()).select_from(KplerArrivalSnapshot)) or 0) + cargo.count(session))
 
 
 def purge(session: Session) -> int:
-    """刪掉全部到港快照和逐筆快照（crudelab purge-source kpler_xls 用）。回傳刪了幾份。"""
+    """刪掉全部到港快照和逐筆清單（crudelab purge-source kpler_xls 用）。回傳刪了幾份。"""
     n = session.scalar(select(func.count()).select_from(KplerArrivalSnapshot)) or 0
     n += cargo.purge(session)
     session.execute(delete(KplerArrival), execution_options={"synchronize_session": False})
@@ -369,6 +394,21 @@ def purge(session: Session) -> int:
 
 # ------------------------------ 給頁面的匯總 ------------------------------
 
+# 哪一份算「最新」：先看下載日，再看下載時間（同一天下了兩次的），同一次下載裡 Kpler 自己的表排在
+# 由逐筆清單算出來的前面（千桶兩者一樣；千噸的調整量算出來的是近似值），最後才看哪個後導入。
+# 文件原表之間同一天、同一分鐘的（同一個文件導了兩次）看最後導入的。
+NEWEST_FIRST = (KplerArrivalSnapshot.as_of.desc(), KplerArrivalSnapshot.downloaded.desc(),
+                KplerArrivalSnapshot.derived_from.is_not(None), KplerArrivalSnapshot.id.desc())
+
+
+def _same_download(base: KplerArrivalSnapshot, snapshot: KplerArrivalSnapshot) -> bool:
+    """snapshot 和 base（總覽用的那份表）是不是同一次下載。由逐筆清單算出來的認它核對用的那份表；
+    直接讀文件的只能按下載日認（一次下載的幾張表各差一兩分鐘）。"""
+    if snapshot.derived_from is not None and base.split == "trade_status":
+        return snapshot.derived_from == (base.derived_from if base.derived_from is not None else base.id)
+    return base.as_of == snapshot.as_of
+
+
 def _latest(session: Session, zone: str, split: str, before: date | None = None,
             unit: str = "kb") -> KplerArrivalSnapshot | None:
     """某個卸貨地、某種拆分、某種單位最新的一份快照。千桶和千噸各看各的，不混。"""
@@ -376,7 +416,7 @@ def _latest(session: Session, zone: str, split: str, before: date | None = None,
                                                KplerArrivalSnapshot.unit == unit)
     if before is not None:
         query = query.where(KplerArrivalSnapshot.as_of < before)
-    return session.scalars(query.order_by(KplerArrivalSnapshot.as_of.desc(), KplerArrivalSnapshot.id.desc())).first()
+    return session.scalars(query.order_by(*NEWEST_FIRST)).first()
 
 
 def _cells(session: Session, snapshot_id: int) -> list[tuple[date, str, float]]:
@@ -490,7 +530,7 @@ def _chart_bars(session: Session, snapshot: KplerArrivalSnapshot,
         KplerArrivalSnapshot.unit == snapshot.unit,                       # 千噸的圖只接千噸的舊表，不和千桶的混
         KplerArrivalSnapshot.as_of <= snapshot.as_of, KplerArrivalSnapshot.id != snapshot.id,
         KplerArrivalSnapshot.first_date < max(first_month, week_span(first_week)[0])).order_by(
-            KplerArrivalSnapshot.as_of.desc(), KplerArrivalSnapshot.id.desc())).all()
+            *NEWEST_FIRST)).all()
     borrowed: dict[int, tuple[KplerArrivalSnapshot, dict, dict]] = {}       # 快照 id → (快照, 它給的周, 它給的月)
     k = first_week - 1
     while earlier and k >= -CHART_WEEKS_BACK:
@@ -788,14 +828,14 @@ def shandong(session: Session) -> dict:
 
 
 def _cargo(session: Session) -> dict | None:
-    """逐筆船貨最新一批（cargo.summary），每筆加上省份：按卸貨碼頭歸，碼頭沒填或是 Unknown 的按目的港。"""
+    """最新一次下載的逐筆清單（cargo.summary），每筆加上省份：按卸貨碼頭歸；碼頭沒填的按目的港
+    （PORT_PROVINCES；清單裡目的港寫的是國名的就是港口也沒定，歸「未分省」）。"""
     data = cargo.summary(session)
     if data is None:
         return None
     for row in data["rows"] + data["missing"]:
-        place = row["terminal"] if row["terminal"].lower() not in ("", "unknown") else row["port"]
-        # 碼頭名不在表裡時再按目的港找一次：表裡有些名字就是港口名（日照、煙台、大連）
-        row["province"] = PROVINCE_OF.get(place) or PROVINCE_OF.get(row["port"], NO_PROVINCE)
+        row["province"] = (PROVINCE_OF.get(row["terminal"]) or PORT_PROVINCES.get(row["port"])
+                           or PROVINCE_OF.get(row["port"], NO_PROVINCE))
     return data
 
 
@@ -843,17 +883,20 @@ def summary(session: Session, zone: str | None = None, unit: str = "kb") -> dict
         if snapshot.split == "trade_status":        # 船貨狀態的內容都在總覽裡
             continue
         s = _split_summary(session, snapshot)
-        s["stale"] = snapshot.as_of < newest        # 這種拆分的表沒有跟着最新那天一起下載：頁面要標出來，免得混着看
-        # 每一周有多少是已到加已裝船的：只有和船貨狀態的表同一天下載的才對得上
+        together = _same_download(base, snapshot)
+        # 這種拆分的表沒有跟着最新那次一起下載：頁面要標出來，免得混着看
+        s["stale"] = snapshot.as_of < newest or not together
+        s["derived"] = snapshot.derived_from is not None       # 由逐筆清單算出來的，不是直接下載的表
+        # 每一周有多少是已到加已裝船的：只有和船貨狀態的表同一次下載的才對得上
         s["weeks_firm_share"] = [firm.get((snapshot.as_of + timedelta(days=7 * k)).isoformat())
-                                 if base.as_of == snapshot.as_of else None for k in range(WEEKS)]
+                                 if together else None for k in range(WEEKS)]
         for week in s["weekly"]:                    # 圖上還沒到的幾周也標這個比例（船貨狀態的表只算到第 WEEKS + 2 周）
-            week["firm_share"] = firm.get(week["from"]) if week["ahead"] and base.as_of == snapshot.as_of else None
+            week["firm_share"] = firm.get(week["from"]) if week["ahead"] and together else None
         splits.append(s)
     return {"zones": available, "zone": chosen["zone"], "overview": overview, "splits": splits, **empty}
 
 
-def read_stored(batch: ImportBatch) -> ArrivalFile | TradeFile | None:
+def read_stored(batch: ImportBatch) -> ArrivalFile | TradeList | None:
     """入庫時把預覽存下的原文件重讀一遍：預覽時認成逐筆清單的按逐筆清單讀，其餘按到港表讀。
     原文件讀不到、或者內容和預覽時不一樣了（SHA-256 對不上）拋 ArrivalFileError。"""
     path = Path(batch.stored_path)
@@ -863,7 +906,9 @@ def read_stored(batch: ImportBatch) -> ArrivalFile | TradeFile | None:
             raise ArrivalFileError("存下的原文件和預覽時不一樣了，沒有入庫；請重新上傳、預覽")
     except OSError:
         raise ArrivalFileError("存下的原文件讀不到了，沒有入庫；請重新上傳、預覽") from None
-    if mapping.get(MARK) == TRADES:
-        received = mapping.get(RECEIVED)
-        return china_trades.read(path, datetime.fromisoformat(received) if received else None)
+    if mapping.get(MARK) == kpler_trades.MARK:
+        return kpler_trades.read(path)
+    if mapping.get(MARK) == kpler_arrivals.OLD_TRADES:
+        raise ArrivalFileError("這是按舊的 China Trades 模板預覽的批次，那個模板已經不用了；"
+                               "請導入 Kpler 導出的逐筆清單（export.xlsx）")
     return kpler_arrivals.read(path, batch.filename)

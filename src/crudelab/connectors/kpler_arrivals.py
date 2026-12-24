@@ -51,8 +51,10 @@ HOW = ("Kpler 終端 Cargo analytics → Flows：To 選卸貨地（例如 China�
        "（Trade status、Crude quality、Grades、Origin countries、Destination installations），下載 Excel，文件名不要改")
 
 
-# 赴華逐筆清單（connectors/china_trades.py）在批次上的記號：到港表的拆分方式不能叫這個
-TRADES = "china_trades"
+# 批次上記拆分方式的地方，逐筆清單記的是這兩個名字（現在的 connectors/kpler_trades.py，和已經不用的舊模板），
+# 到港表的拆分方式不能叫這個
+RESERVED = ("kpler_trades", "china_trades")
+OLD_TRADES = "china_trades"
 
 
 # Excel 算不出來時格子裡的字（後面幾個是新版 Excel 才有的）
@@ -130,9 +132,9 @@ def read(path: Path, filename: str, today: date | None = None) -> ArrivalFile | 
     split = re.sub(r"s$", "", found.group(1).strip("_"))            # grades / grade、ports / port 當成一樣
     split = {"destination_countrie": "destination_country", "origin_countrie": "origin_country",
              "trade_statu": "trade_status", "cargo_statu": "cargo_status"}.get(split, split)
-    if split == TRADES:
-        raise ArrivalFileError(f"Kpler 的表「{title}」：這是按日匯總的表，不能當逐筆船貨清單用"
-                               "（逐筆清單用後台導入頁的 China Trades 模板）")
+    if split in RESERVED:
+        raise ArrivalFileError(f"Kpler 的表「{title}」：這是按日匯總的表，不能當逐筆清單用"
+                               "（逐筆清單是在 Flows 裡點柱子、從側欄 Trades 導出的 export.xlsx）")
     year, month, day, hour, minute = map(int, stamp.groups())
     try:
         as_of = date(year, month, day)

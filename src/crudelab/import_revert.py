@@ -125,8 +125,12 @@ def revert_batch(session: Session, batch_id: int, actor: str = "local", dry_run:
     if batch.status != "committed":
         raise ImportFlowError(f"批次 {batch_id} 還沒有入庫（只預覽過），不用撤銷")
     from . import arrivals
-    if arrivals.is_arrival_batch(batch):       # Kpler 到港表：整份快照刪掉，沒有要恢復的舊值
-        dropped = arrivals.revert(session, batch, dry_run)
+    if arrivals.is_arrival_batch(batch):       # Kpler 到港表、逐筆清單：整份快照刪掉，沒有要恢復的舊值
+        from .connectors.kpler_arrivals import ArrivalFileError
+        try:
+            dropped = arrivals.revert(session, batch, dry_run)
+        except ArrivalFileError as exc:        # 還有逐筆清單是拿這份到港表核對的
+            raise ImportFlowError(str(exc)) from exc
         gone_plan = {"restored": 0, "removed": dropped["arrival_cells"], "vintage_removed": 0, "vintage_restored": 0,
                      "manual_restored": 0, "series": [], **dropped}
         if not dry_run:

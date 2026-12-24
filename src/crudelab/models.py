@@ -4,7 +4,7 @@
   主數據       unit / location / commodity / data_source / series / series_alias / parameter —— 配置文件的鏡像
   事實數據     import_batch / observation / observation_vintage / parameter_version
   外部數據     calendar_event / news_flash / external_call —— 金十財經日曆、快訊、調用記錄
-  船貨         kpler_arrival_snapshot / kpler_arrival / kpler_cargo —— Kpler 日度到港及逐筆船貨快照
+  船貨         kpler_arrival_snapshot / kpler_arrival / kpler_trade_list / kpler_cargo —— Kpler 日度到港表和逐筆清單
   判斷         scenario / adjustment / event / projection / projection_case / market_view —— 人的判斷，和數據分開存
   產出         report / backtest_run —— 生成時刻的快照
   帳號         user_account / user_session / login_failure
@@ -528,27 +528,57 @@ class SchedulerHeartbeat(Base):
 
 # ----------------------------- 船貨（Kpler 赴華到港） -----------------------------
 
-class KplerCargo(Base):
-    """赴華原油的逐筆分貨。按完整快照保存，每批同一 Cargo ID 只能出現一次。"""
-    __tablename__ = "kpler_cargo"
-    __table_args__ = (UniqueConstraint("batch_id", "cargo_id"),
-                      Index("ix_kpler_cargo_captured", "captured", "batch_id"))
+class KplerTradeList(Base):
+    """一份 Kpler 逐筆清單（一次導入，見 cargo.py）。清單文件裡沒有下載時間：它和哪一份按船貨狀態的到港表逐日對得上，
+    就算是和那份表同一次下載的，下載日、下載時間都取自那份表。對不上的清單不收，所以這裡每一份都對得上。"""
+    __tablename__ = "kpler_trade_list"
+    __table_args__ = (Index("ix_kpler_trade_list_anchor", "anchor_id"),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    batch_id: Mapped[int] = mapped_column(ForeignKey("import_batch.id"))
-    captured: Mapped[datetime] = mapped_column(DateTime)  # 來源快照時間（UTC）
-    cargo_id: Mapped[str] = mapped_column(String(128))  # 分貨後穩定識別碼
-    vessel: Mapped[str] = mapped_column(String(128))  # 最終一程船名
-    imo: Mapped[str] = mapped_column(String(7))  # 船舶 IMO 號，未知留空
-    status: Mapped[str] = mapped_column(String(16))  # Delivered、In Transit、Loading 或 Scheduled
-    barrels: Mapped[float] = mapped_column(Float)  # 該筆分貨桶數
-    grade: Mapped[str] = mapped_column(String(128))  # 油種
-    quality: Mapped[str] = mapped_column(String(128))  # 品質分類
-    origin: Mapped[str] = mapped_column(String(128))  # 來源國
-    port: Mapped[str] = mapped_column(String(128))  # 目的港
-    terminal: Mapped[str] = mapped_column(String(128))  # 卸貨碼頭
-    destination_date: Mapped[date | None] = mapped_column(Date)  # 已到用目的地日期，其餘為 ETA
-    refinery: Mapped[str] = mapped_column(String(128))  # 來源確認的煉廠，未知留空
-    source_row: Mapped[int] = mapped_column(Integer)  # 原表行號
+    batch_id: Mapped[int] = mapped_column(ForeignKey("import_batch.id"), unique=True)   # 哪一次導入
+    zone: Mapped[str] = mapped_column(String(64))                    # 卸貨地：清單裡每一行的目的國（China）
+    anchor_id: Mapped[int] = mapped_column(ForeignKey("kpler_arrival_snapshot.id"))    # 核對它用的那份按船貨狀態的表
+    as_of: Mapped[date] = mapped_column(Date)                        # 下載日（取自核對用的那份表）
+    downloaded: Mapped[str] = mapped_column(String(16))              # 下載時間（取自核對用的那份表，當地時間）
+    first_date: Mapped[date] = mapped_column(Date)                   # 核對過的第一天：清單和那份表都排到的日子
+    last_date: Mapped[date] = mapped_column(Date)                    # 核對過的最後一天
+    cargoes: Mapped[int] = mapped_column(Integer)                    # 清單裡原油的行數
+    dropped: Mapped[int] = mapped_column(Integer)                    # 不是原油、沒有算進來的行數（同船順帶的燃料油）
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class KplerCargo(Base):
+    """逐筆清單裡的一筆貨（一行）。按完整清單保存：同一筆貨在每一份清單裡各有一行，互不覆蓋。
+    列是 Kpler 導出的原樣（connectors/kpler_trades.py），沒填的字是空字串。"""
+    __tablename__ = "kpler_cargo"
+    __table_args__ = (UniqueConstraint("batch_id", "trade_id", "shipment_id"),
+                      Index("ix_kpler_cargo_batch_day", "batch_id", "destination_date"))
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    batch_id: Mapped[int] = mapped_column(ForeignKey("import_batch.id"))    # 哪一次導入（哪一份清單）
+    source_row: Mapped[int] = mapped_column(Integer)                 # 原表行號
+    trade_id: Mapped[str] = mapped_column(String(32))                # Id (Trade)：一筆交易；裝兩種油時兩行相同
+    shipment_id: Mapped[str] = mapped_column(String(32))             # Id (Shipment)：和上一個合起來是貨號
+    vessel: Mapped[str] = mapped_column(String(128))                 # 到港那一程的船名
+    imo: Mapped[str] = mapped_column(String(16))                     # 船舶 IMO 號
+    status: Mapped[str] = mapped_column(String(16))                  # Delivered、In Transit、Loading 或 Scheduled
+    destination_date: Mapped[date] = mapped_column(Date)             # 歸到哪一天：Date (destination) 的日期部分
+    destination_at: Mapped[datetime] = mapped_column(DateTime)       # Date (destination) 原樣（沒有時區）
+    eta: Mapped[datetime | None] = mapped_column(DateTime)           # Eta (destination)
+    start: Mapped[datetime | None] = mapped_column(DateTime)         # Start (destination)：開始卸貨
+    m3: Mapped[float] = mapped_column(Float)                         # 這一行的體積：Volume (origin m3)，整數立方米
+    tonnes: Mapped[float] = mapped_column(Float)                     # 這一行的重量：Cargo (tons)，Kpler 按它的密度折的
+    product: Mapped[str] = mapped_column(String(128))                # Product：Crude、Condensate
+    grade: Mapped[str] = mapped_column(String(128))                  # 油種，Kpler 沒認出來的是空
+    api: Mapped[float | None] = mapped_column(Float)                 # Grade API
+    sulfur: Mapped[float | None] = mapped_column(Float)              # Grade Sulfur（%）
+    origin: Mapped[str] = mapped_column(String(128))                 # 來源國
+    origin_port: Mapped[str] = mapped_column(String(128))            # 裝貨港（Zone Origin）
+    origin_terminal: Mapped[str] = mapped_column(String(128))        # 裝貨碼頭（Installation origin）
+    port: Mapped[str] = mapped_column(String(128))                   # 目的港（Zone Destination）；港口沒定的寫的是國名
+    terminal: Mapped[str] = mapped_column(String(128))               # 卸貨碼頭（Installation Destination）
+    sources: Mapped[str] = mapped_column(String(128))                # 貨量的來歷（Cargo Sources：Market、Port…）
+    buyer: Mapped[str] = mapped_column(Text)                         # Buyer (destination)，一串公司名
+    seller: Mapped[str] = mapped_column(Text)                        # Seller (origin)
+    forecast_confidence: Mapped[float | None] = mapped_column(Float)  # 目的地是 Kpler 預測的時候，它給的把握（0–1）
 
 
 class KplerArrivalSnapshot(Base):
@@ -558,7 +588,10 @@ class KplerArrivalSnapshot(Base):
     __tablename__ = "kpler_arrival_snapshot"
     __table_args__ = (Index("ix_kpler_arrival_snapshot_zone_split", "zone", "split", "as_of"),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    batch_id: Mapped[int] = mapped_column(ForeignKey("import_batch.id"), unique=True)   # 哪一次導入（撤銷時按它刪）
+    batch_id: Mapped[int] = mapped_column(ForeignKey("import_batch.id"), index=True)    # 哪一次導入（撤銷時按它刪）
+    # 空 = 直接從下載的到港表讀的；有值 = 由逐筆清單算出來的（cargo.rebuild），值是核對清單用的那份按船貨狀態的表。
+    # 算出來的幾份（四種拆分的千桶、五種拆分的千噸）記在同一個批次上：和那份表對上的清單裡最後導入的
+    derived_from: Mapped[int | None] = mapped_column(ForeignKey("kpler_arrival_snapshot.id"), index=True)
     zone: Mapped[str] = mapped_column(String(64))                    # 卸貨地，照 Kpler 的寫法（China、Shandong）
     split: Mapped[str] = mapped_column(String(64))                   # 拆分方式（grade、crude_quality…）
     as_of: Mapped[date] = mapped_column(Date)                        # 下載日：之前算已到港，當天和之後算在途

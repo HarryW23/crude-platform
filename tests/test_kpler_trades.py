@@ -1,0 +1,647 @@
+"""Kpler 逐筆清單：照真實導出的樣子讀；和哪一份到港表是同一次下載靠逐日核對；由它算出其餘的到港快照（桶和噸）；
+「逐筆船貨」頁；撤銷。
+
+表頭的名字和怪處（Cargo (tons) 出現兩次、一筆交易兩行、同船順帶的燃料油、編號是數字）照 2026-12-24 真實導出的文件；
+船、量、密度都是編的。到港表（按船貨狀態、按油種、按品質）由同一批編出來的貨加總而成，所以和清單一格不差，
+和真實下載的一樣。
+"""
+import io
+import os
+import time
+from collections import defaultdict
+from datetime import date, datetime, timedelta
+
+import pytest
+from openpyxl import Workbook
+from sqlalchemy import func, select
+from test_kpler_arrivals import table
+
+from crudelab import arrivals, cargo
+from crudelab.connectors import kpler_trades
+from crudelab.connectors.kpler_arrivals import ArrivalFileError
+from crudelab.connectors.kpler_trades import BBL_PER_M3
+from crudelab.import_revert import revert_batch
+from crudelab.imports import ImportFlowError, commit_batch, preview_file
+from crudelab.models import ImportBatch, KplerArrival, KplerArrivalSnapshot, KplerCargo, KplerTradeList, Observation
+
+AS_OF = date(2026, 12, 14)
+WINDOW = (-40, 60)            # 到港表排到的日子：下載日前 40 天到後 60 天（2026-11-04 至 2027-02-12）
+ADJ = cargo.ADJUSTMENT
+HEADER = ["Vessel", "Date (origin)", "Date (destination)", "Country (origin)", "Country (destination)", "Trade status",
+          "Cargo (tons)", "Volume (bbl)", "Family", "Group", "Product", "Grade", "Grade API", "Grade Sulfur",
+          "Zone Origin", "Installation origin", "Zone Destination", "Installation Destination", "Start (destination)",
+          "Eta (destination)", "Volume (origin m3)", "Volume (destination m3)", "Id (Trade)", "Id (Shipment)",
+          "IMO (vessel)", "Cargo Sources", "Buyer (destination)", "Seller (origin)", "Forecasted confidence",
+          "Cargo (tons)"]
+# (油種, 品質分類, 密度 噸/立方米, 來源國, 卸貨碼頭, 目的港)。油種空的那一種在到港表裡叫 Crude
+KINDS = [("ESPO", "Light Sweet", 0.85, "Russian Federation", "Rizhao", "Rizhao Area"),
+         ("Arab Lt.", "Light Sour", 0.86, "Saudi Arabia", "Qingdao Huangdao", "Qingdao"),
+         ("Basrah Med.", "Medium Sour", 0.88, "Iraq", "", "Ningbo"),
+         ("Merey", "Heavy Sour", 0.96, "", "Dongjiakou Oil Terminal", "Dongjiakou"),
+         ("", "Unknown", 0.826, "Malaysia", "", "China")]
+
+
+def status_on(offset: int) -> str:
+    return "Delivered" if offset < 0 else "In Transit" if offset <= 20 else "Scheduled"
+
+
+def fleet(as_of: date = AS_OF, first: date | None = None, last: date | None = None) -> list[dict]:
+    """編出來的貨：每天五筆（五種油各一筆，約一千萬桶），狀態按離下載日幾天定。
+    從到港表第一天所在的季度初排到下載日後 48 天（AS_OF 是 2026-10-01 至 2027-01-31）。
+    貨號只和到港日、第幾筆有關：換一個下載日再編，同一筆貨還是同一個號。"""
+    start = as_of + timedelta(days=WINDOW[0])
+    first = first or date(start.year, (start.month - 1) // 3 * 3 + 1, 1)
+    last = last or as_of + timedelta(days=48)
+    out = []
+    day = first
+    while day <= last:
+        for n, (grade, _, density, origin, terminal, port) in enumerate(KINDS):
+            m3 = 300000 + 5000 * n + 1000 * (day.toordinal() % 7)
+            out.append({"day": day, "status": status_on((day - as_of).days), "m3": m3, "tonnes": int(m3 * density),
+                        "grade": grade, "origin": origin, "terminal": terminal, "port": port,
+                        "trade": 800000000 + day.toordinal() * 10 + n, "shipment": 20000000 + day.toordinal() * 10 + n,
+                        "vessel": f"TANKER {day.toordinal() % 97} {n}"})
+        day += timedelta(days=1)
+    return out
+
+
+def row_of(c: dict) -> list:
+    stamp = f"{c['day']} 08:30"
+    return [c["vessel"], "2026-09-01 00:00", stamp, c["origin"] or None, c.get("country", "China"), c["status"],
+            c["tonnes"], int(c["m3"] * BBL_PER_M3), "Dirty", c.get("group", "Crude/Co"),
+            c.get("product", "Crude"), c["grade"] or None, 30.5, 1.2, "Loading Zone", None, c["port"],
+            c["terminal"] or None, stamp if c["status"] == "Delivered" else None,
+            None if c["status"] == "Delivered" else stamp, c["m3"], c.get("trade_m3", c["m3"]), c["trade"],
+            c["shipment"], 9400000 + c["trade"] % 1000, "Market,Port", "Buyer A,Buyer B", None, None, c["tonnes"]]
+
+
+def export(cargoes: list[dict], header: list[str] | None = None, rows: list[list] | None = None) -> bytes:
+    """照 Kpler 導出的樣子：工作表叫 export，第一行表頭，一行一筆貨。"""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "export"
+    ws.append(header or HEADER)
+    for line in rows if rows is not None else [row_of(c) for c in cargoes]:
+        ws.append(line)
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()
+
+
+def quarter(cargoes: list[dict], year: int, q: int) -> list[dict]:
+    return [c for c in cargoes if c["day"].year == year and (c["day"].month - 1) // 3 + 1 == q]
+
+
+def flows(cargoes: list[dict], key, header: list[str], as_of: date = AS_OF, adjustment: dict[int, float] | None = None,
+          days: tuple[int, int] = WINDOW, unit: str = "kb") -> bytes:
+    """由同一批貨加總成的到港表（千桶，或千噸）。key：一筆貨歸哪一列。"""
+    daily: dict[int, list[float]] = defaultdict(lambda: [0.0] * len(header))
+    for c in cargoes:
+        offset = (c["day"] - as_of).days
+        if days[0] <= offset <= days[1]:
+            daily[offset][header.index(key(c))] += c["m3"] * BBL_PER_M3 / 1000 if unit == "kb" else c["tonnes"] / 1000
+    for offset, kb in (adjustment or {}).items():
+        daily[offset][header.index(ADJ)] += kb
+    return table(header, dict(daily), days=days, as_of=as_of)
+
+
+STATUS_HEADER = ["Delivered", "In Transit", "Scheduled", ADJ, "Loading"]
+
+
+def name_of(split: str, as_of: date = AS_OF, clock: str = "02h13") -> str:
+    return f"China daily imports Crude_Co, by {split} - {as_of} {clock}.xlsx"
+
+
+def status_table(cargoes: list[dict], as_of: date = AS_OF, **more) -> bytes:
+    return flows(cargoes, lambda c: c["status"], STATUS_HEADER, as_of, **more)
+
+
+def grade_of(c: dict) -> str:
+    return c["grade"] or c.get("product", "Crude")
+
+
+def class_of(c: dict) -> str:
+    return next(kind for grade, kind, *_ in KINDS if grade == c["grade"])
+
+
+def load(session, settings, content: bytes, name: str = "export.xlsx", accept_hold: bool = False) -> dict:
+    preview = preview_file(session, settings, content, name, "auto")
+    assert preview["source_code"] == "kpler_xls"
+    return commit_batch(session, preview["batch_id"], accept_hold=accept_hold)
+
+
+def download(session, settings, as_of: date = AS_OF, quarters=((2026, 4), (2027, 1)), teach: bool = True,
+             adjustment: dict[int, float] | None = None, last: date | None = None) -> tuple[list[dict], dict]:
+    """一次完整的下載：按船貨狀態的日表，（teach 時）按油種、按品質的兩張表，和幾個季度的清單。
+    回傳 (那一批貨, 最後一份清單的入庫結果)。"""
+    cargoes = fleet(as_of, last=last)
+    load(session, settings, status_table(cargoes, as_of, adjustment=adjustment), name_of("trade status", as_of))
+    if teach:
+        grades = sorted({grade_of(c) for c in cargoes})
+        kinds = sorted({class_of(c) for c in cargoes})
+        load(session, settings, flows(cargoes, grade_of, grades, as_of), name_of("grade", as_of))
+        load(session, settings, flows(cargoes, class_of, kinds, as_of), name_of("crude quality", as_of))
+    result = {}
+    for year, q in quarters:
+        result = load(session, settings, export(quarter(cargoes, year, q)), f"export-{year}Q{q}.xlsx")
+    return cargoes, result
+
+
+def derived(session, split: str, unit: str = "kb") -> KplerArrivalSnapshot | None:
+    return session.scalars(select(KplerArrivalSnapshot).where(
+        KplerArrivalSnapshot.derived_from.is_not(None), KplerArrivalSnapshot.split == split,
+        KplerArrivalSnapshot.unit == unit)).one_or_none()
+
+
+def cells(session, snapshot: KplerArrivalSnapshot) -> dict[tuple[date, str], float]:
+    return {(d, k): v for d, k, v in session.execute(select(
+        KplerArrival.arrival_date, KplerArrival.key, KplerArrival.kb).where(KplerArrival.snapshot_id == snapshot.id))}
+
+
+def expected(cargoes: list[dict], key, unit: str, first: date, last: date) -> dict[tuple[date, str], float]:
+    out: dict[tuple[date, str], float] = defaultdict(float)
+    for c in cargoes:
+        if first <= c["day"] <= last:
+            out[(c["day"], key(c))] += c["m3"] * BBL_PER_M3 / 1000 if unit == "kb" else c["tonnes"] / 1000
+    return out
+
+
+# ------------------------------ 讀文件 ------------------------------
+
+def test_reads_the_export_as_kpler_writes_it(tmp_path):
+    cargoes = quarter(fleet(), 2026, 4)[:10]
+    second = dict(cargoes[0], grade="Castilla", shipment=cargoes[0]["shipment"] + 5, m3=120000, tonnes=110000,
+                  trade_m3=cargoes[0]["m3"] + 120000)                # 一筆交易裝兩種油：兩行，Id (Trade) 相同
+    fuel = dict(cargoes[1], group="Fuel Oils", shipment=1, trade=2)  # 同船順帶的燃料油：不算
+    condensate = dict(cargoes[2], grade="", product="Condensate", shipment=3, trade=4)
+    path = tmp_path / "export.xlsx"
+    path.write_bytes(export([*cargoes, second, fuel, condensate]))
+    found = kpler_trades.read(path)
+    assert found is not None and (found.zone, found.dropped, len(found.rows)) == ("China", 1, 12)
+    assert (found.first_day, found.last_day) == (date(2026, 10, 1), date(2026, 10, 2))
+    assert found.months() == (date(2026, 10, 1), date(2026, 10, 31))              # 自稱管整個月
+    first = found.rows[0]
+    assert first["trade_id"] == str(cargoes[0]["trade"]) and first["imo"].isdigit() and first["source_row"] == 2
+    assert first["destination_at"] == datetime(2026, 10, 1, 8, 30) and first["destination_date"] == date(2026, 10, 1)
+    assert (first["m3"], first["tonnes"], first["api"], first["sources"]) == (cargoes[0]["m3"], cargoes[0]["tonnes"],
+                                                                             30.5, "Market,Port")
+    assert first["start"] == datetime(2026, 10, 1, 8, 30) and first["eta"] is None
+    assert first["buyer"] == "Buyer A,Buyer B"
+    assert found.rows[2]["terminal"] == "" and found.rows[3]["origin"] == ""       # 沒填的是空字串
+    assert [kpler_trades.label(r) for r in found.rows[-2:]] == ["Castilla", "Condensate"]
+    assert kpler_trades.label(found.rows[4]) == "Crude"                           # 油種、沒有的按 Product
+    assert found.rows[-2]["trade_id"] == first["trade_id"] and found.rows[-2]["shipment_id"] != first["shipment_id"]
+
+
+def test_numbers_resaved_by_excel_as_floats_are_the_same_ids(tmp_path):
+    cargoes = quarter(fleet(), 2026, 4)[:2]
+    rows = [row_of(c) for c in cargoes]
+    for row in rows:
+        for name in ("Id (Trade)", "Id (Shipment)", "IMO (vessel)"):
+            row[HEADER.index(name)] = float(row[HEADER.index(name)])
+        row[HEADER.index("Date (destination)")] = datetime(2026, 10, 1, 8, 30)      # 日期被 Excel 轉成了日期格
+    path = tmp_path / "export.xlsx"
+    path.write_bytes(export([], rows=rows))
+    found = kpler_trades.read(path)
+    assert found is not None and found.rows[0]["trade_id"] == str(cargoes[0]["trade"])
+    assert found.rows[0]["destination_date"] == date(2026, 10, 1)
+
+
+@pytest.mark.parametrize("column,value,reason", [
+    ("Trade status", "Arrived", "船貨狀態"), ("Volume (origin m3)", 0, "立方米"),
+    ("Volume (origin m3)", "many", "不是數字"),
+    ("Cargo (tons)", -5, "不一樣"), ("Date (destination)", None, "Date"), ("Date (destination)", "soon", "日期"),
+    ("Id (Shipment)", None, "重複"), ("Country (destination)", "India", "目的國"), ("Grade", "#N/A", "錯誤值"),
+    ("Vessel", "V" * 200, "128")])
+def test_one_bad_row_rejects_the_whole_list(tmp_path, column, value, reason):
+    rows = [row_of(c) for c in quarter(fleet(), 2026, 4)[:3]]
+    rows[1][HEADER.index(column)] = value
+    path = tmp_path / "export.xlsx"
+    path.write_bytes(export([], rows=rows))
+    with pytest.raises(ArrivalFileError, match=reason):
+        kpler_trades.read(path)
+
+
+def test_same_cargo_twice_missing_columns_and_other_files(tmp_path):
+    rows = [row_of(c) for c in quarter(fleet(), 2026, 4)[:2]]
+    path = tmp_path / "export.xlsx"
+    path.write_bytes(export([], rows=[rows[0], rows[0]]))
+    with pytest.raises(ArrivalFileError, match="第 3 行.*重複"):
+        kpler_trades.read(path)
+    cut = [h for h in HEADER if h != "Trade status"]
+    kept = [v for h, v in zip(HEADER, rows[0], strict=True) if h != "Trade status"]
+    path.write_bytes(export([], header=cut, rows=[kept]))
+    with pytest.raises(ArrivalFileError, match="少了這幾列：Trade status"):
+        kpler_trades.read(path)
+    path.write_bytes(export([], rows=[[*row_of(dict(c, group="Fuel Oils"))] for c in quarter(fleet(), 2026, 4)[:2]]))
+    with pytest.raises(ArrivalFileError, match="沒有原油"):
+        kpler_trades.read(path)
+    path.write_bytes(status_table(fleet()))                           # 到港表不是逐筆清單
+    assert kpler_trades.read(path) is None
+    (tmp_path / "notes.csv").write_text("Id (Trade),Id (Shipment),Volume (origin m3)\n1,2,3\n")
+    assert kpler_trades.read(tmp_path / "notes.csv") is None
+
+
+# ------------------------------ 和哪一份到港表是同一次下載 ------------------------------
+
+def test_list_takes_its_download_time_from_the_table_it_matches(session, settings):
+    earlier = AS_OF - timedelta(days=3)
+    load(session, settings, status_table(fleet(earlier), earlier), name_of("trade status", earlier, "09h00"))
+    cargoes = fleet()
+    table_batch = load(session, settings, status_table(cargoes), name_of("trade status"))["batch_id"]
+    newer = AS_OF + timedelta(days=2)                                 # 更新的一份表，但不是這份清單那次下載的
+    load(session, settings, status_table(fleet(newer), newer), name_of("trade status", newer, "10h00"))
+    preview = preview_file(session, settings, export(quarter(cargoes, 2026, 4)), "export.xlsx", "auto")
+    assert preview["hold"] == [] and preview["importable"] == 460 and preview["sheets"] == []
+    info = preview["arrivals"]
+    assert (info["split"], info["zone"], info["downloaded"]) == ("kpler_trades", "China", "2026-12-14 02:13")
+    assert (info["first_date"], info["last_date"]) == ("2026-11-04", "2026-12-31")     # 清單管的月份和表都排到的日子
+    assert any(f"批次 {table_batch}" in w and "58 天，每一天、每種狀態都一致" in w for w in preview["warnings"])
+    result = commit_batch(session, preview["batch_id"])
+    assert result["inserted"] == 460 and result["arrivals"]["as_of"] == "2026-12-14"
+    entry = session.scalars(select(KplerTradeList)).one()
+    assert (entry.as_of, entry.downloaded, entry.first_date, entry.last_date, entry.cargoes, entry.dropped) == (
+        AS_OF, "2026-12-14 02:13", date(2026, 11, 4), date(2026, 12, 31), 460, 0)
+    assert session.scalar(select(func.count()).select_from(KplerCargo)) == 460
+    assert session.scalar(select(func.count()).select_from(Observation)) == 0          # 不進序列
+
+
+def test_list_with_no_table_covering_its_days_is_refused(session, settings):
+    cargoes = fleet()
+    with pytest.raises(ImportFlowError, match="先導入那張表"):
+        preview_file(session, settings, export(quarter(cargoes, 2026, 4)), "export.xlsx", "auto")
+    session.rollback()
+    load(session, settings, status_table(cargoes), name_of("trade status"))
+    session.commit()
+    with pytest.raises(ImportFlowError, match="2026-07-01 至 2026-09-30.*先導入那張表"):       # 表排不到 7–9 月
+        preview_file(session, settings, export(quarter(fleet(first=date(2026, 7, 1)), 2026, 3)), "export.xlsx", "auto")
+    session.rollback()
+    later = fleet(first=date(2027, 4, 1), last=date(2027, 4, 30))      # 下下個季度的清單：表只排到 2 月 12 日
+    with pytest.raises(ImportFlowError, match="只排到 2027-02-12.*這次用不上，不用導"):
+        preview_file(session, settings, export(later), "export.xlsx", "auto")
+    session.rollback()
+    with pytest.raises(ImportFlowError, match="數據源要選"):
+        preview_file(session, settings, export(quarter(cargoes, 2026, 4)), "export.xlsx", "reuters_xls")
+
+
+def test_list_that_does_not_match_is_refused_with_the_reason(session, settings, cfg):
+    """對不上的清單一律不收（沒有「勾選確認也能收」的路），拒收的說明裡寫差在哪、多半是什麼原因。"""
+    cargoes = fleet()
+    load(session, settings, status_table(cargoes), name_of("trade status"))
+    session.commit()
+    whole = quarter(cargoes, 2026, 4)
+
+    def refused(rows: list[dict]) -> str:
+        with pytest.raises(ImportFlowError) as caught:
+            preview_file(session, settings, export(rows), "export.xlsx", "auto")
+        session.rollback()
+        return str(caught.value)
+
+    # 清單每次只載入 40 行：沒滾到底就導出的話，只有最後那些天的貨。它管的月份（12 月）裡前面九天對不上
+    short = refused([c for c in whole if c["day"] >= date(2026, 12, 10)])
+    assert "2026-12-01 至 2026-12-31 的 31 天裡有 9 天不一樣" in short and "沒滾到最底下" in short
+    assert "2026-12-14 02:13 下載的按船貨狀態到港表" in short
+    moved = dict(whole[-1], day=whole[-1]["day"] - timedelta(days=1))  # 一筆貨挪了一天：兩次下載之間 Kpler 改了
+    few = refused([*whole[:-1], moved])
+    assert "58 天裡有 2 天不一樣" in few and "只差這麼幾天" in few and "重新下載一份" in few
+    other = refused(quarter(fleet(AS_OF - timedelta(days=6)), 2026, 4))  # 六天前那次下載的清單，那次的表沒導入
+    assert "不是同一次下載的" in other and "先導入同一次下載的那張" in other
+    assert session.scalar(select(func.count()).select_from(ImportBatch).where(ImportBatch.source_code == "kpler_xls",
+                                                                              ImportBatch.status == "previewed")) == 0
+    inbox = settings.data_dir / "inbox"
+    inbox.mkdir(parents=True)
+    (inbox / "export.xlsx").write_bytes(export([c for c in whole if c["day"] >= date(2026, 12, 10)]))
+    os.utime(inbox / "export.xlsx", (time.time() - 120,) * 2)
+    from crudelab import jobs
+    from crudelab.models import JobRun
+    result = jobs.run_now(cfg, settings, "IMPORT_INBOX")
+    assert result["status"] == "failed"
+    assert "沒滾到最底下" in session.get(JobRun, result["id"]).detail["files"][0]["error"]
+    assert session.scalar(select(func.count()).select_from(KplerTradeList)) == 0
+
+
+def test_when_nothing_matches_the_closest_table_is_named(session, settings):
+    """幾份表都對不上時，說明裡拿來比的是差得最少的那一份，不是最新的那一份。"""
+    cargoes = fleet()
+    load(session, settings, status_table(cargoes), name_of("trade status"))
+    newer = AS_OF + timedelta(days=4)
+    load(session, settings, status_table(fleet(newer), newer), name_of("trade status", newer, "10h00"))
+    session.commit()
+    whole = quarter(cargoes, 2026, 4)
+    moved = dict(whole[-1], day=whole[-1]["day"] - timedelta(days=1))
+    with pytest.raises(ImportFlowError, match="最接近的是 2026-12-14 02:13 下載的.*有 2 天不一樣"):
+        preview_file(session, settings, export([*whole[:-1], moved]), "export.xlsx", "auto")
+
+
+# ------------------------------ 由清單算出到港快照 ------------------------------
+
+def test_derived_snapshots_equal_what_kpler_would_have_given(session, settings):
+    cargoes, result = download(session, settings, adjustment={-20: 1850.0})
+    first, last = AS_OF + timedelta(days=WINDOW[0]), AS_OF + timedelta(days=WINDOW[1])
+    assert "已經由逐筆清單算出來（2026-12-14 02:13 下載，2026-11-04 至 2027-02-12" in result["warnings"][0]
+    assert "調整量 185 萬桶" in result["warnings"][0]
+    anchor = session.scalars(select(KplerArrivalSnapshot).where(
+        KplerArrivalSnapshot.split == "trade_status", KplerArrivalSnapshot.derived_from.is_(None))).one()
+    found = session.scalars(select(KplerArrivalSnapshot).where(KplerArrivalSnapshot.derived_from.is_not(None))).all()
+    assert sorted((s.split, s.unit) for s in found) == sorted(
+        [(split, unit) for unit in ("kb", "kt") for split in cargo.DERIVED_SPLITS] + [("trade_status", "kt")])
+    for snapshot in found:                # 下載日、下載時間、日期範圍跟着那份表；記在最後一份清單的批次上
+        assert (snapshot.derived_from, snapshot.as_of, snapshot.downloaded, snapshot.first_date, snapshot.last_date,
+                snapshot.batch_id, snapshot.zone) == (anchor.id, AS_OF, "2026-12-14 02:13", first, last,
+                                                     result["batch_id"], "China")
+    keys = {"grade": grade_of, "crude_quality": class_of, "origin_country": lambda c: c["origin"] or "Unknown",
+            "destination_installation": lambda c: c["terminal"] or "Unknown", "trade_status": lambda c: c["status"]}
+    adjusted = AS_OF - timedelta(days=20)
+    for snapshot in found:
+        want = expected(cargoes, keys[snapshot.split], snapshot.unit, first, last)
+        got = cells(session, snapshot)
+        extra = got.pop((adjusted, ADJ))                  # 表裡的調整量照抄（千桶），千噸按公開的桶噸比折
+        assert extra == (1850.0 if snapshot.unit == "kb" else pytest.approx(1850.0 / 7.18))
+        assert got.keys() == want.keys()
+        assert all(got[key] == pytest.approx(want[key], abs=1e-6) for key in want)
+    data = arrivals.summary(session, "China", "kt")       # 頁面：千噸的五種拆分都有，山東供需用千噸
+    assert data["unit"] == "kt" and data["overview"]["has_status"]
+    assert [s["split"] for s in data["splits"]] == list(cargo.DERIVED_SPLITS)
+    assert not any(s["stale"] for s in data["splits"]) and data["shandong"]["supply"]["unit"] == "kt"
+    week = data["shandong"]["supply"]["windows"][0]
+    span = [c for c in cargoes if AS_OF - timedelta(days=14) <= c["day"] <= AS_OF - timedelta(days=8)]
+    assert week["sd"] == pytest.approx(sum(c["tonnes"] for c in span if c["terminal"] in (
+        "Rizhao", "Qingdao Huangdao", "Dongjiakou Oil Terminal")) / 1000)
+    assert week["total"] == pytest.approx(sum(c["tonnes"] for c in span) / 1000)
+
+
+def test_grades_without_a_class_are_listed_apart_until_the_two_tables_teach_them(session, settings):
+    cargoes, result = download(session, settings, teach=False)
+    assert "5 個油種平台還推不出屬於哪一類，單獨列在「未歸類」（佔 100.0%" in result["warnings"][0]
+    snapshot = derived(session, "crude_quality")
+    assert snapshot is not None and {key for _, key in cells(session, snapshot)} == {"未歸類"}
+    by_grade = cells(session, derived(session, "grade"))            # 總量不變，只是沒分類
+    assert sum(cells(session, snapshot).values()) == pytest.approx(sum(by_grade.values()))
+    first_id = snapshot.id
+    grades = sorted({grade_of(c) for c in cargoes})
+    assert load(session, settings, flows(cargoes, grade_of, grades), name_of("grade"))["warnings"][0]
+    assert {key for _, key in cells(session, derived(session, "crude_quality"))} == {"未歸類"}   # 只有按油種的表推不出
+    taught = load(session, settings, flows(cargoes, class_of, sorted({class_of(c) for c in cargoes})),
+                  name_of("crude quality"))
+    assert "未歸類" not in taught["warnings"][0] and "已經由逐筆清單算出來" in taught["warnings"][0]
+    snapshot = derived(session, "crude_quality")
+    assert snapshot.id == first_id and snapshot.batch_id != taught["batch_id"]      # 原地更新，還是記在清單的批次上
+    assert cargo.classes(session, "China") == {grade or "Crude": kind for grade, kind, *_ in KINDS}
+    want = expected(cargoes, class_of, "kb", snapshot.first_date, snapshot.last_date)
+    assert cells(session, snapshot) == pytest.approx(want, abs=1e-6)
+    revert_batch(session, taught["batch_id"], "test")                      # 那張表撤銷了：又推不出來，歸回「未歸類」
+    assert {key for _, key in cells(session, derived(session, "crude_quality"))} == {"未歸類"}
+
+
+def test_classes_learned_later_also_reach_earlier_downloads(session, settings):
+    earlier = AS_OF - timedelta(days=4)
+    download(session, settings, earlier, teach=False)
+    cargoes, _ = download(session, settings, teach=True)                   # 這一次連同那兩張表一起導了
+    both = session.scalars(select(KplerArrivalSnapshot).where(
+        KplerArrivalSnapshot.derived_from.is_not(None), KplerArrivalSnapshot.split == "crude_quality",
+        KplerArrivalSnapshot.unit == "kb")).all()
+    assert sorted(s.as_of for s in both) == [earlier, AS_OF]
+    assert all("未歸類" not in {key for _, key in cells(session, s)} for s in both)
+
+
+def test_pair_of_tables_that_do_not_add_up_teaches_nothing():
+    day, tomorrow = date(2026, 12, 1), date(2026, 12, 2)
+    grades = {"Sokol": {day: 700.0}, "Urals": {day: 300.0, tomorrow: 400.0}}
+    # 按品質的表是幾分鐘前下的，那時 Sokol 還是 500：當天兩張表的合計對不上，這一天不用，只剩第二天
+    kinds = {"Light Sweet": {day: 500.0}, "Medium Sour": {day: 300.0, tomorrow: 400.0}}
+    assert cargo._assign(grades, kinds) == {"Urals": "Medium Sour"}
+    # 合計一樣、裡面挪過（一筆貨換了油種）：推完有一個分類減不到 0，整對不用
+    grades = {"A": {day: 600.0, tomorrow: 100.0}, "B": {day: 400.0}}
+    kinds = {"Sweet": {day: 500.0, tomorrow: 100.0}, "Sour": {day: 500.0}}
+    assert cargo._assign(grades, kinds) == {}
+
+
+def test_ambiguous_grades_get_no_class():
+    day = date(2026, 12, 1)
+    grades = {"A": {day: 100.0}, "B": {day: 100.0}, "C": {day: 50.0, day + timedelta(days=1): 70.0}}
+    kinds = {"Sweet": {day: 150.0, day + timedelta(days=1): 70.0}, "Sour": {day: 100.0}}
+    # C 第二天只有 Sweet 裝得下；減掉它以後 Sweet 第一天剩 100，A、B 兩邊都裝得下，分不出來：不猜
+    assert cargo._assign(grades, kinds) == {"C": "Sweet"}
+
+
+def test_partial_download_says_what_is_missing_and_writes_nothing(session, settings):
+    _, result = download(session, settings, quarters=((2026, 4),))
+    assert result["warnings"] == [
+        "赴華到港的各種拆分還沒有更新到 2026-12-14 02:13 這次下載：2027-01-01 至 2027-02-12 還沒有逐筆清單"
+        "（把那個季度的柱子也導出來）"]
+    assert session.scalar(select(func.count()).select_from(KplerArrivalSnapshot).where(
+        KplerArrivalSnapshot.derived_from.is_not(None))) == 0
+    assert [s["split"] for s in arrivals.summary(session, "China")["splits"]] == ["crude_quality", "grade"]   # 文件原表
+
+
+def test_older_days_may_be_left_out_but_the_last_thirty_must_be_there(session, settings):
+    """上個季度沒導出：下載日前 30 天都在本季度裡的話照樣算，範圍從本季度第一天起。"""
+    as_of = date(2026, 2, 5)                              # 表從 12 月 27 日排起；前 30 天是 1 月 6 日起，都在一季度
+    cargoes = fleet(as_of, last=date(2026, 4, 30))
+    load(session, settings, status_table(cargoes, as_of), name_of("trade status", as_of))
+    result = load(session, settings, export(quarter(cargoes, 2026, 1)), "export.xlsx")
+    assert result["warnings"] == [
+        "赴華到港的各種拆分還沒有更新到 2026-02-05 02:13 這次下載：2025-12-27 至 2025-12-31、2026-04-01 至 2026-04-06 "
+        "還沒有逐筆清單（把那個季度的柱子也導出來）"]
+    assert derived(session, "grade") is None              # 4 月的還沒導：表的後一段算不出來
+    result = load(session, settings, export(quarter(cargoes, 2026, 2)), "export-2.xlsx")
+    snapshot = derived(session, "grade")
+    assert snapshot is not None and (snapshot.first_date, snapshot.last_date) == (date(2026, 1, 1), date(2026, 4, 6))
+    assert "更早的 2025-12-27 至 2025-12-31 這次沒有導出清單，沒有算進去" in result["warnings"][0]
+    want = expected(cargoes, grade_of, "kb", date(2026, 1, 1), date(2026, 4, 6))
+    assert cells(session, snapshot) == pytest.approx(want, abs=1e-6)
+    overview = arrivals.summary(session, "China")         # 總覽照舊用那份按船貨狀態的表（從 12 月 27 日起）
+    assert overview["overview"]["first_date"] == "2025-12-27" and overview["splits"][0]["first_date"] == "2026-01-01"
+    assert overview["splits"][0]["past_days"] == 30
+
+
+def test_only_lists_of_the_same_download_are_used(session, settings):
+    """上一次下載導過四季度的清單，這一次沒導：那幾天不借上一次的（Kpler 事後會補油種、補碼頭，量不變看不出來）。
+    剛過季的頭 30 天裡上個季度還在「下載日前 30 天」之內，所以要連上個季度一起導出，否則算不出來。"""
+    first_day = date(2026, 1, 5)
+    download(session, settings, first_day, ((2025, 4), (2026, 1)), teach=False)
+    later = date(2026, 1, 9)
+    cargoes = fleet(later)
+    load(session, settings, status_table(cargoes, later), name_of("trade status", later))
+    result = load(session, settings, export(quarter(cargoes, 2026, 1)), "export.xlsx")
+    assert result["warnings"] == [
+        "赴華到港的各種拆分還沒有更新到 2026-01-09 02:13 這次下載：2025-11-30 至 2025-12-31 還沒有逐筆清單"
+        "（把那個季度的柱子也導出來）"]
+    assert session.scalar(select(func.count()).select_from(KplerArrivalSnapshot).where(
+        KplerArrivalSnapshot.derived_from.is_not(None), KplerArrivalSnapshot.as_of == later)) == 0
+    assert session.scalar(select(func.count()).select_from(KplerArrivalSnapshot).where(
+        KplerArrivalSnapshot.derived_from.is_not(None), KplerArrivalSnapshot.as_of == first_day)) == 9   # 上次的還在
+    result = load(session, settings, export(quarter(cargoes, 2025, 4)), "export-2.xlsx")
+    assert "已經由逐筆清單算出來（2026-01-09 02:13 下載，2025-11-30 至 2026-03-10" in result["warnings"][0]
+    assert "更早的" not in result["warnings"][0]
+
+
+def test_recomputing_leaves_unchanged_snapshots_alone(session, settings):
+    """重算時內容沒變的快照不動（連編號都不變）：頁面正讀着的那一份不會被換掉，也不會因為重寫而排到別的表前面。"""
+    cargoes, _ = download(session, settings)
+    before = {(s.split, s.unit): (s.id, s.batch_id) for s in session.scalars(select(KplerArrivalSnapshot).where(
+        KplerArrivalSnapshot.derived_from.is_not(None)))}
+    load(session, settings, flows(cargoes, lambda c: c["origin"] or "Unknown",
+                                  sorted({c["origin"] or "Unknown" for c in cargoes})), name_of("origin country"))
+    load(session, settings, flows(cargoes, grade_of, sorted({grade_of(c) for c in cargoes})), name_of("grade"))
+    again = load(session, settings, export(quarter(cargoes, 2027, 1)), "export-again.xlsx")     # 同一份清單又導了一次
+    after = {(s.split, s.unit): (s.id, s.batch_id) for s in session.scalars(select(KplerArrivalSnapshot).where(
+        KplerArrivalSnapshot.derived_from.is_not(None)))}
+    assert {key: value[0] for key, value in after.items()} == {key: value[0] for key, value in before.items()}
+    assert {batch for _, batch in after.values()} == {again["batch_id"]}            # 記到最後導入的那份清單上
+    snapshot = derived(session, "grade")
+    assert cells(session, snapshot) == pytest.approx(
+        expected(cargoes, grade_of, "kb", snapshot.first_date, snapshot.last_date), abs=1e-6)      # 沒有算兩遍
+
+
+def test_kplers_own_table_of_the_same_download_is_shown_before_the_computed_one(session, settings):
+    cargoes, _ = download(session, settings)
+    data = arrivals.summary(session, "China")
+    file_grade = session.scalars(select(KplerArrivalSnapshot).where(
+        KplerArrivalSnapshot.split == "grade", KplerArrivalSnapshot.derived_from.is_(None))).one()
+    shown = {s["split"]: s for s in data["splits"]}
+    assert shown["grade"]["batch_id"] == file_grade.batch_id and shown["grade"]["derived"] is False
+    assert shown["origin_country"]["derived"] is True and not shown["origin_country"]["stale"]
+    preview = preview_file(session, settings, flows(cargoes, grade_of, sorted({grade_of(c) for c in cargoes})),
+                           name_of("grade", clock="02h20"), "auto")
+    assert sum("這一天已經導入過" in w for w in preview["warnings"]) == 1          # 說的是那份文件原表，不是算出來的
+    assert f"批次 {file_grade.batch_id}）" in next(w for w in preview["warnings"] if "這一天已經導入過" in w)
+
+
+def test_tables_downloaded_again_later_the_same_day_make_the_computed_ones_stale(session, settings):
+    """早上導了表和清單；下午又下了一次按船貨狀態的表、沒導清單：總覽用下午的，算出來的幾種還是早上的，要標出來。"""
+    download(session, settings)
+    afternoon = fleet()
+    afternoon[-1] = dict(afternoon[-1], m3=afternoon[-1]["m3"] + 1000)
+    load(session, settings, status_table(afternoon), name_of("trade status", clock="15h40"))
+    data = arrivals.summary(session, "China")
+    assert data["overview"]["downloaded"] == "2026-12-14 15:40"
+    computed = next(s for s in data["splits"] if s["split"] == "origin_country")
+    assert computed["downloaded"] == "2026-12-14 02:13" and computed["stale"]
+    assert computed["weeks_firm_share"] == [None] * 4
+    assert next(s for s in data["splits"] if s["split"] == "grade")["stale"] is False       # 文件原表按下載日認
+
+
+# ------------------------------ 撤銷、清除 ------------------------------
+
+def test_revert_removes_the_list_and_what_was_computed_from_it(session, settings):
+    _, result = download(session, settings)
+    batches = session.scalars(select(ImportBatch.id).order_by(ImportBatch.id)).all()
+    table_batch, q4, q1 = batches[0], batches[-2], batches[-1]
+    with pytest.raises(ImportFlowError, match=f"批次 {q4}、{q1}.*先撤銷那些清單"):
+        revert_batch(session, table_batch, "test")         # 清單的下載時間取自這份表：不能先撤銷它
+    plan = revert_batch(session, q1, "test", dry_run=True)
+    assert (plan["arrival_snapshots"], plan["arrival_cells"]) == (9, 155)
+    assert derived(session, "grade") is not None
+    revert_batch(session, q1, "test")
+    assert session.get(ImportBatch, q1).status == "reverted"
+    assert session.scalar(select(func.count()).select_from(KplerCargo).where(KplerCargo.batch_id == q1)) == 0
+    assert session.scalar(select(func.count()).select_from(KplerArrivalSnapshot).where(
+        KplerArrivalSnapshot.derived_from.is_not(None))) == 0              # 一季度沒有清單了：算不出來，全部拿掉
+    again = load(session, settings, export(quarter(fleet(), 2027, 1)), "export.xlsx")
+    assert derived(session, "grade").batch_id == again["batch_id"]
+    revert_batch(session, q4, "test")
+    assert derived(session, "grade") is None
+    for batch_id in session.scalars(select(KplerTradeList.batch_id)).all():
+        revert_batch(session, batch_id, "test")
+    assert revert_batch(session, table_batch, "test")["arrival_snapshots"] == 1        # 清單都撤了，表可以撤
+
+
+def test_purge_removes_lists_and_snapshots(session, settings):
+    download(session, settings)
+    assert arrivals.count(session) == 3 + 9 + 2
+    assert arrivals.purge(session) == 14
+    assert session.scalar(select(func.count()).select_from(KplerCargo)) == 0
+    assert session.scalar(select(func.count()).select_from(KplerTradeList)) == 0
+    assert arrivals.summary(session)["cargo"] is None
+
+
+def test_commit_refuses_when_the_tables_changed_since_the_preview(session, settings):
+    cargoes = fleet()
+    first = load(session, settings, status_table(cargoes), name_of("trade status"))["batch_id"]
+    preview = preview_file(session, settings, export(quarter(cargoes, 2026, 4)), "export.xlsx", "auto")
+    load(session, settings, status_table(cargoes), name_of("trade status", clock="03h00"))     # 預覽之後又導了一份
+    with pytest.raises(ImportFlowError, match="重新上傳、預覽"):
+        commit_batch(session, preview["batch_id"])
+    assert first and session.scalar(select(func.count()).select_from(KplerTradeList)) == 0
+
+
+# ------------------------------ 逐筆船貨頁 ------------------------------
+
+def test_cargo_page_shows_the_latest_download_and_what_changed(session, settings, admin, client):
+    earlier = AS_OF - timedelta(days=4)
+    download(session, settings, earlier)
+    cargoes = fleet()
+    gone = next(c for c in cargoes if c["day"] == AS_OF + timedelta(days=5) and c["grade"] == "ESPO")
+    late = next(c for c in cargoes if c["day"] == AS_OF + timedelta(days=6) and c["grade"] == "Merey")
+    fresh = dict(gone, trade=1, shipment=2, vessel="NEW SHIP")
+    changed = [dict(c, terminal="Dalian", port="Dalian") if c is late else c for c in cargoes if c is not gone]
+    changed.append(fresh)
+    load(session, settings, status_table(changed), name_of("trade status"))
+    for year, q in ((2026, 4), (2027, 1)):
+        load(session, settings, export(quarter(changed, year, q)), "export.xlsx")
+    session.commit()
+    data = client.get("/api/arrivals").json()["cargo"]
+    assert (data["as_of"], data["downloaded"]) == ("2026-12-14", "2026-12-14 02:13")
+    assert data["previous"] == "2026-12-10 02:13"
+    assert (data["from"], data["to"]) == ("2026-11-14", "2027-02-12")           # 下載日前 30 天起
+    rows = {r["id"]: r for r in data["rows"]}
+    assert len(rows) == 5 * 79                             # 11-14 至 01-31，每天五筆
+    moved = rows[f"{late['trade']}-{late['shipment']}"]
+    assert moved["before"] == {"port": "Dongjiakou", "terminal": "Dongjiakou Oil Terminal"}
+    assert moved["province"] == "遼寧"
+    assert rows["1-2"]["new"] and rows["1-2"]["vessel"] == "NEW SHIP"
+    assert [r["id"] for r in data["missing"]] == [f"{gone['trade']}-{gone['shipment']}"]
+    arrived = next(r for r in data["rows"] if r["day"] == "2026-12-12" and r["grade"] == "ESPO")
+    assert arrived["before"] == {"status": "In Transit"} and arrived["status"] == "Delivered"       # 四天前還在途
+    sample = next(r for r in data["rows"] if r["grade"] == "Basrah Med.")
+    assert (sample["quality"], sample["terminal"], sample["province"], sample["origin"]) == (
+        "Medium Sour", "", "浙江", "Iraq")                  # 碼頭沒定、港口定了：按港口歸省
+    unknown = next(r for r in data["rows"] if r["grade"] == "Crude")
+    assert (unknown["quality"], unknown["province"], unknown["port"]) == ("Unknown", "未分省", "China")
+    assert sample["barrels"] == pytest.approx(next(c for c in cargoes if c["grade"] == "Basrah Med."
+                                                   and c["day"].isoformat() == sample["day"])["m3"] * BBL_PER_M3)
+    assert moved["batch"] and moved["row"] >= 2 and data["gaps"] == []
+    listed = admin.get("/api/imports").json()
+    assert listed[0]["filename"] == "export.xlsx"
+    assert listed[0]["label"] == "逐筆清單 · China · 2027-01-01 至 2027-01-31 · 155 筆 · 2026-12-14 02:13 下載"
+    assert listed[-1]["label"] is None
+
+
+def test_densities_come_from_the_rows(session, settings):
+    download(session, settings)
+    found = {d["grade"]: d for d in cargo.densities(session)}
+    assert set(found) == {"ESPO", "Arab Lt.", "Basrah Med.", "Merey", "Crude"}
+    for grade, _, density, *_ in KINDS:
+        entry = found[grade or "Crude"]
+        assert entry["consistent"] and entry["kg_per_m3"] == pytest.approx(1000 * density, abs=1e-9)
+        assert entry["bbl_per_t"] == pytest.approx(BBL_PER_M3 / density) and entry["cargoes"] == 123
+
+
+def test_inbox_takes_table_and_lists_in_name_order(session, settings, cfg):
+    """一次下載的文件一起放進收件夾：按文件名的先後，到港表（China…）排在清單（export…）前面，各自入庫。"""
+    from crudelab import jobs
+    inbox = settings.data_dir / "inbox"
+    inbox.mkdir(parents=True)
+    cargoes = fleet()
+    files = {name_of("trade status"): status_table(cargoes), "export.xlsx": export(quarter(cargoes, 2026, 4)),
+             "export-2.xlsx": export(quarter(cargoes, 2027, 1))}
+    for name, content in files.items():
+        (inbox / name).write_bytes(content)
+        os.utime(inbox / name, (time.time() - 120,) * 2)
+    result = jobs.run_now(cfg, settings, "IMPORT_INBOX")
+    assert result["status"] == "ok" and "已經由逐筆清單算出來" in result["message"]
+    session.expire_all()
+    assert session.scalar(select(func.count()).select_from(KplerTradeList)) == 2
+    assert derived(session, "grade", "kt") is not None
+
+
+def test_shandong_only_compares_seven_days(session):
+    for day, value in [(1, 15), (3, 20), (10, 30)]:
+        session.add(Observation(series_code="CN_SD_TEAPOT_RUNS", obs_date=date(2025, 1, day),
+                                value=value, source_code="manual"))
+    session.add(Observation(series_code="CN_PORT_CRUDE_SD", obs_date=date(2025, 1, 9),
+                            value=99, source_code="manual"))
+    metrics = arrivals.shandong(session)["metrics"]
+    assert metrics["CN_SD_TEAPOT_RUNS"] == {"date": "2025-01-10", "value": 30, "prior": 20}
+    assert metrics["CN_PORT_CRUDE_SD"]["prior"] is None

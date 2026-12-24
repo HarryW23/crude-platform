@@ -317,7 +317,8 @@ def tool_get_arrivals(ctx: _Ctx, by: str = "total", month_from: str | None = Non
     if wanted and wanted not in splits:
         have = [k for k, v in ARRIVAL_SPLITS.items() if v in splits]
         raise ToolError(f"沒有按這種方式拆分的到港表。現在可以用的 by：total、{'、'.join(have)}")
-    split = splits[wanted] if wanted else max(splits.values(), key=lambda s: len(s["monthly"]))
+    # 不分項的合計：取最新那次下載的表裡月份排得最多的一種（哪一種拆分加起來都是同一個合計）
+    split = splits[wanted] if wanted else max(splits.values(), key=lambda s: (s["as_of"], len(s["monthly"])))
     every = split["monthly"]
     months = [m for m in every if (month_from or "0") <= m["from"][:7] <= (month_to or "9")]
     if not months:

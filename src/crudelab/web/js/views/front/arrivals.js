@@ -204,7 +204,7 @@ function mountSplit(panel, s, data) {
       <div class="scroll"><table>${headRow(s.split_name)}${rest.map((r) => row(r)).join("")}</table></div></details>` : ""}`;
   const groups = s.groups ? `<div class="scroll"><table>${headRow("省")}${s.groups.map((g) => row({ ...g, label: esc(g.key), change_kb: null }, false, true)).join("")}${total}</table></div>` : "";
   panel.innerHTML = `<h2>按${esc(s.groups ? "省和卸貨碼頭" : s.split_name)}
-      ${s.stale ? `<span class="tag warn">這份是 ${esc(s.as_of)} 下載的，比其他的舊</span>` : ""}</h2>
+      ${s.stale ? `<span class="tag warn">這份是 ${esc(s.downloaded)} 下載的，比其他的舊</span>` : ""}</h2>
     <p class="sub">${esc(CAVEATS[s.split] ?? "")} 按到港日期統計，未核實每筆狀態。歷史為下載日之前 ${s.past_days} 天（日均 ${kbd(s.arrived_kbd)} ${U.small}/日）；
       還沒到的按到港周分，下載日 ${esc(md(s.as_of))} 起每 7 天一周${firm.some((v) => v != null) ? "，表頭為全周已到加在途的比例，含未裝船的預排量只列在各行總數中" : "；和船貨狀態的表不是同一天下載的，沒法標每周裝船的比例"}。
       下載時間 ${esc(s.downloaded)}。</p>

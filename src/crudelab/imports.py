@@ -6,7 +6,7 @@ import os
 import re
 import tempfile
 from dataclasses import replace
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from pathlib import Path
 
 from sqlalchemy import select
@@ -99,16 +99,16 @@ def _known_workbook(stored: Path) -> bool:
 
 
 def _read_snapshot(stored: Path, content: bytes, filename: str):
-    """不進序列、另存快照的兩種文件：Kpler 到港表（按日匯總）和赴華逐筆船貨清單。都不是回傳 None，走一般的導入流程。
+    """不進序列、另存快照的兩種文件：Kpler 到港表（按日匯總）和 Kpler 逐筆清單。都不是回傳 None，走一般的導入流程。
     先按原有的規則認已知的數據源（路透導出、到港表、鋼聯、Kpler 的表、OPEC 模板），都不是才按表頭去認逐筆清單。
     是、但內容不能用的拋 ArrivalFileError。"""
-    from .connectors import china_trades, kpler_arrivals
+    from .connectors import kpler_arrivals, kpler_trades
     if is_lseg_export(content, filename):
         return None
     arrival = kpler_arrivals.read(stored, filename)
     if arrival is not None or _known_workbook(stored):
         return arrival
-    return china_trades.read(stored)
+    return kpler_trades.read(stored)
 
 
 def _check_source(chosen: str, detected: str | None) -> None:
@@ -379,24 +379,21 @@ def _preview_arrivals(session: Session, arrival, filename: str, digest: str, sto
         raise ImportFlowError("這是 Kpler 終端下載的表，數據源要選「Kpler（終端下載）」")
     _require_file_source(session, arrivals.SOURCE)
     from . import cargo
-    from .connectors.china_trades import TradeFile
-    meta = {arrivals.MARK: arrival.split}
-    if isinstance(arrival, TradeFile) and arrival.platform_time:
-        # 文件裡沒有快照時間：用平台第一次收到這個文件的時間，記在批次上；同一個文件再傳，沿用第一次的，先後順序不變
-        previous = session.scalar(select(ImportBatch).where(
-            ImportBatch.sha256 == digest, ImportBatch.source_code == arrivals.SOURCE
-        ).order_by(ImportBatch.id).limit(1))
-        if previous and (previous.mapping or {}).get(arrivals.RECEIVED):
-            arrival.captured = datetime.fromisoformat((previous.mapping or {})[arrivals.RECEIVED])
-        meta[arrivals.RECEIVED] = arrival.captured.isoformat()
-    batch = ImportBatch(source_code=arrivals.SOURCE, filename=filename, sha256=digest, stored_path=str(stored),
-                        status="previewed", created_by=actor, vintage=None, mapping=meta)
+    from .connectors.kpler_trades import TradeList
+    meta: dict = {arrivals.MARK: arrival.split}
     hold: list[str] = []
-    if isinstance(arrival, TradeFile):
-        info, warnings = cargo.describe(arrival)
+    if isinstance(arrival, TradeList):
+        # 清單要和庫裡一份按船貨狀態的到港表逐日對得上才收（下載時間取自那份表），對不上的說明差在哪
+        found = cargo.match(session, arrival)
+        if found is None or not found.matched:
+            raise ImportFlowError(cargo.refusal(session, arrival, found))
+        info, warnings = cargo.describe(arrival, found)
+        meta[arrivals.EXPECTED] = found.anchor.id     # 入庫時要還是對着這一份表（cargo.store）
     else:
         info, warnings, hold = arrivals.describe(session, arrival)
         warnings += hold
+    batch = ImportBatch(source_code=arrivals.SOURCE, filename=filename, sha256=digest, stored_path=str(stored),
+                        status="previewed", created_by=actor, vintage=None, mapping=meta)
     batch.stats = {"hold": hold} if hold else None          # 入庫時（commit_batch）據此要求確認
     session.add(batch)
     session.flush()
@@ -424,15 +421,28 @@ def _commit_arrivals(session: Session, batch: ImportBatch, actor: str) -> dict:
     if parsed is None:
         raise ImportFlowError(f"批次 {batch.id} 的原文件讀不出 Kpler 到港表了，沒有入庫；請重新上傳、預覽")
     from . import cargo
-    from .connectors.china_trades import TradeFile
-    if parsed.split != (batch.mapping or {}).get(arrivals.MARK):
+    from .connectors.kpler_trades import TradeList
+    mapping = batch.mapping or {}
+    if parsed.split != mapping.get(arrivals.MARK):
         raise ImportFlowError(f"批次 {batch.id} 的原文件重讀出來和預覽時不是同一種表，沒有入庫；請重新上傳、預覽")
-    batch.stats = (cargo.store(session, batch, parsed) if isinstance(parsed, TradeFile)
-                   else arrivals.store(session, batch, parsed))
+    if isinstance(parsed, TradeList):
+        try:
+            batch.stats = cargo.store(session, batch, parsed, mapping.get(arrivals.EXPECTED))
+        except ValueError as exc:
+            raise ImportFlowError(str(exc)) from exc
+        built = cargo.rebuild(session, parsed.zone, [batch.stats["arrivals"]["anchor"]])
+    else:
+        batch.stats = arrivals.store(session, batch, parsed)
+        built = None
+        if parsed.unit == "kb" and parsed.split in ("grade", "crude_quality"):
+            built = cargo.rebuild(session, parsed.zone)  # 品質分類是從這兩種表裡推的：每一次下載的品質拆分都重算
+    note = cargo.status_note(built)
+    if note:
+        batch.stats = {**batch.stats, "notes": [note]}
     batch.status = "committed"
     session.add(AuditLog(actor=actor, action="import", entity="import_batch", entity_id=str(batch.id),
                          detail={"filename": batch.filename, **batch.stats}))
-    return {"batch_id": batch.id, **batch.stats, "unmapped": [], "warnings": []}
+    return {"batch_id": batch.id, **batch.stats, "unmapped": [], "warnings": [note] if note else []}
 
 
 def preview_file(session: Session, settings: Settings, content: bytes, filename: str,

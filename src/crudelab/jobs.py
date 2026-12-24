@@ -81,7 +81,9 @@ def _import_folder(session: Session, cfg: Config, settings: Settings, job: JobDe
     folder = inbox_dir(settings, job)
     for sub in (folder, folder / "done", folder / "failed"):
         sub.mkdir(parents=True, exist_ok=True)
-    ready = [p for p in sorted(folder.iterdir())
+    # 按文件名的先後導入，但 Kpler 的逐筆清單（一律叫 export.xlsx、export (1).xlsx……）排到最後：
+    # 它要和同一次下載的到港表對得上才收，那張表得先入庫
+    ready = [p for p in sorted(folder.iterdir(), key=lambda p: (p.name.lower().startswith("export"), p.name))
              if p.is_file() and p.suffix.lower() in IMPORTABLE and time.time() - p.stat().st_mtime >= SETTLE_SECONDS]
     if not ready:
         return "skipped", "收件夾裡沒有待導入的文件", {}
@@ -102,7 +104,7 @@ def _import_folder(session: Session, cfg: Config, settings: Settings, job: JobDe
                 result = commit_batch(session, preview["batch_id"], actor=ACTOR)
             entry.update(inserted=result["inserted"], updated=result["updated"],
                          unmapped=result["unmapped_columns"], warnings=preview["warnings"],
-                         manual_kept=result["manual_kept"])
+                         manual_kept=result["manual_kept"], notes=result.get("notes", []))
             # 先提交再移文件：文件進了 done/ 就不會再被導入，數據必須已經真的寫進庫裡。
             # 否則後面的文件或移動出錯、整個任務回滾時，done/ 裡的文件對應的數據就丟了
             session.commit()
@@ -136,6 +138,9 @@ def _import_folder(session: Session, cfg: Config, settings: Settings, job: JobDe
     if kept:                # 自動導入沒有人選：一律保留手動錄入的，但要說出來
         message += (f"；有 {kept} 個數據點和後台手動錄入的不一樣，繼續用手填的"
                     "（要改用文件裡的：到「數據導入」頁把文件再上傳一次，在預覽裡選）")
+    notes = [note for f in done for note in f.get("notes", [])]
+    if notes:               # 逐筆清單：由它算出來的到港拆分更新了沒有、還缺什麼。幾份清單各說一遍的話只留最後一句
+        message += "；" + notes[-1]
     if failed:
         message += f"；{failed} 個文件失敗，已移到 failed/"
     if stuck:

@@ -12,7 +12,7 @@
   主數據       unit / location / commodity / data_source / series / series_alias / parameter —— 配置文件的鏡像
   事實數據     import_batch / observation / observation_vintage / parameter_version
   外部數據     calendar_event / news_flash / external_call —— 金十財經日曆、快訊、調用記錄
-  船貨         kpler_arrival_snapshot / kpler_arrival / kpler_cargo —— Kpler 日度到港及逐筆船貨快照
+  船貨         kpler_arrival_snapshot / kpler_arrival / kpler_trade_list / kpler_cargo —— Kpler 日度到港表和逐筆清單
   判斷         scenario / adjustment / event / projection / projection_case / market_view —— 人的判斷，和數據分開存
   產出         report / backtest_run —— 生成時刻的快照
   帳號         user_account / user_session / login_failure
@@ -29,7 +29,7 @@
 有了記錄時間，就能還原任意時點當時看到的數據（as_of），回測時不會偷看到後來的修訂。
 ```
 
-共 37 張表。取值約束由 `src/crudelab/domain.py` 統一定義。
+共 38 張表。取值約束由 `src/crudelab/domain.py` 統一定義。
 
 ## adjustment
 
@@ -241,7 +241,8 @@ Kpler 到港表的一次下載：某個卸貨地、某種拆分方式、某個�
 | 列 | 類型 | 可空 | 鍵 | 說明 |
 |---|---|---|---|---|
 | `id` | INTEGER | 否 | PK | 自增主鍵 |
-| `batch_id` | INTEGER | 否 | FK UQ | 哪一次導入（撤銷時按它刪）；→ import_batch.id |
+| `batch_id` | INTEGER | 否 | FK IX | 哪一次導入（撤銷時按它刪）；→ import_batch.id |
+| `derived_from` | INTEGER | 是 | FK IX | → kpler_arrival_snapshot.id |
 | `zone` | VARCHAR(64) | 否 |  | 卸貨地，照 Kpler 的寫法（China、Shandong） |
 | `split` | VARCHAR(64) | 否 |  | 拆分方式（grade、crude_quality…） |
 | `as_of` | DATE | 否 |  | 下載日：之前算已到港，當天和之後算在途 |
@@ -255,29 +256,58 @@ Kpler 到港表的一次下載：某個卸貨地、某種拆分方式、某個�
 
 ## kpler_cargo
 
-赴華原油的逐筆分貨。按完整快照保存，每批同一 Cargo ID 只能出現一次。
+逐筆清單裡的一筆貨（一行）。按完整清單保存：同一筆貨在每一份清單裡各有一行，互不覆蓋。 列是 Kpler 導出的原樣（connectors/kpler_trades.py），沒填的字是空字串。
 
 | 列 | 類型 | 可空 | 鍵 | 說明 |
 |---|---|---|---|---|
 | `id` | INTEGER | 否 | PK | 自增主鍵 |
-| `batch_id` | INTEGER | 否 | FK | → import_batch.id |
-| `captured` | DATETIME | 否 |  | 來源快照時間（UTC） |
-| `cargo_id` | VARCHAR(128) | 否 |  | 分貨後穩定識別碼 |
-| `vessel` | VARCHAR(128) | 否 |  | 最終一程船名 |
-| `imo` | VARCHAR(7) | 否 |  | 船舶 IMO 號，未知留空 |
-| `status` | VARCHAR(16) | 否 |  | Delivered、In Transit、Loading 或 Scheduled |
-| `barrels` | FLOAT | 否 |  | 該筆分貨桶數 |
-| `grade` | VARCHAR(128) | 否 |  | 油種 |
-| `quality` | VARCHAR(128) | 否 |  | 品質分類 |
-| `origin` | VARCHAR(128) | 否 |  | 來源國 |
-| `port` | VARCHAR(128) | 否 |  | 目的港 |
-| `terminal` | VARCHAR(128) | 否 |  | 卸貨碼頭 |
-| `destination_date` | DATE | 是 |  | 已到用目的地日期，其餘為 ETA |
-| `refinery` | VARCHAR(128) | 否 |  | 來源確認的煉廠，未知留空 |
+| `batch_id` | INTEGER | 否 | FK | 哪一次導入（哪一份清單）；→ import_batch.id |
 | `source_row` | INTEGER | 否 |  | 原表行號 |
+| `trade_id` | VARCHAR(32) | 否 |  | Id (Trade)：一筆交易；裝兩種油時兩行相同 |
+| `shipment_id` | VARCHAR(32) | 否 |  | Id (Shipment)：和上一個合起來是貨號 |
+| `vessel` | VARCHAR(128) | 否 |  | 到港那一程的船名 |
+| `imo` | VARCHAR(16) | 否 |  | 船舶 IMO 號 |
+| `status` | VARCHAR(16) | 否 |  | Delivered、In Transit、Loading 或 Scheduled |
+| `destination_date` | DATE | 否 |  | 歸到哪一天：Date (destination) 的日期部分 |
+| `destination_at` | DATETIME | 否 |  | Date (destination) 原樣（沒有時區） |
+| `eta` | DATETIME | 是 |  | Eta (destination) |
+| `start` | DATETIME | 是 |  | Start (destination)：開始卸貨 |
+| `m3` | FLOAT | 否 |  | 這一行的體積：Volume (origin m3)，整數立方米 |
+| `tonnes` | FLOAT | 否 |  | 這一行的重量：Cargo (tons)，Kpler 按它的密度折的 |
+| `product` | VARCHAR(128) | 否 |  | Product：Crude、Condensate |
+| `grade` | VARCHAR(128) | 否 |  | 油種，Kpler 沒認出來的是空 |
+| `api` | FLOAT | 是 |  | Grade API |
+| `sulfur` | FLOAT | 是 |  | Grade Sulfur（%） |
+| `origin` | VARCHAR(128) | 否 |  | 來源國 |
+| `origin_port` | VARCHAR(128) | 否 |  | 裝貨港（Zone Origin） |
+| `origin_terminal` | VARCHAR(128) | 否 |  | 裝貨碼頭（Installation origin） |
+| `port` | VARCHAR(128) | 否 |  | 目的港（Zone Destination）；港口沒定的寫的是國名 |
+| `terminal` | VARCHAR(128) | 否 |  | 卸貨碼頭（Installation Destination） |
+| `sources` | VARCHAR(128) | 否 |  | 貨量的來歷（Cargo Sources：Market、Port…） |
+| `buyer` | TEXT | 否 |  | Buyer (destination)，一串公司名 |
+| `seller` | TEXT | 否 |  | Seller (origin) |
+| `forecast_confidence` | FLOAT | 是 |  | 目的地是 Kpler 預測的時候，它給的把握（0–1） |
 
-- 唯一：batch_id, cargo_id
-- 索引：captured, batch_id
+- 唯一：batch_id, trade_id, shipment_id
+- 索引：batch_id, destination_date
+
+## kpler_trade_list
+
+一份 Kpler 逐筆清單（一次導入，見 cargo.py）。清單文件裡沒有下載時間：它和哪一份按船貨狀態的到港表逐日對得上， 就算是和那份表同一次下載的，下載日、下載時間都取自那份表。對不上的清單不收，所以這裡每一份都對得上。
+
+| 列 | 類型 | 可空 | 鍵 | 說明 |
+|---|---|---|---|---|
+| `id` | INTEGER | 否 | PK | 自增主鍵 |
+| `batch_id` | INTEGER | 否 | FK UQ | 哪一次導入；→ import_batch.id |
+| `zone` | VARCHAR(64) | 否 |  | 卸貨地：清單裡每一行的目的國（China） |
+| `anchor_id` | INTEGER | 否 | FK | 核對它用的那份按船貨狀態的表；→ kpler_arrival_snapshot.id |
+| `as_of` | DATE | 否 |  | 下載日（取自核對用的那份表） |
+| `downloaded` | VARCHAR(16) | 否 |  | 下載時間（取自核對用的那份表，當地時間） |
+| `first_date` | DATE | 否 |  | 核對過的第一天：清單和那份表都排到的日子 |
+| `last_date` | DATE | 否 |  | 核對過的最後一天 |
+| `cargoes` | INTEGER | 否 |  | 清單裡原油的行數 |
+| `dropped` | INTEGER | 否 |  | 不是原油、沒有算進來的行數（同船順帶的燃料油） |
+| `created_at` | DATETIME | 否 |  | 記錄建立時間（UTC） |
 
 ## llm_call
 
