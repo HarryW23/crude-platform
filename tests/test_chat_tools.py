@@ -109,7 +109,7 @@ def test_arrivals_in_tonnes_come_from_the_kt_tables_only(session, settings, cfg)
     _store(session, settings, table(QUALITIES, light, days=(-75, 56)), QUALITY_NAME.replace("02h13", "02h20"))
     out = chat._run_tool(ctx_of(session, cfg), "get_arrivals", {**asked, "unit": "t", "by": "quality", "top": 1})
     period = out["period"]
-    assert out["unit"] == "t" and "千噸版" in out["units"]
+    assert out["unit"] == "t" and "Kpler 按它自己的密度折好的噸" in out["units"]
     assert (period["wan_t"], period["kt_per_day"], period["yi_t"]) == (8540.0, 1400.0, pytest.approx(0.854))
     assert "wan_bbl" not in period and "kbd" not in period
     assert out["months"][0]["wan_t"] == 4340.0 and period["items"] == [
