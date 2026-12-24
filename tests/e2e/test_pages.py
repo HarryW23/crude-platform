@@ -498,7 +498,8 @@ def test_zoomable_chart_edge_cases(servers, browser):
 
 
 def test_switching_terminals_from_the_legend_keeps_the_terminal_view(servers, browser, tmp_path):
-    """卸貨碼頭那張圖：點了某個碼頭後，再點圖例裡另一個碼頭，原來會切回按省的數據去找碼頭名，整張圖變空（第四輪複查）。"""
+    """卸貨碼頭那張：省和碼頭是一張分兩級的表，先看省，點開省才看到它的碼頭，點碼頭圖上才換成那個碼頭。
+    點了某個碼頭後，再點圖例裡另一個碼頭，原來會切回按省的數據去找碼頭名，整張圖變空（第四輪複查）。"""
     import json
     import sys
     from urllib.request import Request, urlopen
@@ -519,19 +520,49 @@ def test_switching_terminals_from_the_legend_keeps_the_terminal_view(servers, br
     try:
         page.goto(f"{servers['front']}/#arrivals")
         page.click('[data-view="flows"]')
-        panel = page.locator("[data-split]", has=page.locator("details")).first
+        panel = page.locator("[data-split]", has=page.locator("tr.grp")).first
         panel.locator("[data-chart] canvas").first.wait_for()
-        panel.locator("details summary").click()
-        row = panel.locator('details tr.pick[data-focus="Rizhao"]')          # 鍵是 Kpler 的英文名，顯示的是中文名
+        chart = panel.locator("[data-chart]")
+        # 省和碼頭是一張表：先只看到省，碼頭收在省下面；點省份只展開，圖不變；點碼頭，圖上才只看那個碼頭
+        assert panel.locator("tr.grp b").all_inner_texts() == ["山東", "遼寧"]
+        assert panel.locator("tr.child").count() == 3 and panel.locator("tr.child:visible").count() == 0
+        assert panel.locator("details").count() == 0                                  # 原來另外收着的「各碼頭」表沒有了
+        before = drawn(chart)
+        assert before == {"山東", "遼寧"}
+        shandong = panel.locator('tr.grp[data-group="山東"]')
+        shandong.click()
+        assert shandong.locator(".twist").get_attribute("aria-expanded") == "true"
+        assert [r.locator("td").first.inner_text() for r in panel.locator("tr.child:visible").all()] == ["日照", "煙台"]
+        assert drawn(chart) == before and "on" not in (shandong.get_attribute("class") or "")
+        # 省那一行的數是它下面碼頭加起來的（到港量和「頭兩周較上次」都是）
+        cells = lambda r: [c.inner_text() for c in r.locator("td.n").all()]            # noqa: E731
+        kids = [cells(r) for r in panel.locator('tr.child[data-parent="山東"]').all()]
+        number = lambda t: float(t.replace(",", "").replace("%", "") or 0)             # noqa: E731
+        assert number(cells(shandong)[0]) == sum(number(k[0]) for k in kids)
+        shandong.locator(".twist").focus()                                            # 鍵盤：箭頭是按鈕，回車收起、再回車展開
+        page.keyboard.press("Enter")
+        assert panel.locator("tr.child:visible").count() == 0
+        page.keyboard.press("Enter")
+        row = panel.locator('tr.child[data-focus="Rizhao"]')                 # 鍵是 Kpler 的英文名，顯示的是中文名
         assert row.locator("td").first.inner_text() == "日照"
         assert row.locator("td span").first.get_attribute("title") == "Kpler 上的名字：Rizhao"
         row.click()
-        chart = panel.locator("[data-chart]")
+        assert drawn(chart) == {"Rizhao"} and "on" in row.get_attribute("class")
         chart.locator('.legend [data-focus="Dalian"]').click()
         assert drawn(chart) == {"Dalian"}                                             # 換成 Dalian 之後照樣有柱
         assert "只看「大連」" in panel.locator("[data-chart-note]").inner_text()
         assert chart.locator('.legend [data-focus="Dalian"]').inner_text() == "大連"
         assert chart.locator(".legend button", has_text="其他").count() == 0
+        dalian = panel.locator('tr.child[data-focus="Dalian"]')                       # 它所在的省自己開了：看得到選中的是哪一行
+        assert dalian.is_visible() and "on" in dalian.get_attribute("class")
+        chart.locator('.legend [data-focus=""]').click()                              # 看全部：回到按省堆疊，展開着的省不收
+        assert drawn(chart) == before and panel.locator("tr.child:visible").count() == 3
+        # 換一頁再回來：展開着的省還開着（換單位、換卸貨地重畫時也是）
+        page.goto(f"{servers['front']}/#overview")
+        page.goto(f"{servers['front']}/#arrivals")
+        page.click('[data-view="flows"]')
+        page.wait_for_selector("tr.grp")
+        assert page.locator("tr.child:visible").count() == 3
     finally:
         with urlopen(f"{servers['admin']}/api/imports") as response:
             mine = [b["id"] for b in json.load(response) if b["filename"] == path.name and b["status"] != "reverted"]
