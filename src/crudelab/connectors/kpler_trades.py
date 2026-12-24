@@ -44,6 +44,7 @@ MAX_ROWS = 20000              # 一份清單最多這麼多行（中國一個季
 MAX_M3 = 1_000_000            # 一筆貨的立方米上限（最大的油輪裝五十萬立方米上下）：超過多半不是這種表
 TEXT_MAX = 128                # 庫裡各列的長度
 LONG_MAX = 2000               # 買家、賣家是一串公司名，最長見過五百多字
+YEARS = (2000, 2100)          # 日期的年份要在這個範圍裡：出了範圍是錄錯的，不是船期
 # 認這種表靠這三列：別的表不會同時有
 SIGNATURE = ("Id (Trade)", "Id (Shipment)", "Volume (origin m3)")
 # 表頭原名 → 庫裡的列（models.KplerCargo）。前一半必須有，後一半沒有就留空
@@ -96,7 +97,7 @@ def _text(value) -> str:
 
 
 def _whole(value) -> str:
-    """編號：整數、寫成 9428994.0 的浮點數（用 Excel 存過一次）、數字字串都認成同一個字。"""
+    """編號：整數、寫成 1234567.0 的浮點數（用 Excel 存過一次）、數字字串都認成同一個字。"""
     if isinstance(value, bool) or value is None:
         return ""
     if isinstance(value, float) and math.isfinite(value) and value == int(value):
@@ -109,7 +110,7 @@ def _number(value) -> float | None:
         return None
     try:
         number = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise ValueError from None
     if not math.isfinite(number):
         raise ValueError
@@ -125,7 +126,7 @@ def _moment(value) -> datetime | None:
         at = datetime(value.year, value.month, value.day)
     else:
         at = datetime.fromisoformat(str(value).strip())
-    if at.tzinfo is not None:
+    if at.tzinfo is not None or not YEARS[0] <= at.year <= YEARS[1]:
         raise ValueError
     return at
 
@@ -144,7 +145,9 @@ def read(path: Path) -> TradeList | None:
     if path.suffix.lower() not in (".xlsx", ".xlsm"):
         return None
     try:
-        wb = load_workbook(path, read_only=True, data_only=True)
+        # 公式照公式讀（不取算好的值）：Kpler 導出的文件裡沒有公式，有的話是被別的程序改寫過，_parse 會拒收。
+        # 取算好的值的話，沒存算好的值的公式會被讀成空的，油種、來源國就悄悄變成「沒填」了
+        wb = load_workbook(path, read_only=True, data_only=False)
     except Exception:                 # 打不開的文件交給一般的導入流程去報錯
         return None
     try:
@@ -189,6 +192,9 @@ def _parse(rows, names: list[str], header_line: int) -> TradeList:
         broken = next((v for v in cells.values() if isinstance(v, str) and v.strip().upper() in EXCEL_ERRORS), None)
         if broken:
             raise ArrivalFileError(where + f"有一格是 Excel 的錯誤值（{broken}），不是數據。請重新導出")
+        if any(isinstance(v, str) and v.startswith("=") for v in cells.values()):
+            raise ArrivalFileError(where + "有一格是公式，不是數據：Kpler 導出的清單裡沒有公式，"
+                                   "這個文件被別的程序改寫過。請重新導出，不要改動")
         if _text(cells["group"]) != CRUDE:
             dropped += 1
             continue

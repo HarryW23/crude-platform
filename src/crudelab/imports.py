@@ -21,6 +21,7 @@ from .models import (
     AuditLog,
     DataSource,
     ImportBatch,
+    KplerTradeList,
     Observation,
     ObservationRevision,
     ObservationVintage,
@@ -400,7 +401,14 @@ def _preview_arrivals(session: Session, arrival, filename: str, digest: str, sto
     session.flush()
     earlier = session.scalars(select(ImportBatch.id).where(
         ImportBatch.sha256 == digest, ImportBatch.status == "committed")).all()
-    if earlier:
+    if earlier and isinstance(arrival, TradeList):
+        anchors = {t.anchor_id for t in session.scalars(select(KplerTradeList).where(
+            KplerTradeList.batch_id.in_(earlier)))}
+        warnings.append(f"同一個文件之前已導入過（批次 {', '.join(map(str, earlier))}）。"
+                        + ("那一次記在另一份日表名下，這一次記到上面這一份名下"
+                           if anchors and meta[arrivals.EXPECTED] not in anchors else
+                           "再導入不會算兩遍，也不用重複導"))
+    elif earlier:
         warnings.append(f"同一個文件之前已導入過（批次 {', '.join(map(str, earlier))}），"
                         "再導入會多存一份一樣的快照，不用重複導")
     if vintage is not None:

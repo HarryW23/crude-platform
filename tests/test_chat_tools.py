@@ -104,12 +104,12 @@ def test_arrivals_in_tonnes_come_from_the_kt_tables_only(session, settings, cfg)
     ctx = ctx_of(session, cfg)
     asked = {"month_from": "2026-10", "month_to": "2026-11"}
     error = chat._run_tool(ctx, "get_arrivals", {**asked, "unit": "t"})["error"]
-    assert "還沒有導入千噸版" in error and "不要拿桶數" in error
+    assert "還沒有按噸的到港量" in error and "不要拿桶數" in error
     light = {d: [840.0, 400.0, 160.0] for d in range(-75, 57)}                     # 千噸版：每天 1,400 千噸
     _store(session, settings, table(QUALITIES, light, days=(-75, 56)), QUALITY_NAME.replace("02h13", "02h20"))
     out = chat._run_tool(ctx_of(session, cfg), "get_arrivals", {**asked, "unit": "t", "by": "quality", "top": 1})
     period = out["period"]
-    assert out["unit"] == "t" and "千噸版" in out["units"]
+    assert out["unit"] == "t" and "Kpler 按它自己的密度折好的噸" in out["units"]
     assert (period["wan_t"], period["kt_per_day"], period["yi_t"]) == (8540.0, 1400.0, pytest.approx(0.854))
     assert "wan_bbl" not in period and "kbd" not in period
     assert out["months"][0]["wan_t"] == 4340.0 and period["items"] == [
@@ -133,6 +133,6 @@ def test_arrivals_tool_only_answers_for_china_and_says_which_unit_exists(session
     light = {d: [840.0, 400.0, 160.0] for d in range(-75, 57)}
     _store(session, settings, table(QUALITIES, light, days=(-75, 56)), QUALITY_NAME.replace("02h13", "02h20"),
            accept_hold=True)
-    assert "只有千噸版" in chat._run_tool(ctx_of(session, cfg), "get_arrivals", {})["error"]
+    assert "只有按噸的到港表" in chat._run_tool(ctx_of(session, cfg), "get_arrivals", {})["error"]
     out = chat._run_tool(ctx_of(session, cfg), "get_arrivals", {"unit": "t", "month_to": "2026-11"})
     assert out["zone"] == "China" and out["period"]["kt_per_day"] == 1400.0

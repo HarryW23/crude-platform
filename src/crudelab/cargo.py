@@ -2,9 +2,10 @@
 由它算出到港表的其餘拆分（桶和噸）、「逐筆船貨」頁看哪些行。
 
 口徑（2026-12-24 倉庫主人定的：以後只下逐筆清單加一張按船貨狀態的日表，其餘由平台算；依據見 docs/handoff.md）：
-  - 清單文件裡沒有下載時間。平台拿它去對已經導入的「按船貨狀態、千桶」到港表（直接讀文件的那種），
-    從最新的往回找：清單管的月份（最早一筆所在的月初到最晚一筆所在的月底）和那份表都排到的日子裡，
+  - 清單文件裡沒有下載時間。平台拿它去對已經導入的「按船貨狀態、千桶」到港表（直接讀文件的那種）：
+    清單管的月份（最早一筆所在的月初到最晚一筆所在的月底）和那份表都排到的日子裡，
     每一天、每種狀態的桶數都一樣（差不超過 TOLERANCE），就認定是同一次下載，下載日、下載時間取自那份表。
+    對得上的不止一份時怎麼挑見 match（清單裡全是已到港的貨時會這樣）。
     一份都對不上的拒收，並說出差在哪：沒滾到底就導出、兩次下載之間 Kpler 改了數、或者同一次下載的那張表還沒導入。
     不設「人確認了也能收」的路：收了對不上的清單，算出來的拆分就和那份表不是一回事了，頁面上分不出來。
     所以庫裡每一份清單，在它管的每一天都和它對着的那份表一格不差。
@@ -45,6 +46,7 @@ TOLERANCE = 0.005             # 千桶。清單加總和到港表的一格差在
 CANDIDATES = 400              # 往回最多拿多少份到港表來對（只拿排得到清單那些日子的；一周下兩次，一年一百份）
 PAST_DAYS = 30                # 算出來的快照往回至少要到下載日前這麼多天（arrivals.PAST_DAYS 就是它）
 FEW_DAYS = 4                  # 只有這麼幾天對不上：多半是兩次下載之間 Kpler 改了一兩筆貨，不是下錯了表
+PAIR_MINUTES = 60             # 推品質分類的那一對表，下載時間最多差這麼久（隔久了 Kpler 可能給貨換過油種，會推錯）
 STATUS_SPLIT = "trade_status"
 DERIVED_SPLITS = ("crude_quality", "grade", "origin_country", "destination_installation")
 Cells = dict[tuple[date, str], float]          # (到港日, 列名) → 千桶或千噸
@@ -109,29 +111,67 @@ class Match:
     first: date                                      # 兩邊都排到的第一天
     last: date                                       # 兩邊都排到的最後一天
     off: dict[date, tuple[float, float]] = field(default_factory=dict)       # 對不上的日子 → (清單, 表)，千桶
+    states: bool = False                             # 對不上的日子裡，每一天的合計都一樣、只是狀態不同
+    also: int = 0                                    # 另外還有幾份表也逐日對得上（已經過完的日子幾次下載都一樣）
 
     @property
     def matched(self) -> bool:
         return not self.off
 
+    @property
+    def days(self) -> int:
+        return (self.last - self.first).days + 1
+
+
+def _covered(session: Session, anchor_id: int, first: date, last: date) -> bool:
+    """這份表在 [first, last] 的每一天是不是都已經有清單管着了。"""
+    spans = session.execute(select(KplerTradeList.first_date, KplerTradeList.last_date).where(
+        KplerTradeList.anchor_id == anchor_id, KplerTradeList.last_date >= first,
+        KplerTradeList.first_date <= last)).all()
+    day = first
+    while day <= last:
+        if not any(a <= day <= b for a, b in spans):
+            return False
+        day += timedelta(days=1)
+    return True
+
 
 def match(session: Session, trades: TradeList) -> Match | None:
-    """這份清單和哪一份到港表是同一次下載：從最新的往回，第一份逐日對得上的。
-    沒有一份對得上時回傳差得最少的那一份（off 裡是對不上的日子；一樣少的取新的）；一份都排不到回傳 None。"""
+    """這份清單和哪一份到港表是同一次下載：逐日對得上的那一份。一份都排不到回傳 None。
+    對得上的不止一份時（清單裡全是已經到港的貨，那幾天幾次下載的表都一樣）：取最新的、那幾天還沒有清單管的一份。
+    這樣補導更早一次下載的文件時，它的清單會記到它自己那份表名下，不會頂掉更新那次下載自己的清單；
+    每一份都有清單管了，才記到最新的一份名下（同一份清單重導）。
+    同一份表導入過兩次的（下載時間一樣）算一份，清單都記在先導入的那一份名下。
+    沒有一份對得上時回傳差得最少的那一份（off 裡是對不上的日子）：按對不上的日子佔兩邊都排到的日子的比例比，
+    比例一樣取排到的日子多的，再一樣取新的。只按天數比的話，一份只和清單重疊兩三天的舊表會被當成「最接近」。"""
     claimed_first, claimed_last = trades.months()
     rows = [(r["destination_date"], r["status"], r["m3"]) for r in trades.rows]
+    overlapping = select(KplerArrivalSnapshot).where(
+        KplerArrivalSnapshot.zone == trades.zone, KplerArrivalSnapshot.split == STATUS_SPLIT,
+        KplerArrivalSnapshot.unit == "kb", KplerArrivalSnapshot.derived_from.is_(None),
+        KplerArrivalSnapshot.first_date <= claimed_last, KplerArrivalSnapshot.last_date >= claimed_first).order_by(
+            KplerArrivalSnapshot.as_of.desc(), KplerArrivalSnapshot.downloaded.desc(), KplerArrivalSnapshot.id)
+    exact: list[Match] = []
     closest: Match | None = None
-    overlapping = _file_tables(trades.zone, STATUS_SPLIT).where(
-        KplerArrivalSnapshot.first_date <= claimed_last, KplerArrivalSnapshot.last_date >= claimed_first)
+    seen: set[tuple[date, str]] = set()
     for snapshot in session.scalars(overlapping.limit(CANDIDATES)):
         first, last = max(claimed_first, snapshot.first_date), min(claimed_last, snapshot.last_date)
-        found = Match(snapshot, first, last, _days_off(_sum_status(rows, first, last),
-                                                      _status_cells(session, snapshot.id, first, last)))
+        mine, theirs = _sum_status(rows, first, last), _status_cells(session, snapshot.id, first, last)
+        found = Match(snapshot, first, last, _days_off(mine, theirs))
         if found.matched:
-            return found
-        if closest is None or len(found.off) < len(closest.off):
+            if (snapshot.as_of, snapshot.downloaded) not in seen:      # 同一份表導了兩次：只認先導入的那一份
+                exact.append(found)
+            seen.add((snapshot.as_of, snapshot.downloaded))
+            continue
+        found.states = all(abs(a - b) <= TOLERANCE for a, b in found.off.values())
+        if closest is None or (len(found.off) / found.days, -found.days) < (len(closest.off) / closest.days,
+                                                                            -closest.days):
             closest = found
-    return closest
+    if not exact:
+        return closest
+    chosen = next((m for m in exact if not _covered(session, m.anchor.id, m.first, m.last)), exact[0])
+    chosen.also = len(exact) - 1
+    return chosen
 
 
 def _span(first: date, last: date) -> str:
@@ -150,7 +190,15 @@ def refusal(session: Session, trades: TradeList, found: Match | None) -> str:
                 "要靠同一次下載的那張表來定：先導入那張表（日期範圍要蓋住清單的日子），再導這份清單")
     table = (f"{found.anchor.downloaded} 下載的按船貨狀態到港表（批次 {found.anchor.batch_id}，"
              f"{_span(found.anchor.first_date, found.anchor.last_date)}）")
-    days = (found.last - found.first).days + 1
+    where = f"和它最接近的是 {table}，{_span(found.first, found.last)} 的 {found.days} 天裡有 {len(found.off)} 天不一樣"
+    again = ("把按船貨狀態的日表重新下載一份，連同這一次導出的全部清單（已經收了的也要）一起再導一遍："
+             "清單是記在它對上的那份表名下的，同一次的幾份要對着同一份表")
+    if found.states:
+        return (head + where + "：這些天兩邊的合計一樣，只是已到、在途、排期各佔多少不一樣（例如 "
+                + "、".join(map(str, list(found.off)[:3])) + "）。"
+                + ("只差這麼幾天，多半是下載那張表和導出清單之間有船到了、裝了。" + again
+                   if len(found.off) <= FEW_DAYS else
+                   "差的天數多：這份清單和庫裡的表不是同一次下載的。先導入同一次下載的那張按船貨狀態的日表，再導清單"))
     mine, theirs = (sum(v[i] for v in found.off.values()) for i in (0, 1))
     examples = "、".join(f"{day}（清單 {a / 10:,.1f}，表 {b / 10:,.1f}）"
                         for day, (a, b) in list(found.off.items())[:3])
@@ -158,19 +206,17 @@ def refusal(session: Session, trades: TradeList, found: Match | None) -> str:
         cause = ("這些天清單都比表少：多半是 Trades 沒滾到最底下就導出了（清單每次只載入 40 行），"
                  "或者點的柱子不是整月 / 整季。滾到底重新導出")
     elif len(found.off) <= FEW_DAYS:
-        cause = ("只差這麼幾天：多半是下載那張表和導出清單之間 Kpler 改了一兩筆貨。"
-                 "把按船貨狀態的日表重新下載一份導入，再導這份清單")
+        cause = "只差這麼幾天：多半是下載那張表和導出清單之間 Kpler 改了一兩筆貨。" + again
     else:
         cause = ("差得多、有多有少：這份清單和庫裡的表不是同一次下載的。"
                  "先導入同一次下載的那張按船貨狀態的日表，再導清單")
-    return (head + f"和它最接近的是 {table}，{_span(found.first, found.last)} 的 {days} 天裡有 {len(found.off)} 天"
-            f"不一樣，這些天清單合計 {mine / 10:,.1f} 萬桶，表 {theirs / 10:,.1f} 萬桶（例如 {examples}）。{cause}")
+    return (head + where + f"，這些天清單合計 {mine / 10:,.1f} 萬桶，表 {theirs / 10:,.1f} 萬桶（例如 {examples}）。"
+            + cause)
 
 
 def describe(trades: TradeList, found: Match) -> tuple[dict, list[str]]:
     """預覽用：這份清單的概況和提醒。found 是對上的那份到港表（match 的結果，已經確認對得上）。"""
     volume = sum(_kb(r["m3"]) for r in trades.rows)
-    days = (found.last - found.first).days + 1
     info = {"split": trades.split, "zone": trades.zone, "cargoes": len(trades.rows), "dropped": trades.dropped,
             "first_day": trades.first_day.isoformat(), "last_day": trades.last_day.isoformat(),
             "anchor": found.anchor.id, "as_of": found.anchor.as_of.isoformat(), "downloaded": found.anchor.downloaded,
@@ -181,7 +227,10 @@ def describe(trades: TradeList, found: Match) -> tuple[dict, list[str]]:
              + "不進序列，在前台「赴華到港」頁看",
              f"和 {found.anchor.downloaded} 下載的按船貨狀態到港表（批次 {found.anchor.batch_id}，"
              f"{_span(found.anchor.first_date, found.anchor.last_date)}）逐日核對過：{_span(found.first, found.last)} "
-             f"共 {days} 天，每一天、每種狀態都一致。下載時間按那份表的算"]
+             f"共 {found.days} 天，每一天、每種狀態都一致。下載時間按那份表的算"]
+    if found.also:
+        notes.append(f"這份清單和庫裡另外 {found.also} 份日表也逐日對得上（裡面的貨都已經到港，"
+                     "那幾天幾次下載的表一樣）。記在上面這一份名下：最新的、這幾天還沒有清單的那一份")
     return info, notes
 
 
@@ -202,7 +251,8 @@ def store(session: Session, batch: ImportBatch, trades: TradeList, anchor_id: in
             "arrivals": {"split": trades.split, "zone": trades.zone, "as_of": found.anchor.as_of.isoformat(),
                          "downloaded": found.anchor.downloaded, "anchor": found.anchor.id,
                          "anchor_batch": found.anchor.batch_id, "first_date": found.first.isoformat(),
-                         "last_date": found.last.isoformat(), "cargoes": len(trades.rows)}}
+                         "last_date": found.last.isoformat(), "first_day": trades.first_day.isoformat(),
+                         "last_day": trades.last_day.isoformat(), "cargoes": len(trades.rows)}}
 
 
 def label(stats: dict | None) -> str | None:
@@ -210,8 +260,8 @@ def label(stats: dict | None) -> str | None:
     info = (stats or {}).get("arrivals") or {}
     if info.get("split") != MARK:
         return None
-    return (f"逐筆清單 · {info['zone']} · {info['first_date']} 至 {info['last_date']} · {info['cargoes']:,} 筆 · "
-            f"{info['downloaded']} 下載")
+    return (f"逐筆清單 · {info['zone']} · {info.get('first_day', info['first_date'])} 至 "
+            f"{info.get('last_day', info['last_date'])} · {info['cargoes']:,} 筆 · {info['downloaded']} 下載")
 
 
 def trade_list(session: Session, batch: ImportBatch) -> KplerTradeList | None:
@@ -229,21 +279,24 @@ def anchored(session: Session, snapshot_ids: list[int]) -> list[int]:
 
 def revert(session: Session, batch: ImportBatch, dry_run: bool) -> dict:
     """撤銷一份清單：它的行、它那一行刪掉，它對着的那份到港表名下算出來的快照用剩下的清單重算（不夠就拿掉）。
-    回傳的鍵和 arrivals.revert 一樣（撤銷頁共用）：arrival_snapshots 是那份到港表名下現有幾份算出來的快照，
-    arrival_cells 是貨的行數。"""
+    回傳的鍵和 arrivals.revert 一樣（撤銷頁共用）：arrival_cells 是貨的行數；arrival_snapshots 是會跟着拿掉的
+    算出來的快照數（剩下的清單不夠算了），recomputed 是會用剩下的清單重算、留下來的快照數。"""
     entry = trade_list(session, batch)
     rows = session.scalar(select(func.count()).select_from(KplerCargo).where(KplerCargo.batch_id == batch.id)) or 0
-    derived = 0
+    derived, stays = 0, False
     if entry is not None:
+        anchor = session.get(KplerArrivalSnapshot, entry.anchor_id)
         derived = session.scalar(select(func.count()).select_from(KplerArrivalSnapshot).where(
             KplerArrivalSnapshot.derived_from == entry.anchor_id)) or 0
+        stays = anchor is not None and plan(session, anchor, without=batch.id).first is not None
     if not dry_run and entry is not None:
         zone, anchor_id = entry.zone, entry.anchor_id
         session.execute(delete(KplerCargo).where(KplerCargo.batch_id == batch.id))
         session.delete(entry)
         session.flush()
         rebuild(session, zone, [anchor_id])
-    return {"arrival_snapshots": int(derived), "arrival_cells": int(rows)}
+    return {"arrival_snapshots": 0 if stays else int(derived), "recomputed": int(derived) if stays else 0,
+            "arrival_cells": int(rows)}
 
 
 def count(session: Session) -> int:
@@ -282,9 +335,10 @@ def _runs(days: list[date]) -> list[tuple[date, date]]:
     return out
 
 
-def plan(session: Session, anchor: KplerArrivalSnapshot) -> Plan:
-    lists = session.scalars(select(KplerTradeList).where(KplerTradeList.anchor_id == anchor.id).order_by(
-        KplerTradeList.batch_id.desc())).all()
+def plan(session: Session, anchor: KplerArrivalSnapshot, without: int | None = None) -> Plan:
+    """without：假設這個批次的清單不在了（撤銷之前先看撤了以後還算不算得出來）。"""
+    lists = [entry for entry in session.scalars(select(KplerTradeList).where(
+        KplerTradeList.anchor_id == anchor.id).order_by(KplerTradeList.batch_id.desc())) if entry.batch_id != without]
     table = _status_cells(session, anchor.id, anchor.first_date, anchor.last_date)
     busy = {day for (day, _), v in table.items() if v > TOLERANCE}
     days = [anchor.first_date + timedelta(days=i) for i in range((anchor.last_date - anchor.first_date).days + 1)]
@@ -330,7 +384,8 @@ def _minutes(stamp: str) -> float:
 
 def classes(session: Session, zone: str) -> dict[str, str]:
     """油種 → 品質分類，從直接讀文件的到港表裡推：同一個下載日的「按油種」和「按品質」兩張千桶表
-    （同一天有幾份的，取下載時間最近的一對）。兩張表當天合計一樣的日子裡，一個油種出現的每一天，
+    （同一天有幾份的，取下載時間最近的一對；差超過 PAIR_MINUTES 分鐘的不配）。
+    兩張表當天合計一樣的日子裡，一個油種出現的每一天，
     只有一個分類那天的量裝得下它，它就屬於那個分類；定了的從那個分類裡減掉，再看剩下的，直到推不動為止。
     只認推得出唯一答案的，拿不準的不給。兩張表隔了幾分鐘下載、中間 Kpler 改過數的，會推出錯的來：
     所以推完再驗一遍（每個分類減完要剛好是 0，見 _assign），驗不過的那一對整個不用。
@@ -354,7 +409,7 @@ def classes(session: Session, zone: str) -> dict[str, str]:
             continue
         grade = min(partners, key=lambda s: abs(_minutes(s.downloaded) - _minutes(quality.downloaded)))
         first, last = max(grade.first_date, quality.first_date), min(grade.last_date, quality.last_date)
-        if first > last:
+        if first > last or abs(_minutes(grade.downloaded) - _minutes(quality.downloaded)) > PAIR_MINUTES:
             continue
         found = _assign(_cells(session, grade.id, first, last), _cells(session, quality.id, first, last))
         for name, kind in found.items():
@@ -450,7 +505,14 @@ def _build(session: Session, anchor: KplerArrivalSnapshot) -> dict:
     result: dict = {"as_of": anchor.as_of.isoformat(), "downloaded": anchor.downloaded, "written": [],
                     "first_date": chosen.first.isoformat() if chosen.first else None,
                     "last_date": anchor.last_date.isoformat(), "unclassed": {}, "adjustment_kb": 0.0,
-                    "missing": [[a.isoformat(), b.isoformat()] for a, b in chosen.missing]}
+                    "missing": [[a.isoformat(), b.isoformat()] for a, b in chosen.missing], "elsewhere": []}
+    if chosen.missing and chosen.first is None:
+        # 缺的那幾天，同一個下載日的另一份日表名下有沒有清單（日表重新下載過一次、清單還記在先前那一份名下）
+        gap_first, gap_last = chosen.missing[0][0], chosen.missing[-1][1]
+        result["elsewhere"] = sorted(set(session.scalars(select(KplerTradeList.downloaded).where(
+            KplerTradeList.zone == anchor.zone, KplerTradeList.as_of == anchor.as_of,
+            KplerTradeList.anchor_id != anchor.id, KplerTradeList.last_date >= gap_first,
+            KplerTradeList.first_date <= gap_last))))
     wanted: dict[tuple[str, str], Cells] = {}
     if chosen.first is not None and chosen.owner is not None:
         rows = _plan_rows(session, chosen, chosen.first, anchor.last_date)
@@ -524,8 +586,11 @@ def status_note(result: dict | None) -> str | None:
     if not result["written"]:
         if not result["missing"]:
             return None
-        return (f"赴華到港的各種拆分還沒有更新到 {result['downloaded']} 這次下載：{spans(result['missing'])} "
-                "還沒有逐筆清單（把那個季度的柱子也導出來）")
+        text = f"赴華到港的各種拆分還沒有更新到 {result['downloaded']} 這次下載：{spans(result['missing'])} "
+        if result["elsewhere"]:
+            return (text + f"的清單記在同一天另一份日表（{'、'.join(result['elsewhere'])} 下載）名下。"
+                    "清單是跟着它對上的那份表走的：把那幾份清單再導一次（原來的文件就行），它們會記到這份新的表名下")
+        return text + "還沒有逐筆清單（把那個季度的柱子也導出來）"
     text = (f"赴華到港的各種拆分已經由逐筆清單算出來（{result['downloaded']} 下載，"
             f"{result['first_date']} 至 {result['last_date']}，千桶和千噸）")
     extra = []
@@ -611,9 +676,11 @@ def densities(session: Session, zone: str | None = None) -> list[dict]:
     一行的噸數是立方米乘密度再去掉小數，所以每一行給出密度的一個範圍；同一個油種所有行的範圍疊起來，
     取落在裡面、小數位最少的那個數（Kpler 的密度表多數是整數公斤/立方米，最多三位小數）。
     疊不出共同範圍的（Kpler 中途改過密度）用總噸數除以總立方米，consistent 為假。只有一兩筆貨的油種範圍還很寬，
-    給出的數只是「和這幾筆不矛盾的最整的數」，筆數多了才準。"""
-    query = select(KplerCargo.grade, KplerCargo.product, func.count(), func.sum(KplerCargo.m3),
-                   func.sum(KplerCargo.tonnes), func.max(KplerCargo.tonnes / KplerCargo.m3),
+    給出的數只是「和這幾筆不矛盾的最整的數」，筆數多了才準。cargoes 是有幾筆不同的貨（同一筆貨在幾次下載的
+    清單裡各有一行，只算一筆）。"""
+    query = select(KplerCargo.grade, KplerCargo.product,
+                   func.count(func.distinct(KplerCargo.trade_id + "-" + KplerCargo.shipment_id)),
+                   func.sum(KplerCargo.m3), func.sum(KplerCargo.tonnes), func.max(KplerCargo.tonnes / KplerCargo.m3),
                    func.min((KplerCargo.tonnes + 1) / KplerCargo.m3))
     if zone is not None:
         query = query.where(KplerCargo.batch_id.in_(select(KplerTradeList.batch_id).where(KplerTradeList.zone == zone)))

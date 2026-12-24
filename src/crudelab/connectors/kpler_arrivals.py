@@ -47,9 +47,9 @@ CHINA_KTD = (400.0, 2400.0)
 UNITS = {"kb": "千桶", "kt": "千噸"}
 MIN_PAST_DAYS = 7                     # 下載日之前至少要有這麼多天，才看得出已到港的量級
 HOW = ("Kpler 終端 Cargo analytics → Flows：To 選卸貨地（例如 China），From 留空，Imports，Crude/Co，Predictive，"
-       "粒度 D（按日），日期 3 months，單位 kbd（要看萬噸的話，同樣的設置把單位改成 kt 再各下一份），"
-       "Include intra-country flows 關着，Split 選一種拆分"
-       "（Trade status、Crude quality、Grades、Origin countries、Destination installations），下載 Excel，文件名不要改")
+       "粒度 D（按日），日期 3 months，單位 kbd，Include intra-country flows 關着，Split 選 Trade status"
+       "（日常只要這一種，其餘的拆分和噸數由逐筆清單算；Crude quality、Grades、Origin countries、"
+       "Destination installations 的表和千噸版也收），下載 Excel，文件名不要改")
 
 
 # 批次上記拆分方式的地方，逐筆清單記的是這兩個名字（現在的 connectors/kpler_trades.py，和已經不用的舊模板），

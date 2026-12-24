@@ -282,8 +282,10 @@ def cmd_revert_import(args) -> int:
         try:
             plan = revert_batch(session, args.batch, dry_run=True)
             if "arrival_snapshots" in plan:
-                print(f"批次 #{args.batch}（{plan['filename']}）是 Kpler 到港表：整份快照刪掉"
-                      f"（{plan['arrival_cells']} 格）。到港快照不留修訂記錄，刪了要再看就重新上傳")
+                also = (f"，由它算出來的 {plan['arrival_snapshots']} 份到港拆分一起拿掉" if plan.get("arrival_snapshots", 0) > 1
+                        else f"，由它算出來的 {plan['recomputed']} 份到港拆分用剩下的清單重算" if plan.get("recomputed") else "")
+                print(f"批次 #{args.batch}（{plan['filename']}）是 Kpler 的到港表或逐筆清單：整份刪掉"
+                      f"（{plan['arrival_cells']} 行）{also}。不留修訂記錄，刪了要再看就重新上傳")
             else:
                 print(f"批次 #{args.batch}（{plan['filename']}）：刪掉這一批新加的 {plan['removed']} 個數據點，"
                   f"恢復被它覆蓋的 {plan['restored']} 個舊值；按期保存的記錄刪 {plan['vintage_removed']} 行、"
@@ -301,7 +303,7 @@ def cmd_revert_import(args) -> int:
             return 1
     print(f"已撤銷批次 #{done['batch_id']}：刪掉 {done['removed']} 個點，恢復 {done['restored']} 個舊值"
           + (f"，放回 {done['manual_restored']} 個手動錄入" if done["manual_restored"] else "")
-          + "（撤銷前的數留在修訂記錄裡，按時點查詢仍然看得到）")
+          + ("" if "arrival_snapshots" in done else "（撤銷前的數留在修訂記錄裡，按時點查詢仍然看得到）"))
     return 0
 
 

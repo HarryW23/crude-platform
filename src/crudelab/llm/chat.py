@@ -305,13 +305,16 @@ def tool_get_arrivals(ctx: _Ctx, by: str = "total", month_from: str | None = Non
     data = arrival_service.summary(ctx.session, "China", unit=ARRIVAL_UNITS[unit])
     # 沒有 China 的表時 summary 會給排在最前的別的卸貨地（例如只導過 Shandong）：不能當成全國的量給出去
     splits = {s["split"]: s for s in data["splits"]} if data["zone"] == "China" else {}
+    if not splits and data["zone"] == "China" and data["overview"] is not None:
+        raise ToolError("庫裡只有 China 按船貨狀態的到港表，還沒有按油種、來源國這些拆分的"
+                        "（這一次下載的逐筆清單沒有導全），查不到分月的到港量")
     if not splits:
         raise ToolError("還沒有導入卸貨地是 China 的 Kpler 到港表，查不到到港量")
     if not tonnes and data["unit"] != "kb":        # 只導過千噸版：summary 給的是噸，不能當成桶給出去
-        raise ToolError("還沒有導入千桶版的到港表，只有千噸版：按噸查（unit=\"t\"）")
+        raise ToolError("庫裡只有按噸的到港表，沒有按桶的：按噸查（unit=\"t\"）")
     if tonnes and data["unit"] != "kt":            # 沒有千噸版時 summary 退回千桶：不能把桶數當噸數給出去
-        raise ToolError("還沒有導入千噸版的到港表，只能按桶查（unit=\"bbl\"）。要噸數得在 Kpler 把單位改成 kt 另下一份導入；"
-                        "不要拿桶數乘除一個換算係數冒充")
+        raise ToolError("庫裡還沒有按噸的到港量，只能按桶查（unit=\"bbl\"）。噸數要導入 Kpler 的逐筆清單"
+                        "（或者千噸版的到港表）才有；不要拿桶數乘除一個換算係數冒充")
     big, rate = ("wan_t", "kt_per_day") if tonnes else ("wan_bbl", "kbd")
     wanted = ARRIVAL_SPLITS[by]
     if wanted and wanted not in splits:
@@ -387,7 +390,7 @@ def tool_get_arrivals(ctx: _Ctx, by: str = "total", month_from: str | None = Non
                        "avg_price_usd_bbl": total_usd / (priced_kb * 1000) if priced_kb else None,
                        "months_without_price": unpriced,
                        "how": "粗算：各月到港量 × 這個價格的當月均價，再加總；均價是按量加權的。不是海關統計的進口金額"})
-    units = ("wan_t 萬噸，yi_t 億噸，kt_per_day 千噸/日（Kpler 千噸版的表：它按自己的密度表折好的噸）" if tonnes
+    units = ("wan_t 萬噸，yi_t 億噸，kt_per_day 千噸/日（Kpler 按它自己的密度折好的噸）" if tonnes
              else "wan_bbl 萬桶，yi_bbl 億桶，kbd 千桶/日，value_yi_usd 億美元")
     return {"zone": "China", "split": by, "unit": unit, "downloaded": split["as_of"], "units": units,
             "period": period, "months": rows,
@@ -501,7 +504,7 @@ TOOLS: dict[str, tuple[Callable, str]] = {
                                         'by: total / origin 來源國 / grade 油種 / quality 品質 / province 卸貨省，'
                                         '不是 total 時另給各月和整段最大的幾項。month_from、month_to 寫 YYYY-MM。'
                                         'price 給一個美元/桶的價格代碼時，另粗算各月和整段的金額、按量加權的均價。'
-                                        'unit: bbl 桶（預設）/ t 噸（要導入過千噸版的表；不能和 price 一起用）'),
+                                        'unit: bbl 桶（預設）/ t 噸（要導入過逐筆清單或千噸版的表；不能和 price 一起用）'),
     "calc": (tool_calc, 'calc(formula, date_from=null, date_to=null, how="values") — 讓系統算。formula 用序列、指標、參數的代碼'
                         '加 + - * / 和括號寫（可用 month_avg(x) 取月均）；date_from、date_to 寫 YYYY-MM-DD。'
                         'how: values 各期的值 / sum / mean / last / min / max / total（每個值 × 當期天數後加總，'
