@@ -46,6 +46,7 @@ pages:
           - {key: curve_gasoil_ice, title: ICE 柴油}
           - {key: curve_rbob, title: RBOB 汽油}
           - {key: curve_ho, title: 取暖油}
+      - {key: landed_basis, title: 到岸價基準核對, hint: 到岸價對的是哪個 Brent 合約, block: true}
       - key: benchmarks
         title: 基準與跨區價差
         hint: 哪個地區的油更貴
@@ -80,8 +81,6 @@ pages:
           CIF_CN_BONNY_LIGHT, CIF_CN_TUPI, LANDED_PREM_OMAN, LANDED_PREM_TUPI, LANDED_PREM_DJENO, LANDED_PREM_JS,
           LANDED_PREM_ARAB_LIGHT, LANDED_PREM_BASRAH_MEDIUM, LANDED_PREM_BONNY_LIGHT, LANDED_PREM_SD_M1]
         also: [CN_CRUDE_DES_SD_CNY_T, CN_CRUDE_DES_SD_VS_BRENT]
-        children:
-          - {key: landed_basis, title: 到岸價基準核對, hint: 到岸價對的是哪個 Brent 合約}
   - key: balance
     title: 供需平衡
     hint: 供應、需求、庫存、貿易流
@@ -95,6 +94,7 @@ pages:
           - {key: table_cn_crude, title: 中國原油平衡, hint: 產量、淨進口、加工量}
           - {key: table_global, title: 全球平衡, hint: EIA 口徑，含預測期}
           - {key: table_us_crude, title: 美國原油平衡, hint: 周度供需}
+          - {key: balance_bars, title: 各期平衡圖, hint: 各期累庫還是去庫}
           - {key: adjustments, title: 情境調整, hint: 把自己的判斷加上去}
       - key: seasonal
         title: 庫存季節性
@@ -299,8 +299,8 @@ pages:
         hint: 情境分支和價格區間
         block: true
         children:
-          - {key: cases, title: 情境分支, hint: 各分支機率和價格區間}
           - {key: sensitivity, title: 庫存敏感度, hint: 累庫對價格的歷史影響}
+          - {key: cases, title: 情境分支, hint: 各分支機率和價格區間}
           - {key: add_case, title: 加入分支, hint: 加一個情境並給機率, write: true}
   - key: journal
     title: 觀點覆盤
@@ -313,7 +313,7 @@ pages:
         block: true
         children:
           - {key: by_reason, title: 按理由, hint: 哪類理由判得準}
-          - {key: calibration, title: 把握校準, hint: 說的把握準不準}
+          - {key: calibration, title: 把握是否準確, hint: 說的把握和實際差多少}
       - {key: log, title: 記錄, hint: 全部記錄, block: true}
   - key: backtest
     title: 回測
@@ -346,7 +346,7 @@ pages:
         hint: 數據摘要和大模型的解讀
         block: true
         children:
-          - {key: narrative, title: 大模型解讀, hint: 模型怎麼讀這份報告}
+          - {key: narrative, title: 大模型解讀, hint: 讓大模型寫過的報告才有}
   - key: chat
     title: 問答
     hint: 用大白話問數據

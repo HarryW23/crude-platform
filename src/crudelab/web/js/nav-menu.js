@@ -2,6 +2,8 @@
 // 整個頁面只有一塊面板：在標題之間橫着移，面板不關，只換內容、改高度。下面的頁面壓暗。
 // 面板裡分三欄：頁面名 → 子菜單（頁面上的一塊）→ 那一塊裡面的圖表或指標。鼠標停在哪個子菜單上，右邊就列出它裡面的東西；
 // 往右邊斜着移過去的路上碰到別的子菜單不會換掉（見 aiming）。
+// 子菜單那一欄在面板左邊，靠右的標題（推演、回測）往它斜着往下移時會擦過左邊鄰居的標題：菜單開着、鼠標是往下走的時候，
+// 擦過的標題不馬上換，停住了才換（橫着在標題之間移照舊馬上換）。
 // 鍵盤：Tab 到標題就開，↓ 進菜單，↑↓ 在一欄裡移，→ 進右邊那一欄，← 回來，Esc 關。
 // 觸屏：點一下標題開菜單，再點一下才進頁面；有下一級的子菜單也是點一下先展開，再點一下才過去。
 import { loadMenu } from "./menu.js";
@@ -54,7 +56,7 @@ export async function mountNavMenu(nav, go) {
     bodies[page.key] = body;
   }
 
-  const state = { open: null, openTimer: 0, closeTimer: 0, aimTimer: 0, keyboard: false, touch: false, prev: null, last: null };
+  const state = { open: null, openTimer: 0, closeTimer: 0, aimTimer: 0, keyboard: false, touch: false, prev: null, last: null, navLast: null };
   const timers = () => { clearTimeout(state.openTimer); clearTimeout(state.closeTimer); clearTimeout(state.aimTimer); };
   const shown = (el) => el.offsetParent !== null;
   // 右邊那一欄換成哪個子菜單的內容；不給就挑第一個有下一級、看得見的子菜單
@@ -147,12 +149,18 @@ export async function mountNavMenu(nav, go) {
   nav.addEventListener("focusout", leave);
   sheet.addEventListener("focusout", leave);
   window.addEventListener("crudelab:login-required", close);           // 登錄過期：別蓋在登錄框上
+  nav.addEventListener("pointermove", (e) => { if (e.pointerType !== "touch") state.navLast = { x: e.clientX, y: e.clientY }; });
   for (const button of nav.querySelectorAll("button[data-page]")) {
     const key = button.dataset.page;
     button.addEventListener("pointerenter", (e) => {
       if (e.pointerType === "touch") return;
+      state.keyboard = false;                                           // 換成用鼠標了：之後焦點的變動不再當成「鍵盤移出去了」來關菜單
       timers();
-      if (state.open !== null) open(key);                               // 已經開着：馬上換過去（沒有子菜單的標題就關掉）
+      const from = state.navLast;                                       // 進這個標題之前鼠標在哪（還在上一個標題上）
+      const down = from && e.clientY - from.y > 0.1 * Math.abs(e.clientX - from.x);
+      if (state.open !== null && state.open !== key && down) {          // 正從另一個標題往下面的菜單去，只是擦過這個標題：先不換
+        state.openTimer = setTimeout(() => { if (button.matches(":hover")) open(key); }, AIM_DELAY);
+      } else if (state.open !== null) open(key);                        // 已經開着、橫着移過來：馬上換過去（沒有子菜單的標題就關掉）
       else if (bodies[key]) state.openTimer = setTimeout(() => open(key), OPEN_DELAY);
     });
     button.addEventListener("pointerleave", (e) => { if (e.pointerType !== "touch") { clearTimeout(state.openTimer); later(); } });
@@ -197,6 +205,8 @@ export async function mountNavMenu(nav, go) {
     // 觸屏沒有「停在上面」：有下一級的子菜單點第一下只展開右邊，再點一下才過去
     if (state.touch && a.matches(".l2.parent") && !a.classList.contains("active")) { activate(state.open, a.dataset.sub); return; }
     close();
+    // 用鍵盤回車選的：焦點還留在已經關掉的菜單項上。放掉它，不然下次鼠標打開菜單時瀏覽器把它的焦點拿走，會被當成「焦點離開了」把菜單關掉
+    if (sheet.contains(document.activeElement)) document.activeElement.blur();
     go(a.dataset.page, a.dataset.sub, a.dataset.child);
   });
   sheet.addEventListener("keydown", (e) => {

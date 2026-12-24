@@ -1,4 +1,5 @@
-"""前台菜單（config/menu.yaml）：每個看板上的指標有且只有一個主位置；接口給出子菜單和「也放在這裡」的指標。"""
+"""前台菜單（config/menu.yaml）：每個看板上的指標有且只有一個主位置；接口給出子菜單、「也放在這裡」的指標，
+和第三級（子菜單裡面的圖表、切換項；放指標的子菜單是它常顯的指標）。"""
 import re
 import shutil
 
@@ -48,11 +49,37 @@ def _edit(tmp_path, mutate):
     (lambda m: m["balance"]["tables"].update(core=["GLB_SUPPLY"]), "這個子菜單不放指標"),
     (lambda m: m["events"]["library"].update(more=["GLB_SUPPLY"]), "這個子菜單不放指標"),
     (lambda m: m["balance"]["flows"].update(key="stocks"), "子菜單 stocks 寫了兩次"),
+    # 第三級的代號：一頁裡不能重、不能和這一頁的子菜單同名、不能佔用「其餘 N 個」的代號
+    (lambda m: m["arrivals"]["cargo"]["children"].append({"key": "by_grade", "title": "重複"}),
+     "第三級的代號 by_grade 寫了兩次"),
+    (lambda m: m["arrivals"]["flows"]["children"].append({"key": "cargo", "title": "同名"}),
+     "第三級的代號 cargo 和這一頁的子菜單同名"),
+    (lambda m: m["arrivals"]["flows"]["children"].append({"key": "more", "title": "保留"}),
+     "第三級的代號 more 是保留的"),
 ])
 def test_a_wrong_menu_is_refused(tmp_path, mutate, expected):
     with pytest.raises(ConfigError) as excinfo:
         load_config(_edit(tmp_path, mutate))
     assert expected in str(excinfo.value)
+
+
+def test_third_level_covers_what_the_config_defines():
+    """期貨曲線、平衡表、煉廠模型是配置裡定義的，菜單的第三級是手寫的：加了新的而菜單沒補、或刪了而菜單還留着，這裡報出來。
+    代號的寫法和頁面上的落點一致：前綴 + 配置裡的代碼小寫。"""
+    cfg = load_config(CONFIG_DIR)
+    menu = {p.key: {s.key: [c.key for c in s.children] for s in p.sections} for p in cfg.menu.pages}
+
+    def listed(page, section, prefix):
+        return sorted(k for k in menu[page][section] if k.startswith(prefix))
+
+    assert listed("spreads", "curves", "curve_") == sorted(f"curve_{code.lower()}" for code in cfg.curves)
+    assert listed("balance", "tables", "table_") == sorted(f"table_{code.lower()}" for code in cfg.balances)
+    assert listed("refinery", "models", "model_") == sorted(f"model_{code.lower()}" for code in cfg.refineries)
+    # 一頁裡的代號互不相同，也不和子菜單撞（撞了啟動時就報錯；這裡再把全部列一遍，防止校驗被改鬆）
+    for page in cfg.menu.pages:
+        kids = [c.key for s in page.sections for c in s.children]
+        assert len(kids) == len(set(kids)) and not set(kids) & {s.key for s in page.sections}, page.key
+        assert all(c.title for s in page.sections for c in s.children), page.key
 
 
 def test_an_indicator_without_a_home_does_not_break_the_config(tmp_path):
@@ -78,5 +105,21 @@ def test_menu_api_and_indicators_by_code(client):
     flows = next(s for s in balance["sections"] if s["key"] == "flows")
     assert "HORMUZ_CRUDE_OUT_7D" in flows["core"] and "HORMUZ_CRUDE_OUT_QATAR_30D" in flows["more"]
     assert {"code": "FRT_TD3C_BBL", "home": "地域價差 › 運費與套利"} in flows["also"]
+    # 第三級：menu.yaml 寫的那幾項（kind=block）；放指標的子菜單接上它常顯的指標和一項「其餘 N 個」
+    tables = next(s for s in balance["sections"] if s["key"] == "tables")["children"]
+    assert [(c["key"], c["kind"]) for c in tables] == [
+        ("table_cn_crude", "block"), ("table_global", "block"), ("table_us_crude", "block"), ("balance_bars", "block"),
+        ("adjustments", "block")]
+    kids = flows["children"]
+    assert [c["key"] for c in kids[:-1]] == flows["core"]
+    assert all(c["kind"] == "indicator" and c["title"] for c in kids[:-1])
+    assert kids[-1] == {"key": "more", "title": f"其餘 {len(flows['more'])} 個", "hint": "", "write": False,
+                        "kind": "more"}
+    spreads = next(p for p in menu if p["key"] == "spreads")
+    assert [s["key"] for s in spreads["sections"] if s["block"]] == ["curves", "landed_basis"]
+    overview = next(p for p in menu if p["key"] == "overview")
+    assert all(s["children"] == [] for s in overview["sections"])
+    outlook = next(p for p in menu if p["key"] == "outlook")
+    assert [c["key"] for s in outlook["sections"] for c in s["children"] if c["write"]] == ["add_case"]
     got = client.get("/api/indicators?codes=FRT_TD3C_BBL,NOPE,CN_EXPORTS_PRODUCT").json()
     assert [(i["code"], i["module"]) for i in got] == [("FRT_TD3C_BBL", "spread"), ("CN_EXPORTS_PRODUCT", "refinery")]

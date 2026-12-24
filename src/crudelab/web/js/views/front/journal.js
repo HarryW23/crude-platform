@@ -39,11 +39,11 @@ export async function render(main) {
             <div title="（把握 − 是否判對）² 的平均，越小越好；一直說 50% 是 0.25">Brier<b>${s.brier.mean == null ? "—" : num(s.brier.mean)}</b></div></div>
           <p class="muted">已評分 ${s.scored} 條，進行中 ${s.open} 條${s.waiting ? `，到期待數據 ${s.waiting} 條` : ""}。方向分三類（漲 / 沒怎麼動 / 跌），亂猜大約對三分之一。
             樣本少於 20 條時，這些比例波動很大，不要急著下結論。</p>
-          ${Object.keys(s.by_reason).length ? `<h3>按理由</h3><table><tr><th>理由</th><th class="n">方向判對</th></tr>
-            ${Object.values(s.by_reason).sort((a, b) => b.n - a.n).map((r) => `<tr><td>${esc(r.name_zh)}</td><td class="n">${rate(r)}</td></tr>`).join("")}</table>` : ""}
-          ${s.calibration.length ? `<h3>把握是否準確</h3><table><tr><th>說的把握</th><th class="n">平均說了</th><th class="n">實際判對</th><th class="n">條數</th></tr>
+          ${Object.keys(s.by_reason).length ? `<div data-anchor="by_reason"><h3>按理由</h3><table><tr><th>理由</th><th class="n">方向判對</th></tr>
+            ${Object.values(s.by_reason).sort((a, b) => b.n - a.n).map((r) => `<tr><td>${esc(r.name_zh)}</td><td class="n">${rate(r)}</td></tr>`).join("")}</table></div>` : ""}
+          ${s.calibration.length ? `<div data-anchor="calibration"><h3>把握是否準確</h3><table><tr><th>說的把握</th><th class="n">平均說了</th><th class="n">實際判對</th><th class="n">條數</th></tr>
             ${s.calibration.map((c) => `<tr><td>${pct(c.from)} – ${pct(c.to)}</td><td class="n">${pct(c.said)}</td><td class="n">${pct(c.actual)}</td><td class="n">${c.n}</td></tr>`).join("")}</table>
-            <p class="muted">「實際判對」明顯低於「平均說了」= 過度自信；高於 = 太保守。</p>` : ""}`
+            <p class="muted">「實際判對」明顯低於「平均說了」= 過度自信；高於 = 太保守。</p></div>` : ""}`
         : `<p class="muted">還沒有到期的觀點。記下判斷後，到期那天起這裡會顯示成績。${s.open ? `目前有 ${s.open} 條進行中。` : ""}</p>`}
       </div>
     </div>

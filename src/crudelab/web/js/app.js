@@ -20,8 +20,8 @@ const nav = document.getElementById("nav");
 // 網址是 #頁面、#頁面/子菜單 或 #頁面/子菜單/第三級（例如 #balance/stocks、#arrivals/flows/by_grade）：
 //   子菜單  頁面裡標了 data-section 的區塊，或頁面自己的分頁（data-view）
 //   第三級  那一塊裡標了 data-anchor 的元素；放指標的子菜單裡是指標代碼（落到那一行並打開它的走勢），more 是收起的「其餘 N 個」
-// 第三級的元素另外標了 data-anchor-click 的，是要先點一下才看到內容的切換鈕（某條曲線、某張平衡表、某個模型）：點它，再落到它所在的那一塊
-// （或 data-anchor-scroll 指的元素）。找不到第三級（數據沒導入，那一塊不存在）就留在子菜單。
+// 第三級的元素另外標了 data-anchor-click 的，是要先點一下才看到內容的切換鈕（某條曲線、某張平衡表、某個模型）：
+// 沒選中就點它，再落到它所在的那個子菜單。找不到第三級（數據沒導入，那一塊不存在或藏着）就留在子菜單。
 let release = null;                 // 正在「跟住落點」或「等落點出現」的那一次怎麼停（見 hold、arrive）
 const WAIT = 4000;                  // 落點是後到的（平衡表、模型、回測結果）：最多等這麼久
 function jump(page, sub, child, smooth = true) {
@@ -54,7 +54,9 @@ function jump(page, sub, child, smooth = true) {
     section = page.querySelector(`section[id="${CSS.escape(sub)}"]`);
   }
   if (!child) { land(section); return; }
-  const find = () => q("anchor", child)
+  // 能落的：看得見的，或者只是收在還沒切過去的分頁、沒打開的折疊裡（reveal 會打開）。頁面自己藏起來的那一塊（沒有數據）不算
+  const usable = (el) => el && (el.getClientRects().length > 0 || el.closest("section[id][hidden], details:not([open])")) ? el : null;
+  const find = () => usable(q("anchor", child))
     ?? (child === "more" ? section?.querySelector(":scope > details") : null)
     ?? section?.querySelector(`tr[data-ind="${CSS.escape(child)}"]`) ?? null;
   const arrive = (el) => {
@@ -62,11 +64,10 @@ function jump(page, sub, child, smooth = true) {
       reveal(el);
       el.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "center" });
       if (!el.classList.contains("sel")) el.click();
-    } else if ("anchorClick" in el.dataset) {         // 切換鈕：點它；內容是之後才畫出來的，落到它所在的那一塊並跟住
-      const target = (el.dataset.anchorScroll && page.querySelector(el.dataset.anchorScroll)) || section || el;
+    } else if ("anchorClick" in el.dataset) {         // 切換鈕：沒選中才點（選中的再點一次會重畫，丟掉正在做的試算）；內容是之後才畫出來的，落到子菜單並跟住
       reveal(el);
-      el.click();
-      land(target);
+      if (!el.classList.contains("on")) el.click();
+      land(section ?? el);
     } else {
       if (el.tagName === "DETAILS") el.open = true;
       land(el);
@@ -74,7 +75,8 @@ function jump(page, sub, child, smooth = true) {
   };
   const el = find();
   if (el) { arrive(el); return; }
-  // 還沒畫出來：先落到子菜單，等它出現再過去。用戶自己動了（滾輪、點擊、按鍵）或等太久就不再管
+  // 還沒畫出來：先落到子菜單，等它出現再過去。用戶自己動了（滾輪、點擊、按鍵）或等太久就不再管。
+  // 等了一小會還沒有（多半是沒有數據、不會有了）：子菜單的邊閃一下，不然頁面短、不用滾的時候像是什麼都沒發生
   if (section) land(section, false);
   const watch = new MutationObserver(() => {
     const late = find();
@@ -82,8 +84,9 @@ function jump(page, sub, child, smooth = true) {
   });
   const events = ["wheel", "touchstart", "pointerdown", "keydown"];
   const outer = release;                              // land 剛設的「跟住落點」：一起停
+  const soon = setTimeout(() => { if (section?.isConnected) flash(section); }, 600);
   const stop = () => {
-    watch.disconnect(); clearTimeout(timer);
+    watch.disconnect(); clearTimeout(timer); clearTimeout(soon);
     for (const name of events) window.removeEventListener(name, stop, true);
     outer?.();
     if (release === stop) release = null;
@@ -96,7 +99,7 @@ function jump(page, sub, child, smooth = true) {
 
 // 落到一塊之後閃一下它的邊：頁面短、不用滾的時候（總覽、觀點覆盤）也看得出菜單點的是哪一塊
 function flash(target) {
-  const box = target.matches(".panel, .tiles, .chart") ? target : target.closest(".panel") ?? target;
+  const box = target.matches(".panel, .tiles, .chart, [data-anchor]") ? target : target.closest(".panel") ?? target;
   box.classList.remove("landed");
   void box.offsetWidth;                               // 連着點兩次同一塊：重新閃
   box.classList.add("landed");
@@ -105,7 +108,9 @@ function flash(target) {
 
 // 剛換到一頁就跳到某一塊時，頁面上面的圖表往往還沒回來（平衡表、公允價值圖、歷史類比、歸因表都是後到的），
 // 它們一到，頁面變高，落點就被擠到屏幕外面。頭幾秒裡頁面一變高就再對準一次；用戶自己動了（滾輪、點擊、按鍵）就不再管。
-// 頁面已經畫完的時候高度不會變，這裡什麼都不做
+// 頁面已經畫完的時候高度不會變，這裡什麼都不做。
+// 看的是落點外面的每一層容器（一直到整個網頁）：後到的圖只撐高了落點所在的那一欄、整頁沒變高時（回測結果右邊那一欄），
+// 或者變高的東西在頁面容器外面（圖表的版權頁腳），只看頁面容器是看不到的
 function hold(page, target) {
   let primed = false;                 // 剛開始看的時候會先報一次現在的大小：那一次不算變高（不然會打斷正在滾的動畫）
   const watch = new ResizeObserver(() => {
@@ -119,7 +124,7 @@ function hold(page, target) {
   };
   const timer = setTimeout(stop, 4000);
   for (const name of events) window.addEventListener(name, stop, { capture: true, passive: true });
-  watch.observe(page);
+  for (let box = target.parentElement; box; box = box.parentElement) watch.observe(box);
   release = stop;
 }
 
@@ -139,7 +144,7 @@ function goSub(id, sub, child) {
 
 // 指標看板的頁面很長：頂上放一排子菜單的跳轉（跟着滾動停在標題欄下面）。別的頁面短，只靠標題欄的下拉菜單。
 function subnav(page, id) {
-  const targets = [...page.querySelectorAll("[data-section][data-title]")];
+  const targets = [...page.querySelectorAll("[data-section][data-title]")].filter((t) => !t.hidden);      // 頁面自己藏起來的那一塊（沒有數據）不列
   if (targets.length < 2 || !page.querySelector("#board [data-section]")) return;
   const bar = document.createElement("div");
   bar.className = "subnav noprint";

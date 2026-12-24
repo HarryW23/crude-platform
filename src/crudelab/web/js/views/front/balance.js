@@ -22,19 +22,19 @@ export async function render(main) {
 
   main.innerHTML = `<h2>供需平衡</h2>
     <p class="sub">平衡表以機構數據為底稿。你自己的判斷不改數據，而是建一個「情境」，把調整加在單項上並寫明依據；數據和判斷始終分開，可以隨時對照。</p>
-    <div class="row" style="margin-bottom:14px">
-      <div class="tabs" id="tabs">${tables.map((t) => `<button data-table="${t.code}">${esc(t.name_zh)}</button>`).join("")}</div>
+    <div data-section="tables" data-title="平衡表"><div class="row" style="margin-bottom:14px">
+      <div class="tabs" id="tabs">${tables.map((t) => `<button data-table="${t.code}" data-anchor="table_${t.code.toLowerCase()}" data-anchor-click>${esc(t.name_zh)}</button>`).join("")}</div>
       <span style="flex:1"></span>
       <label>視圖 <select id="scenario"><option value="">基準（只看數據）</option>
         ${scenarios.map((s) => `<option value="${s.code}">情境：${esc(s.name_zh)}（${s.adjustments} 條調整）</option>`).join("")}</select></label>
       <button class="btn" id="new-scenario" data-write>新建情境</button></div>
     <div id="new-form"></div>
-    <div id="table" data-section="tables" data-title="平衡表"></div>
+    <div id="table"></div></div>
     <div class="cols" data-section="seasonal" data-title="庫存季節性">
-      <div class="panel"><h2>庫存季節性</h2><p class="sub">當前值對比前五年同期的區間和均值。</p>
+      <div class="panel" data-anchor="stock_seasonal"><h2>庫存季節性</h2><p class="sub">當前值對比前五年同期的區間和均值。</p>
         <select id="stock" aria-label="庫存序列">${stocks.map((s) => `<option value="${s.code}">${esc(s.name_zh)}${s.n ? "" : "（缺數據）"}</option>`).join("")}</select>
         <div id="seasonal" style="margin-top:10px"></div></div>
-      <div class="panel"><h2>庫存與月差的關係</h2><p class="sub">用歷史樣本擬合的關係：按現在的庫存水平，月差通常在哪裡。描述性統計，不是因果。</p>
+      <div class="panel" data-anchor="stock_relation"><h2>庫存與月差的關係</h2><p class="sub">用歷史樣本擬合的關係：按現在的庫存水平，月差通常在哪裡。描述性統計，不是因果。</p>
         <select id="relation" aria-label="關係模型">${relations.map((r) => `<option value="${r.code}">${esc(r.name_zh)}</option>`).join("")}</select>
         <div id="scatter" style="margin-top:10px"></div></div></div>
     <h2 style="margin-top:26px">供需指標</h2><p class="sub">庫存偏離、表觀需求、同比變化和機構口徑對照。</p><div id="board"></div>`;
@@ -92,7 +92,12 @@ function newScenarioForm(box, main) {
 async function renderTable(box, main) {
   const query = state.scenario ? `&scenario=${state.scenario}` : "";
   const past = 12, future = 12;
-  const t = await api(`/balances/${state.table}?past=${past}&future=${future}${query}`);
+  const url = `/balances/${state.table}?past=${past}&future=${future}${query}`;
+  box.dataset.want = url;
+  // 等回應的時候又換了表或視圖（從菜單直接開某張表時就會）：這一次的不畫（出錯了也不報），不然晚回來的舊表會蓋掉剛選的那張
+  let t;
+  try { t = await api(url); } catch (e) { if (box.dataset.want !== url) return; throw e; }
+  if (box.dataset.want !== url) return;
   const balance = t.rows.find((r) => r.kind === "balance");
   const changed = (r, i) => r.values[i] != null && r.base_values[i] != null && Math.abs(r.values[i] - r.base_values[i]) > 1e-9;
   const digits = t.unit === "kb/d" ? 0 : 2;
@@ -128,8 +133,8 @@ async function renderTable(box, main) {
         ${Object.entries(t.estimate_notes ?? {}).map(([d, how]) => `<br>${periodLabel(d, t.frequency)}：${esc(how)}`).join("")}</p>` : ""}
       ${t.balance.pending ? `<div class="msg${t.balance.pending.late ? " warn" : ""}">${esc(t.balance.pending.text)}。</div>` : ""}`
       : '<p class="muted">這張表還沒有任何數據。</p>'}</div>
-    <div class="cols"><div class="panel"><h2>各期平衡</h2><div id="bars"></div></div>
-      <div class="panel" id="adjust"></div></div>`;
+    <div class="cols"><div class="panel" data-anchor="balance_bars"><h2>各期平衡</h2><div id="bars"></div></div>
+      <div class="panel" id="adjust" data-anchor="adjustments"></div></div>`;
   if (t.periods.length) {
     box.querySelector("#bars").append(balanceBars(t.periods.map((p, i) => ({
       label: periodLabel(p.date, t.frequency), value: balance.values[i], base: balance.base_values[i], forecast: p.forecast,   // 只畫正式值，暫估不上圖

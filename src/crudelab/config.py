@@ -538,7 +538,8 @@ def _validate_menu(cfg: Config) -> list[str]:
         errors += [f"{where}：子菜單 {k} 寫了兩次" for k in sorted({k for k in keys if keys.count(k) > 1})]
         # 第三級的代號在一頁裡不能重：網址 #頁面/子菜單/代號 落到頁面裡 data-anchor="代號" 的那一個元素
         kids = [c.key for s in page.sections for c in s.children]
-        errors += [f"{where}：第三級的代號 {k} 寫了兩次（一頁裡不能重）" for k in sorted({k for k in kids if kids.count(k) > 1})]
+        errors += [f"{where}：第三級的代號 {k} 寫了兩次（一頁裡不能重）"
+                   for k in sorted({k for k in kids if kids.count(k) > 1})]
         errors += [f"{where}：第三級的代號 {k} 和這一頁的子菜單同名" for k in sorted(set(kids) & set(keys))]
         errors += [f"{where}：第三級的代號 {k} 是保留的（「其餘 N 個」用它）" for k in sorted(set(kids) & {MENU_MORE})]
         placed = [code for s in page.sections for code in (*s.core, *s.more)]

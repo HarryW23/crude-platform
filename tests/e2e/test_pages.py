@@ -539,7 +539,7 @@ def test_switching_terminals_from_the_legend_keeps_the_terminal_view(servers, br
         kids = [cells(r) for r in panel.locator('tr.child[data-parent="山東"]').all()]
         number = lambda t: float(t.replace(",", "").replace("%", "") or 0)             # noqa: E731
         assert number(cells(shandong)[0]) == sum(number(k[0]) for k in kids)
-        shandong.locator(".twist").focus()                                            # 鍵盤：箭頭是按鈕，回車收起、再回車展開
+        shandong.locator(".twist").focus()                           # 鍵盤：箭頭是按鈕，回車收起、再回車展開
         page.keyboard.press("Enter")
         assert panel.locator("tr.child:visible").count() == 0
         page.keyboard.press("Enter")
@@ -553,9 +553,9 @@ def test_switching_terminals_from_the_legend_keeps_the_terminal_view(servers, br
         assert "只看「大連」" in panel.locator("[data-chart-note]").inner_text()
         assert chart.locator('.legend [data-focus="Dalian"]').inner_text() == "大連"
         assert chart.locator(".legend button", has_text="其他").count() == 0
-        dalian = panel.locator('tr.child[data-focus="Dalian"]')                       # 它所在的省自己開了：看得到選中的是哪一行
+        dalian = panel.locator('tr.child[data-focus="Dalian"]')      # 它所在的省自己開了：看得到選中的是哪一行
         assert dalian.is_visible() and "on" in dalian.get_attribute("class")
-        chart.locator('.legend [data-focus=""]').click()                              # 看全部：回到按省堆疊，展開着的省不收
+        chart.locator('.legend [data-focus=""]').click()             # 看全部：回到按省堆疊，展開着的省不收
         assert drawn(chart) == before and panel.locator("tr.child:visible").count() == 3
         # 換一頁再回來：展開着的省還開着（換單位、換卸貨地重畫時也是）
         page.goto(f"{servers['front']}/#overview")
@@ -827,7 +827,7 @@ def test_stack_chart_when_everything_or_the_future_is_other(servers, browser, tm
         page.wait_for_selector(".msg.ok")
         page.goto(f"{servers['front']}/#arrivals")
         page.click('[data-view="flows"]')
-        panel = page.locator("[data-split]", has=page.locator("details")).first
+        panel = page.locator("[data-split]", has=page.locator("tr.grp")).first
         return panel, panel.locator("[data-chart]")
 
     def revert():
@@ -1027,9 +1027,9 @@ def test_nav_dropdown_does_not_get_stuck(servers, browser):
     page.wait_for_selector(closed, state="attached")
     page.hover('nav button[data-page="journal"]')
     page.wait_for_selector(opened)
-    assert page.locator(".nav-sheet-body.on a strong").all_inner_texts() == ["記一筆", "成績", "記錄"]
+    assert page.locator(".nav-sheet-body.on a.l2 strong").all_inner_texts() == ["記一筆", "成績", "記錄"]
     page.evaluate("document.body.classList.add('readonly')")             # 只讀帳號：「記一筆」不列
-    assert [a.inner_text().split("\n")[0] for a in page.locator(".nav-sheet-body.on a").all() if a.is_visible()] == [
+    assert [a.inner_text().split("\n")[0] for a in page.locator(".nav-sheet-body.on a.l2").all() if a.is_visible()] == [
         "成績", "記錄"]
     # 只讀帳號用鍵盤：↓ 落到第一個看得見的項（原來去找藏起來的「記一筆」，落不上去，進不了菜單）
     page.mouse.move(600, 600)
@@ -1039,12 +1039,12 @@ def test_nav_dropdown_does_not_get_stuck(servers, browser):
     page.keyboard.press("ArrowDown")
     assert page.evaluate(active) == "score"
     page.keyboard.press("Escape")
-    page.locator('nav button[data-page="events"]').focus()               # 中間藏着「新增事件」：↓ 要跳得過去
+    page.locator('nav button[data-page="events"]').focus()       # 頭一項「新增事件」藏着：↓ 落到第二項，轉一圈也跳過它
     seen = []
     for _ in range(4):
         page.keyboard.press("ArrowDown")
         seen.append(page.evaluate(active))
-    assert seen == ["library", "analogs", "flash", "library"]
+    assert seen == ["analogs", "flash", "library", "analogs"]
     page.keyboard.press("Escape")
     page.evaluate("document.body.classList.remove('readonly')")
     page.hover('nav button[data-page="journal"]')
@@ -1068,7 +1068,7 @@ def test_nav_dropdown_does_not_get_stuck(servers, browser):
     page.wait_for_selector(opened)
     assert "clip" not in sheet.get_attribute("class")
     with page.context.expect_page() as fresh:                            # 按着 Ctrl 點：開新分頁，這一頁不動
-        page.locator('.nav-sheet-body.on a[data-sub="stocks"]').click(modifiers=["Control"])
+        page.locator('.nav-sheet-body.on a.l2[data-sub="stocks"]').click(modifiers=["Control"])
     fresh.value.close()
     assert page.evaluate("location.hash") == "#chat"
     page.close()
@@ -1097,7 +1097,7 @@ def test_jump_target_stays_in_view_and_page_keeps_its_subnav(servers, browser):
     page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
     page.hover('nav button[data-page="arrivals"]')
     page.wait_for_selector(".nav-sheet.open")
-    page.locator('.nav-sheet-body.on a[data-sub="cargo"]').click()
+    page.locator('.nav-sheet-body.on a.l2[data-sub="cargo"]').click()
     page.wait_for_function("window.scrollY < 5")
     assert "on" in page.locator('[data-view="cargo"]').get_attribute("class")
     # 頁面還在載入時點了同一頁的另一個子菜單：載入完落到後點的那個
@@ -1108,7 +1108,7 @@ def test_jump_target_stays_in_view_and_page_keeps_its_subnav(servers, browser):
     page.wait_for_function("document.querySelector('.page')?.dataset.page === 'balance'")
     page.hover('nav button[data-page="balance"]')
     page.wait_for_selector(".nav-sheet.open")
-    page.locator('.nav-sheet-body.on a[data-sub="demand"]').click()
+    page.locator('.nav-sheet-body.on a.l2[data-sub="demand"]').click()
     page.wait_for_selector('#board .panel[data-section="demand"]')
     page.wait_for_function("location.hash === '#balance/demand'")
     page.wait_for_timeout(1500)                                          # 後到的圖表回來之後還在視野裡
@@ -1132,9 +1132,10 @@ def test_nav_dropdown_lists_submenus_and_jumps(servers, browser):
     page.wait_for_selector(".nav-sheet.open")
     body = page.locator(".nav-sheet-body.on")
     assert body.locator(".lead b").inner_text() == "供需平衡"
-    assert body.locator("a strong").all_inner_texts() == [
+    assert body.locator("a.l2 strong").all_inner_texts() == [
         "平衡表", "庫存季節性", "機構預測", "OPEC+ 供應", "非 OPEC 供應", "需求", "庫存", "貿易流"]
-    assert body.locator("a", has_text="庫存").last.locator("small").inner_text() == "美國、OECD、中國港口"
+    assert body.locator("a.l2", has_text="庫存").last.locator("small").inner_text() == "美國、OECD、中國港口"
+    assert body.locator(".nav-l2 .group > b").all_inner_texts() == ["圖表與模型", "指標"]
     assert page.locator('nav button[data-page="balance"]').get_attribute("aria-expanded") == "true"
     page.hover('nav button[data-page="calendar"]')                               # 橫着移：不關，換內容
     page.locator(".nav-sheet-body.on .lead b", has_text="財經日曆").wait_for()
@@ -1143,7 +1144,7 @@ def test_nav_dropdown_lists_submenus_and_jumps(servers, browser):
     page.wait_for_selector(".nav-sheet:not(.open)", state="attached")
     page.hover('nav button[data-page="balance"]')
     page.wait_for_selector(".nav-sheet.open")
-    page.locator('.nav-sheet-body.on a[data-sub="stocks"]').click()              # 換頁並落到那一塊
+    page.locator('.nav-sheet-body.on a.l2[data-sub="stocks"]').click()           # 換頁並落到那一塊
     page.wait_for_selector('#board .panel[data-section="stocks"]')
     page.wait_for_function("location.hash === '#balance/stocks'")
     page.wait_for_function("""() => { const r = document.querySelector('[data-section="stocks"]')
@@ -1152,7 +1153,7 @@ def test_nav_dropdown_lists_submenus_and_jumps(servers, browser):
     page.evaluate("document.querySelector('.page').dataset.mark = 'same'")       # 已經在這一頁：只滾過去，不重畫
     page.hover('nav button[data-page="balance"]')
     page.wait_for_selector(".nav-sheet.open")
-    page.locator('.nav-sheet-body.on a[data-sub="opec"]').click()
+    page.locator('.nav-sheet-body.on a.l2[data-sub="opec"]').click()
     page.wait_for_function("location.hash === '#balance/opec'")
     assert page.evaluate("document.querySelector('.page').dataset.mark") == "same"
     page.hover('nav button[data-page="refinery"]')
@@ -1175,15 +1176,28 @@ def test_nav_dropdown_lists_submenus_and_jumps(servers, browser):
     assert not errors, errors
 
 
+# 第三級裡要有數據才有落點的（沒有時點了留在它所在的子菜單）：這套測試數據裡沒有的那些，連原因列在這裡。
+# 值是那一頁裡哪幾個代號；None = 那一頁的全部第三級
+NEEDS_DATA = {
+    "arrivals": None,                                   # 到港表、逐筆清單、山東的序列要導入過才有那幾塊
+    "backtest": None,                                   # 要有一次跑完的回測才有結果
+    "journal": None,                                    # 要有評過分的觀點才有那兩張表
+    "reports": None,                                    # 要配置了大模型、報告帶解讀才有
+    "events": None,                                     # 要有待確認的草稿才有那一塊
+    "outlook": {"sensitivity", "cases", "add_case"},    # 要先建一個推演
+}
+
+
 def test_every_submenu_has_a_landing_spot(servers, browser):
     """config/menu.yaml 裡每個子菜單，在那一頁上都要有落點（data-section 的區塊，或頁面自己的分頁 data-view）：
-    不然下拉菜單裡點了只會換頁、落不到那一塊。"""
+    不然下拉菜單裡點了只會換頁、落不到那一塊。第三級也一樣：data-anchor 的元素，放指標的子菜單裡是那一行指標。
+    沒有數據就不存在的那幾頁的第三級（NEEDS_DATA）不在這裡查，各自的測試裡導入數據之後查。"""
     import json
     from urllib.request import urlopen
     with urlopen(f"{servers['front']}/api/menu") as response:
         menu = json.load(response)
     page = browser.new_page(viewport={"width": WIDTH, "height": 900})
-    missing = []
+    missing, checked = [], 0
     for item in menu:
         if not item["sections"]:
             continue
@@ -1191,12 +1205,139 @@ def test_every_submenu_has_a_landing_spot(servers, browser):
         page.wait_for_function("(id) => document.querySelector('.page')?.dataset.page === id && "
                                "!document.querySelector('.page > p.muted:only-child')", arg=item["key"])
         page.wait_for_selector(".page [data-section], .page [data-view]")
+        page.wait_for_timeout(1200)                                      # 後到的那幾塊（平衡表、模型、公允價值）
         for section in item["sections"]:
             key = section["key"]
             if not page.locator(f'.page [data-section="{key}"], .page [data-view="{key}"]').count():
                 missing.append(f"{item['title']} › {section['title']}（{key}）")
+            for child in section["children"]:
+                if child["kind"] == "more":
+                    found = page.locator(f'.page [data-section="{key}"] > details').count()
+                elif child["kind"] == "indicator":
+                    found = page.locator(f'.page [data-section="{key}"] tr[data-ind="{child["key"]}"]').count()
+                elif item["key"] in NEEDS_DATA and child["key"] in (NEEDS_DATA[item["key"]] or {child["key"]}):
+                    continue
+                else:
+                    found = page.locator(f'.page [data-anchor="{child["key"]}"]').count()
+                checked += 1
+                if found != 1:
+                    missing.append(f"{item['title']} › {section['title']} › {child['title']}"
+                                   f"（{child['key']}，找到 {found} 個）")
     page.close()
     assert not missing, missing
+    assert checked > 100                                                 # 真的查到了第三級（指標就有一百多個）
+
+
+def test_nav_third_level_shows_what_is_inside_a_section_and_lands_on_it(servers, browser):
+    """下拉菜單分三欄：頁面名、子菜單、鼠標正停着的那個子菜單裡面的東西（圖表、切換項，或它常顯的指標）。
+    斜着往右邊那一欄移，路上碰到別的子菜單不換；點第三級落到那一塊（切換項先切過去，指標選中那一行），那一塊的邊閃一下。
+    鍵盤 → 進右邊、← 回來。舊的兩段網址（原來是子菜單、現在歸到第三級的）照樣落得到。"""
+    page = browser.new_page(viewport={"width": WIDTH, "height": 900})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(f"{servers['front']}/#calendar")
+    page.wait_for_selector('nav button[data-page="balance"][aria-haspopup]')
+    page.hover('nav button[data-page="balance"]')
+    page.wait_for_selector(".nav-sheet.open")
+    body = page.locator(".nav-sheet-body.on")
+    pane = body.locator(".kids.on")
+    assert pane.get_attribute("data-for") == "tables"                    # 一打開：右邊是第一個有下一級的子菜單
+    assert pane.locator("a.l3 strong").all_inner_texts() == [
+        "中國原油平衡", "全球平衡", "美國原油平衡", "各期平衡圖", "情境調整"]
+    assert body.locator('a.l2[data-sub="tables"]').get_attribute("aria-expanded") == "true"
+    body.locator('a.l2[data-sub="stocks"]').hover()          # 停到放指標的子菜單上：右邊是它常顯的指標和「其餘 N 個」
+    page.wait_for_function("document.querySelector('.nav-sheet-body.on .kids.on')?.dataset.for === 'stocks'")
+    names = pane.locator("a.l3 strong").all_inner_texts()
+    assert len(names) == 6 and names[-1].startswith("其餘 ") and pane.locator("a.l3.more").count() == 1
+    assert pane.locator("a.l3").first.get_attribute("href") == "#balance/stocks/STK_US_CRUDE_VS_5Y"
+    # 從「平衡表」斜着移到右邊最下面一項，路上要經過「庫存季節性」「機構預測」：右邊不能換
+    body.locator('a.l2[data-sub="tables"]').hover()
+    page.wait_for_function("document.querySelector('.nav-sheet-body.on .kids.on')?.dataset.for === 'tables'")
+    start = body.locator('a.l2[data-sub="tables"]').bounding_box()
+    end = pane.locator('a.l3[data-child="adjustments"]').bounding_box()
+    page.mouse.move(start["x"] + start["width"] - 40, start["y"] + start["height"] - 6)
+    page.mouse.move(end["x"] + 30, end["y"] + end["height"] / 2, steps=12)
+    assert pane.get_attribute("data-for") == "tables"
+    height = page.locator(".nav-sheet").evaluate("el => el.getBoundingClientRect().height")
+    body.locator('a.l2[data-sub="seasonal"]').hover()            # 直着往下移到另一個子菜單：馬上換；面板不忽高忽低
+    page.wait_for_function("document.querySelector('.nav-sheet-body.on .kids.on')?.dataset.for === 'seasonal'")
+    assert page.locator(".nav-sheet").evaluate("el => el.getBoundingClientRect().height") == height
+    pane.locator('a.l3[data-child="stock_relation"]').click()            # 點第三級：換頁，落到那一塊，邊閃一下
+    page.wait_for_function("location.hash === '#balance/seasonal/stock_relation'")
+    page.wait_for_selector('[data-anchor="stock_relation"].landed')
+    page.wait_for_function("""() => { const r = document.querySelector('[data-anchor="stock_relation"]')
+                                .getBoundingClientRect(); return r.top >= 0 && r.top < 320; }""")
+    assert "open" not in page.locator(".nav-sheet").get_attribute("class")
+    # 放指標的子菜單下面的一個指標：落到那一行、選中它，右邊出它的走勢；同一頁不重畫
+    page.evaluate("document.querySelector('.page').dataset.mark = 'same'")
+    page.hover('nav button[data-page="balance"]')
+    page.wait_for_selector(".nav-sheet.open")
+    body.locator('a.l2[data-sub="stocks"]').hover()
+    page.wait_for_function("document.querySelector('.nav-sheet-body.on .kids.on')?.dataset.for === 'stocks'")
+    pane.locator('a.l3[data-child="STK_US_CUSHING_VS_5Y"]').click()
+    page.wait_for_selector('[data-section="stocks"] tr[data-ind="STK_US_CUSHING_VS_5Y"].sel')
+    page.wait_for_selector(".detail h2")
+    assert "STK_US_CUSHING_VS_5Y" in page.locator(".detail h2").inner_text()
+    assert page.evaluate("location.hash") == "#balance/stocks/STK_US_CUSHING_VS_5Y"
+    assert page.evaluate("document.querySelector('.page').dataset.mark") == "same"
+    page.hover('nav button[data-page="balance"]')                # 「其餘 N 個」：落到那個子菜單，收起的那一摺打開
+    page.wait_for_selector(".nav-sheet.open")
+    assert pane.get_attribute("data-for") == "stocks"                    # 再打開：右邊還是剛才看的那個子菜單
+    pane.locator("a.l3.more").click()
+    page.wait_for_function("document.querySelector('[data-section=\"stocks\"] > details')?.open === true")
+    # 切換項：某張平衡表。直接打開三段的網址，頁面畫完之後切到那一張
+    page.goto(f"{servers['front']}/#calendar")
+    page.goto(f"{servers['front']}/#balance/tables/table_us_crude")
+    page.wait_for_selector('#tabs button[data-table="US_CRUDE"].on')
+    page.wait_for_function("location.hash === '#balance/tables/table_us_crude'")
+    # 鍵盤：↓ 進子菜單那一欄，→ 進右邊，↑↓ 只在右邊那一欄裡轉，← 回到它所屬的子菜單，Esc 關
+    active = "[document.activeElement?.dataset?.sub, document.activeElement?.dataset?.child ?? null]"
+    page.locator('nav button[data-page="spreads"]').focus()
+    page.keyboard.press("ArrowDown")
+    page.wait_for_selector(".nav-sheet.open")
+    assert page.evaluate(active) == ["curves", None]
+    page.keyboard.press("ArrowRight")
+    assert page.evaluate(active) == ["curves", "curve_brent"]
+    page.keyboard.press("ArrowUp")
+    assert page.evaluate(active) == ["curves", "curve_ho"]
+    page.keyboard.press("ArrowLeft")
+    assert page.evaluate(active) == ["curves", None]
+    page.keyboard.press("ArrowDown")                                     # 沒有下一級的子菜單：右邊留着原來的，→ 不動
+    assert page.evaluate(active) == ["landed_basis", None]
+    page.keyboard.press("ArrowRight")
+    assert page.evaluate(active) == ["landed_basis", None]
+    assert page.locator(".nav-sheet-body.on .kids.on").get_attribute("data-for") == "curves"
+    page.keyboard.press("ArrowDown")                                     # 焦點移到另一個有下一級的子菜單：右邊跟着換
+    assert page.evaluate(active) == ["benchmarks", None]
+    assert page.locator(".nav-sheet-body.on .kids.on").get_attribute("data-for") == "benchmarks"
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("Enter")                                         # 回車：過去
+    page.wait_for_function("location.hash === '#spreads/benchmarks/SPR_BRENT_WTI'")
+    page.wait_for_selector('tr[data-ind="SPR_BRENT_WTI"].sel')
+    # 只讀帳號：第三級裡改東西的那一項（推演的「加入分支」）不列
+    page.hover('nav button[data-page="outlook"]')
+    page.wait_for_selector(".nav-sheet.open")
+    page.locator('.nav-sheet-body.on a.l2[data-sub="projection"]').hover()
+    page.wait_for_function("document.querySelector('.nav-sheet-body.on .kids.on')?.dataset.for === 'projection'")
+    shown = lambda: [a.inner_text().split("\n")[0] for a in page.locator(".nav-sheet-body.on .kids.on a.l3").all()  # noqa: E731
+                     if a.is_visible()]
+    assert "加入分支" in shown()
+    page.evaluate("document.body.classList.add('readonly')")
+    assert "加入分支" not in shown() and "情境分支" in shown()
+    page.evaluate("document.body.classList.remove('readonly')")
+    page.keyboard.press("Escape")
+    # 沒有第三級的頁面（財經日曆）：照舊兩欄，沒有右邊那一欄
+    page.hover('nav button[data-page="calendar"]')
+    page.locator(".nav-sheet-body.on .lead b", has_text="財經日曆").wait_for()
+    assert page.locator(".nav-sheet-body.on .nav-l3").count() == 0
+    page.keyboard.press("Escape")
+    # 赴華到港的「中國庫存和伊朗」原來是子菜單，現在歸在「到港總量與結構」下面：舊網址照樣落到那一塊
+    page.goto(f"{servers['front']}/#calendar")
+    page.goto(f"{servers['front']}/#arrivals/stocks")
+    page.wait_for_selector('[data-anchor="stocks"].landed')
+    assert page.locator('[data-anchor="stocks"]').is_visible()
+    page.close()
+    assert not errors, errors
 
 
 def sse_body(result: dict, *events: dict) -> str:

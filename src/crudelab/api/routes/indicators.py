@@ -38,12 +38,14 @@ def menu(engine: IndicatorEngine = Depends(get_engine)):
             for page in cfg.menu.pages for s in page.sections for code in (*s.core, *s.more)}
 
     def children(page, s) -> list[dict]:
-        out = [{"key": c.key, "title": c.title, "hint": c.hint, "write": c.write, "kind": "block"} for c in s.children]
+        def item(key: str, title: str, kind: str, hint: str = "", write: bool = False) -> dict:
+            return {"key": key, "title": title, "hint": hint, "write": write, "kind": kind}
+
+        out = [item(c.key, c.title, "block", c.hint, c.write) for c in s.children]
         if page.module and not s.block:
-            out += [{"key": code, "title": cfg.indicators[code].name_zh, "hint": "", "write": False, "kind": "indicator"}
-                    for code in s.core if code in cfg.indicators]
+            out += [item(code, cfg.indicators[code].name_zh, "indicator") for code in s.core if code in cfg.indicators]
             if s.more:
-                out.append({"key": MENU_MORE, "title": f"其餘 {len(s.more)} 個", "hint": "", "write": False, "kind": "more"})
+                out.append(item(MENU_MORE, f"其餘 {len(s.more)} 個", "more"))
         return out
 
     return [{"key": page.key, "title": page.title, "hint": page.hint, "board": page.module is not None,

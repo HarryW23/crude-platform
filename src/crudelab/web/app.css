@@ -69,7 +69,7 @@ nav button { border: 0; background: none; color: var(--ink-2); padding: 13px 11p
 nav button.on { color: var(--ink); border-color: var(--accent); font-weight: 600; }
 nav button:hover, nav button.hot { color: var(--ink); }
 /* 標題欄的下拉菜單（js/nav-menu.js）：鋪滿整行的毛玻璃面板，貼着標題欄滑下來；整頁只有一塊，換標題時只換內容、改高度 */
-.nav-sheet { position: fixed; left: 0; right: 0; top: 47px; z-index: 6; overflow: hidden; opacity: 0; visibility: hidden; pointer-events: none;
+.nav-sheet { position: fixed; left: 0; right: 0; top: 47px; z-index: 6; overflow: hidden; overflow: clip; opacity: 0; visibility: hidden; pointer-events: none;
   background: var(--glass-panel); border-bottom: 1px solid var(--glass-edge); border-radius: 0 0 20px 20px; box-shadow: var(--lift);
   -webkit-backdrop-filter: saturate(190%) blur(28px); backdrop-filter: saturate(190%) blur(28px); transform: translateY(-10px);
   transition: opacity .16s ease, transform .24s cubic-bezier(.2, .8, .2, 1), height .3s cubic-bezier(.2, .8, .2, 1), visibility 0s linear .2s; }
@@ -135,7 +135,7 @@ main { max-width: 1840px; margin: 0 auto; padding: 20px 28px 48px; }
 [data-section], [data-anchor] { scroll-margin-top: 104px; }
 /* 從菜單落到一塊之後，它的邊閃一下再淡掉：頁面短、不用滾的時候也看得出點的是哪一塊 */
 @keyframes landed { from { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 80%, transparent); } to { box-shadow: 0 0 0 2px transparent; } }
-.landed { animation: landed 1.5s ease-out; }
+.landed { animation: landed 1.5s ease-out; border-radius: 8px; }
 .page:has(> .subnav) .split > .detail { top: 104px; max-height: calc(100vh - 120px); }
 .panel > details > summary { cursor: pointer; padding: 8px 0 2px; }
 .panel > details[open] > summary { margin-bottom: 6px; }
