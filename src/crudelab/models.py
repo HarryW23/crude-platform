@@ -12,6 +12,7 @@
   大模型       llm_call / llm_pause
   修訂歷史     observation_revision
   操作日誌     audit_log
+  導入台賬     import_ledger —— 每次文件入庫、撤銷導入、清除數據源各一行，另存文件；數據庫恢復之後照它重做
 
 時間一律存 UTC（不帶時區的 datetime）。
 
@@ -42,7 +43,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-from . import domain
+from . import clock, domain
 
 NAMING = {"ix": "ix_%(column_0_label)s", "uq": "uq_%(table_name)s_%(column_0_name)s",
           "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s", "pk": "pk_%(table_name)s"}
@@ -57,7 +58,8 @@ def iso_utc(value: datetime | None) -> str | None:
 
 
 def utcnow() -> datetime:
-    return datetime.now(UTC).replace(tzinfo=None)
+    """現在的時刻（UTC，不帶時區）。按台賬重做導入時是當時入庫的那一刻（見 clock.py）。"""
+    return clock.fixed() or datetime.now(UTC).replace(tzinfo=None)
 
 
 class Base(DeclarativeBase):
@@ -644,6 +646,21 @@ class AuditLog(Base):
     entity: Mapped[str] = mapped_column(String(32))  # 對象類型
     entity_id: Mapped[str] = mapped_column(String(128))  # 對象編號或代碼
     detail: Mapped[dict | None] = mapped_column(JSON)
+
+
+class ImportLedger(Base):
+    """導入台賬：每一次文件入庫、撤銷導入、清除數據源各記一行，內容足夠只憑保存的原文件把這次操作原樣再做一遍
+    （見 ledger.py）。和入庫在同一個事務裡寫；提交之後同樣的內容另存一個文件在 data/ledger/（一條一個，寫了不改），
+    跟着備份走。數據庫壞了、恢復到昨晚的備份之後，crudelab replay 照這些文件把備份之後的操作補回來。"""
+    __tablename__ = "import_ledger"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    entry_id: Mapped[str] = mapped_column(String(32), unique=True)   # 這一條的編號（uuid）：文件裡、換了庫都認它
+    op: Mapped[str] = mapped_column(String(8))                       # 做了什麼：入庫、撤銷導入、清除數據源
+    at: Mapped[datetime] = mapped_column(DateTime)                   # 當時操作的時刻（UTC，到微秒）；重做時固定在這一刻
+    actor: Mapped[str] = mapped_column(String(64))                   # 誰做的
+    batch_id: Mapped[int | None] = mapped_column(ForeignKey("import_batch.id"))   # 這個庫裡對應的批次（清除的沒有）
+    payload: Mapped[dict] = mapped_column(JSON)                      # 台賬文件的全部內容：原文件、數據源、選項、列對應…
+    filed: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())   # 台賬文件寫好了沒有
 
 
 # ----------------------------- 取值約束 -----------------------------

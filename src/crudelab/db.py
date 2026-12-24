@@ -106,7 +106,8 @@ def init_engine(settings: Settings | None = None, upgrade: bool = True, require_
             dbapi_connection.execute("PRAGMA foreign_keys=ON")
             dbapi_connection.execute("PRAGMA journal_mode=WAL")      # 前台、後台兩個進程同時讀寫
             dbapi_connection.execute("PRAGMA busy_timeout=5000")
-    _factory = sessionmaker(_engine, expire_on_commit=False)
+    # data_dir：導入台賬提交之後要在數據目錄下寫文件（ledger.py），會話帶着它才知道寫到哪
+    _factory = sessionmaker(_engine, expire_on_commit=False, info={"data_dir": settings.data_dir})
     if upgrade:
         migrate(_engine)
         return _engine

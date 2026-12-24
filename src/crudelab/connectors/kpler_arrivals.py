@@ -27,6 +27,7 @@ from pathlib import Path
 
 from openpyxl import load_workbook
 
+from .. import clock
 from .excel import parse_date, parse_number
 from .kpler import SHEET
 
@@ -142,7 +143,7 @@ def read(path: Path, filename: str, today: date | None = None) -> ArrivalFile | 
             raise ValueError
     except ValueError:
         raise ArrivalFileError(f"Kpler 的表「{title}」：文件名裡的下載日期 {stamp.group(0)} 不是一個日子") from None
-    today = today or date.today()
+    today = today or clock.fixed_day() or date.today()              # 照台賬重做時是當時那一天（見 clock.py）
     if as_of > today + timedelta(days=1):                           # 差一天以內是時區
         raise ArrivalFileError(f"Kpler 的表「{title}」：文件名裡的下載日期 {as_of} 晚於今天，文件名被改過？")
 

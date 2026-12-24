@@ -12,6 +12,7 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from . import clock, ledger
 from .config import normalize_alias
 from .connectors.excel import SheetPreview, parse_workbook
 from .import_checks import consistency_warnings, quality_warnings, scale_warnings, screen
@@ -494,7 +495,8 @@ def preview_file(session: Session, settings: Settings, content: bytes, filename:
         vintage = iea_published(stored)
         if vintage is not None:
             cover_note = f"報告期按頁面上的發佈日期（Published）記為 {vintage}（補錄舊報告也不用另填）"
-    if vintage is not None and vintage > date.today() + timedelta(days=1):       # 差一天以內是時區，和入庫時一樣
+    today = clock.fixed_day() or date.today()                # 照台賬重做時是當時那一天（見 clock.py）
+    if vintage is not None and vintage > today + timedelta(days=1):              # 差一天以內是時區，和入庫時一樣
         raise ImportFlowError(f"報告期 {vintage} 晚於今天：期號是報告的發佈日期")
     detected = detect_source(stored, content, filename, previews)
     if source_code == AUTO and detected is None and fallback_source is not None:
@@ -580,7 +582,8 @@ def preview_file(session: Session, settings: Settings, content: bytes, filename:
 
 def commit_batch(session: Session, batch_id: int, mapping: dict[str, str | None] | None = None,
                  learn: bool = True, actor: str = "local", replace_manual: list[str] | None = None,
-                 accept_hold: bool = False, shown_hold: list[str] | None = None) -> dict:
+                 accept_hold: bool = False, shown_hold: list[str] | None = None,
+                 explicit: dict[str, str | None] | None = None) -> dict:
     """replace_manual：文件裡的數和後台手動錄入的不一樣時（預覽的 manual_conflicts），這些序列改用文件裡的；
     沒列出的序列照舊用手填的。
     accept_hold：預覽裡有要先核對的問題（hold：疑似數據源、單位或篩選條件錯了）時，要明確確認才入庫。
@@ -588,7 +591,10 @@ def commit_batch(session: Session, batch_id: int, mapping: dict[str, str | None]
     mapping 指定了對應時，按實際要寫的數據再查一遍 hold：有預覽裡沒列出過的問題就不入庫（ImportHoldError 帶着
     這些問題），看過、確認了再入庫。
     shown_hold：頁面上已經列給人看過的問題（頁面每次都傳）。給了就以它為準：還有沒列出過的問題時，
-    即使 accept_hold 也不入庫——那個勾是對着之前列出的問題打的。"""
+    即使 accept_hold 也不入庫——那個勾是對着之前列出的問題打的。
+    explicit：只在照導入台賬重做時給（ledger.replay）。那時 mapping 是當時每一列最後的對應（不靠現在庫裡的別名
+    再認一遍），explicit 是其中當時由人指定的那幾列：只有它們會被記成別名，和當時一樣。
+    平時不給，mapping 就是人指定的。"""
     batch = session.get(ImportBatch, batch_id)
     if batch is None:
         raise ImportFlowError(f"找不到導入批次 {batch_id}")
@@ -604,9 +610,16 @@ def commit_batch(session: Session, batch_id: int, mapping: dict[str, str | None]
     if held and not accept_hold:
         raise ImportFlowError("這一批有要先核對的問題，沒有入庫：" + "；".join(held)
                               + "。核對過確實要導入：頁面上勾選「我核對過了」，命令行加 --accept-hold")
-    if arrivals.is_arrival_batch(batch):
-        return _commit_arrivals(session, batch, actor)
+    from .ingest import utcnow
     mapping = dict(mapping or {})
+    chosen = mapping if explicit is None else dict(explicit)       # 人指定的那幾列
+    options = {"mapping": chosen, "learn": learn, "replace_manual": sorted(set(replace_manual or [])),
+               "accept_hold": accept_hold}        # 入庫時實際給的選項：記進導入台賬，數據庫恢復後照它重做
+    if arrivals.is_arrival_batch(batch):
+        moment = utcnow()
+        result = _commit_arrivals(session, batch, actor)
+        ledger.record_import(session, batch, at=moment, actor=actor, options=options)
+        return result
     known = set(session.scalars(select(Series.code).where(Series.active)))
     bad = sorted({c for c in [*mapping.values(), *(replace_manual or [])] if c and c not in known})
     if bad:
@@ -635,7 +648,6 @@ def commit_batch(session: Session, batch_id: int, mapping: dict[str, str | None]
                                   + "。核對過確實要導入：頁面上勾選「我核對過了」，命令行加 --accept-hold")
     if batch.vintage is not None:
         observations = [replace(o, vintage=batch.vintage) for o in observations]
-    from .ingest import utcnow
     written = utcnow()
     undo: dict = {"written_at": written.isoformat()}       # 撤銷時找「這一批覆蓋掉的舊值」：修訂記錄裡同一時刻被取代的
     conflicts, conflict_rows = manual_conflicts(session, observations)
@@ -659,7 +671,7 @@ def commit_batch(session: Session, batch_id: int, mapping: dict[str, str | None]
         existing = {a.alias_norm: a for a in session.scalars(select(SeriesAlias))}
         for sheet in previews:
             for col in sheet.columns:
-                target = mapping.get(col.key)
+                target = chosen.get(col.key)
                 norm = normalize_alias(col.label)
                 if not target or target == col.series_code or not col.candidates or not norm or len(norm) > 128:
                     continue                                 # 太長的表頭不學（存不下），下次照樣手動指定
@@ -688,6 +700,9 @@ def commit_batch(session: Session, batch_id: int, mapping: dict[str, str | None]
                                      "points": replaced}))
     session.add(AuditLog(actor=actor, action="import", entity="import_batch", entity_id=str(batch.id),
                          detail={"filename": batch.filename, **batch.stats}))
+    days = [o.obs_date for o in observations]
+    ledger.record_import(session, batch, at=written, actor=actor, options=options,
+                         span=(min(days), max(days)) if days else None)
     warnings = _duplicates(previews, mapping) + param_notes
     if stats.get("older_vintage"):
         warnings.append(f"這份報告（報告期 {batch.vintage}）比庫裡已有的舊：{stats['older_vintage']} 個數據點"

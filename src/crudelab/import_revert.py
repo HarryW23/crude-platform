@@ -6,6 +6,7 @@ from datetime import date, datetime
 from sqlalchemy import delete, func, insert, or_, select
 from sqlalchemy.orm import Session
 
+from . import ledger
 from .imports import ImportFlowError
 from .models import AuditLog, ImportBatch
 
@@ -139,6 +140,7 @@ def revert_batch(session: Session, batch_id: int, actor: str = "local", dry_run:
             session.add(AuditLog(actor=actor, action="revert_import", entity="import_batch", entity_id=str(batch_id),
                                  detail={"filename": batch.filename, **gone_plan}))
             session.flush()
+            ledger.record_revert(session, batch, at=batch.reverted_at, actor=actor)
         return {"batch_id": batch_id, "filename": batch.filename, "dry_run": dry_run, **gone_plan}
     vintage_rows = session.scalar(select(func.count()).select_from(ObservationVintage).where(
         ObservationVintage.batch_id == batch_id))
@@ -247,4 +249,5 @@ def revert_batch(session: Session, batch_id: int, actor: str = "local", dry_run:
     if batch.source_code == "iea_omr":
         from . import iea_revisions
         iea_revisions.refresh(session, actor)                # 這一期沒了：各期之間的修訂跟着重算
+    ledger.record_revert(session, batch, at=now, actor=actor)
     return {"batch_id": batch_id, "filename": batch.filename, "dry_run": False, **plan}

@@ -20,6 +20,7 @@
   大模型       llm_call / llm_pause
   修訂歷史     observation_revision
   操作日誌     audit_log
+  導入台賬     import_ledger —— 每次文件入庫、撤銷導入、清除數據源各一行，另存文件；數據庫恢復之後照它重做
 
 時間一律存 UTC（不帶時區的 datetime）。
 
@@ -29,7 +30,7 @@
 有了記錄時間，就能還原任意時點當時看到的數據（as_of），回測時不會偷看到後來的修訂。
 ```
 
-共 38 張表。取值約束由 `src/crudelab/domain.py` 統一定義。
+共 39 張表。取值約束由 `src/crudelab/domain.py` 統一定義。
 
 ## adjustment
 
@@ -200,6 +201,21 @@
 | `undo` | JSON | 是 |  | 撤銷用：這批對按期保存表的改動（見 import_revert.revert_batch） |
 | `reverted_at` | DATETIME | 是 |  | 撤銷時間（UTC；空 = 沒撤銷） |
 | `reverted_by` | VARCHAR(64) | 是 |  | 誰撤銷的 |
+
+## import_ledger
+
+導入台賬：每一次文件入庫、撤銷導入、清除數據源各記一行，內容足夠只憑保存的原文件把這次操作原樣再做一遍 （見 ledger.py）。和入庫在同一個事務裡寫；提交之後同樣的內容另存一個文件在 data/ledger/（一條一個，寫了不改）， 跟着備份走。數據庫壞了、恢復到昨晚的備份之後，crudelab replay 照這些文件把備份之後的操作補回來。
+
+| 列 | 類型 | 可空 | 鍵 | 說明 |
+|---|---|---|---|---|
+| `id` | INTEGER | 否 | PK | 自增主鍵 |
+| `entry_id` | VARCHAR(32) | 否 | UQ | 這一條的編號（uuid）：文件裡、換了庫都認它 |
+| `op` | VARCHAR(8) | 否 |  | 做了什麼：入庫、撤銷導入、清除數據源；取值：import / revert / purge |
+| `at` | DATETIME | 否 |  | 當時操作的時刻（UTC，到微秒）；重做時固定在這一刻 |
+| `actor` | VARCHAR(64) | 否 |  | 誰做的 |
+| `batch_id` | INTEGER | 是 | FK | 這個庫裡對應的批次（清除的沒有）；→ import_batch.id |
+| `payload` | JSON | 否 |  | 台賬文件的全部內容：原文件、數據源、選項、列對應… |
+| `filed` | BOOLEAN | 否 |  | 台賬文件寫好了沒有 |
 
 ## job_run
 
