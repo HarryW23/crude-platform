@@ -1,5 +1,5 @@
 import { api } from "../../api.js";
-import { errorBox, esc, help, time } from "../../ui.js";
+import { errorBox, esc, time } from "../../ui.js";
 
 const state = { report: null };
 
@@ -28,7 +28,8 @@ function markdownToHtml(md) {
 export async function render(main) {
   const [reports, projections, llm] = await Promise.all([api("/reports"), api("/projections"), api("/llm")]);
   if (!reports.some((r) => r.id === state.report)) state.report = reports[0]?.id ?? null;
-  main.innerHTML = `<div class="noprint"><h2>報告${help("報告是生成那一刻的快照：正文由系統按固定模板排出，每個數字都來自指標計算；之後數據或參數怎麼變，已生成的報告都不會變。大模型的解讀是可選的附加部分，單獨標明。")}</h2>
+  main.innerHTML = `<div class="noprint"><h2>報告</h2>
+    <p class="sub">報告是生成那一刻的快照：正文由系統按固定模板排出，每個數字都來自指標計算；之後數據或參數怎麼變，已生成的報告都不會變。大模型的解讀是可選的附加部分，單獨標明。</p>
     <div class="row" style="margin-bottom:14px" data-write data-section="new"><select id="kind" aria-label="類型"><option value="daily">日報</option><option value="weekly">周報</option><option value="monthly">月報</option></select>
       <select id="proj" aria-label="推演"><option value="">推演：用最新建立的</option>${projections.map((p) => `<option value="${p.id}">推演：${esc(p.name_zh)}</option>`).join("")}</select>
       <button class="btn primary" id="make">生成報告</button><span id="msg"></span></div></div>

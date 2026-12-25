@@ -539,9 +539,10 @@ def test_refinery_whatif_inputs_are_folded_until_asked(servers, browser):
     assert not errors, errors
 
 
-def test_explanations_sit_behind_a_question_mark(servers, browser):
-    """成段的解釋收在名字後面的圓圈問號裡（ui.js 的 help）：平時不在頁面上；鼠標停上去出一句提示，點一下出整段，
-    再點一下、點別處、按 Esc 收起；面板不超出窗口；問號在停住的那一條裡時面板跟着它走；頁面重畫了面板跟着收。"""
+def test_big_blocks_of_explanation_sit_behind_a_question_mark(servers, browser):
+    """只有成段的大塊解釋（一百五十字以上，比如山東模型近千字的說明）收在名字後面的圓圈問號裡（ui.js 的 help）：
+    鼠標停上去出一句提示，點一下出整段，再點一下、點別處、按 Esc 收起；面板不超出窗口；頁面重畫了面板跟着收。
+    一兩行的說明照舊寫在頁面上，後台一處都不收。"""
     page = browser.new_page(viewport={"width": WIDTH, "height": 720})
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -551,6 +552,9 @@ def test_explanations_sit_behind_a_question_mark(servers, browser):
     tip, pop = page.locator(".help-tip"), page.locator(".help-pop")
     assert "收率按質量計" not in page.locator("#model").inner_text()          # 模型那一大段說明不在頁面上了
     assert mark.get_attribute("aria-expanded") == "false" and pop.count() == 0
+    # 一兩行的說明沒有收：頁首那一句、歸因表頭旁邊那一句都還在頁面上，這一頁只有這一個問號
+    assert "整廠毛利模型" in page.locator(".page > p.sub").first.inner_text()
+    assert "和這麼久之前比" in page.locator("#attr").inner_text() and page.locator(".page button.help").count() == 1
     mark.hover()                                                             # 停上去：一句提示（說明的第一句）
     tip.wait_for()
     assert tip.inner_text() == "每噸原油的稅後毛利"
@@ -573,34 +577,26 @@ def test_explanations_sit_behind_a_question_mark(servers, browser):
     mark.click()
     page.locator("#model h2").click(position={"x": 5, "y": 5})   # 點別處收起
     assert pop.count() == 0
-    other = page.locator("#attr h3 button.help")                             # 開另一個：前一個收掉，頁面上只有一塊面板
     mark.click()
-    other.scroll_into_view_if_needed()
-    other.click()
-    assert pop.count() == 1 and "貢獻 = 收率 × 價格變化" in pop.inner_text()
-    page.keyboard.press("Escape")
-    # 問號在會停住的那一條裡（試算露着時）：頁面往下滾，面板跟着問號，不留在原地
-    page.locator("#fold").click()
-    bar = page.locator(".whatif-bar h3 button.help")
-    bar.click()
     pop.wait_for()
-    page.mouse.wheel(0, 400)
-    page.wait_for_function("""() => {
-        const b = document.querySelector('.whatif-bar h3 button.help').getBoundingClientRect();
-        const p = document.querySelector('.help-pop')?.getBoundingClientRect();
-        return p && scrollY > 300 && Math.abs(p.top - b.bottom - 8) < 3; }""")
-    page.locator('#models .tile[data-model="SG_COMPLEX"]').click()           # 換一個模型，頁面重畫：面板跟着收
+    page.locator('#models .tile[data-model="NWE_COMPLEX"]').click()          # 換一個模型，頁面重畫：面板跟着收
     pop.wait_for(state="detached")
+    page.locator("#model .panel > p.sub").wait_for()             # 這個模型的說明只有一行：照舊寫在頁面上，沒有問號
+    assert page.locator("#model h2 button.help").count() == 0
+    page.locator('#models .tile[data-model="CN_FUEL_SD"]').click()
+    page.locator("#model h2 button.help").wait_for()
     page.emulate_media(media="print")                                        # 打印時問號不出現
     assert not page.locator("#model h2 button.help").is_visible()
     page.emulate_media(media="screen")
-    # 後台也一樣：導入頁開頭那幾段說明在問號裡，模板的下載鏈接留在頁面上
+    # 後台一處都不收：導入頁開頭那幾段說明照舊在頁面上
+    for name in ("import", "backups", "schedule", "llm"):
+        page.goto(f"{servers['admin']}/#{name}")
+        page.wait_for_function("(id) => document.querySelector('.page')?.dataset.page === id && "
+                               "!document.querySelector('.page').dataset.loading", arg=name)
+        assert page.locator("button.help").count() == 0, name
     page.goto(f"{servers['admin']}/#import")
     page.wait_for_selector("#file")
-    assert "不要求固定模板" not in page.locator("main").inner_text()
-    assert page.locator('a[download][href$="opec_production.xlsx"]:visible').count() == 1
-    page.locator("main h2 button.help").first.click()
-    assert "不要求固定模板" in pop.inner_text() and pop.locator("p").count() == 5
+    assert "不要求固定模板" in page.locator("main").inner_text()
     page.close()
     assert not errors, errors
 

@@ -223,6 +223,7 @@ button.help[aria-expanded="true"] { border-color: var(--accent); background: var
 .whatif.open input, .whatif.open select { scroll-margin-top: calc(var(--bar, 51px) + 59px); }
 @media (max-width: 720px) { .whatif.open .whatif-bar { position: static; } }  /* 窄屏上這一條折成幾行，停住太佔地方：不停 */
 .whatif-result { margin-left: 8px; padding: 2px 10px; border-radius: 99px; background: var(--soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.whatif-note { margin: 8px 0 0; font-size: 12.5px; }
 .whatif-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 0 28px; align-items: start; }      /* 產品那張列多，寬一點 */
 .whatif-grid > .wide { grid-column: 1 / -1; }
 /* 產品那張格子露着、算過之後最少要 650px 左右：窗口不夠寬就三張表各佔一行（收着、露着同一個門檻，按「試算」時表不換位置） */

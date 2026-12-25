@@ -1,7 +1,7 @@
 import { api } from "../../api.js";
 import { timeLines } from "../../timechart.js";
 import { adminLink } from "../../site.js";
-import { errorBox, esc, help, num, paragraphs, signed } from "../../ui.js";
+import { errorBox, esc, num, signed } from "../../ui.js";
 
 const state = { projection: null, horizon: "M1" };
 // 信號的歷史表現（最近一次回測）。結論由後端判定，這裡只負責顯示
@@ -34,14 +34,12 @@ export async function render(main) {
   const h = state.horizon, hName = track.horizons.find((x) => x.code === h)?.name_zh ?? "";
   if (!projections.some((p) => p.id === state.projection)) state.projection = projections.at(-1)?.id ?? null;
 
-  main.innerHTML = `<h2>推演${help("三個部分。方向信號回答「各模組現在處在歷史的什麼位置」；公允價值看價格偏離基本面多少；價格推演把你設定的幾個情境分支各自折成價格區間，再按機率加權。三者都把依據攤開，不是黑盒預測。",
-      "方向信號、公允價值、價格推演三個部分")}</h2>
-    <div class="panel" data-section="signals"><div class="row"><h2 style="margin:0">方向信號${help([
-        track.run ? `「歷史表現」：信號偏多 / 偏空時，之後${esc(hName)}的走勢是否真的同向。滑鼠移到結論上看命中率和 IC。` : "",
-        `數據類信號：最新值相對回看期均值偏離幾個標準差（z），z ÷ 2 封頂後乘以方向。地緣：已確認且持續中事件的方向判斷之和 ÷ 4。點一行看明細。權重在${adminLink("params", "參數")}的「推演」組裡改。`],
-        "分數怎麼算、怎麼看")}</h2><span style="flex:1"></span>
+  main.innerHTML = `<h2>推演</h2>
+    <p class="sub">三個部分。方向信號回答「各模組現在處在歷史的什麼位置」；公允價值看價格偏離基本面多少；價格推演把你設定的幾個情境分支各自折成價格區間，再按機率加權。三者都把依據攤開，不是黑盒預測。</p>
+    <div class="panel" data-section="signals"><div class="row"><h2 style="margin:0">方向信號</h2><span style="flex:1"></span>
         ${track.run ? `<span class="ink2">歷史表現看之後</span><div class="tabs">${track.horizons.map((x) => `<button data-h="${x.code}" class="${x.code === h ? "on" : ""}">${esc(x.name_zh)}</button>`).join("")}</div>` : ""}</div>
-      ${track.run ? `<p class="muted" style="margin:6px 0 0">「歷史表現」來自第 ${track.run.id} 次回測（${esc(track.run.mode_name)}，${track.run.start} 至 ${track.run.end}，${track.run.age_days} 天前）。${track.notes.map(esc).join("；")}。</p>`
+      ${track.run ? `<p class="muted" style="margin:6px 0 0">「歷史表現」來自第 ${track.run.id} 次回測（${esc(track.run.mode_name)}，${track.run.start} 至 ${track.run.end}，${track.run.age_days} 天前）：
+          信號偏多 / 偏空時，之後${esc(hName)}的走勢是否真的同向。滑鼠移到結論上看命中率和 IC。${track.notes.map(esc).join("；")}。</p>`
         : `<p class="muted" style="margin:6px 0 0">還沒有回測結果，看不到信號過去準不準。到「回測」頁跑一次（幾十秒），這裡就會顯示每個信號的歷史表現。</p>`}
       <div>
         <div class="row" style="margin:6px 0 12px"><span class="verdict">${esc(sig.overall.label)}</span>${scoreBar(sig.overall.score)}
@@ -50,11 +48,11 @@ export async function render(main) {
         <table><tr><th>模組</th><th>判斷</th><th>分數（−1 利空 … +1 利多）</th><th class="n">權重</th><th class="n">有結果的信號</th>${track.run ? "<th>歷史表現</th>" : ""}</tr>
           ${sig.modules.map((m) => `<tr class="click" data-module="${m.module}"><td><b>${esc(m.name_zh)}</b></td><td>${esc(m.label)}</td><td>${scoreBar(m.score)}</td>
             <td class="n">${m.weight ?? "—"}</td><td class="n">${m.signals_ok} / ${m.signals_total}</td>
-            ${track.run ? `<td>${m.module === "geo" ? '<span class="muted">不回測</span>' : trackTag(track.modules[m.module]?.[h])}</td>` : ""}</tr>`).join("")}</table></div>
+            ${track.run ? `<td>${m.module === "geo" ? '<span class="muted">不回測</span>' : trackTag(track.modules[m.module]?.[h])}</td>` : ""}</tr>`).join("")}</table>
+        <p class="muted" style="margin-top:8px">數據類信號：最新值相對回看期均值偏離幾個標準差（z），z ÷ 2 封頂後乘以方向。地緣：已確認且持續中事件的方向判斷之和 ÷ 4。點一行看明細。權重在${adminLink("params", "參數")}的「推演」組裡改。</p></div>
         <div id="signals" style="margin-top:12px"><p class="muted">點上面任一模組，在這裡看它的信號明細。</p></div></div></div>
     <div id="fv" data-section="fair_value"></div>
-    <div class="panel" data-section="projection"><h2>價格推演${help("中樞 = 當前價格 + 基本面回歸 − 敏感度 × 累庫 + 直接價格調整（累庫 = 平衡變化 × 期限內的天數，所以同樣的過剩，期限越長影響越大）；區間 = ± 當前價格 × 日波動率 × √交易日數。不加基本面回歸時，基準分支的中樞就是當前價格。區間只反映歷史波動的大小，不是保證。",
-        "中樞和區間怎麼算")}</h2>
+    <div class="panel" data-section="projection"><h2>價格推演</h2>
         <div class="row" style="margin-bottom:10px">${projections.length ? `<select id="pick" aria-label="推演">${projections.map((p) => `<option value="${p.id}" ${p.id === state.projection ? "selected" : ""}>${esc(p.name_zh)}</option>`).join("")}</select>` : ""}
           <input id="new-name" placeholder="新推演的名稱" size="18" data-write>
           ${fvs.length ? `<label data-write><input type="checkbox" id="new-drift"> 加上基本面回歸</label>` : ""}
@@ -66,9 +64,7 @@ export async function render(main) {
   main.querySelectorAll("tr[data-module]").forEach((tr) => tr.addEventListener("click", () => {
     main.querySelectorAll("tr[data-module]").forEach((r) => r.classList.toggle("sel", r === tr));
     const m = sig.modules.find((x) => x.module === tr.dataset.module);
-    const reversed = track.run && m.module !== "geo" && m.signals.some((s) => track.signals[s.code]?.[h]?.verdict === "reversed");
-    $("signals").innerHTML = `<h3>${esc(m.name_zh)}的信號${reversed
-      ? help("「方向相反」：過去這個信號偏多時，之後反而更常跌（統計上顯著）。可能是方向設錯了，也可能是這段時期的特殊情況，值得檢查。", "「方向相反」是什麼意思") : ""}</h3>` + (m.signals.length ? (m.module === "geo"
+    $("signals").innerHTML = `<h3>${esc(m.name_zh)}的信號</h3>` + (m.signals.length ? (m.module === "geo"
       ? `<table><tr><th>事件</th><th>開始</th><th class="n">方向判斷</th><th>分數</th></tr>${m.signals.map((s) =>
           `<tr><td>${esc(s.name_zh)}</td><td>${s.date}</td><td class="n">${signed(s.bias, 0)}</td><td>${scoreBar(s.score)}</td></tr>`).join("")}</table>`
       : `<div class="scroll"><table><tr><th>信號</th><th>日期</th><th class="n">最新值</th><th class="n">回看期均值</th><th class="n">z</th><th>方向</th><th>分數</th><th class="n">樣本</th>${track.run ? `<th>歷史表現（${esc(hName)}）</th>` : ""}</tr>
@@ -76,7 +72,8 @@ export async function render(main) {
             <td class="n">${num(s.value)}</td><td class="n">${num(s.mean)}</td><td class="n">${s.z == null ? "" : signed(s.z)}</td>
             <td class="nw">${s.direction > 0 ? "高 = 利多" : "高 = 利空"}</td>
             <td>${s.status === "ok" ? scoreBar(s.score) : `<span class="tag warn" title="${s.status === "stale" ? "最新值太舊（超過按頻率的期限），不計入分數" : ""}">${{ missing: "缺數據", stale: `數據太舊（${s.date}）`, insufficient: "樣本不足" }[s.status] ?? s.status}</span>`}</td><td class="n">${s.n}</td>
-            ${track.run ? `<td class="nw">${trackTag(track.signals[s.code]?.[h])}</td>` : ""}</tr>`).join("")}</table></div>`)
+            ${track.run ? `<td class="nw">${trackTag(track.signals[s.code]?.[h])}</td>` : ""}</tr>`).join("")}</table>
+          ${track.run && m.signals.some((s) => track.signals[s.code]?.[h]?.verdict === "reversed") ? '<p class="muted">「方向相反」：過去這個信號偏多時，之後反而更常跌（統計上顯著）。可能是方向設錯了，也可能是這段時期的特殊情況，值得檢查。</p>' : ""}</div>`)
       : '<p class="muted">目前沒有已確認且持續中的事件。</p>');
   }));
   $("new").addEventListener("click", async () => {
@@ -114,23 +111,23 @@ async function renderFairValues(box, fvs) {
   // 菜單第三級的落點只標在第一個算得出公允價值的模型上：一頁裡同一個落點不能有兩個
   const lead = fvs.find((f) => f.fair != null);
   const mark = (f, key) => f === lead ? ` data-anchor="${key}"` : "";
-  box.innerHTML = fvs.map((f) => `<div class="panel" data-fv="${f.code}"><div class="row"><h2 style="margin:0">${esc(f.name_zh)}${help([
-        `按曲線結構和庫存，${esc(f.target_name)} 大致應在哪；現在偏離了多少，偏離通常多快消退。每一天的公允價值都只用當時之前 ${Math.round(f.window_days / 365)} 年的數據擬合。`,
-        ...paragraphs(f.notes)])}</h2>
+  box.innerHTML = fvs.map((f) => `<div class="panel" data-fv="${f.code}"><div class="row"><h2 style="margin:0">${esc(f.name_zh)}</h2>
       <span class="tag ${FV_STATUS[f.status][0]}">${FV_STATUS[f.status][1]}</span><span class="muted">${f.date ?? ""}</span></div>
+    <p class="sub" style="margin-top:6px">按曲線結構和庫存，${esc(f.target_name)} 大致應在哪；現在偏離了多少，偏離通常多快消退。每一天的公允價值都只用當時之前 ${Math.round(f.window_days / 365)} 年的數據擬合。${f.notes ? esc(f.notes) : ""}</p>
     ${f.reasons.length ? `<div class="msg warn">${f.reasons.map(esc).join("；")}。</div>` : ""}
     ${f.fair == null ? "" : `<div class="cols"><div>
       <div class="stat"><div>當前價格<b>${num(f.price)}</b></div><div>公允價值<b>${num(f.fair)}</b></div>
         <div>偏離<b class="${f.deviation_pct > 0 ? "up" : "down"}">${signed(f.deviation_pct * 100, 1)}%</b></div>
         <div>偏離 ÷ 典型偏離<b>${f.z == null ? "—" : signed(f.z, 1)}</b></div>
         <div>R²<b>${num(f.r2, 2)}</b></div><div>偏離半衰期<b>${f.half_life == null ? "—" : num(f.half_life, 0) + " 天"}</b></div></div>
-      <h3${mark(f, "fv_factors")}>哪些因子把公允價值推高或壓低${help("貢獻 = 係數 ×（因子當前值 − 它在擬合窗口裡的均值），相對於窗口的平均水平。", "貢獻怎麼算")}</h3><table><tr><th>因子</th><th class="n">當前值</th><th class="n">係數</th><th class="n">對公允價值的貢獻</th></tr>
+      <h3${mark(f, "fv_factors")}>哪些因子把公允價值推高或壓低</h3><table><tr><th>因子</th><th class="n">當前值</th><th class="n">係數</th><th class="n">對公允價值的貢獻</th></tr>
         ${f.factors.map((x) => `<tr><td>${esc(x.name_zh)}<div class="mono muted">${x.input}</div></td><td class="n">${num(x.value)} <span class="muted">${esc(x.unit)}</span></td>
           <td class="n">${x.coefficient == null ? "—" : x.coefficient.toPrecision(3)}</td>
           <td class="n ${x.contribution_pct > 0 ? "up" : x.contribution_pct < 0 ? "down" : ""}">${x.contribution_pct == null ? "—" : signed(x.contribution_pct * 100, 1) + "%"}</td></tr>`).join("")}</table>
-      <h3${mark(f, "fv_drift")}>給推演的漂移${help("假設因子在期限內不變：回答的是「基本面不變的話，價格會往哪邊回」。新建推演時勾選「加上基本面回歸」才會計入。是否真的有用，看「回測」頁。",
-        "基本面不變的話，價格往哪邊回")}</h3><table><tr><th>期限</th><th class="n">預計消退的偏離</th></tr>
+      <p class="muted">貢獻 = 係數 ×（因子當前值 − 它在擬合窗口裡的均值），相對於窗口的平均水平。</p>
+      <h3${mark(f, "fv_drift")}>給推演的漂移</h3><table><tr><th>期限</th><th class="n">預計消退的偏離</th></tr>
         ${Object.values(f.drift).map((d) => `<tr><td>${esc(d.name_zh)}</td><td class="n">${d.effect == null ? '<span class="muted">不給</span>' : `${signed(d.effect)} ${esc(f.unit)}`}</td></tr>`).join("")}</table>
+      <p class="muted">假設因子在期限內不變：回答的是「基本面不變的話，價格會往哪邊回」。新建推演時勾選「加上基本面回歸」才會計入。是否真的有用，看「回測」頁。</p>
     </div><div${mark(f, "fv_chart")}><h3>價格與公允價值</h3><div class="fv-chart"><p class="muted">載入中…</p></div></div></div>`}</div>`).join("");
   for (const f of fvs) {
     if (f.fair == null) continue;
@@ -148,19 +145,16 @@ const EST = { ok: ["ok", "可以參考"], weak: ["warn", "不顯著"], wrong_sig
 function estimatePanel(e, a) {
   if (!e || e.status === "unconfigured") return "";
   const tag = `<span class="tag ${EST[e.status]?.[0] ?? ""}">${EST[e.status]?.[1] ?? esc(e.status)}</span>`;
-  // 留在頁面上的只有現況：這個估計能不能用、參數現在是多少。方法上的提醒收在說明裡
-  const note = (e.status === "ok" ? "" : "這個估計不建議採用，請按你的判斷在參數頁填一個值。")
-    + (e.current != null ? `目前參數的值是 ${num(e.current, 3)}。` : "");
   return `<details class="panel inset" data-anchor="sensitivity" ${e.current == null ? "open" : ""} style="margin:10px 0"><summary><b>庫存敏感度的歷史估計</b> ${tag}
       ${e.value == null ? "" : `<span class="mono">${num(e.value, 3)}</span> <span class="muted">${esc(e.unit)}</span>`}</summary>
-    <p class="sub">用${esc(e.stocks_name ?? "")}的月度變化，對${esc(a.name_zh)}的月度漲跌做回歸（${e.start ?? "—"} 至 ${e.end ?? "—"}，${e.n} 個月）。${esc(e.message)}。${help([
-      "這是相關，不是因果：價格也會反過來影響庫存，還有很多因素同時在動。它只是一個有依據的起點。",
-      e.status === "ok" ? `可以在${adminLink("params", "參數")}的「推演」組採用這個值（會把估計依據記在版本說明裡），也可以自己填。` : ""])}</p>
+    <p class="sub">用${esc(e.stocks_name ?? "")}的月度變化，對${esc(a.name_zh)}的月度漲跌做回歸（${e.start ?? "—"} 至 ${e.end ?? "—"}，${e.n} 個月）。${esc(e.message)}。</p>
     ${e.value == null ? "" : `<div class="stat">
       <div>估計值<b>${num(e.value, 3)}</b></div><div>95% 區間<b>${num(e.low, 3)} – ${num(e.high, 3)}</b></div>
       <div>t<b>${num(e.t, 1)}</b></div><div>R²<b>${num(e.r2)}</b></div>
       <div title="過剩 1 百萬桶/日持續 30 天 = 累庫 30 百萬桶">過剩 1 mb/d 持續 1 個月<b>${signed(-e.per_month_1mbd)} ${esc(a.unit)}</b></div></div>`}
-    ${note ? `<p class="muted">${note}</p>` : ""}</details>`;
+    <p class="muted">這是相關，不是因果：價格也會反過來影響庫存，還有很多因素同時在動。它只是一個有依據的起點。
+      ${e.status === "ok" ? `可以在${adminLink("params", "參數")}的「推演」組採用這個值（會把估計依據記在版本說明裡），也可以自己填。` : "這個估計不建議採用，請按你的判斷在參數頁填一個值。"}
+      ${e.current != null ? `目前參數的值是 ${num(e.current, 3)}。` : ""}</p></details>`;
 }
 
 async function renderProjection(box, scenarios, main, fvs) {
@@ -193,21 +187,19 @@ async function renderProjection(box, scenarios, main, fvs) {
         ${p.horizons.map((h) => `<td class="n">${cell(c.horizons[h.code])}</td>`).join("")}
         <td class="nw" data-write><button class="btn" data-save="${c.id}">保存</button> <button class="btn" data-remove="${c.id}">刪除</button></td></tr>`).join("")}
       <tr class="total"><td>機率加權</td><td></td><td></td><td></td>${p.horizons.map((h) => `<td class="n">${num(p.expected[h.code])}</td>`).join("")}<td></td></tr></table></div>
-    <p class="muted" style="margin:8px 0">每格上面是中樞，下面是一倍標準差區間（${esc(a.unit)}）。</p>
-    <div data-write><h3 data-anchor="sync_events">從地緣事件同步${help([
-        "把「地緣事件」頁裡填了機率、且量化過（套用了預案或填了風險溢價）的事件，各變成一個分支；剩下的機率歸基準。可以反覆同步。",
-        "這是「各事件互斥」的近似：不單獨列出幾個事件同時發生的組合，各事件機率都不大時誤差很小；機率加起來超過 100% 時不能這樣算，會提示你先調低。"],
-        "把量化過的地緣事件各變成一個分支")}</h3>
-    <div class="row"><button class="btn" id="sync-events">同步地緣事件</button></div>
+    <p class="muted" style="margin:8px 0">每格上面是中樞，下面是一倍標準差區間（${esc(a.unit)}）。中樞 = 當前價格 + 基本面回歸 − 敏感度 × 累庫 + 直接價格調整（累庫 = 平衡變化 × 期限內的天數，所以同樣的過剩，期限越長影響越大）；區間 = ± 當前價格 × 日波動率 × √交易日數。不加基本面回歸時，基準分支的中樞就是當前價格。區間只反映歷史波動的大小，不是保證。</p>
+    <div data-write><h3 data-anchor="sync_events">從地緣事件同步</h3>
+    <div class="row"><button class="btn" id="sync-events">同步地緣事件</button>
+      <span class="muted">把「地緣事件」頁裡填了機率、且量化過（套用了預案或填了風險溢價）的事件，各變成一個分支；剩下的機率歸基準。可以反覆同步。</span></div>
+    <p class="muted" style="margin-top:6px">這是「各事件互斥」的近似：不單獨列出幾個事件同時發生的組合，各事件機率都不大時誤差很小；機率加起來超過 100% 時不能這樣算，會提示你先調低。</p>
     <div id="sync-msg"></div>
-    <h3 data-anchor="add_case">加入分支${help("情境來自「供需平衡」裡建的情境，或「地緣事件」套用預案生成的情境。直接價格調整用來放不經過供需的判斷，例如風險溢價。",
-        "情境從哪來，直接價格調整填什麼")}</h3>
+    <h3 data-anchor="add_case">加入分支</h3>
     <div class="row"><input id="c-label" placeholder="分支名稱" size="16">
       <select id="c-scenario" aria-label="情境"><option value="">基準（不加調整）</option>${scenarios.map((s) => `<option value="${s.code}">${esc(s.name_zh)}（${s.adjustments} 條調整）</option>`).join("")}</select>
       <label>機率 <input class="num" style="width:64px" id="c-prob" inputmode="decimal"> %</label>
       <label>直接價格調整 <input class="num" style="width:70px" id="c-adj" value="0" inputmode="decimal"></label>
       <input id="c-note" placeholder="依據" style="flex:1;min-width:140px"><button class="btn primary" id="c-add">加入</button></div>
-    <div id="c-msg"></div></div>`;
+    <p class="muted" style="margin-top:6px">情境來自「供需平衡」裡建的情境，或「地緣事件」套用預案生成的情境。直接價格調整用來放不經過供需的判斷，例如風險溢價。</p><div id="c-msg"></div></div>`;
   const fail = (e) => { box.querySelector("#c-msg").innerHTML = errorBox(e); };
   box.querySelector("#drift")?.addEventListener("change", async (ev) => {
     try { await api(`/projections/${state.projection}`, { method: "PATCH", json: { drift_model: ev.target.value || null } }); await reload(); }

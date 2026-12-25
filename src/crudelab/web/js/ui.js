@@ -97,9 +97,10 @@ export function statusTag(s) {
 export const errorBox = (e) => `<div class="msg bad">${esc(e.message ?? e)}</div>`;
 
 // ---- 說明：名字後面一個圓圈問號 ----
-// 頁面上成段的解釋（這是什麼、怎麼算的、怎麼讀、有什麼局限）都收在問號裡，平時不佔地方：
+// 只給頁面上成段的大塊解釋用（一百五十字以上、佔四五行的那種，比如煉廠模型的說明）：收在問號裡，平時不佔地方。
 // 鼠標停上去出一句提示，點一下出整段；再點一下、點別處、按 Esc 收起。
-// 留在頁面上不收的：當前數據的狀態（日期、條數、下載時間、和上次比差多少）、警告和報錯、空着的時候告訴人下一步做什麼的話。
+// 一兩行的說明照舊寫在頁面上，不收；當前數據的狀態、警告和報錯、空着時告訴人下一步做什麼的話更不收。
+// 2026-12-25 第一版按 40 字的線鋪了 66 處，連後台也鋪了，他明確說太寬、後台不要動：別再把線放低，別動後台。
 //   body  正文，HTML（裡面的變量自己 esc）。幾段話給數組，一段一項；也可以直接給 <ul>…</ul>
 //   hint  停上去的那一句，不給就取正文的第一句
 export function help(body, hint) {
@@ -108,8 +109,10 @@ export function help(body, hint) {
   const html = parts.map((p) => /^\s*<(p|ul|ol|div|table)\b/.test(p) ? p : `<p>${p}</p>`).join("");
   return `<button type="button" class="help noprint" aria-label="說明" aria-expanded="false" data-hint="${esc(hint ?? firstSentence(html))}">?</button><template class="help-body">${html}</template>`;
 }
-// 配置裡寫的一長段說明（煉廠模型的 notes）：配置裡是一行一個意思，讀進來行尾成了空格。按「句號 + 空格」分回段落
+// 配置裡寫的一長段說明（煉廠模型、平衡表的 notes）：配置裡是一行一個意思，讀進來行尾成了空格。按「句號 + 空格」分回段落
 export const paragraphs = (text) => esc(text ?? "").replace(/。\s+/g, "。\n").split("\n").filter(Boolean);
+// 配置裡的說明多長才收進問號：這麼多字以上（在頁面上是四五行以上的一大塊）。短的照舊寫在頁面上
+export const LONG_NOTE = 150;
 
 function firstSentence(html) {
   const t = document.createElement("template");
@@ -119,7 +122,7 @@ function firstSentence(html) {
   return first.length > 46 ? `${first.slice(0, 45)}…` : first;
 }
 
-const helping = { tip: null, alive: 0, pop: null, button: null, side: null, timer: 0, watch: null, quiet: false };
+const helping = { tip: null, alive: 0, pop: null, button: null, timer: 0, watch: null, quiet: false };
 const clamp = (v, low, high) => Math.max(low, Math.min(v, high));
 // 停在頂上的標題欄的下沿：提示和說明不放到它下面去
 const ceiling = () => (document.querySelector("header")?.getBoundingClientRect().bottom ?? 0) + 5;
@@ -146,23 +149,19 @@ function closeHelp(refocus = false) {
   if (refocus && helping.button.isConnected) {          // 焦點送回問號：這一下不算「鍵盤移到問號上」，不出提示
     helping.quiet = true; helping.button.focus(); helping.quiet = false;
   }
-  helping.pop = helping.button = helping.watch = helping.side = null;
+  helping.pop = helping.button = helping.watch = null;
 }
-// 面板跟着問號放：下面放得下放下面，不然放上面；兩邊都放不下就挑空得多的一邊、把面板壓矮（裡面能滾）。左右不出窗口。
-// 絕對定位、按整頁的坐標放，頁面滾的時候自己跟着走。問號在「停住」的區塊裡（看板右邊的詳情欄、試算那一條）時
-// 它相對整頁在動，所以頁面一滾就按問號現在的位置再放一次；放哪一邊、多高在打開時定下，之後不換（不然滾着滾着會跳）
-function placeHelp(first = false) {
-  const { pop, button } = helping;
-  if (!pop || !button.isConnected) return;
-  const at = button.getBoundingClientRect();
-  if (first) {
-    const below = innerHeight - 12 - (at.bottom + 8), above = at.top - 8 - ceiling(), tall = pop.offsetHeight;
-    helping.side = tall <= below ? "below" : tall <= above ? "above" : below >= above ? "below" : "above";
-    const room = helping.side === "below" ? below : above;
-    if (tall > room) pop.style.maxHeight = `${Math.max(room, 160)}px`;
-  }
+// 面板放在問號下面；下面放不下、上面放得下就放上面；兩邊都放不下就挑空得多的一邊、把面板壓矮（裡面能滾）。左右不出窗口。
+// 絕對定位、按整頁的坐標放：頁面滾的時候自己跟着走。問號要是放進會「停住」的區塊裡（看板右邊的詳情欄那種），
+// 它相對整頁會動，面板就跟不上了：現在沒有這樣放的，以後要放得在滾動時重新放一次
+function placeHelp() {
+  const { pop, button } = helping, at = button.getBoundingClientRect();
+  const below = innerHeight - 12 - (at.bottom + 8), above = at.top - 8 - ceiling(), tall = pop.offsetHeight;
+  const side = tall <= below ? "below" : tall <= above ? "above" : below >= above ? "below" : "above";
+  const room = side === "below" ? below : above;
+  if (tall > room) pop.style.maxHeight = `${Math.max(room, 160)}px`;
   pop.style.left = `${clamp(at.left - 12, 12, document.documentElement.clientWidth - pop.offsetWidth - 12) + scrollX}px`;
-  pop.style.top = `${(helping.side === "below" ? at.bottom + 8 : at.top - 8 - pop.offsetHeight) + scrollY}px`;
+  pop.style.top = `${(side === "below" ? at.bottom + 8 : at.top - 8 - pop.offsetHeight) + scrollY}px`;
 }
 function openHelp(button) {
   const body = button.nextElementSibling;
@@ -175,7 +174,7 @@ function openHelp(button) {
   document.body.append(pop);
   helping.button = button;
   button.setAttribute("aria-expanded", "true");
-  placeHelp(true);
+  placeHelp();
   // 頁面重畫、換頁把問號拿掉了：說明跟着收
   helping.watch = new MutationObserver(() => { if (!button.isConnected) closeHelp(); });
   helping.watch.observe(document.body, { childList: true, subtree: true });
@@ -199,7 +198,6 @@ if (typeof document !== "undefined" && !document.documentElement.dataset.help) {
   document.addEventListener("pointerout", (e) => { if (from(e)) hideTip(); });
   document.addEventListener("focusin", (e) => { const button = from(e); if (!helping.quiet && button?.matches(":focus-visible")) showTip(button); });
   document.addEventListener("focusout", (e) => { if (from(e)) hideTip(); });
-  document.addEventListener("scroll", () => placeHelp(), { capture: true, passive: true });
   window.addEventListener("resize", () => { closeHelp(); hideTip(); });
   window.addEventListener("hashchange", () => { closeHelp(); hideTip(); });
 }

@@ -1,7 +1,7 @@
 // 大模型：選哪一家、哪個型號、開不開思考模式（DeepSeek）、思考強度和聯網搜索（Claude）；調用限制、最近 24 小時用量、自動暫停、最近的調用記錄（不含內容）。
 // 型號名從供應商的模型列表裡選（「查可用的模型」），不在頁面上寫死：供應商會改名、停用舊名字。
 import { api } from "../../api.js";
-import { errorBox, esc, help, num, time, zoneLabel } from "../../ui.js";
+import { errorBox, esc, num, time, zoneLabel } from "../../ui.js";
 
 const STATUS = { ok: ["ok", "成功"], failed: ["bad", "失敗"], running: ["warn", "進行中"] };
 
@@ -10,18 +10,14 @@ export async function render(main) {
   const s = d.status, k = d.settings, u = d.usage;
   const keyName = s.key_name;
   const bar = (used, cap) => `<b>${num(used, 0)}</b> <span class="muted">/ ${num(cap, 0)}</span>`;
-  main.innerHTML = `<h2>大模型${help("用於抽取事件草稿、報告解讀和問答。在這裡選用哪一家、哪個型號、開不開思考模式，保存後立即生效；"
-      + '調用上限在 config/llm.yaml。密鑰用 <span class="mono">crudelab secret set</span> 在服務器上保存，不經過網頁。'
-      + "每次調用只記時間、用途、用量和結果，不記發出去的內容和回覆。")}</h2>
+  main.innerHTML = `<h2>大模型</h2>
+    <p class="sub">用於抽取事件草稿、報告解讀和問答。在這裡選用哪一家、哪個型號、開不開思考模式，保存後立即生效；
+    調用上限在 config/llm.yaml。密鑰用 <span class="mono">crudelab secret set</span> 在服務器上保存，不經過網頁。
+    每次調用只記時間、用途、用量和結果，不記發出去的內容和回覆。</p>
     ${s.configured ? `<div class="msg ok">現在用：${esc(s.provider_name)} / <span class="mono">${esc(s.model)}</span>，${s.supports_effort
         ? `思考強度${esc(s.efforts.find((e) => e.code === s.effort)?.name ?? "預設")}` : `思考模式${s.thinking ? "開" : "關"}`}${s.supports_web ? `，聯網搜索${s.web ? "開" : "關"}` : ""}。${esc(s.message)}</div>`
       : `<div class="msg warn">${esc(s.message)}${keyName && !s.key_set ? `。在服務器上運行 <span class="mono">crudelab secret set ${keyName}</span>` : ""}</div>`}
-    <div class="panel" id="choice"><h2>模型設定${help([
-        "「查可用的模型」會用你保存的密鑰向供應商查詢這個密鑰能用哪些模型（不耗 token），型號名以它返回的為準。",
-        "思考模式只有 DeepSeek 支持：先推理再回答，回覆更慢、用的 token 多得多；抽取事件和寫解讀一般不需要，複雜的問答可以試試。",
-        "思考強度只有 Claude 支持：越高想得越久、越貴，「預設」由模型自己定；這裡選的是平時用的一檔，問答頁可以逐題另選。",
-        "聯網搜索只有 Claude 支持，只在問答裡起作用：模型自己決定要不要搜，按次另外收費；平台有的數據仍以平台為準。"],
-        "各選項的作用，哪家供應商支持")}</h2>
+    <div class="panel" id="choice"><h2>模型設定</h2>
       <div class="row" style="align-items:flex-end;gap:16px">
         <label>供應商<br><select id="c-provider">${d.providers.map((p) => `<option value="${p.code}" ${p.code === s.provider ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
         <label>模型<br><select id="c-model" style="min-width:240px"></select></label>
@@ -34,12 +30,15 @@ export async function render(main) {
         <button class="btn primary" id="c-save">保存</button>
       </div>
       <div id="c-msg"></div>
-      ${s.source !== "後台" ? `<p class="muted" style="margin:8px 0 0">目前的設定來自${esc(s.source)}；在這裡保存後以這裡為準。</p>` : ""}
+      <p class="muted" style="margin:8px 0 0">「查可用的模型」會用你保存的密鑰向供應商查詢這個密鑰能用哪些模型（不耗 token），型號名以它返回的為準。
+        思考模式只有 DeepSeek 支持：先推理再回答，回覆更慢、用的 token 多得多；抽取事件和寫解讀一般不需要，複雜的問答可以試試。
+        思考強度只有 Claude 支持：越高想得越久、越貴，「預設」由模型自己定；這裡選的是平時用的一檔，問答頁可以逐題另選。
+        聯網搜索只有 Claude 支持，只在問答裡起作用：模型自己決定要不要搜，按次另外收費；平台有的數據仍以平台為準。
+        ${s.source !== "後台" ? `目前的設定來自${esc(s.source)}；在這裡保存後以這裡為準。` : ""}</p>
     </div>
     ${d.pause ? `<div class="msg bad">已自動暫停到 ${time(d.pause.until)}（${esc(zoneLabel())}）：${esc(d.pause.reason)}。確認處理好之後再解除。
       <button class="btn" id="reset" style="margin-left:8px">解除暫停</button></div>` : ""}
-    <div class="panel"><div class="row"><h2 style="margin:0">最近 24 小時${help("超過上限的請求不會發出去。連通測試會真的發一次很短的請求（幾十個 token）。"
-        + "密鑰無效、餘額不足、觸發對方頻率限制、反覆被拒絕時會自動暫停，到期自動恢復；任何失敗都不自動重試。", "上限、連通測試和自動暫停")}</h2><span style="flex:1"></span>
+    <div class="panel"><div class="row"><h2 style="margin:0">最近 24 小時</h2><span style="flex:1"></span>
         <button class="btn" id="test" ${s.configured ? "" : "disabled"}>連通測試</button></div>
       <div id="msg"></div>
       <div class="stat">
@@ -49,6 +48,8 @@ export async function render(main) {
         <div>失敗<b>${num(u.failed_day, 0)}</b></div>
         <div>進行中<span style="display:block">${bar(u.running, k.max_concurrent)}</span></div>
       </div>
+      <p class="muted" style="margin:0">超過上限的請求不會發出去。連通測試會真的發一次很短的請求（幾十個 token）。
+        密鑰無效、餘額不足、觸發對方頻率限制、反覆被拒絕時會自動暫停，到期自動恢復；任何失敗都不自動重試。</p>
       ${d.by_purpose.length ? `<table style="margin-top:10px"><tr><th>用途</th><th class="n">次數</th><th class="n">輸入 token</th><th class="n">輸出 token</th></tr>
         ${d.by_purpose.map((p) => `<tr><td>${esc(p.name_zh)}</td><td class="n">${num(p.calls, 0)}</td><td class="n">${num(p.prompt_tokens, 0)}</td><td class="n">${num(p.completion_tokens, 0)}</td></tr>`).join("")}</table>` : ""}
     </div>

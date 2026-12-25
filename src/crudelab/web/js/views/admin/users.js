@@ -1,12 +1,13 @@
 import { api } from "../../api.js";
 import { SITE } from "../../site.js";
-import { errorBox, esc, help, time, zoneLabel } from "../../ui.js";
+import { errorBox, esc, time, zoneLabel } from "../../ui.js";
 
 const ROLES = { viewer: "只讀：只能看前台", analyst: "研究員：前台全部功能", admin: "管理員：前台 + 後台" };
 
 export async function render(main) {
   const users = await api("/users");
-  main.innerHTML = `<h2>帳號${help("誰能登錄、能做什麼。帳號不能刪除，只能停用，這樣歷史記錄裡的操作者始終對得上。停用或重設密碼會讓該帳號已有的登錄立刻失效。同一用戶名 15 分鐘內錯 5 次會暫時鎖定，可在這裡提前解鎖。")}</h2>
+  main.innerHTML = `<h2>帳號</h2>
+    <p class="sub">誰能登錄、能做什麼。帳號不能刪除，只能停用，這樣歷史記錄裡的操作者始終對得上。停用或重設密碼會讓該帳號已有的登錄立刻失效。同一用戶名 15 分鐘內錯 5 次會暫時鎖定，可在這裡提前解鎖。</p>
     ${SITE.auth.enabled ? "" : `<div class="msg warn">登錄功能目前<b>沒有啟用</b>：所有人都不用登錄，操作者一律記為 local。可以先在這裡把帳號建好；啟用方法見 README 的「登錄」一節。</div>`}
     <div class="panel"><h2>新增帳號</h2>
       <div class="row"><label>用戶名 <input id="u-name" size="16" autocomplete="off"></label>

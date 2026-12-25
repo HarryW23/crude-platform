@@ -10,9 +10,9 @@ const stars = (n) => (n ? "★".repeat(Math.min(n, 5)) : "");
 export async function render(main) {
   const [d, rel] = await Promise.all([api(`/calendar?days_back=7&days_ahead=28&min_star=${state.minStar}`), api("/releases")]);
   const upcoming = d.events.filter((e) => e.upcoming), recent = d.events.filter((e) => !e.upcoming).reverse();
-  main.innerHTML = `<h2>財經日曆${help([
-      "之後四周要公佈的數據和事件，以及最近一周已公佈的結果（來自金十，每 2 小時同步）。做 1 個月判斷時，先看清楚期間有哪些關鍵節點。",
-      "標了「跟蹤」的項目（例如 EIA 原油庫存），系統會把「實際 − 公佈時的預期」記成序列，積累後用於信號和回測。"], "之後四周和最近一周的數據與事件")}</h2>
+  main.innerHTML = `<h2>財經日曆</h2>
+    <p class="sub">之後四周要公佈的數據和事件，以及最近一周已公佈的結果（來自金十，每 2 小時同步）。做 1 個月判斷時，先看清楚期間有哪些關鍵節點。
+    標了「跟蹤」的項目（例如 EIA 原油庫存），系統會把「實際 − 公佈時的預期」記成序列，積累後用於信號和回測。</p>
     ${d.configured ? "" : `<div class="msg warn">還沒有設定金十的 token（在服務器上運行 <span class="mono">crudelab secret set JIN10_TOKEN</span>），日曆不會更新。設好後可以在${adminLink("schedule", "定時任務")}點「同步財經日曆」立即取一次。</div>`}
     <div class="row" style="margin-bottom:12px"><span class="ink2">重要性</span><div class="tabs">${[[0, "全部"], [2, "★★ 以上"], [3, "★★★ 以上"], [4, "★★★★ 以上"]].map(([v, n]) => `<button data-star="${v}" class="${v === state.minStar ? "on" : ""}">${n}</button>`).join("")}</div>
       <span class="muted">時間按${esc(zoneLabel())}顯示</span></div>

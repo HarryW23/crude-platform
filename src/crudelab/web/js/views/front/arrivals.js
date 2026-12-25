@@ -4,7 +4,7 @@ import { api } from "../../api.js";
 import { arrivalBars, lineChart, quantity } from "../../charts.js";
 import { stackView } from "../../stackchart.js";
 import { adminLink } from "../../site.js";
-import { errorBox, esc, help, num, signed } from "../../ui.js";
+import { errorBox, esc, num, signed } from "../../ui.js";
 
 import { research } from "./cargo.js";
 
@@ -13,7 +13,7 @@ const QUALITY = {
   "Light Sweet": "輕質低硫", "Light Sour": "輕質含硫", "Medium Sweet": "中質低硫", "Medium Sour": "中質含硫",
   "Heavy Sweet": "重質低硫", "Heavy Sour": "重質含硫", "Condensate": "凝析油", "Unknown": "未知",
 };
-// 每種拆分要寫明的毛病（2026-12-15 逐份核對過的）：在標題旁邊的問號裡
+// 每種拆分旁邊要寫明的毛病（2026-12-15 逐份核對過的）
 const CAVEATS = {
   crude_quality: "照 Kpler 的原樣。三個毛病：輕質含硫有一半以上是 Kpler 用「ME」「Arab」這種泛稱歸進去的；還沒到的船未知品質比已到的多很多；2026 年 10 月 Kpler 改過歸類（原來的未知有一大塊改記輕質含硫），跨 10 月比佔比會錯。",
   grade: "按 Kpler 的品種分類原樣列出。帶 unspec- 前綴的是泛稱，不是具體品種，其貨量不分攤到其他品種。",
@@ -70,11 +70,10 @@ export async function render(main) {
     const units = data.zones.find((z) => z.zone === data.zone)?.units ?? [];
     const unitTabs = units.length > 1 ? `<div class="tabs unit-tabs" role="group" aria-label="到港量的單位" style="margin-left:auto;flex:none">
         <button type="button" data-unit="kb" class="${data.unit === "kb" ? "on" : ""}">桶</button><button type="button" data-unit="kt" class="${data.unit === "kt" ? "on" : ""}">萬噸</button></div>` : "";
-    // 最上面那一行：左邊只在看噸的時候說一句，右邊是單位切換；兩樣都沒有就不出這一行
-    const unitNote = data.unit === "kt" ? "現在看的是噸；下面的庫存仍是桶。" : "";
     main.innerHTML = `<h2>赴華到港</h2><div id="research"></div><section id="flows">
-      ${unitNote || unitTabs ? `<div class="row" style="align-items:flex-start;flex-wrap:nowrap;justify-content:flex-end;margin-bottom:12px">
-        ${unitNote ? `<p class="sub" style="flex:1;margin:0">${unitNote}</p>` : ""}${unitTabs}</div>` : ""}
+      <div class="row" style="align-items:flex-start;flex-wrap:nowrap">
+        <p class="sub" style="flex:1;margin-top:0">Kpler Flows · 船貨狀態、品質、油種、來源國和碼頭分別匯總。表頭百分比只適用於全周合計，不能推算個別油種的在途量。${data.unit === "kt"
+          ? "現在看的是噸；下面的庫存仍是桶。" : ""}</p>${unitTabs}</div>
       ${data.zones.length > 1 ? `<div class="tabs" style="margin-bottom:12px">${data.zones.map((z) =>
         `<button data-zone="${esc(z.zone)}" class="${z.zone === data.zone ? "on" : ""}">${esc(z.zone)}</button>`).join("")}</div>` : ""}
       <div class="panel" id="arr-head" data-anchor="arrivals_overview"></div>
@@ -103,10 +102,8 @@ function mountOverview(top, zone, o) {
     : `<b>—</b>要有按船貨狀態（Trade status）的表才算得出`;
   const t = o.status_kb;
   top.innerHTML = `<h2>${esc(zone)}：到了多少、路上還有多少
-      <span class="muted">按${esc(o.split_name)}的表，${esc(o.downloaded)} 下載</span>${
-      o.stale ? ' <span class="tag warn">這份比其他的表舊</span>' : ""}${help([
-        "Kpler Flows · 船貨狀態、品質、油種、來源國和碼頭分別匯總。",
-        o.weeks.length ? "越往後日均越低，不是到港真的變少：更遠的船還沒裝貨或目的地沒定，Kpler 排不進來。中東過來約 20 天，所以已裝船的最遠看到三周左右。" : ""])}</h2>
+      <span class="muted">按${esc(o.split_name)}的表，${esc(o.downloaded)} 下載</span>
+      ${o.stale ? '<span class="tag warn">這份比其他的表舊</span>' : ""}</h2>
     ${o.has_status ? `<div class="stat">
       <div>已到港 · ${U.big}<b>${wan(t.delivered)}</b></div><div>已裝船在途 · ${U.big}<b>${wan(t.loaded)}</b></div>
       <div>排期、裝船中或未識別 · ${U.big}<b>${wan(t.planned)}</b></div></div>
@@ -118,9 +115,8 @@ function mountOverview(top, zone, o) {
       <div>最近 7 天日均<b>${kbd(o.last7_kbd)} ${U.small}/日</b>再前 7 天 ${kbd(o.prior7_kbd)}；最近 30 天 ${kbd(o.last30_kbd)}</div>
       <div>連續已到＋在途達標至<b>${o.firm_to ? esc(md(o.firm_to)) : "—"}</b>${o.has_status ? `按連續周門檻 ${pct(o.firm_share_floor)}` : "沒有船貨狀態的表，分不出裝船沒有"}</div>
     </div>
-    ${o.has_status && m.covered ? `<p class="muted"><span class="tag warn">未校準，傾向偏低</span>${
-        help("最近三四天的已到數事後會被 Kpler 往上改，短途的船出現得晚，所以這個預判多半偏低。偏多少要攢快照才校得出，校準之前只標註、不調數字。", "預判為什麼偏低")}
-      現在存了 ${o.downloads} 個下載日的船貨狀態表。
+    ${o.has_status && m.covered ? `<p class="muted"><span class="tag warn">未校準，傾向偏低</span>
+      最近三四天的已到數事後會被 Kpler 往上改，短途的船出現得晚，所以這個預判多半偏低。偏多少要攢快照才校得出：現在存了 ${o.downloads} 個下載日的船貨狀態表，校準之前只標註、不調數字。
       ${m.planned_kb > 0 ? `另有排期未裝、正在裝的 ${wan(m.planned_kb)} ${U.big}寫着${monthName}內到，沒有計入。` : ""}
       ${earlier ? `同一口徑的前幾個月（${U.small}/日，取自按${esc(splitName(o.earlier_from))}的表）：${earlier}。` : ""}</p>` : ""}
     ${o.unknown_statuses.length ? `<p class="muted">表裡有平台不認得的船貨狀態（${o.unknown_statuses.map(esc).join("、")}），當作未裝船。</p>` : ""}`;
@@ -130,7 +126,8 @@ function mountOverview(top, zone, o) {
     <tr><td>日均（${U.small}/日）</td>${o.weeks.map((w) => `<td class="n">${kbd(w.kbd)}</td>`).join("")}</tr>
     ${o.has_status ? `<tr><td>已到加已裝船的佔比</td>${o.weeks.map((w) => `<td class="n ${w.firm_share != null && w.firm_share < o.firm_share_floor ? "muted" : ""}">${pct(w.firm_share)}</td>`).join("")}</tr>
     <tr><td>排期未裝、正在裝（${U.big}）</td>${o.weeks.map((w) => `<td class="n muted">${wan(w.planned_kb)}</td>`).join("")}</tr>` : ""}
-    </table></div>`);
+    </table></div>
+    <p class="muted">越往後日均越低，不是到港真的變少：更遠的船還沒裝貨或目的地沒定，Kpler 排不進來。中東過來約 20 天，所以已裝船的最遠看到三周左右。</p>`);
 }
 
 const SPLIT_LABEL = { trade_status: "船貨狀態", crude_quality: "品質", grade: "油種", origin_country: "來源國", destination_port: "卸貨港", destination_installation: "卸貨碼頭" };
@@ -138,7 +135,7 @@ const splitName = (split) => SPLIT_LABEL[split] ?? split;
 
 const TREE_HINT = "點圖例，只看那個省；表裡點省份展開它的碼頭，再點碼頭只看那個碼頭。";
 // 按月的圖下面那句話：和按周的分法不一樣的地方都寫在這裡
-function monthNote(months, share, focusName) {
+function monthNote(months, share, focusName, grouped = false) {
   const ym = (w) => w.from.slice(0, 7);
   const span = (list) => list.length > 1 ? `${ym(list[0])} 至 ${ym(list.at(-1))}` : ym(list[0]);
   const mixed = months.filter((w) => !w.ahead && Object.keys(w.aheadValues).length), ahead = months.filter((w) => w.ahead);
@@ -150,7 +147,7 @@ function monthNote(months, share, focusName) {
     + (mixed.length || ahead.length ? `${mark}的部分含未裝船的預排量，和頁面上方的「海運到港預判」（只算已到加已裝船）不是一個口徑。` : "")
     + (borrowed.length ? `${span(borrowed)} 最新的表已經排不到，取自當時下載的表，之後 Kpler 的修訂沒有計入。` : "")
     + (share ? "" : "各月天數不同，日均看提示框。")
-    + (focusName ? `現在只看「${focusName}」；點圖例裡的「看全部」回到堆疊。` : "");
+    + (focusName ? `現在只看「${focusName}」；點圖例裡的「看全部」回到堆疊。` : grouped ? TREE_HINT : "點圖例或表裡的一行，只看那一項。");
 }
 
 function mountSplit(panel, s, data) {
@@ -167,7 +164,6 @@ function mountSplit(panel, s, data) {
     : generic[key] ? `${esc(tagged(key))}<span class="muted gloss">${esc(generic[key])}</span>` : esc(key);
   const weeks = s.weeks_kb.map((_, i) => i);
   const firm = s.weeks_firm_share ?? [];
-  const hasFirm = firm.some((v) => v != null);        // 和船貨狀態的表同一天下載：表頭標得出每周已到加在途的比例
   // 圖：每周一根柱，各項分色堆疊。卸貨碼頭那張按省堆（四十個碼頭堆不出東西），點某個碼頭時只看那個碼頭
   const plain = (key) => s.split === "crude_quality" && QUALITY[key] ? QUALITY[key]
     : s.split === "origin_country" && key === "Unknown" ? "來源不明"
@@ -230,14 +226,10 @@ function mountSplit(panel, s, data) {
           title="點一下：圖上只看這個碼頭；再點一下看全部">${cells(r, label(r.key))}</tr>`).join("");
     }).join("")}${total}</table></div>`;
   };
-  panel.innerHTML = `<h2>按${esc(s.groups ? "省和卸貨碼頭" : s.split_name)}${
-      s.stale ? ` <span class="tag warn">這份是 ${esc(s.downloaded)} 下載的，比其他的舊</span>` : ""}${help([
-        `${s.derived && s.split === "crude_quality" ? "分類是平台從「按油種」「按品質」兩張表推的，推不出的列在「未歸類」。" : ""}${esc(CAVEATS[s.split] ?? "")}`,
-        `按到港日期統計，未核實每筆狀態。${hasFirm ? "表頭為全周已到加在途的比例，含未裝船的預排量只列在各行總數中；這個比例只適用於全周合計，不能推算個別油種的在途量。" : ""}`,
-        `圖上斜紋的幾周還沒到，越往後越不全（沒裝船的貨多半還沒出現），不要和左邊的柱比高矮。${s.groups ? TREE_HINT : "點圖例或表裡的一行，只看那一項。"}`],
-        "這張表的口徑和局限")}</h2>
-    <p class="sub">歷史為下載日之前 ${s.past_days} 天（日均 ${kbd(s.arrived_kbd)} ${U.small}/日）；
-      還沒到的按到港周分，下載日 ${esc(md(s.as_of))} 起每 7 天一周${hasFirm ? "" : "；和船貨狀態的表不是同一天下載的，沒法標每周裝船的比例"}。
+  panel.innerHTML = `<h2>按${esc(s.groups ? "省和卸貨碼頭" : s.split_name)}
+      ${s.stale ? `<span class="tag warn">這份是 ${esc(s.downloaded)} 下載的，比其他的舊</span>` : ""}</h2>
+    <p class="sub">${s.derived && s.split === "crude_quality" ? "分類是平台從「按油種」「按品質」兩張表推的，推不出的列在「未歸類」。" : ""}${esc(CAVEATS[s.split] ?? "")} 按到港日期統計，未核實每筆狀態。歷史為下載日之前 ${s.past_days} 天（日均 ${kbd(s.arrived_kbd)} ${U.small}/日）；
+      還沒到的按到港周分，下載日 ${esc(md(s.as_of))} 起每 7 天一周${firm.some((v) => v != null) ? "，表頭為全周已到加在途的比例，含未裝船的預排量只列在各行總數中" : "；和船貨狀態的表不是同一天下載的，沒法標每周裝船的比例"}。
       下載時間 ${esc(s.downloaded)}。</p>
     ${HOWTO[s.split] ? `<details class="howto"><summary class="muted">注意事項</summary><ul>${HOWTO[s.split].map((t) => `<li>${t}</li>`).join("")}</ul></details>` : ""}
     ${s.compare ? compareLine(s.compare) : ""}
@@ -267,11 +259,12 @@ function mountSplit(panel, s, data) {
         if (focus && !focus.grouped && groupOf?.[focus.name]) unfold(groupOf[focus.name], true);
       } });
     const past = stacked.filter((w) => !w.ahead).length, ahead = stacked.length - past, older = stacked.filter((w) => w.as_of).length;
-    note.textContent = !stacked.length ? "" : monthly ? monthNote(stacked, share, focus ? plain(focus.name) : null)
+    note.textContent = !stacked.length ? "" : monthly ? monthNote(stacked, share, focus ? plain(focus.name) : null, Boolean(s.groups))
       : `${share && focus ? "每個點" : "每根柱"}是 7 天，從下載日往兩邊數（和表裡的第 1 周、第 2 周是同一個分法）：往回 ${past} 周，往後 ${ahead} 周。`
       + (older ? `更早的 ${older} 周最新的表已經排不到，取自當時下載的表，之後 Kpler 的修訂沒有計入。` : "")
-      + (share ? `現在看的是佔比：每一項佔那一周合計的百分之幾。${focus ? "虛線" : "斜紋"}的幾周還沒到，船少、又不全，佔比跳得很厲害，只看左邊${focus ? "實線" : "實心"}的幾周。` : "")
-      + (focus ? `現在只看「${plain(focus.name)}」；點圖例裡的「看全部」回到堆疊。` : "");
+      + (share ? `現在看的是佔比：每一項佔那一周合計的百分之幾。${focus ? "虛線" : "斜紋"}的幾周還沒到，船少、又不全，佔比跳得很厲害，只看左邊${focus ? "實線" : "實心"}的幾周。`
+        : "斜紋的幾周還沒到，越往後越不全（沒裝船的貨多半還沒出現），不要和左邊的柱比高矮。")
+      + (focus ? `現在只看「${plain(focus.name)}」；點圖例裡的「看全部」回到堆疊。` : s.groups ? TREE_HINT : "點圖例或表裡的一行，只看那一項。");
     panel.querySelectorAll("tr.grp").forEach((tr) => tr.classList.toggle("on", !!focus && focus.grouped && tr.dataset.group === focus.name));
     panel.querySelectorAll("[data-measure]").forEach((b) => b.classList.toggle("on", (b.dataset.measure === "share") === share));
     panel.querySelectorAll("[data-period]").forEach((b) => b.classList.toggle("on", b.dataset.period === period));
@@ -331,9 +324,9 @@ function mountStocks(panel, stocks) {
   const card = (title, s, extra = "") => s ? `<div>${title}（${esc(md(s.date))} 那一周）<b>${yi(s.kb)} 億桶</b>
       4 周 ${s.kb_4w == null ? "—" : signed((s.kb - s.kb_4w) / 10, 0)} 萬桶（${rate(s.kb, s.kb_4w, 28)} 千桶/日），13 周 ${s.kb_13w == null ? "—" : signed((s.kb - s.kb_13w) / 10, 0)} 萬桶，
       比一年前 ${s.kb_52w == null ? "—" : signed((s.kb - s.kb_52w) / 10, 0)} 萬桶${extra}</div>` : "";
-  panel.innerHTML = `<h2>配套：中國庫存和伊朗水上原油 <span class="muted">Kpler 周度，沒過完的這一周不算</span>${help([
-      "中國岸上庫存和進口放一起看：同時參考加工量和其他進出流量，不能單憑庫存不變推斷進口油全部被加工。這裡不合成「實際加工量」，缺國產和管道油，算出來誤差太大。",
-      "伊朗水上原油是按來源算的（裝着伊朗原油的船，不管在哪片海），Kpler 稱它是伊朗還能供多少的關鍵指標；伊朗岸上庫存是伊朗境內的罐。"])}</h2>
+  panel.innerHTML = `<h2>配套：中國庫存和伊朗水上原油 <span class="muted">Kpler 周度，沒過完的這一周不算</span></h2>
+    <p class="sub">中國岸上庫存和進口放一起看：同時參考加工量和其他進出流量，不能單憑庫存不變推斷進口油全部被加工。這裡不合成「實際加工量」，缺國產和管道油，算出來誤差太大。
+      伊朗水上原油是按來源算的（裝着伊朗原油的船，不管在哪片海），Kpler 稱它是伊朗還能供多少的關鍵指標；伊朗岸上庫存是伊朗境內的罐。</p>
     <div class="stat">
       ${card("中國岸上原油庫存", cn, cn && cap && cap.kb > 0 ? `；庫容 ${yi(cap.kb)} 億桶，用了 ${pct(cn.kb / cap.kb)}` : "")}
       ${card("伊朗原油水上存量", afloat, afloat ? `；兩年內最高 ${yi(afloat.peak_kb)} 億桶（${esc(afloat.peak_date)}）` : "")}

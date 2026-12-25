@@ -50,19 +50,16 @@ export async function render(main) {
         <textarea id="e-summary" rows="2" placeholder="摘要（可不填）" style="margin-top:8px"></textarea>
         <div class="row" style="margin-top:8px"><input id="e-source" placeholder="出處：連結或來源（可不填）" style="flex:1">
           <button class="btn primary" id="e-add">加入事件庫</button></div><div id="e-msg"></div></div>
-      <div class="panel" data-write><h2>從文字抽取 <span class="tag ${llm.configured ? "ok" : "warn"}">${llm.configured ? esc(llm.provider + " / " + llm.model) : "大模型未配置"}</span>${
-          help("貼一段新聞或筆記，讓大模型整理成事件草稿。草稿不參與任何計算，要你逐條確認後才生效。")}</h2>
-        ${llm.configured ? "" : `<p class="sub">${esc(llm.message)}。配置方法見 README。</p>`}
+      <div class="panel" data-write><h2>從文字抽取 <span class="tag ${llm.configured ? "ok" : "warn"}">${llm.configured ? esc(llm.provider + " / " + llm.model) : "大模型未配置"}</span></h2>
+        <p class="sub">貼一段新聞或筆記，讓大模型整理成事件草稿。草稿不參與任何計算，要你逐條確認後才生效。${llm.configured ? "" : "<br>" + esc(llm.message) + "。配置方法見 README。"}</p>
         <textarea id="x-text" rows="5" placeholder="貼上文字…" ${llm.configured ? "" : "disabled"}></textarea>
         <div class="row" style="margin-top:8px"><button class="btn" id="x-run" ${llm.configured ? "" : "disabled"}>抽取成草稿</button></div><div id="x-msg"></div></div>
     </div>
-    <div class="panel" data-section="analogs"><h2>歷史類比 <span class="muted" style="font-weight:400;font-size:13px">同類事件當時的市場反應</span>${
-        help("事實和出處來自 config/geo/analogs.yaml；價格反應用平台裡的 Brent（換月調整後）現算，基準是事件前最後一個交易日。沒有那段歷史數據的事件不顯示數字。新增事件時選了類別，這裡會跟著篩出同類。",
-          "數據出處和價格反應的算法")}</h2>
+    <div class="panel" data-section="analogs"><h2>歷史類比 <span class="muted" style="font-weight:400;font-size:13px">同類事件當時的市場反應</span></h2>
+      <p class="sub">事實和出處來自 config/geo/analogs.yaml；價格反應用平台裡的 Brent（換月調整後）現算，基準是事件前最後一個交易日。沒有那段歷史數據的事件不顯示數字。新增事件時選了類別，這裡會跟著篩出同類。</p>
       <div class="tabs" id="an-cat"><button data-cat="" class="on">全部</button>${Object.entries(CATEGORY).map(([k, v]) => `<button data-cat="${k}">${esc(v)}</button>`).join("")}</div>
       <div id="analogs" style="margin-top:10px"></div></div>
-    <div class="panel" data-section="flash"><h2>原油快訊 <span class="muted" style="font-weight:400;font-size:13px">金十，每 10 分鐘同步，只收錄命中原油關鍵詞的</span>${
-        help("點「抽成草稿」才會調用大模型（只發這一條快訊）；抽出的草稿出現在下面「待確認的草稿」，確認後才生效。關鍵詞在 config/jin10.yaml。")}</h2>
+    <div class="panel" data-section="flash"><h2>原油快訊 <span class="muted" style="font-weight:400;font-size:13px">金十，每 10 分鐘同步，只收錄命中原油關鍵詞的</span></h2>
       ${flashes.configured ? "" : '<div class="msg warn">還沒有設定金十的 token（在服務器上運行 <span class="mono">crudelab secret set JIN10_TOKEN</span>），快訊不會更新。</div>'}
       ${flashes.items.length ? `<div class="scroll" style="max-height:420px"><table>
         ${flashes.items.map((f) => `<tr><td class="nw muted">${time(f.time)}</td>
@@ -71,6 +68,7 @@ export async function render(main) {
           <td class="nw">${f.extracted ? `<span class="muted">已抽取${f.drafts ? ` ${f.drafts} 條草稿` : "，沒有事件"}</span>`
             : `<button class="btn" data-write data-flash="${f.id}" ${llm.configured ? "" : 'disabled title="大模型未配置"'}>抽成草稿</button>`}</td></tr>`).join("")}</table></div>`
         : '<p class="muted">還沒有收錄的快訊。</p>'}
+      <p class="muted" style="margin:8px 0 0">點「抽成草稿」才會調用大模型（只發這一條快訊）；抽出的草稿出現在下面「待確認的草稿」，確認後才生效。關鍵詞在 config/jin10.yaml。</p>
       <div id="f-msg"></div></div>
     <div data-section="library">
     ${drafts.length ? `<div class="panel" data-anchor="drafts"><h2>待確認的草稿 <span class="tag warn">${drafts.length}</span></h2>
@@ -175,9 +173,8 @@ function impactCell(cell, e) {
 function playbookForm(box, event, playbooks, reload) {
   const draw = (code) => {
     const p = playbooks.find((x) => x.code === code);
-    box.innerHTML = `<div class="panel inset"><h2>套用預案到「${esc(event.title)}」${
-        help("預案列出這類事件通常影響的項目。下面的數值只是起點，不是對這個事件的估計：請逐項改成你的判斷再套用。套用後會生成（或補充）這個事件的情境。",
-          "數值只是起點，逐項改成你的判斷再套用")}</h2>
+    box.innerHTML = `<div class="panel inset"><h2>套用預案到「${esc(event.title)}」</h2>
+      <p class="sub">預案列出這類事件通常影響的項目。下面的數值只是起點，不是對這個事件的估計：請逐項改成你的判斷再套用。套用後會生成（或補充）這個事件的情境。</p>
       <div class="row"><label>預案 <select id="pb">${playbooks.map((x) => `<option value="${x.code}" ${x.code === code ? "selected" : ""}>${esc(x.name_zh)}</option>`).join("")}</select></label>
         <label>影響開始 <input type="date" id="pb-start" value="${event.started_on ?? new Date().toISOString().slice(0, 10)}"></label></div>
       <p class="ink2" style="margin:8px 0">${esc(p.description)}</p>

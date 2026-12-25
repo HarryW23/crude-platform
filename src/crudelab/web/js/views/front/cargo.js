@@ -2,7 +2,7 @@
 // 逐筆船貨是最新一次下載的 Kpler 逐筆清單（和那次的到港表逐日核對過），在同一次下載裡交叉篩選。
 // 數據來自 /api/arrivals 的 cargo、shandong。
 import { adminLink } from "../../site.js";
-import { esc, help, num, signed } from "../../ui.js";
+import { esc, num, signed } from "../../ui.js";
 
 const STATES = new Map([["Delivered", "已到港"], ["In Transit", "在途"], ["Loading", "裝船中"], ["Scheduled", "排期未裝"]]);
 const fields = { status: "狀態", grade: "油種", quality: "品質", origin: "來源國", province: "省份",
@@ -136,21 +136,20 @@ function shandong(el, {metrics, supply}) {
     ["CN_SD_TEAPOT_TANK", "地煉原油庫容率", "%"],
   ];
   // 有千噸版的碼頭表時後端給的是千噸（和下面的加工量、港口庫存同是萬噸），否則千桶
-  el.innerHTML = `<div class="panel" data-anchor="sd_supply"><h2>山東港口供應 <span class="muted">${supply?.unit === "kt" ? "萬噸" : "萬桶"} · 按卸貨碼頭</span>${supply ? help([
-      "按日期劃分，預排包含未裝船；未分省不攤入山東。",
-      "未來碼頭未定時，已歸入山東的量偏低。零筆已識別不代表沒有船赴山東。"]) : ""}</h2>
-    ${supply ? `<p class="sub">全國碼頭表 #${supply.batch} · ${esc(supply.downloaded)}。</p>
+  el.innerHTML = `<div class="panel" data-anchor="sd_supply"><h2>山東港口供應 <span class="muted">${supply?.unit === "kt" ? "萬噸" : "萬桶"} · 按卸貨碼頭</span></h2>
+    ${supply ? `<p class="sub">全國碼頭表 #${supply.batch} · ${esc(supply.downloaded)}。按日期劃分，預排包含未裝船；未分省不攤入山東。</p>
       <div class="scroll"><table><tr><th>到港窗口</th><th>日期口徑</th><th class="n">歸入山東</th><th class="n">全國未分省</th><th class="n">全國合計</th><th class="n">全國可分省比例</th></tr>
       ${supply.windows.map((w) => `<tr><td>${w.start} 至 ${w.end}</td><td>${w.forecast ? "預排" : "歷史"}</td>
         <td class="n">${num(w.sd/10,1)}</td><td class="n">${num(w.unmapped/10,1)}</td><td class="n">${num(w.total/10,1)}</td>
-        <td class="n">${w.total ? num(100*(1-w.unmapped/w.total),1)+"%" : "—"}</td></tr>`).join("")}</table></div>` :
+        <td class="n">${w.total ? num(100*(1-w.unmapped/w.total),1)+"%" : "—"}</td></tr>`).join("")}</table></div>
+        <p class="muted">未來碼頭未定時，已歸入山東的量偏低。零筆已識別不代表沒有船赴山東。</p>` :
       "<p>等待到港數據：導入按船貨狀態的日表和同一次下載的逐筆清單之後，這裡按卸貨碼頭歸省。</p>"}</div>
-    <div class="panel" data-anchor="sd_refining"><h2>煉廠需求與庫存${
-      help("各序列按自身最新觀測日對比，七天前無值就留空。港口來貨含主營、轉運和庫存，地煉加工量僅涵蓋獨立煉廠。缺少管輸、跨區調撥及完整加工量，暫不計算淨缺口。")}</h2><div class="scroll"><table><tr><th>觀測項</th><th>最新日期</th><th class="n">最新值</th><th class="n">七天前</th><th class="n">周變化</th></tr>
+    <div class="panel" data-anchor="sd_refining"><h2>煉廠需求與庫存</h2><div class="scroll"><table><tr><th>觀測項</th><th>最新日期</th><th class="n">最新值</th><th class="n">七天前</th><th class="n">周變化</th></tr>
     ${labels.map(([code,label,unit]) => {
       const m = metrics[code], pct = unit === "%";
       return `<tr><td>${label}（${unit}）<br><span class="muted">${code}</span></td><td>${m?.date || "待導入"}</td>
       <td class="n">${num(m?.value)}</td><td class="n">${num(m?.prior)}</td>
       <td class="n">${m?.prior == null ? "—" : signed(m.value - m.prior) + (pct ? " 個百分點" : "")}</td></tr>`;
-    }).join("")}</table></div></div>`;
+    }).join("")}</table></div>
+    <p class="sub">各序列按自身最新觀測日對比，七天前無值就留空。港口來貨含主營、轉運和庫存，地煉加工量僅涵蓋獨立煉廠。缺少管輸、跨區調撥及完整加工量，暫不計算淨缺口。</p></div>`;
 }
