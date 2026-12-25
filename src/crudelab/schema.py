@@ -987,6 +987,15 @@ class FreshnessDef(Strict):
 
 # ------------------------------ 前台菜單 ------------------------------
 
+class MenuChild(Strict):
+    """子菜單下面的一項（菜單的第三級）：那一塊裡有名字的圖、表，或要先選一下才看到的東西（某條曲線、某張平衡表、某個模型）。
+    落點是頁面裡標了 data-anchor="key" 的元素。放指標的子菜單不用寫：第三級自動列出它常顯的指標。"""
+    key: str = Field(pattern=r"^[a-z][a-z0-9_]*$", max_length=40)
+    title: str = Field(pattern=r"\S")     # 不能是空的：菜單裡會出現一個沒字的項
+    hint: str = ""                 # 一句話說明
+    write: bool = False            # 用來改東西的（加入分支）：只讀帳號的菜單裡不列
+
+
 class MenuSection(Strict):
     """標題欄下面的一個子菜單。有看板的頁面裡，指標放在 core（常顯）或 more（收起）；
     also 是主位置在別處、這裡再放一次的。"""
@@ -998,6 +1007,7 @@ class MenuSection(Strict):
     core: list[str] = []
     more: list[str] = []
     also: list[str] = []
+    children: list[MenuChild] = []     # 第三級：這一塊裡面的圖、表、選項
 
 
 class MenuPage(Strict):

@@ -5,6 +5,7 @@ from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException
 
+from ...config import MENU_MORE
 from ...indicators import IndicatorEngine
 from ..deps import get_engine
 
@@ -29,14 +30,29 @@ def list_indicators(module: str | None = None, include_hidden: bool = False, cod
 
 @router.get("/menu")
 def menu(engine: IndicatorEngine = Depends(get_engine)):
-    """前台的標題欄和子菜單（config/menu.yaml）。also 帶上主位置，頁面上標出來用。"""
+    """前台的標題欄和子菜單（config/menu.yaml）。also 帶上主位置，頁面上標出來用。
+    children 是菜單的第三級：menu.yaml 裡寫的那幾項在前；放指標的子菜單再接上它常顯的指標（kind=indicator，
+    代號就是指標代碼），收起的那些合成一項「其餘 N 個」（kind=more）。"""
     cfg = engine.cfg
     home = {code: f"{page.title} › {s.title}"
             for page in cfg.menu.pages for s in page.sections for code in (*s.core, *s.more)}
+
+    def children(page, s) -> list[dict]:
+        def item(key: str, title: str, kind: str, hint: str = "", write: bool = False) -> dict:
+            return {"key": key, "title": title, "hint": hint, "write": write, "kind": kind}
+
+        out = [item(c.key, c.title, "block", c.hint, c.write) for c in s.children]
+        if page.module and not s.block:
+            out += [item(code, cfg.indicators[code].name_zh, "indicator") for code in s.core if code in cfg.indicators]
+            if s.more:
+                out.append(item(MENU_MORE, f"其餘 {len(s.more)} 個", "more"))
+        return out
+
     return [{"key": page.key, "title": page.title, "hint": page.hint, "board": page.module is not None,
              "sections": [{"key": s.key, "title": s.title, "hint": s.hint, "block": s.block, "write": s.write,
                            "core": s.core, "more": s.more,
-                           "also": [{"code": c, "home": home.get(c, "")} for c in s.also]} for s in page.sections]}
+                           "also": [{"code": c, "home": home.get(c, "")} for c in s.also],
+                           "children": children(page, s)} for s in page.sections]}
             for page in cfg.menu.pages]
 
 

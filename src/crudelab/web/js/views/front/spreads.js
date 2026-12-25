@@ -9,7 +9,7 @@ export async function render(main) {
   main.innerHTML = `<h2>地域價差</h2>
     <p class="sub">基準價差、月差結構、各油種現貨絕對價、運費、到岸成本與套利窗口。點任一行看走勢和計算追溯。
     升貼水與官價的計價期用 M1 或當日現貨近似。</p>
-    <div class="panel" id="curves" data-section="curves" data-title="期貨曲線"></div><div class="panel" id="basis"></div><div id="board"></div>`;
+    <div class="panel" id="curves" data-section="curves" data-title="期貨曲線"></div><div class="panel" id="basis" data-section="landed_basis" data-title="到岸價基準核對"></div><div id="board"></div>`;
   mountCurves(main.querySelector("#curves"), curves);
   mountBasis(main.querySelector("#basis"), basis);
   mountBoard(main.querySelector("#board"), board.list, board);
@@ -38,7 +38,7 @@ function mountCurves(panel, curves) {
     const c = curves.find((x) => x.code === current);
     panel.innerHTML = `<h2>期貨曲線</h2>
       <p class="sub">各合約月份的價格，對比 1 周前、1 個月前（按 M1 的交易日往回數）。滑鼠移到某個月份可以看到它當天對應的具體合約。</p>
-      <div class="tabs">${curves.map((x) => `<button data-code="${x.code}" class="${x.code === current ? "on" : ""}">${esc(x.name_zh)}</button>`).join("")}</div>
+      <div class="tabs">${curves.map((x) => `<button data-code="${x.code}" data-anchor="curve_${x.code.toLowerCase()}" data-anchor-click class="${x.code === current ? "on" : ""}">${esc(x.name_zh)}</button>`).join("")}</div>
       <div id="curve-body"></div>`;
     panel.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => { current = b.dataset.code; draw(); }));
     const body = panel.querySelector("#curve-body");

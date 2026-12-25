@@ -1,4 +1,9 @@
-# 前台菜單：標題欄（一級）和每個標題下面的子菜單（二級）。
+# 前台菜單：標題欄（一級）、每個標題下面的子菜單（二級）、子菜單裡面的圖表或指標（三級）。
+#
+# 三條規矩：
+#   1. 子菜單照頁面從上到下的順序排，一個子菜單對應頁面上的一塊（或頁面自己的一個分頁）。
+#   2. 一塊裡面有名字的圖、表，或要先選一下才看到的（某條曲線、某張平衡表、某個煉廠模型），寫在那個子菜單的 children 裡。
+#   3. 放指標的子菜單不用寫 children：第三級自動列出它常顯的指標（core），收起的合成一項「其餘 N 個」。
 #
 # 標題欄按分析方法分；子菜單按「看什麼問題」分，不按數據來源分（IEA、OPEC、隆眾只是每一行上的來源）。
 # 寫了 module 的頁面有指標看板，看板按這裡的子菜單排：
@@ -8,6 +13,9 @@
 # block: true 的子菜單是頁面上本來就有的區塊（平衡表、模型、圖），不放指標。
 # hint 是一句話說明（頁面的、子菜單的都有），顯示在標題欄的下拉菜單裡。
 # 子菜單的 key 要對得上頁面裡的落點：標了 data-section="key" 的區塊，或頁面自己的分頁 data-view="key"（瀏覽器測試會逐個查）。
+# children 的 key 對頁面裡標了 data-anchor="key" 的元素，一頁裡不能重、不能和子菜單同名。那個元素要先點一下才看到內容的
+# （曲線、平衡表、模型的切換鈕）另外標 data-anchor-click。數據還沒導入、那一塊不存在時，點了落到它所在的子菜單。
+# 期貨曲線、平衡表、煉廠模型是配置裡定義的：加了新的要在這裡補一項，漏了由測試把關（tests/test_menu.py）。
 #
 # 有看板的頁面，那個 module 下每個看得見的指標（煉廠模型、平衡表自己生成的除外）要在 core 或 more 裡出現一次，不多不少。
 # 新加的指標還沒在這裡給位置時，頁面把它排在最後的「未歸類」；倉庫裡的配置有沒有漏放由測試把關（tests/test_menu.py）。
@@ -26,7 +34,19 @@ pages:
     hint: 哪裡的油貴、哪裡便宜
     module: spread
     sections:
-      - {key: curves, title: 期貨曲線, hint: 今天、一周前、一個月前, block: true}
+      - key: curves
+        title: 期貨曲線
+        hint: 各月合約價，對比一周前、一個月前
+        block: true
+        children:
+          - {key: curve_brent, title: 布倫特}
+          - {key: curve_wti, title: WTI}
+          - {key: curve_dubai_swap, title: 迪拜掉期}
+          - {key: curve_sc, title: 上海原油}
+          - {key: curve_gasoil_ice, title: ICE 柴油}
+          - {key: curve_rbob, title: RBOB 汽油}
+          - {key: curve_ho, title: 取暖油}
+      - {key: landed_basis, title: 到岸價基準核對, hint: 到岸價對的是哪個 Brent 合約, block: true}
       - key: benchmarks
         title: 基準與跨區價差
         hint: 哪個地區的油更貴
@@ -66,8 +86,23 @@ pages:
     hint: 供應、需求、庫存、貿易流
     module: balance
     sections:
-      - {key: tables, title: 平衡表, hint: 全球、美國、中國，可加情境, block: true}
-      - {key: seasonal, title: 庫存季節性, hint: 庫存和月差的關係, block: true}
+      - key: tables
+        title: 平衡表
+        hint: 中國、全球、美國，可加情境
+        block: true
+        children:
+          - {key: table_cn_crude, title: 中國原油平衡, hint: 產量、淨進口、加工量}
+          - {key: table_global, title: 全球平衡, hint: EIA 口徑，含預測期}
+          - {key: table_us_crude, title: 美國原油平衡, hint: 周度供需}
+          - {key: balance_bars, title: 各期平衡圖, hint: 各期累庫還是去庫}
+          - {key: adjustments, title: 情境調整, hint: 把自己的判斷加上去}
+      - key: seasonal
+        title: 庫存季節性
+        hint: 和往年同期比、和月差的關係
+        block: true
+        children:
+          - {key: stock_seasonal, title: 季節性區間, hint: 比往年同期高還是低}
+          - {key: stock_relation, title: 庫存與月差, hint: 按庫存看月差該在哪}
       - key: outlook
         title: 機構預測
         hint: 過剩還是短缺、預測怎麼改
@@ -128,16 +163,50 @@ pages:
     title: 赴華到港
     hint: 往中國的油到了多少、路上多少
     sections:
-      - {key: flows, title: 到港總量與結構, hint: 已到、在途、按油種和來源, block: true}
-      - {key: cargo, title: 逐筆船貨, hint: 哪條船、什麼油, block: true}
-      - {key: sd, title: 山東供需, hint: 山東到港、加工和庫存, block: true}
-      - {key: stocks, title: 中國庫存和伊朗, hint: 岸上庫存、伊朗水上原油, block: true}
+      - key: flows
+        title: 到港總量與結構
+        hint: 已到、在途，按品質、油種、來源和碼頭
+        block: true
+        children:
+          - {key: arrivals_overview, title: 到港總覽, hint: 已到、在途、當月預判}
+          - {key: by_crude_quality, title: 按品質, hint: 輕重、含硫各佔多少}
+          - {key: by_grade, title: 按油種, hint: 哪些油種到得多}
+          - {key: by_origin_country, title: 按來源國, hint: 油從哪些國家來}
+          - {key: by_destination_installation, title: 按省和卸貨碼頭, hint: 卸在哪個省、哪個碼頭}
+          - {key: stocks, title: 中國庫存和伊朗, hint: 岸上庫存、伊朗水上原油}
+      - key: cargo
+        title: 逐筆船貨
+        hint: 哪條船、什麼油
+        block: true
+        children:
+          - {key: cargo_mix, title: 供應結構, hint: 各油種、來源供了多少}
+          - {key: cargo_lines, title: 逐筆明細, hint: 每條船、每筆貨}
+      - key: sd
+        title: 山東供需
+        hint: 山東到港、加工和庫存
+        block: true
+        children:
+          - {key: sd_supply, title: 山東到港, hint: 近幾周卸在山東多少}
+          - {key: sd_refining, title: 煉廠需求與庫存, hint: 開工、加工量和庫存}
   - key: refinery
     title: 煉廠盈利
     hint: 煉廠賺不賺錢
     module: refinery
     sections:
-      - {key: models, title: 毛利模型, hint: 五個煉廠模型的毛利和拆解, block: true}
+      - key: models
+        title: 毛利模型
+        hint: 各煉廠模型的毛利、拆解和試算
+        block: true
+        children:
+          - {key: model_cn_fuel_sd, title: 山東燃料型, hint: 山東地煉每噸毛利}
+          - {key: model_cn_integrated, title: 中國煉化一體化, hint: 大煉化每噸毛利}
+          - {key: model_nwe_complex, title: 西北歐複雜型, hint: 加工 Brent}
+          - {key: model_sg_complex, title: 新加坡複雜型, hint: 加工 Dubai，裂化}
+          - {key: model_sg_simple, title: 新加坡簡單型, hint: 加工 Dubai，拔頂}
+          - {key: margin_history, title: 毛利走勢, hint: 選中的那個模型}
+          - {key: margin_breakdown, title: 毛利拆解, hint: 最新一天各項加減}
+          - {key: margin_whatif, title: 試算, hint: 改收率、配比、價格看毛利}
+          - {key: margin_attribution, title: 毛利變動歸因, hint: 和之前比各項貢獻多少}
       - key: cracks
         title: 裂解價差
         hint: 哪個產品賺錢
@@ -200,10 +269,15 @@ pages:
     title: 地緣事件
     hint: 事件和它們對供需的影響
     sections:
-      - {key: library, title: 事件庫, hint: 已記的事件和影響, block: true}
       - {key: add, title: 新增事件, hint: 手填或從文字抽取, block: true, write: true}
       - {key: analogs, title: 歷史類比, hint: 過去類似的事件, block: true}
       - {key: flash, title: 原油快訊, hint: 金十快訊, block: true}
+      - key: library
+        title: 事件庫
+        hint: 已記的事件和影響
+        block: true
+        children:
+          - {key: drafts, title: 待確認的草稿, hint: 抽取出來、還沒確認的事件}
   - key: calendar
     title: 財經日曆
     hint: 什麼時候出什麼數
@@ -216,26 +290,68 @@ pages:
     hint: 信號給的方向和價格區間
     sections:
       - {key: signals, title: 方向信號, hint: 各信號和綜合分數, block: true}
-      - {key: projection, title: 價格推演, hint: 公允價值和分支, block: true}
+      - key: fair_value
+        title: 公允價值
+        hint: 價格偏離基本面多少
+        block: true
+        children:
+          - {key: fv_factors, title: 因子貢獻, hint: 哪些因子推高或壓低}
+          - {key: fv_drift, title: 回歸漂移, hint: 偏離預計多快消退}
+          - {key: fv_chart, title: 價格與公允價值, hint: 兩條線的走勢}
+      - key: projection
+        title: 價格推演
+        hint: 情境分支和價格區間
+        block: true
+        children:
+          - {key: sensitivity, title: 庫存敏感度, hint: 累庫對價格的歷史影響}
+          - {key: cases, title: 情境分支, hint: 各分支機率和價格區間}
+          - {key: sync_events, title: 從地緣事件同步, hint: 填了機率的事件各變成一個分支, write: true}
+          - {key: add_case, title: 加入分支, hint: 加一個情境並給機率, write: true}
   - key: journal
     title: 觀點覆盤
     hint: 自己的判斷準不準
     sections:
       - {key: add, title: 記一筆, hint: 記下判斷和理由, block: true, write: true}
-      - {key: score, title: 成績, hint: 對了多少, block: true}
+      - key: score
+        title: 成績
+        hint: 對了多少
+        block: true
+        children:
+          - {key: by_reason, title: 按理由, hint: 哪類理由判得準}
+          - {key: calibration, title: 把握是否準確, hint: 說的把握和實際差多少}
       - {key: log, title: 記錄, hint: 全部記錄, block: true}
   - key: backtest
     title: 回測
     hint: 拿歷史檢驗信號
     sections:
       - {key: new, title: 新的回測, hint: 選時段跑一次, block: true, write: true}
-      - {key: runs, title: 記錄, hint: 跑過的回測, block: true}
+      - {key: runs, title: 回測記錄, hint: 跑過的回測, block: true}
+      - key: results
+        title: 回測結果
+        hint: 選中那一次的結果
+        block: true
+        children:
+          - {key: bt_signals, title: 各信號表現, hint: 命中率和預測力}
+          - {key: bt_scatter, title: 分數與收益, hint: 分數高時之後漲不漲}
+          - {key: bt_band, title: 價格區間覆蓋, hint: 實際價格落在區間內多少}
+          - {key: bt_score_price, title: 綜合分數與價格, hint: 分數和價格的走勢}
+          - {key: bt_fair_value, title: 公允價值檢驗, hint: 公允價值模型準不準}
+          - {key: bt_models, title: 統計模型比較, hint: 幾種波動率算法}
+          - {key: bt_relations, title: 關係模型檢驗, hint: 樣本外準不準}
+          - {key: bt_calibration, title: 權重校準, hint: 各信號該給多少權重}
+          - {key: bt_caveats, title: 回測局限, hint: 讀結果前要知道的}
   - key: reports
     title: 報告
     hint: 日報、周報、月報
     sections:
-      - {key: list, title: 已生成, hint: 周報、月報, block: true}
-      - {key: view, title: 報告內容, hint: 數據摘要和大模型的解讀, block: true}
+      - {key: new, title: 生成報告, hint: 選類型出一份新的, block: true, write: true}
+      - {key: list, title: 已生成, hint: 日報、周報、月報, block: true}
+      - key: view
+        title: 報告內容
+        hint: 數據摘要和大模型的解讀
+        block: true
+        children:
+          - {key: narrative, title: 大模型解讀, hint: 大模型寫的解讀}
   - key: chat
     title: 問答
     hint: 用大白話問數據
