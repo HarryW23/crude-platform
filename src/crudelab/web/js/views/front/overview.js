@@ -23,7 +23,7 @@ export async function render(main) {
   if (o.parameters_unverified) todo.push(`有 ${o.parameters_unverified} 個參數是暫定值，尚待核對（收率、加工費、稅率、換算係數）。在${adminLink("params", "參數")}核對。`);
 
   main.innerHTML = `
-    <div class="tiles" data-section="status" data-title="今日狀態">
+    <div class="tiles" data-section="status">
       <button class="tile" id="to-outlook"><div class="k">綜合方向信號</div><div class="v">${esc(sig.overall.label)}</div>
         <div class="d">${sig.modules.map((m) => `${m.name_zh} ${m.label}`).join("　")}</div></button>
       <div class="tile"><div class="k">最新數據日期</div><div class="v">${o.last_obs_date ?? "—"}</div>
@@ -36,17 +36,17 @@ export async function render(main) {
       <div class="tile"><div class="k">待核對的參數</div><div class="v">${o.parameters_unverified} / ${o.parameters_total}</div></div>
     </div>
     ${todo.map((t) => `<div class="msg">${t}</div>`).join("")}
-    <div class="cols"><div class="panel"><h2 data-section="margins" data-title="煉廠毛利">煉廠毛利</h2><p class="sub">各模型最新一天的毛利。點一行進入拆解和試算。</p>
+    <div class="cols"><div class="panel"><h2 data-section="margins">煉廠毛利</h2><p class="sub">各模型最新一天的毛利。點一行進入拆解和試算。</p>
       <div class="scroll"><table><tr><th>模型</th><th>日期</th><th class="n">毛利</th><th class="n">日變化</th><th class="n">20 日</th><th>單位</th><th>狀態</th></tr>
       ${models.map((m) => `<tr class="click" data-model="${m.code}"><td>${esc(m.name_zh)}</td><td class="nw">${m.margin.last_date ?? ""}</td>
         <td class="n">${m.margin.status === "ok" ? num(m.margin.last_value) : "—"}</td>${deltaCell(m.margin.chg_1d)}${deltaCell(m.margin.chg_20d)}
         <td class="nw">${esc(m.unit)}</td><td>${statusTag(m.margin)}</td></tr>`).join("")}</table></div>
-      <h2 style="margin-top:22px" data-section="balances" data-title="供需平衡">供需平衡</h2><p class="sub">各平衡表最新一期的平衡（供應 − 需求，正為累庫）。點一行進入平衡表。</p>
+      <h2 style="margin-top:22px" data-section="balances">供需平衡</h2><p class="sub">各平衡表最新一期的平衡（供應 − 需求，正為累庫）。點一行進入平衡表。</p>
       <div class="scroll"><table><tr><th>平衡表</th><th>期間</th><th class="n">平衡</th><th class="n">上期變化</th><th>單位</th><th>狀態</th></tr>
       ${balances.map((b) => `<tr class="click" data-balance="${b.code}"><td>${esc(b.name_zh)}</td><td class="nw">${b.balance.last_date ?? ""}${pendingLine(b.balance, b.unit === "kb/d" ? 0 : 2)}</td>
         <td class="n">${b.balance.status === "ok" ? num(b.balance.last_value) : "—"}</td>${deltaCell(b.balance.chg_1d)}
         <td class="nw">${esc(b.unit)}</td><td>${statusTag(b.balance)}</td></tr>`).join("")}</table></div></div>
-    <div class="panel" data-section="spreads" data-title="關鍵價差"><h2>關鍵價差</h2><p class="sub">完整列表見「地域價差」和「煉廠盈利」。</p>
+    <div class="panel" data-section="spreads"><h2>關鍵價差</h2><p class="sub">完整列表見「地域價差」和「煉廠盈利」。</p>
       <div class="scroll"><table><tr><th>指標</th><th>日期</th><th class="n">最新值</th><th class="n">上期變化</th><th class="n">20 期</th><th>單位</th><th>狀態</th></tr>
       ${headline.map((i) => `<tr><td>${esc(i.name_zh)}</td><td class="nw">${i.last_date ?? ""}</td>
         <td class="n">${i.status === "ok" ? num(i.last_value) : "—"}</td>${deltaCell(i.chg_1d)}${deltaCell(i.chg_20d)}

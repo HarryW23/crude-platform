@@ -36,7 +36,7 @@ export async function render(main) {
 
   main.innerHTML = `<h2>推演</h2>
     <p class="sub">三個部分。方向信號回答「各模組現在處在歷史的什麼位置」；公允價值看價格偏離基本面多少；價格推演把你設定的幾個情境分支各自折成價格區間，再按機率加權。三者都把依據攤開，不是黑盒預測。</p>
-    <div class="panel" data-section="signals" data-title="方向信號"><div class="row"><h2 style="margin:0">方向信號</h2><span style="flex:1"></span>
+    <div class="panel" data-section="signals"><div class="row"><h2 style="margin:0">方向信號</h2><span style="flex:1"></span>
         ${track.run ? `<span class="ink2">歷史表現看之後</span><div class="tabs">${track.horizons.map((x) => `<button data-h="${x.code}" class="${x.code === h ? "on" : ""}">${esc(x.name_zh)}</button>`).join("")}</div>` : ""}</div>
       ${track.run ? `<p class="muted" style="margin:6px 0 0">「歷史表現」來自第 ${track.run.id} 次回測（${esc(track.run.mode_name)}，${track.run.start} 至 ${track.run.end}，${track.run.age_days} 天前）：
           信號偏多 / 偏空時，之後${esc(hName)}的走勢是否真的同向。滑鼠移到結論上看命中率和 IC。${track.notes.map(esc).join("；")}。</p>`
@@ -51,8 +51,8 @@ export async function render(main) {
             ${track.run ? `<td>${m.module === "geo" ? '<span class="muted">不回測</span>' : trackTag(track.modules[m.module]?.[h])}</td>` : ""}</tr>`).join("")}</table>
         <p class="muted" style="margin-top:8px">數據類信號：最新值相對回看期均值偏離幾個標準差（z），z ÷ 2 封頂後乘以方向。地緣：已確認且持續中事件的方向判斷之和 ÷ 4。點一行看明細。權重在${adminLink("params", "參數")}的「推演」組裡改。</p></div>
         <div id="signals" style="margin-top:12px"><p class="muted">點上面任一模組，在這裡看它的信號明細。</p></div></div></div>
-    <div id="fv" data-section="fair_value" data-title="公允價值"></div>
-    <div class="panel" data-section="projection" data-title="價格推演"><h2>價格推演</h2>
+    <div id="fv" data-section="fair_value"></div>
+    <div class="panel" data-section="projection"><h2>價格推演</h2>
         <div class="row" style="margin-bottom:10px">${projections.length ? `<select id="pick" aria-label="推演">${projections.map((p) => `<option value="${p.id}" ${p.id === state.projection ? "selected" : ""}>${esc(p.name_zh)}</option>`).join("")}</select>` : ""}
           <input id="new-name" placeholder="新推演的名稱" size="18" data-write>
           ${fvs.length ? `<label data-write><input type="checkbox" id="new-drift"> 加上基本面回歸</label>` : ""}

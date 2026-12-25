@@ -128,20 +128,15 @@ nav button:hover, nav button.hot { color: var(--ink); }
 @media (prefers-reduced-motion: reduce) { header, .nav-sheet, .nav-sheet-body, .nav-sheet a i, .nav-scrim { transition-duration: .01ms; }
   .nav-l3 .kids.on { animation: none; } }
 main { max-width: 1840px; margin: 0 auto; padding: 20px 28px 48px; }
-/* 頁內的子菜單跳轉：停在標題欄下面。有它的頁面，右邊的詳情欄和跳轉的落點都往下讓出它的高度 */
-.subnav { position: sticky; top: 47px; z-index: 4; display: flex; gap: 6px; flex-wrap: wrap; margin: -20px -28px 16px; padding: 8px 28px;
-  background: var(--page); border-bottom: 1px solid var(--hairline); }
-.subnav button { border: 1px solid var(--hairline); background: var(--surface); color: var(--ink-2); border-radius: 999px;
-  padding: 3px 12px; font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
-.subnav button:hover { color: var(--ink); border-color: var(--axis); }
-[data-section], [data-anchor], [data-section] > details { scroll-margin-top: 104px; }      /* 最後一個：看板上收起的「其餘 N 個」 */
+/* 從菜單落到一塊：讓出停在頂上的標題欄（--bar 是它實際的高度，app.js 量的，平時 51px），再留一點空。
+   最後一個選擇器是看板上收起的「其餘 N 個」 */
+[data-section], [data-anchor], [data-section] > details { scroll-margin-top: calc(var(--bar, 51px) + 11px); }
 /* 從菜單落到一塊之後，它的邊閃一下再淡掉：頁面短、不用滾的時候也看得出點的是哪一塊 */
 @keyframes landed { from { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 80%, transparent); } to { box-shadow: 0 0 0 2px transparent; } }
 .landed { animation: landed 1.5s ease-out; border-radius: 8px; }
 /* 落點不是一塊有邊距的面板（一行標題、一組表、幾塊面板外面的一層）：框離內容遠一點，不貼着第一個字 */
 @keyframes landed-line { from { outline-color: color-mix(in srgb, var(--accent) 80%, transparent); } to { outline-color: transparent; } }
 .landed:not(.panel, .tiles, .chart) { animation-name: landed-line; outline: 2px solid transparent; outline-offset: 5px; }
-.page:has(> .subnav) .split > .detail { top: 104px; max-height: calc(100vh - 120px); }
 .panel > details > summary { cursor: pointer; padding: 8px 0 2px; }
 .panel > details[open] > summary { margin-bottom: 6px; }
 .panel > details.howto { margin: -8px 0 12px; }
@@ -203,10 +198,11 @@ input.num { width: 84px; text-align: right; font-variant-numeric: tabular-nums; 
 .whatif-bar .acts { display: flex; gap: 10px; margin-left: auto; }          /* 三個按鈕一組：排不下時一起換行，還是靠右 */
 .whatif-bar .msgs { flex-basis: 100%; }
 .whatif-bar .msgs .msg { margin: 6px 0 2px; }
-/* 表長：格子露着的時候這一條（連同裡面的提示）停在標題欄和頁內跳轉條下面，「計算」和它的結果一直在眼前 */
-.whatif.open .whatif-bar { position: sticky; top: 92px; z-index: 3; background: var(--surface); }
-.whatif.open input, .whatif.open select { scroll-margin-top: 150px; }       /* 鍵盤往回走時，焦點所在的格子不落到那一條下面 */
-@media (max-width: 720px) { .whatif.open .whatif-bar { position: static; } }  /* 窄屏上頁內跳轉條折成幾行，會把它蓋住：不停 */
+/* 表長：格子露着的時候這一條（連同裡面的提示）停在標題欄下面，「計算」和它的結果一直在眼前 */
+.whatif.open .whatif-bar { position: sticky; top: calc(var(--bar, 51px) - 1px); z-index: 3; background: var(--surface); }
+/* 鍵盤往回走時，焦點所在的格子不落到那一條下面 */
+.whatif.open input, .whatif.open select { scroll-margin-top: calc(var(--bar, 51px) + 59px); }
+@media (max-width: 720px) { .whatif.open .whatif-bar { position: static; } }  /* 窄屏上這一條折成幾行，停住太佔地方：不停 */
 .whatif-result { margin-left: 8px; padding: 2px 10px; border-radius: 99px; background: var(--soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .whatif-note { margin: 8px 0 0; font-size: 12.5px; }
 .whatif-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 0 28px; align-items: start; }      /* 產品那張列多，寬一點 */
@@ -228,7 +224,7 @@ input.num { width: 84px; text-align: right; font-variant-numeric: tabular-nums; 
 .whatif tr input.diff:focus, .whatif tr input.manual:focus { opacity: 1; }      /* 正在填的不淡（選擇器和上一條一樣重，寫在後面才贏） */
 /* 主從分欄：左邊是表格，右邊是選中項的詳情，滾動時詳情跟著走 */
 .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(460px, 38%); gap: 16px; align-items: start; }
-.split > .detail { position: sticky; top: 62px; max-height: calc(100vh - 78px); overflow-y: auto; }
+.split > .detail { position: sticky; top: calc(var(--bar, 51px) + 11px); max-height: calc(100vh - var(--bar, 51px) - 27px); overflow-y: auto; }
 .split > .detail:empty::before { content: "點左邊任一行，在這裡看走勢和計算追溯。"; display: block; color: var(--muted);
   border: 1px dashed var(--axis); border-radius: 8px; padding: 28px 16px; text-align: center; }
 .split > .detail > .panel { margin-bottom: 0; }

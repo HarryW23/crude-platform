@@ -12,7 +12,7 @@ export async function render(main) {
   const [models, board] = await Promise.all([api("/refineries"), loadBoard("refinery", "refinery")]);
   main.innerHTML = `<h2>煉廠盈利</h2>
     <p class="sub">整廠毛利模型（收率 × 產品價 − 原料成本 − 稅費 − 加工費）和單品裂解價差。模型的收率、成本都是參數，可以在下面直接試算，不會保存。</p>
-    <div class="tiles" id="models" data-section="models" data-title="毛利模型">${models.map((m) => `<button class="tile" data-model="${m.code}" data-anchor="model_${m.code.toLowerCase()}" data-anchor-click>
+    <div class="tiles" id="models" data-section="models">${models.map((m) => `<button class="tile" data-model="${m.code}" data-anchor="model_${m.code.toLowerCase()}" data-anchor-click>
       <div class="k">${KIND[m.kind]}</div><div><b>${esc(m.name_zh)}</b></div>
       <div class="v">${m.margin.status === "ok" ? num(m.margin.last_value) : "—"}</div>
       <div class="d">${esc(m.unit)}${m.margin.chg_1d == null ? "" : "　日變化 " + signed(m.margin.chg_1d)}</div>

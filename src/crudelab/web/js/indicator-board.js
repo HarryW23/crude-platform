@@ -103,7 +103,7 @@ export function mountBoard(root, list, { sections = [], also = [], ...options } 
     panels = sections.map((s) => {
       const shown = [...pick(s.core), ...s.also.map((a) => byCode.get(a.code) && { ...byCode.get(a.code), home: a.home }).filter(Boolean)];
       const rest = pick(s.more);
-      return `<div class="panel" data-section="${esc(s.key)}" data-title="${esc(s.title)}"><h2>${esc(s.title)}</h2>
+      return `<div class="panel" data-section="${esc(s.key)}"><h2>${esc(s.title)}</h2>
         ${shown.length ? `<div class="scroll">${indicatorTable(shown, options)}</div>` : ""}
         ${rest.length ? `<details${shown.length ? "" : " open"}><summary class="muted">其餘 ${rest.length} 個</summary>
           <div class="scroll">${indicatorTable(rest, options)}</div></details>` : ""}</div>`;
@@ -112,7 +112,7 @@ export function mountBoard(root, list, { sections = [], also = [], ...options } 
     const placed = new Set(sections.flatMap((s) => [...s.core, ...s.more]));
     const unplaced = list.filter((i) => !i.model && !placed.has(i.code));
     if (unplaced.length) {
-      panels.push(`<div class="panel" data-section="unplaced" data-title="未歸類"><h2>未歸類</h2>
+      panels.push(`<div class="panel" data-section="unplaced"><h2>未歸類</h2>
         <div class="scroll">${indicatorTable(unplaced, options)}</div></div>`);
     }
   } else {

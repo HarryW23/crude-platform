@@ -22,7 +22,7 @@ export async function render(main) {
 
   main.innerHTML = `<h2>供需平衡</h2>
     <p class="sub">平衡表以機構數據為底稿。你自己的判斷不改數據，而是建一個「情境」，把調整加在單項上並寫明依據；數據和判斷始終分開，可以隨時對照。</p>
-    <div data-section="tables" data-title="平衡表"><div class="row" style="margin-bottom:14px">
+    <div data-section="tables"><div class="row" style="margin-bottom:14px">
       <div class="tabs" id="tabs">${tables.map((t) => `<button data-table="${t.code}" data-anchor="table_${t.code.toLowerCase()}" data-anchor-click>${esc(t.name_zh)}</button>`).join("")}</div>
       <span style="flex:1"></span>
       <label>視圖 <select id="scenario"><option value="">基準（只看數據）</option>
@@ -30,7 +30,7 @@ export async function render(main) {
       <button class="btn" id="new-scenario" data-write>新建情境</button></div>
     <div id="new-form"></div>
     <div id="table"></div></div>
-    <div class="cols" data-section="seasonal" data-title="庫存季節性">
+    <div class="cols" data-section="seasonal">
       <div class="panel" data-anchor="stock_seasonal"><h2>庫存季節性</h2><p class="sub">當前值對比前五年同期的區間和均值。</p>
         <select id="stock" aria-label="庫存序列">${stocks.map((s) => `<option value="${s.code}">${esc(s.name_zh)}${s.n ? "" : "（缺數據）"}</option>`).join("")}</select>
         <div id="seasonal" style="margin-top:10px"></div></div>

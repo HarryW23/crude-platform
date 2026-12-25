@@ -9,7 +9,7 @@ export async function render(main) {
   main.innerHTML = `<h2>地域價差</h2>
     <p class="sub">基準價差、月差結構、各油種現貨絕對價、運費、到岸成本與套利窗口。點任一行看走勢和計算追溯。
     升貼水與官價的計價期用 M1 或當日現貨近似。</p>
-    <div class="panel" id="curves" data-section="curves" data-title="期貨曲線"></div><div class="panel" id="basis" data-section="landed_basis" data-title="到岸價基準核對"></div><div id="board"></div>`;
+    <div class="panel" id="curves" data-section="curves"></div><div class="panel" id="basis" data-section="landed_basis"></div><div id="board"></div>`;
   mountCurves(main.querySelector("#curves"), curves);
   mountBasis(main.querySelector("#basis"), basis);
   mountBoard(main.querySelector("#board"), board.list, board);

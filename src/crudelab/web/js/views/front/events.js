@@ -37,7 +37,7 @@ export async function render(main) {
   main.innerHTML = `<h2>地緣事件</h2>
     <p class="sub">記錄會影響供需或價格的事件，並給出方向判斷。已確認且持續中的事件構成地緣模組的信號；需要量化時，套用預案把事件變成一個情境，它的影響就能在供需平衡表和推演裡使用。
     再填上<b>機率</b>（推演期限內發生或持續的可能性）和<b>風險溢價</b>（發生時直接加在價格上、供需以外的部分），就能看到它的期望影響，並在「推演」頁一鍵同步成分支。</p>
-    <div class="cols" data-section="add" data-title="新增事件">
+    <div class="cols" data-section="add">
       <div class="panel" data-write><h2>新增事件</h2>
         <div class="row"><input id="e-title" placeholder="一句話標題" style="flex:1;min-width:260px">
           <select id="e-category" aria-label="類別">${options(CATEGORY, "other")}</select>
@@ -55,11 +55,11 @@ export async function render(main) {
         <textarea id="x-text" rows="5" placeholder="貼上文字…" ${llm.configured ? "" : "disabled"}></textarea>
         <div class="row" style="margin-top:8px"><button class="btn" id="x-run" ${llm.configured ? "" : "disabled"}>抽取成草稿</button></div><div id="x-msg"></div></div>
     </div>
-    <div class="panel" data-section="analogs" data-title="歷史類比"><h2>歷史類比 <span class="muted" style="font-weight:400;font-size:13px">同類事件當時的市場反應</span></h2>
+    <div class="panel" data-section="analogs"><h2>歷史類比 <span class="muted" style="font-weight:400;font-size:13px">同類事件當時的市場反應</span></h2>
       <p class="sub">事實和出處來自 config/geo/analogs.yaml；價格反應用平台裡的 Brent（換月調整後）現算，基準是事件前最後一個交易日。沒有那段歷史數據的事件不顯示數字。新增事件時選了類別，這裡會跟著篩出同類。</p>
       <div class="tabs" id="an-cat"><button data-cat="" class="on">全部</button>${Object.entries(CATEGORY).map(([k, v]) => `<button data-cat="${k}">${esc(v)}</button>`).join("")}</div>
       <div id="analogs" style="margin-top:10px"></div></div>
-    <div class="panel" data-section="flash" data-title="原油快訊"><h2>原油快訊 <span class="muted" style="font-weight:400;font-size:13px">金十，每 10 分鐘同步，只收錄命中原油關鍵詞的</span></h2>
+    <div class="panel" data-section="flash"><h2>原油快訊 <span class="muted" style="font-weight:400;font-size:13px">金十，每 10 分鐘同步，只收錄命中原油關鍵詞的</span></h2>
       ${flashes.configured ? "" : '<div class="msg warn">還沒有設定金十的 token（在服務器上運行 <span class="mono">crudelab secret set JIN10_TOKEN</span>），快訊不會更新。</div>'}
       ${flashes.items.length ? `<div class="scroll" style="max-height:420px"><table>
         ${flashes.items.map((f) => `<tr><td class="nw muted">${time(f.time)}</td>
@@ -70,7 +70,7 @@ export async function render(main) {
         : '<p class="muted">還沒有收錄的快訊。</p>'}
       <p class="muted" style="margin:8px 0 0">點「抽成草稿」才會調用大模型（只發這一條快訊）；抽出的草稿出現在下面「待確認的草稿」，確認後才生效。關鍵詞在 config/jin10.yaml。</p>
       <div id="f-msg"></div></div>
-    <div data-section="library" data-title="事件庫">
+    <div data-section="library">
     ${drafts.length ? `<div class="panel" data-anchor="drafts"><h2>待確認的草稿 <span class="tag warn">${drafts.length}</span></h2>
       <p class="sub">由大模型抽取，尚未生效。核對內容後確認，或標為不採納。</p><div class="scroll">${table(drafts, true)}</div></div>` : ""}
     <div class="panel"><h2>事件庫</h2>${confirmed.length ? `<div class="scroll">${table(confirmed, false)}</div>` : '<p class="muted">還沒有事件。</p>'}</div></div>

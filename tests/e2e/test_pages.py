@@ -519,9 +519,12 @@ def test_refinery_whatif_inputs_are_folded_until_asked(servers, browser):
     last.fill("abc")
     last.press("Enter")
     box.locator("#smsg .msg.bad").wait_for()
-    seen = page.evaluate("""() => { const r = document.querySelector('#smsg .msg').getBoundingClientRect();
-                                 return r.top >= 0 && r.bottom <= innerHeight; }""")
+    seen, gap = page.evaluate("""() => { const r = document.querySelector('#smsg .msg').getBoundingClientRect();
+        const bar = document.querySelector('header').getBoundingClientRect().bottom;
+        const stuck = document.querySelector('.whatif-bar').getBoundingClientRect().top;
+        return [r.top >= bar && r.bottom <= innerHeight, stuck - bar]; }""")
     assert seen and len(asked) == 2
+    assert -2 <= gap <= 2                                        # 那一條貼着標題欄停住：不留空，也不被它蓋住
     last.fill("0")                                               # 露着的時候清除：格子還露着，填的價格變動清掉了
     box.locator("input[data-price]").first.fill("50")
     box.locator("input[data-price]").first.press("Enter")
@@ -1074,14 +1077,16 @@ def test_stack_chart_falls_back_to_the_plain_one_without_the_library(servers, br
 
 def test_board_follows_the_menu_sections(servers, browser):
     """指標頁按 config/menu.yaml 的子菜單排：常顯的在外面，其餘收起，主位置在別處的再放一次並標出來；
-    頁面頂上有子菜單的跳轉，網址 #頁面/子菜單 直接到那一塊。後台的指標頁沒有子菜單，照舊按 group 分組。"""
+    從標題欄的下拉菜單、或網址 #頁面/子菜單 直接到那一塊（頁面頂上原來另有一排跳轉，有了下拉菜單之後去掉了）。
+    後台的指標頁沒有子菜單，照舊按 group 分組。"""
     page = browser.new_page(viewport={"width": WIDTH, "height": 900})
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(f"{servers['front']}/#balance")
     page.wait_for_selector("#board .panel[data-section]")
-    assert page.locator(".subnav button").all_inner_texts() == [
-        "平衡表", "庫存季節性", "機構預測", "OPEC+ 供應", "非 OPEC 供應", "需求", "庫存", "貿易流"]
+    assert page.locator("#board .panel[data-section] > h2").all_inner_texts() == [
+        "機構預測", "OPEC+ 供應", "非 OPEC 供應", "需求", "庫存", "貿易流"]
+    assert page.locator(".subnav").count() == 0                                  # 頁面頂上那一排跳轉沒有了
     opec = page.locator('#board .panel[data-section="opec"]')
     assert opec.locator(":scope > .scroll tr[data-ind]").count() == 5            # 常顯
     assert opec.locator("details tr[data-ind]").count() == 36                    # 其餘收起
@@ -1095,10 +1100,20 @@ def test_board_follows_the_menu_sections(servers, browser):
     assert also.is_visible() and also.locator(".tag[title='主位置：地域價差 › 運費與套利']").count() == 1
     also.click()
     page.locator("#board .detail h2", has_text="中東→中國 VLCC").wait_for()
-    page.locator('.subnav button[data-jump="stocks"]').click()
+    # 右邊的詳情欄跟着滾，停在標題欄下面一點（原來為了讓出頁內那一排跳轉，停得低一截）
+    page.wait_for_function("""() => { const top = document.querySelector('#board .detail').getBoundingClientRect().top;
+                              const bar = document.querySelector('header').getBoundingClientRect().bottom;
+                              return scrollY > 300 && top >= bar && top < bar + 20; }""")
+    page.evaluate("document.querySelector('.page').dataset.mark = 'same'")
+    page.hover('nav button[data-page="balance"]')                                # 從下拉菜單到另一塊：不換頁，滾過去
+    page.wait_for_selector(".nav-sheet.open")
+    page.locator('.nav-sheet-body.on a.l2[data-sub="stocks"]').click()
     page.wait_for_function("location.hash === '#balance/stocks'")
-    page.wait_for_function("""() => { const r = document.querySelector('[data-section="stocks"]')
-                                .getBoundingClientRect(); return r.top >= 0 && r.top < 200; }""")
+    page.wait_for_function("""() => {
+        const top = document.querySelector('[data-section="stocks"]').getBoundingClientRect().top;
+        const bar = document.querySelector('header').getBoundingClientRect().bottom;
+        return top >= bar && top < bar + 30; }""")
+    assert page.evaluate("document.querySelector('.page').dataset.mark") == "same"
     page.goto(f"{servers['front']}/#refinery/chem")                              # 直接開到某個子菜單
     page.wait_for_selector('#board .panel[data-section="chem"]')
     page.wait_for_function("""() => { const r = document.querySelector('[data-section="chem"]').getBoundingClientRect();
@@ -1106,7 +1121,7 @@ def test_board_follows_the_menu_sections(servers, browser):
     assert page.locator("nav button.on").inner_text() == "煉廠盈利"
     page.goto(f"{servers['admin']}/#indicators")
     page.wait_for_selector("#board .panel")
-    assert page.locator("#board .panel[data-section]").count() == 0 and page.locator(".subnav").count() == 0
+    assert page.locator("#board .panel[data-section]").count() == 0
     page.close()
     assert not errors, errors
 
@@ -1184,9 +1199,9 @@ def test_nav_dropdown_does_not_get_stuck(servers, browser):
     assert not errors, errors
 
 
-def test_jump_target_stays_in_view_and_page_keeps_its_subnav(servers, browser):
-    """直接打開 #頁面/子菜單：頁面上面的圖表是後到的，原來它們一到落點就被擠出屏幕。現在頭幾秒裡頁面變高會再對準。
-    供需平衡頁自己重畫之後（新建情境、增刪調整），頂上那一排子菜單要還在。
+def test_jump_target_stays_in_view(servers, browser):
+    """直接打開 #頁面/子菜單：頁面上面的圖表是後到的，原來它們一到落點就被擠出屏幕。現在頭幾秒裡頁面變高會再對準，
+    落點停在標題欄下面一點（不被它蓋住，也不空出一大截）。
     赴華到港從下拉菜單切到另一個分頁時回到頁面頂上；頁面還在載入時點的子菜單不丟。"""
     page = browser.new_page(viewport={"width": WIDTH, "height": 900})
     errors = []
@@ -1194,13 +1209,9 @@ def test_jump_target_stays_in_view_and_page_keeps_its_subnav(servers, browser):
     page.goto(f"{servers['front']}/#balance/stocks")
     page.wait_for_selector('#board .panel[data-section="stocks"]')
     page.wait_for_timeout(1500)                                          # 等後到的圖表都回來
-    top = page.evaluate("document.querySelector('[data-section=stocks]').getBoundingClientRect().top")
-    assert 0 <= top < 300, top
-    assert page.locator(".subnav button").count() >= 2
-    page.evaluate("""async () => { const view = await import('/static/js/views/front/balance.js');
-                                   await view.render(document.querySelector('.page')); }""")
-    page.wait_for_selector(".subnav button")                             # 頁面自己重畫之後這一排還在
-    assert page.locator(".subnav").count() == 1
+    top, bar = page.evaluate("""[document.querySelector('[data-section=stocks]').getBoundingClientRect().top,
+                                 document.querySelector('header').getBoundingClientRect().bottom]""")
+    assert bar <= top < bar + 30, (top, bar)
     page.goto(f"{servers['front']}/#arrivals")
     page.wait_for_selector('[data-view="cargo"]')
     page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
@@ -1401,10 +1412,10 @@ def test_nav_third_level_shows_what_is_inside_a_section_and_lands_on_it(servers,
     assert pane.get_attribute("data-for") == "stocks"                    # 再打開：右邊還是剛才看的那個子菜單
     pane.locator("a.l3.more").click()
     page.wait_for_function("document.querySelector('[data-section=\"stocks\"] > details')?.open === true")
-    # 落點讓出標題欄和頁內跳轉條：「其餘 N 個」那一行看得到（原來貼着窗口頂，被蓋住了）
+    # 落點讓出標題欄：「其餘 N 個」那一行看得到（原來貼着窗口頂，被蓋住了）
     page.wait_for_function("""() => {
         const top = document.querySelector('[data-section="stocks"] > details').getBoundingClientRect().top;
-        const bar = document.querySelector('.subnav').getBoundingClientRect().bottom;
+        const bar = document.querySelector('header').getBoundingClientRect().bottom;
         return top >= bar && top < bar + 40; }""")
     # 看板最上面那個子菜單裡的指標，從網址直接打開：它上面的平衡表是後到的，到了之後選中的那一行還在屏幕裡
     # （原來被擠到屏幕下面去了）
@@ -1414,7 +1425,8 @@ def test_nav_third_level_shows_what_is_inside_a_section_and_lands_on_it(servers,
     page.wait_for_selector('[data-anchor="balance_bars"]')
     page.wait_for_function("""() => {
         const r = document.querySelector('tr[data-ind="GLB_SUPPLY"]').getBoundingClientRect();
-        return r.top >= 92 && r.bottom <= innerHeight; }""")
+        const bar = document.querySelector('header').getBoundingClientRect().bottom;
+        return r.top >= bar && r.bottom <= innerHeight; }""")
     # 切換項：某張平衡表。直接打開三段的網址，頁面畫完之後切到那一張
     page.goto(f"{servers['front']}/#calendar")
     page.goto(f"{servers['front']}/#balance/tables/table_us_crude")

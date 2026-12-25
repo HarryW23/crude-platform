@@ -14,6 +14,10 @@ const PAGES = {
 const IDS = PAGES.map(([id]) => id);
 const main = document.getElementById("main");
 const nav = document.getElementById("nav");
+// 標題欄實際多高，告訴樣式（--bar）：落點、右邊的詳情欄、試算那一條都要讓出它。平時是 51 像素；
+// 窗口窄、標題欄要橫着滾、系統又一直顯示滾動條時，它會被滾動條撐高十幾像素，寫死 51 就會被它蓋住一截
+const bar = nav.closest("header");
+new ResizeObserver(() => document.documentElement.style.setProperty("--bar", `${bar.getBoundingClientRect().height}px`)).observe(bar);
 
 // 每次切換頁面都給頁面一個新的容器，換掉 main 裡上一個容器。頁面只往自己的容器裡寫：
 // 切得快時，慢的那一頁（或它還沒回來的請求）之後寫的是已經拿掉的舊容器，不會蓋掉現在這一頁。
@@ -157,36 +161,6 @@ function goSub(id, sub, child) {
   else location.hash = `#${route}`;
 }
 
-// 指標看板的頁面很長：頂上放一排子菜單的跳轉（跟着滾動停在標題欄下面）。別的頁面短，只靠標題欄的下拉菜單。
-function subnav(page, id) {
-  const targets = [...page.querySelectorAll("[data-section][data-title]")].filter((t) => !t.hidden);      // 頁面自己藏起來的那一塊（沒有數據）不列
-  if (targets.length < 2 || !page.querySelector("#board [data-section]")) return;
-  const bar = document.createElement("div");
-  bar.className = "subnav noprint";
-  bar.setAttribute("role", "navigation");
-  bar.setAttribute("aria-label", "這一頁的子菜單");
-  for (const t of targets) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.dataset.jump = t.dataset.section;
-    button.textContent = t.dataset.title;
-    button.addEventListener("click", () => {
-      history.replaceState(null, "", `#${id}/${t.dataset.section}`);
-      jump(page, t.dataset.section, undefined);
-    });
-    bar.append(button);
-  }
-  page.prepend(bar);
-  // 頁面自己重畫時（供需平衡頁新建情境、增刪調整之後）會把這一排一起抹掉：看到它沒了、看板又畫出來了，就再放一排
-  const again = new MutationObserver(() => {
-    if (!page.isConnected) { again.disconnect(); return; }
-    if (bar.isConnected || !page.querySelector("#board [data-section]")) return;
-    again.disconnect();
-    subnav(page, id);
-  });
-  again.observe(page, { childList: true, subtree: true });
-}
-
 export async function show(route) {
   let [id, sub, child] = String(route ?? "").split("/");
   if (!IDS.includes(id)) { id = IDS[0]; sub = undefined; }
@@ -204,7 +178,6 @@ export async function show(route) {
     const view = await import(`./views/${SITE.site}/${id}.js`);
     await view.render(page);
     delete page.dataset.loading;
-    if (SITE.site === "front") subnav(page, id);
     if (page.dataset.sub) [sub, child] = page.dataset.sub.split("/");      // 載入的時候又點了這一頁的另一個子菜單：去後點的那個
     if (sub && page.isConnected) jump(page, sub, child, false);
   } catch (e) {

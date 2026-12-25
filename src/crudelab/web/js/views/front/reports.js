@@ -30,13 +30,13 @@ export async function render(main) {
   if (!reports.some((r) => r.id === state.report)) state.report = reports[0]?.id ?? null;
   main.innerHTML = `<div class="noprint"><h2>報告</h2>
     <p class="sub">報告是生成那一刻的快照：正文由系統按固定模板排出，每個數字都來自指標計算；之後數據或參數怎麼變，已生成的報告都不會變。大模型的解讀是可選的附加部分，單獨標明。</p>
-    <div class="row" style="margin-bottom:14px" data-write data-section="new" data-title="生成報告"><select id="kind" aria-label="類型"><option value="daily">日報</option><option value="weekly">周報</option><option value="monthly">月報</option></select>
+    <div class="row" style="margin-bottom:14px" data-write data-section="new"><select id="kind" aria-label="類型"><option value="daily">日報</option><option value="weekly">周報</option><option value="monthly">月報</option></select>
       <select id="proj" aria-label="推演"><option value="">推演：用最新建立的</option>${projections.map((p) => `<option value="${p.id}">推演：${esc(p.name_zh)}</option>`).join("")}</select>
       <button class="btn primary" id="make">生成報告</button><span id="msg"></span></div></div>
     <div class="split" style="grid-template-columns:320px minmax(0,1fr)">
-      <div class="panel noprint" data-section="list" data-title="已生成"><h2>已生成</h2>${reports.length ? `<table>${reports.map((r) => `<tr class="click ${r.id === state.report ? "sel" : ""}" data-report="${r.id}">
+      <div class="panel noprint" data-section="list"><h2>已生成</h2>${reports.length ? `<table>${reports.map((r) => `<tr class="click ${r.id === state.report ? "sel" : ""}" data-report="${r.id}">
         <td>${esc(r.title)}<div class="muted">${time(r.created_at)}${r.has_narrative ? " · 含解讀" : ""}</div></td></tr>`).join("")}</table>` : '<p class="muted">還沒有報告。</p>'}</div>
-      <div id="view" data-section="view" data-title="報告內容"></div></div>`;
+      <div id="view" data-section="view"></div></div>`;
   main.querySelector("#make").addEventListener("click", async () => {
     try {
       const r = await api("/reports", { json: { kind: main.querySelector("#kind").value, projection_id: Number(main.querySelector("#proj").value) || null } });

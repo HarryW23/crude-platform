@@ -30,7 +30,7 @@ export async function render(main) {
       命中率要和「這段時間裡一直看多（或看空）」的命中率比，高出的部分才是信號的價值。</p>
     <div class="split" style="grid-template-columns:340px minmax(0,1fr)">
       <div>
-        <div class="panel" data-write data-section="new" data-title="新的回測"><h2>新的回測</h2>
+        <div class="panel" data-write data-section="new"><h2>新的回測</h2>
           <label class="ink2" style="display:block;margin:6px 0">模式 <select id="mode">
             <option value="observation">按數據日期（回測導入的歷史）</option>
             <option value="vintage">按入庫時間（嚴格，需要持續收集過的數據）</option></select></label>
@@ -38,13 +38,13 @@ export async function render(main) {
           <label class="ink2" style="display:block;margin:8px 0">每隔 <input class="num" id="step" style="width:56px" placeholder="自動" inputmode="numeric"> 個交易日評估一次</label>
           <button class="btn primary" id="go">開始回測</button><div id="msg"></div>
           <p class="muted" style="margin:10px 0 0">日期不填就用全部歷史。間隔不填：按數據日期每天評估，按入庫時間每 5 天。</p></div>
-        <div class="panel" data-section="runs" data-title="回測記錄"><h2>回測記錄</h2>${runs.length ? `<table>${runs.map((r) => `<tr class="click ${r.id === state.run ? "sel" : ""}" data-run="${r.id}">
+        <div class="panel" data-section="runs"><h2>回測記錄</h2>${runs.length ? `<table>${runs.map((r) => `<tr class="click ${r.id === state.run ? "sel" : ""}" data-run="${r.id}">
           <td>#${r.id} <span class="tag ${STATUS[r.status][0]}">${STATUS[r.status][1]}</span> <span class="muted">${esc(r.mode_name)}</span>
           <div class="muted">${time(r.created_at)}${r.summary ? ` · ${r.summary.start} 至 ${r.summary.end}` : ""}</div>
           ${r.summary ? `<div class="ink2">綜合 1 個月命中率 ${pct(r.summary.hit_rate)}，IC ${r.summary.ic == null ? "—" : signed(r.summary.ic)}</div>` : ""}
           ${r.message ? `<div class="down">${esc(r.message)}</div>` : ""}</td></tr>`).join("")}</table>` : '<p class="muted">還沒有回測。</p>'}</div>
       </div>
-      <div id="view" data-section="results" data-title="回測結果"></div></div>`;
+      <div id="view" data-section="results"></div></div>`;
   const $ = (id) => main.querySelector("#" + id);
   $("go").addEventListener("click", async () => {
     const step = $("step").value.trim();
