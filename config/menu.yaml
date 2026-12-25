@@ -201,8 +201,12 @@ pages:
           - {key: model_cn_fuel_sd, title: 山東燃料型, hint: 山東地煉每噸毛利}
           - {key: model_cn_integrated, title: 中國煉化一體化, hint: 大煉化每噸毛利}
           - {key: model_nwe_complex, title: 西北歐複雜型, hint: 加工 Brent}
-          - {key: model_sg_complex, title: 新加坡複雜型, hint: 加工迪拜，裂化}
-          - {key: model_sg_simple, title: 新加坡簡單型, hint: 加工迪拜，拔頂}
+          - {key: model_sg_complex, title: 新加坡複雜型, hint: 加工 Dubai，裂化}
+          - {key: model_sg_simple, title: 新加坡簡單型, hint: 加工 Dubai，拔頂}
+          - {key: margin_history, title: 毛利走勢, hint: 選中的那個模型}
+          - {key: margin_breakdown, title: 毛利拆解, hint: 最新一天各項加減}
+          - {key: margin_whatif, title: 試算, hint: 改收率、配比、價格看毛利}
+          - {key: margin_attribution, title: 毛利變動歸因, hint: 和之前比各項貢獻多少}
       - key: cracks
         title: 裂解價差
         hint: 哪個產品賺錢
@@ -292,7 +296,7 @@ pages:
         block: true
         children:
           - {key: fv_factors, title: 因子貢獻, hint: 哪些因子推高或壓低}
-          - {key: fv_drift, title: 回歸漂移, hint: 給推演的偏離消退}
+          - {key: fv_drift, title: 回歸漂移, hint: 偏離預計多快消退}
           - {key: fv_chart, title: 價格與公允價值, hint: 兩條線的走勢}
       - key: projection
         title: 價格推演
@@ -301,6 +305,7 @@ pages:
         children:
           - {key: sensitivity, title: 庫存敏感度, hint: 累庫對價格的歷史影響}
           - {key: cases, title: 情境分支, hint: 各分支機率和價格區間}
+          - {key: sync_events, title: 從地緣事件同步, hint: 填了機率的事件各變成一個分支, write: true}
           - {key: add_case, title: 加入分支, hint: 加一個情境並給機率, write: true}
   - key: journal
     title: 觀點覆盤
@@ -346,7 +351,7 @@ pages:
         hint: 數據摘要和大模型的解讀
         block: true
         children:
-          - {key: narrative, title: 大模型解讀, hint: 讓大模型寫過的報告才有}
+          - {key: narrative, title: 大模型解讀, hint: 大模型寫的解讀}
   - key: chat
     title: 問答
     hint: 用大白話問數據

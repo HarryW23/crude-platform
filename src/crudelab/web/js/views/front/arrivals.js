@@ -196,13 +196,14 @@ function mountSplit(panel, s, data) {
     ${weeks.map((i) => `<td class="n">${b(wan(r.weeks_kb[i]))}</td>`).join("")}
     <td class="n muted">${wan(r.beyond_kb)}</td>
     ${s.compare ? `<td class="n">${r.change_kb == null ? "" : r.change_kb ? signed(r.change_kb / 10, 0) : '<span class="muted">0</span>'}</td>` : ""}`; };
-  const row = (r, bold = false, grouped = !s.groups) =>
-    `<tr${bold ? "" : pickAttr(r, grouped)}>${cells(r, bold ? `<b>${r.label ?? label(r.key)}</b>` : r.label ?? label(r.key), bold)}</tr>`;
+  const row = (r, bold = false) =>
+    `<tr${bold ? "" : pickAttr(r, !s.groups)}>${cells(r, bold ? `<b>${r.label ?? label(r.key)}</b>` : r.label ?? label(r.key), bold)}</tr>`;
   const headRow = (first) => `<tr><th>${esc(first)}</th><th class="n">歷史 ${s.past_days} 天（${U.big}）${unknownLine(unknown?.arrived)}</th><th class="n">佔比</th>
     ${weeks.map((i) => `<th class="n">第 ${i + 1} 周${firm[i] != null ? `<br><span class="muted" title="這一周裡已到加已裝船的佔比，取自同一天下載的船貨狀態表">全周已到＋在途 ${pct(firm[i])}</span>` : ""}${unknownLine(unknown?.weeks[i])}</th>`).join("")}
     <th class="n">更遠</th>
     ${s.compare ? `<th class="n" title="下載日起頭兩周裡、上次的表也排到的那段日子（${md(s.compare.from)} 至 ${md(s.compare.to)}），現在減上次">頭兩周較上次（${U.big}）</th>` : ""}</tr>`;
-  const total = row({ label: `合計${s.groups ? `（${s.rows.length} 個碼頭）` : s.rows.length > TOP ? `（全部 ${s.rows.length} 個）` : ""}`, arrived_kb: s.arrived_kb, arrived_share: null,
+  const named = s.rows.filter((r) => r.key.trim().toLowerCase() !== "unknown").length;       // 「碼頭不明」不是一個碼頭
+  const total = row({ label: `合計${s.groups ? `（${named} 個碼頭）` : s.rows.length > TOP ? `（全部 ${s.rows.length} 個）` : ""}`, arrived_kb: s.arrived_kb, arrived_share: null,
     weeks_kb: s.weeks_kb, beyond_kb: s.beyond_kb, change_kb: s.compare ? s.compare.now_kb - s.compare.before_kb : null }, true);
   const shown = s.rows.slice(0, TOP), rest = s.rows.slice(TOP);
   const detail = `<div class="scroll"><table>${headRow(s.split_name)}${shown.map((r) => row(r)).join("")}${total}</table></div>
@@ -213,7 +214,7 @@ function mountSplit(panel, s, data) {
     const under = new Map(s.groups.map((g) => [g.key, []]));
     for (const r of s.rows) under.get(r.group)?.push(r);
     const sum = (list) => s.compare ? list.reduce((t, r) => t + (r.change_kb ?? 0), 0) : null;
-    return `<div class="scroll"><table class="tree-table">${headRow("省 / 卸貨碼頭")}${s.groups.map((g) => {
+    return `<div class="scroll"><table>${headRow("省 / 卸貨碼頭")}${s.groups.map((g) => {
       const kids = under.get(g.key), open = OPEN_GROUPS.has(`${data.zone}|${g.key}`);
       // 「碼頭不明」下面只有 Kpler 的 Unknown 一項：不用展開，這一行自己就是那一項，點了圖上看它
       if (kids.length === 1 && kids[0].key.trim().toLowerCase() === "unknown") {
@@ -251,7 +252,12 @@ function mountSplit(panel, s, data) {
     view.update(data, names, { share, monthly, focus: focus?.name ?? null, focusLabel: focus ? plain(focus.name) : null,
       hideOther, labelOf: plain, neutral: single ? [] : s.neutral ?? [], onToggleOther: (hide) => { hideOther = hide; drawChart(); },
       // 點圖例換一項時留在原來的層級：看碼頭時圖例裡是碼頭，點了還是看碼頭（不然拿碼頭名去省的數裡找，整張圖是空的）
-      onPick: (name) => { focus = name == null || focus?.name === name ? null : { name, grouped: !single }; drawChart(); } });
+      onPick: (name) => {
+        focus = name == null || focus?.name === name ? null : { name, grouped: !single };
+        drawChart();
+        // 從圖例換到另一個碼頭：它所在的省要開着，不然看不到選中的是哪一行。只在這裡開：切「佔比」「按月」重畫時不動，用戶收起的省不會自己彈開
+        if (focus && !focus.grouped && groupOf?.[focus.name]) unfold(groupOf[focus.name], true);
+      } });
     const past = stacked.filter((w) => !w.ahead).length, ahead = stacked.length - past, older = stacked.filter((w) => w.as_of).length;
     note.textContent = !stacked.length ? "" : monthly ? monthNote(stacked, share, focus ? plain(focus.name) : null, Boolean(s.groups))
       : `${share && focus ? "每個點" : "每根柱"}是 7 天，從下載日往兩邊數（和表裡的第 1 周、第 2 周是同一個分法）：往回 ${past} 周，往後 ${ahead} 周。`
@@ -259,7 +265,6 @@ function mountSplit(panel, s, data) {
       + (share ? `現在看的是佔比：每一項佔那一周合計的百分之幾。${focus ? "虛線" : "斜紋"}的幾周還沒到，船少、又不全，佔比跳得很厲害，只看左邊${focus ? "實線" : "實心"}的幾周。`
         : "斜紋的幾周還沒到，越往後越不全（沒裝船的貨多半還沒出現），不要和左邊的柱比高矮。")
       + (focus ? `現在只看「${plain(focus.name)}」；點圖例裡的「看全部」回到堆疊。` : s.groups ? TREE_HINT : "點圖例或表裡的一行，只看那一項。");
-    if (single && groupOf?.[focus.name]) unfold(groupOf[focus.name], true);       // 從圖例換到另一個碼頭：它所在的省要開着，不然看不到選中的是哪一行
     panel.querySelectorAll("tr.grp").forEach((tr) => tr.classList.toggle("on", !!focus && focus.grouped && tr.dataset.group === focus.name));
     panel.querySelectorAll("[data-measure]").forEach((b) => b.classList.toggle("on", (b.dataset.measure === "share") === share));
     panel.querySelectorAll("[data-period]").forEach((b) => b.classList.toggle("on", b.dataset.period === period));
@@ -279,7 +284,10 @@ function mountSplit(panel, s, data) {
   const pick = (tr) => {
     const name = tr.dataset.focus, grouped = tr.dataset.grouped === "1";
     focus = focus && focus.name === name && focus.grouped === grouped ? null : { name, grouped };
+    // 圖例的行數跟着變（看全部 ↔ 只看一項），表會被擠上擠下：把點的這一行留在鼠標底下，不然原地再點一次點到的是別的行
+    const was = tr.getBoundingClientRect().top;
     drawChart();
+    window.scrollBy(0, tr.getBoundingClientRect().top - was);
   };
   panel.querySelectorAll("[data-measure]").forEach((b) => b.addEventListener("click", () => {
     share = b.dataset.measure === "share";

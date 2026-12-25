@@ -991,7 +991,7 @@ class MenuChild(Strict):
     """子菜單下面的一項（菜單的第三級）：那一塊裡有名字的圖、表，或要先選一下才看到的東西（某條曲線、某張平衡表、某個模型）。
     落點是頁面裡標了 data-anchor="key" 的元素。放指標的子菜單不用寫：第三級自動列出它常顯的指標。"""
     key: str = Field(pattern=r"^[a-z][a-z0-9_]*$", max_length=40)
-    title: str
+    title: str = Field(pattern=r"\S")     # 不能是空的：菜單裡會出現一個沒字的項
     hint: str = ""                 # 一句話說明
     write: bool = False            # 用來改東西的（加入分支）：只讀帳號的菜單裡不列
 

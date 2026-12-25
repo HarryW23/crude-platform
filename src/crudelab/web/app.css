@@ -100,7 +100,9 @@ nav button:hover, nav button.hot { color: var(--ink); }
 .nested .nav-l2 { flex-direction: column; flex-wrap: nowrap; flex: none; gap: 8px; }
 .nested .nav-l2 a { width: 268px; }
 .nav-sheet a.l2.parent i { opacity: .5; transform: none; font-size: 15px; line-height: 1; }      /* 有下一級：箭頭一直在 */
-.nav-sheet a.l2.active { background: var(--glass-hover); }
+/* 右邊正列着它的內容的那個子菜單：底色比鼠標正停着的那一項淡，兩個同時出現時分得出鼠標在哪 */
+.nav-sheet a.l2.active { background: var(--glass-hover); background: color-mix(in srgb, var(--glass-hover) 55%, transparent); }
+.nav-sheet a.l2.active:hover, .nav-sheet a.l2.active:focus-visible { background: var(--glass-hover); }
 .nav-sheet a.l2.active i { opacity: 1; color: var(--ink); }
 .nav-l3 { flex: 1; min-width: 0; border-left: 1px solid var(--glass-edge); padding-left: 24px; }
 .nav-l3 .kids { display: none; }
@@ -132,10 +134,13 @@ main { max-width: 1840px; margin: 0 auto; padding: 20px 28px 48px; }
 .subnav button { border: 1px solid var(--hairline); background: var(--surface); color: var(--ink-2); border-radius: 999px;
   padding: 3px 12px; font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
 .subnav button:hover { color: var(--ink); border-color: var(--axis); }
-[data-section], [data-anchor] { scroll-margin-top: 104px; }
+[data-section], [data-anchor], [data-section] > details { scroll-margin-top: 104px; }      /* 最後一個：看板上收起的「其餘 N 個」 */
 /* 從菜單落到一塊之後，它的邊閃一下再淡掉：頁面短、不用滾的時候也看得出點的是哪一塊 */
 @keyframes landed { from { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 80%, transparent); } to { box-shadow: 0 0 0 2px transparent; } }
 .landed { animation: landed 1.5s ease-out; border-radius: 8px; }
+/* 落點不是一塊有邊距的面板（一行標題、一組表、幾塊面板外面的一層）：框離內容遠一點，不貼着第一個字 */
+@keyframes landed-line { from { outline-color: color-mix(in srgb, var(--accent) 80%, transparent); } to { outline-color: transparent; } }
+.landed:not(.panel, .tiles, .chart) { animation-name: landed-line; outline: 2px solid transparent; outline-offset: 5px; }
 .page:has(> .subnav) .split > .detail { top: 104px; max-height: calc(100vh - 120px); }
 .panel > details > summary { cursor: pointer; padding: 8px 0 2px; }
 .panel > details[open] > summary { margin-bottom: 6px; }

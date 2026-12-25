@@ -38,7 +38,7 @@ export async function render(main) {
           <label class="ink2" style="display:block;margin:8px 0">每隔 <input class="num" id="step" style="width:56px" placeholder="自動" inputmode="numeric"> 個交易日評估一次</label>
           <button class="btn primary" id="go">開始回測</button><div id="msg"></div>
           <p class="muted" style="margin:10px 0 0">日期不填就用全部歷史。間隔不填：按數據日期每天評估，按入庫時間每 5 天。</p></div>
-        <div class="panel" data-section="runs" data-title="回測記錄"><h2>記錄</h2>${runs.length ? `<table>${runs.map((r) => `<tr class="click ${r.id === state.run ? "sel" : ""}" data-run="${r.id}">
+        <div class="panel" data-section="runs" data-title="回測記錄"><h2>回測記錄</h2>${runs.length ? `<table>${runs.map((r) => `<tr class="click ${r.id === state.run ? "sel" : ""}" data-run="${r.id}">
           <td>#${r.id} <span class="tag ${STATUS[r.status][0]}">${STATUS[r.status][1]}</span> <span class="muted">${esc(r.mode_name)}</span>
           <div class="muted">${time(r.created_at)}${r.summary ? ` · ${r.summary.start} 至 ${r.summary.end}` : ""}</div>
           ${r.summary ? `<div class="ink2">綜合 1 個月命中率 ${pct(r.summary.hit_rate)}，IC ${r.summary.ic == null ? "—" : signed(r.summary.ic)}</div>` : ""}

@@ -70,9 +70,10 @@ export async function render(main) {
         : '<p class="muted">還沒有收錄的快訊。</p>'}
       <p class="muted" style="margin:8px 0 0">點「抽成草稿」才會調用大模型（只發這一條快訊）；抽出的草稿出現在下面「待確認的草稿」，確認後才生效。關鍵詞在 config/jin10.yaml。</p>
       <div id="f-msg"></div></div>
+    <div data-section="library" data-title="事件庫">
     ${drafts.length ? `<div class="panel" data-anchor="drafts"><h2>待確認的草稿 <span class="tag warn">${drafts.length}</span></h2>
       <p class="sub">由大模型抽取，尚未生效。核對內容後確認，或標為不採納。</p><div class="scroll">${table(drafts, true)}</div></div>` : ""}
-    <div class="panel" data-section="library" data-title="事件庫"><h2>事件庫</h2>${confirmed.length ? `<div class="scroll">${table(confirmed, false)}</div>` : '<p class="muted">還沒有事件。</p>'}</div>
+    <div class="panel"><h2>事件庫</h2>${confirmed.length ? `<div class="scroll">${table(confirmed, false)}</div>` : '<p class="muted">還沒有事件。</p>'}</div></div>
     <div id="playbook"></div>`;
   const $ = (id) => main.querySelector("#" + id);
   const analogBox = $("analogs");

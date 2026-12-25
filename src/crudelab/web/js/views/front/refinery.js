@@ -58,15 +58,15 @@ async function renderModel(box, code) {
   const variants = m.variants ?? [];
   const last = (x) => x.status === "ok" ? num(x.last_value) : "—";
   if (m.cracks?.length) body.insertAdjacentHTML("beforeend", '<div id="cracks"></div>');
-  body.insertAdjacentHTML("beforeend", `<div class="cols"><div><h3>毛利走勢</h3>
+  body.insertAdjacentHTML("beforeend", `<div class="cols"><div data-anchor="margin_history"><h3>毛利走勢</h3>
       ${variants.length || ref ? `<div class="row" style="margin-bottom:6px"><div class="tabs" id="basis">
         <button class="on" data-basis="spot">當天口徑 ${num(s.last_value)}</button>
         ${variants.map((v) => `<button data-basis="${v.code}">${esc(v.name_zh)} ${last(v.summary)}</button>`).join("")}
         ${ref ? `<button data-basis="reference">${esc(ref.name_zh)} ${last(ref.summary)}</button>` : ""}</div>
         <span class="muted" id="basis-note"></span></div>` : ""}
       <div id="hist"></div></div>
-    <div><h3>毛利拆解 <span class="muted" style="font-weight:400">${b.date}　當天口徑</span></h3><div id="fall"></div></div></div>
-    <div id="tables"></div><div id="attr"></div>`);
+    <div data-anchor="margin_breakdown"><h3>毛利拆解 <span class="muted" style="font-weight:400">${b.date}　當天口徑</span></h3><div id="fall"></div></div></div>
+    <div id="tables" data-anchor="margin_whatif"></div><div id="attr" data-anchor="margin_attribution"></div>`);
   const hist = body.querySelector("#hist");
   const memory = {};                   // 切換口徑時沿用上次看的那一段
   const draw = (points) => hist.replaceChildren(timeChart(points, { unit: m.unit, height: 290, memory }));

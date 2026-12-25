@@ -188,7 +188,7 @@ async function renderProjection(box, scenarios, main, fvs) {
         <td class="nw" data-write><button class="btn" data-save="${c.id}">保存</button> <button class="btn" data-remove="${c.id}">刪除</button></td></tr>`).join("")}
       <tr class="total"><td>機率加權</td><td></td><td></td><td></td>${p.horizons.map((h) => `<td class="n">${num(p.expected[h.code])}</td>`).join("")}<td></td></tr></table></div>
     <p class="muted" style="margin:8px 0">每格上面是中樞，下面是一倍標準差區間（${esc(a.unit)}）。中樞 = 當前價格 + 基本面回歸 − 敏感度 × 累庫 + 直接價格調整（累庫 = 平衡變化 × 期限內的天數，所以同樣的過剩，期限越長影響越大）；區間 = ± 當前價格 × 日波動率 × √交易日數。不加基本面回歸時，基準分支的中樞就是當前價格。區間只反映歷史波動的大小，不是保證。</p>
-    <div data-write><h3>從地緣事件同步</h3>
+    <div data-write><h3 data-anchor="sync_events">從地緣事件同步</h3>
     <div class="row"><button class="btn" id="sync-events">同步地緣事件</button>
       <span class="muted">把「地緣事件」頁裡填了機率、且量化過（套用了預案或填了風險溢價）的事件，各變成一個分支；剩下的機率歸基準。可以反覆同步。</span></div>
     <p class="muted" style="margin-top:6px">這是「各事件互斥」的近似：不單獨列出幾個事件同時發生的組合，各事件機率都不大時誤差很小；機率加起來超過 100% 時不能這樣算，會提示你先調低。</p>

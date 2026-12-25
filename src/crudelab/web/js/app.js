@@ -63,8 +63,11 @@ function jump(page, sub, child, smooth = true) {
     if (el.matches("tr[data-ind]")) {                 // 看板上的一個指標：露出那一行，選中它（右邊出走勢和追溯）
       reveal(el);
       el.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "center" });
+      hold(page, el, "center");                       // 它上面的平衡表、圖是後到的：到了把這一行擠下去，再對準
       if (!el.classList.contains("sel")) el.click();
     } else if ("anchorClick" in el.dataset) {         // 切換鈕：沒選中才點（選中的再點一次會重畫，丟掉正在做的試算）；內容是之後才畫出來的，落到子菜單並跟住
+      // 手改的網址把別的子菜單的切換鈕寫到這個子菜單下面：不按，留在網址說的子菜單
+      if (section && !section.contains(el)) { land(section); return; }
       reveal(el);
       if (!el.classList.contains("on")) el.click();
       land(section ?? el);
@@ -76,11 +79,13 @@ function jump(page, sub, child, smooth = true) {
   const el = find();
   if (el) { arrive(el); return; }
   // 還沒畫出來：先落到子菜單，等它出現再過去。用戶自己動了（滾輪、點擊、按鍵）或等太久就不再管。
-  // 等了一小會還沒有（多半是沒有數據、不會有了）：子菜單的邊閃一下，不然頁面短、不用滾的時候像是什麼都沒發生
-  if (section) land(section, false);
+  // 等了一小會還沒有（多半是沒有數據、不會有了）：子菜單的邊閃一下，不然頁面短、不用滾的時候像是什麼都沒發生。
+  // 子菜單是頁面的分頁時回到頁面頂上（落到分頁那一塊的話，頁面標題和分頁按鈕會被標題欄蓋住）
+  if (tab) window.scrollTo({ top: 0, behavior: smooth ? "smooth" : "auto" });
+  else if (section) land(section, false);
   const watch = new MutationObserver(() => {
     const late = find();
-    if (late) { stop(); arrive(late); }
+    if (late) { stop(); section?.classList.remove("landed"); arrive(late); }     // 子菜單要是已經閃了：停掉，只閃落點
   });
   const events = ["wheel", "touchstart", "pointerdown", "keydown"];
   const outer = release;                              // land 剛設的「跟住落點」：一起停
@@ -98,12 +103,22 @@ function jump(page, sub, child, smooth = true) {
 }
 
 // 落到一塊之後閃一下它的邊：頁面短、不用滾的時候（總覽、觀點覆盤）也看得出菜單點的是哪一塊
+const FLASHING = new WeakMap();     // 正在閃的元素 → 到時候拿掉 landed 的定時器
 function flash(target) {
   const box = target.matches(".panel, .tiles, .chart, [data-anchor]") ? target : target.closest(".panel") ?? target;
+  clearTimeout(FLASHING.get(box));
   box.classList.remove("landed");
+  if (!box.offsetHeight) {
+    // 這一塊現在是空的（回測結果、報告內容還在載入，或者根本沒有）：有內容了再閃；一直是空的就不閃（閃出來只是一條橫線）
+    const grown = new ResizeObserver(() => { if (box.offsetHeight) { grown.disconnect(); flash(box); } });
+    grown.observe(box);
+    FLASHING.set(box, setTimeout(() => grown.disconnect(), WAIT));
+    return;
+  }
   void box.offsetWidth;                               // 連着點兩次同一塊：重新閃
   box.classList.add("landed");
-  box.addEventListener("animationend", () => box.classList.remove("landed"), { once: true });
+  // 到時間就拿掉，不等動畫結束的事件：閃到一半這一塊被藏起來（切了分頁）時那個事件不會來，再顯示時會又閃一次
+  FLASHING.set(box, setTimeout(() => box.classList.remove("landed"), 1600));
 }
 
 // 剛換到一頁就跳到某一塊時，頁面上面的圖表往往還沒回來（平衡表、公允價值圖、歷史類比、歸因表都是後到的），
@@ -111,10 +126,10 @@ function flash(target) {
 // 頁面已經畫完的時候高度不會變，這裡什麼都不做。
 // 看的是落點外面的每一層容器（一直到整個網頁）：後到的圖只撐高了落點所在的那一欄、整頁沒變高時（回測結果右邊那一欄），
 // 或者變高的東西在頁面容器外面（圖表的版權頁腳），只看頁面容器是看不到的
-function hold(page, target) {
+function hold(page, target, block = "start") {
   let primed = false;                 // 剛開始看的時候會先報一次現在的大小：那一次不算變高（不然會打斷正在滾的動畫）
   const watch = new ResizeObserver(() => {
-    if (primed && target.isConnected) target.scrollIntoView({ block: "start" });
+    if (primed && target.isConnected) target.scrollIntoView({ block });
     primed = true;
   });
   const events = ["wheel", "touchstart", "pointerdown", "keydown"];

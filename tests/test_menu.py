@@ -56,6 +56,7 @@ def _edit(tmp_path, mutate):
      "第三級的代號 cargo 和這一頁的子菜單同名"),
     (lambda m: m["arrivals"]["flows"]["children"].append({"key": "more", "title": "保留"}),
      "第三級的代號 more 是保留的"),
+    (lambda m: m["arrivals"]["flows"]["children"].append({"key": "blank", "title": "  "}), "title"),   # 沒字的項
 ])
 def test_a_wrong_menu_is_refused(tmp_path, mutate, expected):
     with pytest.raises(ConfigError) as excinfo:
@@ -80,6 +81,35 @@ def test_third_level_covers_what_the_config_defines():
         kids = [c.key for s in page.sections for c in s.children]
         assert len(kids) == len(set(kids)) and not set(kids) & {s.key for s in page.sections}, page.key
         assert all(c.title for s in page.sections for c in s.children), page.key
+
+
+def test_every_third_level_item_has_a_landing_spot_in_the_page_script():
+    """第三級的代號要在那一頁的腳本裡有落點（data-anchor="代號"）。瀏覽器測試只查得到演示數據畫得出來的那些；
+    到港、回測、報告、觀點這幾頁的落點要有數據才出現，在腳本裡改了名、在這裡打錯一個字，配置照樣載入、菜單項只會悄悄
+    落回它所在的子菜單，只有對着源碼查才攔得住。代號是拼出來的那幾種（曲線、平衡表、模型、到港的拆分）按拼法查。"""
+    from crudelab.connectors.kpler_arrivals import SPLIT_NAMES
+    views = PROJECT_ROOT / "src/crudelab/web/js/views/front"
+    scripts = {"arrivals": ["arrivals.js", "cargo.js"]}
+    built = {"curve_": "curve_${x.code.toLowerCase()}", "table_": "table_${t.code.toLowerCase()}",
+             "model_": "model_${m.code.toLowerCase()}", "by_": "by_${esc(s.split)}"}
+    cfg = load_config(CONFIG_DIR)
+    missing = []
+    for page in cfg.menu.pages:
+        names = scripts.get(page.key, [f"{page.key}.js"])
+        source = "".join((views / name).read_text(encoding="utf-8") for name in names)
+        for section in page.sections:
+            for child in section.children:
+                prefix = next((p for p, text in built.items()
+                               if child.key.startswith(p) and f'data-anchor="{text}"' in source), None)
+                if prefix == "by_":                                      # 拆分方式的名字要是導入時認的那幾個
+                    found = child.key[3:] in SPLIT_NAMES
+                elif prefix:
+                    found = True
+                else:                                # 直接寫的，或者推演頁用 mark(模型, "代號") 標在第一個模型上的
+                    found = f'data-anchor="{child.key}"' in source or f', "{child.key}")' in source
+                if not found:
+                    missing.append(f"{page.key} › {section.key} › {child.key}")
+    assert not missing, missing
 
 
 def test_an_indicator_without_a_home_does_not_break_the_config(tmp_path):
@@ -120,6 +150,6 @@ def test_menu_api_and_indicators_by_code(client):
     overview = next(p for p in menu if p["key"] == "overview")
     assert all(s["children"] == [] for s in overview["sections"])
     outlook = next(p for p in menu if p["key"] == "outlook")
-    assert [c["key"] for s in outlook["sections"] for c in s["children"] if c["write"]] == ["add_case"]
+    assert [c["key"] for s in outlook["sections"] for c in s["children"] if c["write"]] == ["sync_events", "add_case"]
     got = client.get("/api/indicators?codes=FRT_TD3C_BBL,NOPE,CN_EXPORTS_PRODUCT").json()
     assert [(i["code"], i["module"]) for i in got] == [("FRT_TD3C_BBL", "spread"), ("CN_EXPORTS_PRODUCT", "refinery")]
