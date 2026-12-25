@@ -1,5 +1,5 @@
 import { api } from "../../api.js";
-import { errorBox, esc, time, zoneLabel } from "../../ui.js";
+import { errorBox, esc, help, time, zoneLabel } from "../../ui.js";
 
 const ACTION = { pull: "接口取數", import_folder: "導入收件夾", report: "生成報告", check_freshness: "檢查斷更", check_parameters: "檢查參數", backup: "備份", calendar: "財經日曆", news: "快訊" };
 const STATUS = { ok: ["ok", "完成"], skipped: ["", "跳過"], failed: ["bad", "失敗"], running: ["warn", "執行中"],
@@ -20,12 +20,14 @@ export async function render(main) {
   const channelName = Object.fromEntries(n.channels.map((c) => [c.code, c.name_zh]));
   // 每個任務的通知發到哪些群（schedule.yaml 的 notify；沒寫就是 default 的渠道）
   const notifyLine = (j) => `<div class="muted">通知：${j.notify.length ? j.notify.map((c) => esc(channelName[c] ?? c)).join("、") : "不發"}${j.notify_default ? "（默認）" : ""}</div>`;
-  main.innerHTML = `<h2>定時任務</h2>
-    <p class="sub">任務在 config/schedule.yaml 裡聲明。每個任務有自己的開關，另有一個總開關；在這裡點過之後以這裡為準。任務的「時間」一列按 schedule.yaml 的時區（${esc(zoneLabel(s.timezone))}）寫；其他時間按右上角選的${esc(zoneLabel())}顯示，現在是 ${time(s.now)}。</p>
+  main.innerHTML = `<h2>定時任務${help([
+      "任務在 config/schedule.yaml 裡聲明。每個任務有自己的開關，另有一個總開關；在這裡點過之後以這裡為準。",
+      `任務的「時間」一列按 schedule.yaml 的時區（${esc(zoneLabel(s.timezone))}）寫；其他時間按右上角選的${esc(zoneLabel())}顯示。`], "任務的聲明、開關和時間的時區")}</h2>
+    <p class="sub">現在是 ${time(s.now)}（${esc(zoneLabel())}）。</p>
     ${!s.running ? `<div class="msg warn">調度器目前沒有在運行${s.last_heartbeat ? `（上次檢查在 ${time(s.last_heartbeat)}）` : ""}，到點的任務不會自動執行。它隨 crudelab serve 一起啟動；「立即運行」仍然可用。</div>`
       : s.enabled ? `<div class="msg ok">調度器運行中，最近一次檢查在 ${time(s.last_heartbeat, true)}。</div>`
       : '<div class="msg warn">總開關關著：調度器在運行，但不會執行任何任務。</div>'}
-    <div class="panel"><div class="row"><h2 style="margin:0">任務</h2><span style="flex:1"></span>
+    <div class="panel"><div class="row"><h2 style="margin:0">任務${help("「跳過」表示當時沒有可做的事（收件夾是空的、數據源還沒配密鑰），不是錯誤。關掉的任務仍然可以手動運行。")}</h2><span style="flex:1"></span>
         <span class="ink2">自動運行總開關</span>${toggle("scheduler", s.enabled, "自動運行總開關")}</div>
       <div id="msg"></div><div class="scroll"><table>
       <tr><th>自動運行</th><th>任務</th><th>動作</th><th>時間（${esc(zoneLabel(s.timezone))}）</th><th>下次運行（${esc(zoneLabel())}）</th><th>最近一次</th><th></th></tr>
@@ -34,12 +36,11 @@ export async function render(main) {
         <td class="nw">${ACTION[j.action]}</td><td class="nw">${esc(j.schedule)}</td>
         <td class="nw">${j.next_run ? time(j.next_run) : `<span class="muted">${j.enabled ? "總開關關著" : "已關閉"}</span>`}</td>
         <td>${j.last ? `${tag(j.last.status, j.action)} <span class="muted">${time(j.last.at)}${j.last.trigger === "manual" ? " · 手動" : ""}</span><div style="white-space:pre-line">${esc(j.last.message ?? "")}</div>` : '<span class="muted">還沒有運行過</span>'}</td>
-        <td><button class="btn" data-run="${j.code}">立即運行</button></td></tr>`).join("") || '<tr><td colspan="7" class="muted">還沒有定義任務。</td></tr>'}</table></div>
-      <p class="muted" style="margin:8px 0 0">「跳過」表示當時沒有可做的事（收件夾是空的、數據源還沒配密鑰），不是錯誤。關掉的任務仍然可以手動運行。</p></div>
+        <td><button class="btn" data-run="${j.code}">立即運行</button></td></tr>`).join("") || '<tr><td colspan="7" class="muted">還沒有定義任務。</td></tr>'}</table></div></div>
 
-    <div class="panel"><div class="row"><h2 style="margin:0">失敗通知</h2><span style="flex:1"></span>
+    <div class="panel"><div class="row"><h2 style="margin:0">失敗通知${help("只針對定時觸發的執行。規則和渠道在 config/notifications.yaml 裡改；某個任務只發到哪些群，在 schedule.yaml 該任務寫 notify。", "通知的範圍，規則在哪裡改")}</h2><span style="flex:1"></span>
         <span class="ink2">通知總開關</span>${toggle("notify", n.enabled, "通知總開關")}</div>
-      <p class="sub" style="margin-top:6px">任務${n.on_failure ? "剛失敗時發一條；持續失敗每 " + n.repeat_hours + " 小時提醒一次" : "失敗時不通知"}${n.on_recovery ? "；恢復時再發一條" : ""}。只針對定時觸發的執行。規則和渠道在 config/notifications.yaml 裡改；某個任務只發到哪些群，在 schedule.yaml 該任務寫 notify。</p>
+      <p class="sub" style="margin-top:6px">任務${n.on_failure ? "剛失敗時發一條；持續失敗每 " + n.repeat_hours + " 小時提醒一次" : "失敗時不通知"}${n.on_recovery ? "；恢復時再發一條" : ""}。</p>
       ${!n.enabled ? '<div class="msg warn">通知總開關關著，不會發出任何通知。</div>'
         : ready.length ? "" : '<div class="msg warn">目前沒有可用的渠道：任務失敗時不會有人收到通知，只會在這一頁和導覽列的紅點上顯示。要啟用，先保存某個渠道的地址（見下表的命令）。</div>'}
       <div id="nmsg"></div><div class="scroll"><table>

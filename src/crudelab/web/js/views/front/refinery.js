@@ -3,15 +3,14 @@ import { waterfall } from "../../charts.js";
 import { timeChart } from "../../timechart.js";
 import { loadBoard, mountBoard } from "../../indicator-board.js";
 import { adminLink } from "../../site.js";
-import { errorBox, esc, num, signed, statusTag } from "../../ui.js";
+import { errorBox, esc, help, num, paragraphs, signed, statusTag } from "../../ui.js";
 
 const SIMPLE = /^[A-Z][A-Z0-9_]*$/;     // 價格直接就是一條序列或一個指標時，才能在試算裡直接加減
 const KIND = { benchmark: "國際基準", fuel: "國內燃料型", integrated: "國內一體化" };
 
 export async function render(main) {
   const [models, board] = await Promise.all([api("/refineries"), loadBoard("refinery", "refinery")]);
-  main.innerHTML = `<h2>煉廠盈利</h2>
-    <p class="sub">整廠毛利模型（收率 × 產品價 − 原料成本 − 稅費 − 加工費）和單品裂解價差。模型的收率、成本都是參數，可以在下面直接試算，不會保存。</p>
+  main.innerHTML = `<h2>煉廠盈利${help("整廠毛利模型（收率 × 產品價 − 原料成本 − 稅費 − 加工費）和單品裂解價差。模型的收率、成本都是參數，可以在下面直接試算，不會保存。")}</h2>
     <div class="tiles" id="models" data-section="models">${models.map((m) => `<button class="tile" data-model="${m.code}" data-anchor="model_${m.code.toLowerCase()}" data-anchor-click>
       <div class="k">${KIND[m.kind]}</div><div><b>${esc(m.name_zh)}</b></div>
       <div class="v">${m.margin.status === "ok" ? num(m.margin.last_value) : "—"}</div>
@@ -37,8 +36,8 @@ export async function render(main) {
 async function renderModel(box, code) {
   const m = await api(`/refineries/${code}`);
   const b = m.breakdown;
-  box.innerHTML = `<div class="panel"><h2>${esc(m.name_zh)} <span class="tag">${KIND[m.kind]}</span></h2>
-    <p class="sub">${esc(m.notes ?? "")}</p><div id="body"></div></div>`;
+  box.innerHTML = `<div class="panel"><h2>${esc(m.name_zh)} <span class="tag">${KIND[m.kind]}</span>${help(paragraphs(m.notes))}</h2>
+    <div id="body"></div></div>`;
   const body = box.querySelector("#body");
   const s = m.margin;
   if (s.unverified_parameters.length) {
@@ -58,12 +57,12 @@ async function renderModel(box, code) {
   const variants = m.variants ?? [];
   const last = (x) => x.status === "ok" ? num(x.last_value) : "—";
   if (m.cracks?.length) body.insertAdjacentHTML("beforeend", '<div id="cracks"></div>');
-  body.insertAdjacentHTML("beforeend", `<div class="cols"><div data-anchor="margin_history"><h3>毛利走勢</h3>
+  body.insertAdjacentHTML("beforeend", `<div class="cols"><div data-anchor="margin_history"><h3>毛利走勢${
+        help(variants.map((v) => `${esc(v.name_zh)}：${esc(v.note ?? "")}`), "各口徑的原料成本怎麼取")}</h3>
       ${variants.length || ref ? `<div class="row" style="margin-bottom:6px"><div class="tabs" id="basis">
         <button class="on" data-basis="spot">當天口徑 ${num(s.last_value)}</button>
         ${variants.map((v) => `<button data-basis="${v.code}">${esc(v.name_zh)} ${last(v.summary)}</button>`).join("")}
-        ${ref ? `<button data-basis="reference">${esc(ref.name_zh)} ${last(ref.summary)}</button>` : ""}</div>
-        <span class="muted" id="basis-note"></span></div>` : ""}
+        ${ref ? `<button data-basis="reference">${esc(ref.name_zh)} ${last(ref.summary)}</button>` : ""}</div></div>` : ""}
       <div id="hist"></div></div>
     <div data-anchor="margin_breakdown"><h3>毛利拆解 <span class="muted" style="font-weight:400">${b.date}　當天口徑</span></h3><div id="fall"></div></div></div>
     <div id="tables" data-anchor="margin_whatif"></div><div id="attr" data-anchor="margin_attribution"></div>`);
@@ -71,9 +70,6 @@ async function renderModel(box, code) {
   const memory = {};                   // 切換口徑時沿用上次看的那一段
   const draw = (points) => hist.replaceChildren(timeChart(points, { unit: m.unit, height: 290, memory }));
   draw(m.history);
-  const notes = Object.fromEntries(variants.map((v) => [v.code, `${v.name_zh}：${v.note ?? ""}`]));
-  const note = body.querySelector("#basis-note");
-  if (note) note.textContent = variants.map((v) => notes[v.code]).join("　");
   body.querySelectorAll("#basis button").forEach((btn) => btn.addEventListener("click", () => {
     body.querySelectorAll("#basis button").forEach((x) => x.classList.toggle("on", x === btn));
     const basis = btn.dataset.basis;
@@ -91,10 +87,10 @@ function renderCracks(root, m, basis) {
   const cell = (v, digits = 0) => v == null ? "—" : num(v, digits);
   const tone = (v) => v > 0 ? "up" : v < 0 ? "down" : "";
   const first = group.rows.find((r) => r.date);
-  root.innerHTML = `<h3>成品油裂解價差 <span class="muted" style="font-weight:400">${esc(m.unit)}</span></h3>
+  root.innerHTML = `<h3>成品油裂解價差 <span class="muted" style="font-weight:400">${esc(m.unit)}</span>${
+      help("裂差 = 產品價 − 消費稅 − 每噸原料成本（含稅口徑，沒有再扣增值稅和加工費）。成品油 = 汽、柴油按收率加權。")}</h3>
     <div class="row" style="margin-bottom:6px"><div class="tabs">${m.cracks.map((g) =>
-      `<button class="${g.code === group.code ? "on" : ""}" data-crack="${g.code}">${esc(g.name_zh)}</button>`).join("")}</div>
-      <span class="muted">裂差 = 產品價 − 消費稅 − 每噸原料成本（含稅口徑，沒有再扣增值稅和加工費）。成品油 = 汽、柴油按收率加權</span></div>
+      `<button class="${g.code === group.code ? "on" : ""}" data-crack="${g.code}">${esc(g.name_zh)}</button>`).join("")}</div></div>
     <div class="scroll"><table><tr><th>裂解價差</th><th class="n">${first?.prev_date ?? "一周前"}</th><th class="n">${first?.date ?? "最新"}</th><th class="n">漲跌值</th><th class="n">漲跌幅</th></tr>
       ${group.rows.map((r) => `<tr><td>${esc(r.name_zh)}</td><td class="n">${cell(r.prev)}</td><td class="n">${cell(r.value)}</td>
         <td class="n ${tone(r.change)}">${r.change == null ? "—" : signed(r.change, 0)}</td>
@@ -108,9 +104,11 @@ const WINDOWS = [[7, "一周"], [30, "一個月"], [90, "三個月"], [365, "一
 const CATEGORY = { revenue: "產品", feed: "原料", tax: "稅", cost: "成本" };
 
 async function renderAttribution(root, m, days) {
-  const head = `<h3 style="margin-top:16px">毛利變動歸因</h3><div class="row" style="margin-bottom:6px">
-    <div class="tabs">${WINDOWS.map(([d, label]) => `<button class="${d === days ? "on" : ""}" data-days="${d}">${label}</button>`).join("")}</div>
-    <span class="muted">和這麼久之前比，毛利變了多少、各項各貢獻多少。正 = 把毛利推高（產品漲價、成本或稅下降）</span></div>`;
+  const head = `<h3 style="margin-top:16px">毛利變動歸因${help([
+      "和這麼久之前比，毛利變了多少、各項各貢獻多少。正 = 把毛利推高（產品漲價、成本或稅下降）。",
+      `產品和原料兩列是價格（${esc(m.unit)}），稅和成本是金額；沒有變化的項目不列。貢獻 = 收率 × 價格變化，原料、稅、成本取負號。`])}</h3>
+    <div class="row" style="margin-bottom:6px">
+    <div class="tabs">${WINDOWS.map(([d, label]) => `<button class="${d === days ? "on" : ""}" data-days="${d}">${label}</button>`).join("")}</div></div>`;
   let content;
   try {
     const a = await api(`/refineries/${m.code}/attribution?days=${days}`);
@@ -121,8 +119,7 @@ async function renderAttribution(root, m, days) {
         <td class="n ${r.effect > 0 ? "up" : r.effect < 0 ? "down" : ""}">${r.effect == null ? "—" : signed(r.effect)}</td>
         <td class="n">${r.price_effect == null ? "" : signed(r.price_effect)}</td></tr>`).join("")}
       <tr class="total"><td>毛利</td><td></td><td class="n">${num(a.from)}</td><td class="n">${num(a.to)}</td>
-        <td class="n">${a.change == null ? "—" : signed(a.change)}</td><td></td></tr></table></div>
-      <p class="muted">產品和原料兩列是價格（${esc(m.unit)}），稅和成本是金額；沒有變化的項目不列。貢獻 = 收率 × 價格變化，原料、稅、成本取負號。</p>`;
+        <td class="n">${a.change == null ? "—" : signed(a.change)}</td><td></td></tr></table></div>`;
   } catch (e) { content = `<div class="msg">${esc(e.message ?? String(e))}</div>`; }
   root.innerHTML = head + content;
   root.querySelectorAll("[data-days]").forEach((btn) => btn.addEventListener("click", () => renderAttribution(root, m, Number(btn.dataset.days))));
@@ -223,14 +220,15 @@ function renderTables(root, m, base, scenario, state = { open: false, shifts: {}
   const problems = (scenario ?? base).problems ?? [];
   // 提示（填錯了、算不出、配比之和不對）放在最上面那一條裡：格子露着時那一條是停在頁面頂上的，在表的下半截按「計算」也看得到
   root.innerHTML = `<div class="whatif${state.open ? " open" : ""}">
-    <div class="whatif-bar"><h3>明細與試算</h3><span class="muted">${base.date}　${esc(m.unit)}</span>${result}
+    <div class="whatif-bar"><h3>明細與試算${help([
+        `按「試算」露出格子，改收率、配比、成本，或在「價格變動」填加減多少，再按「計算」。只是臨時計算，不保存；要永久修改請到${adminLink("params", "參數")}。`,
+        hasGrades ? `配比填小數，合計為 1；手填貼水加在所選口徑的 Brent 上。要正式採用，到${adminLink("feedmix", "進料配比")}保存。` : ""],
+        "臨時改收率、配比、價格看毛利，不保存")}</h3><span class="muted">${base.date}　${esc(m.unit)}</span>${result}
       <span class="acts"><button class="btn primary edit" id="run">計算</button>
         ${cmp ? '<button class="btn" id="reset">清除試算</button>' : ""}
         <button class="btn" id="fold" aria-expanded="${state.open}">${state.open ? "收起" : "試算"}</button></span>
       <div class="msgs"><div id="smsg" aria-live="polite"></div>
         ${problems.map((p) => `<div class="msg bad">${esc(p)}${cmp ? "（試算）" : ""}</div>`).join("")}</div></div>
-    <p class="muted whatif-note edit">臨時計算，不保存；「價格變動」填加減多少。永久修改到${adminLink("params", "參數")}${
-      hasGrades ? `、${adminLink("feedmix", "進料配比")}。配比填小數，合計為 1；手填貼水加在所選口徑的 Brent 上。` : "。"}</p>
     <div class="whatif-grid"><div>${components}</div><div>${products}</div><div class="wide">${feeds}</div></div></div>`;
 
   const box = root.querySelector(".whatif"), fold = root.querySelector("#fold");

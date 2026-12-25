@@ -1,7 +1,7 @@
 import { api } from "../../api.js";
 import { balanceBars, scatterChart, seasonalChart } from "../../charts.js";
 import { loadBoard, mountBoard } from "../../indicator-board.js";
-import { errorBox, esc, num, signed, statusTag, time, zoneLabel } from "../../ui.js";
+import { errorBox, esc, help, num, paragraphs, signed, statusTag, time, zoneLabel } from "../../ui.js";
 
 const FREQ = { weekly: "周度", monthly: "月度", quarterly: "季度", daily: "日度" };
 const state = { table: null, scenario: "", stock: null, relation: null };
@@ -20,8 +20,7 @@ export async function render(main) {
   state.stock ??= stocks.find((s) => s.n)?.code ?? stocks[0]?.code;
   state.relation ??= relations[0]?.code;
 
-  main.innerHTML = `<h2>供需平衡</h2>
-    <p class="sub">平衡表以機構數據為底稿。你自己的判斷不改數據，而是建一個「情境」，把調整加在單項上並寫明依據；數據和判斷始終分開，可以隨時對照。</p>
+  main.innerHTML = `<h2>供需平衡${help("平衡表以機構數據為底稿。你自己的判斷不改數據，而是建一個「情境」，把調整加在單項上並寫明依據；數據和判斷始終分開，可以隨時對照。")}</h2>
     <div data-section="tables"><div class="row" style="margin-bottom:14px">
       <div class="tabs" id="tabs">${tables.map((t) => `<button data-table="${t.code}" data-anchor="table_${t.code.toLowerCase()}" data-anchor-click>${esc(t.name_zh)}</button>`).join("")}</div>
       <span style="flex:1"></span>
@@ -34,7 +33,7 @@ export async function render(main) {
       <div class="panel" data-anchor="stock_seasonal"><h2>庫存季節性</h2><p class="sub">當前值對比前五年同期的區間和均值。</p>
         <select id="stock" aria-label="庫存序列">${stocks.map((s) => `<option value="${s.code}">${esc(s.name_zh)}${s.n ? "" : "（缺數據）"}</option>`).join("")}</select>
         <div id="seasonal" style="margin-top:10px"></div></div>
-      <div class="panel" data-anchor="stock_relation"><h2>庫存與月差的關係</h2><p class="sub">用歷史樣本擬合的關係：按現在的庫存水平，月差通常在哪裡。描述性統計，不是因果。</p>
+      <div class="panel" data-anchor="stock_relation"><h2>庫存與月差的關係${help("用歷史樣本擬合的關係：按現在的庫存水平，月差通常在哪裡。描述性統計，不是因果。")}</h2>
         <select id="relation" aria-label="關係模型">${relations.map((r) => `<option value="${r.code}">${esc(r.name_zh)}</option>`).join("")}</select>
         <div id="scatter" style="margin-top:10px"></div></div></div>
     <h2 style="margin-top:26px">供需指標</h2><p class="sub">庫存偏離、表觀需求、同比變化和機構口徑對照。</p><div id="board"></div>`;
@@ -123,14 +122,15 @@ async function renderTable(box, main) {
   }).join("");
 
   box.innerHTML = `<div class="panel"><h2>${esc(t.name_zh)} <span class="tag">${FREQ[t.frequency]}</span> <span class="tag">${esc(t.unit)}</span>
-      ${state.scenario ? '<span class="tag warn">情境視圖</span>' : ""}</h2>
-    <p class="sub">${esc(t.notes ?? "")}</p>
+      ${state.scenario ? '<span class="tag warn">情境視圖</span>' : ""}${help([...paragraphs(t.notes),
+        t.periods.length ? `平衡 = 供應 − 需求，正數表示累庫。灰底是預測期。${state.scenario ? "底部有橙線的格子被情境調整過，滑鼠停留可看基準值。" : ""}某一項缺數據時，合計和平衡在那一期留空。` : "",
+        hasEstimate ? "帶 ≈ 的斜體是<b>暫估</b>：那一期有的數還沒發佈（或那個月本來就不單獨發佈），先用舊數或替代數據頂上算出來的，真數出來後自動換成正式值。暫估不進信號和回測。" : ""],
+        "平衡表的口徑、算法和讀法")}</h2>
     ${t.balance.status === "ok" ? "" : `<div class="msg">${statusTag(t.balance)}</div>`}
     ${t.periods.length ? `<div class="scroll"><table class="periods"><tr><th></th>${t.periods.map((p) =>
         `<th class="${p.forecast ? "fc" : ""}" title="${p.date}">${periodLabel(p.date, t.frequency)}${p.forecast ? "<br>預測" : ""}</th>`).join("")}</tr>${body}</table></div>
-      <p class="muted" style="margin:8px 0 0">平衡 = 供應 − 需求，正數表示累庫。灰底是預測期。${state.scenario ? "底部有橙線的格子被情境調整過，滑鼠停留可看基準值。" : ""}某一項缺數據時，合計和平衡在那一期留空。</p>
-      ${hasEstimate ? `<p class="muted" style="margin:6px 0 0">帶 ≈ 的斜體是<b>暫估</b>：那一期有的數還沒發佈（或那個月本來就不單獨發佈），先用舊數或替代數據頂上算出來的，真數出來後自動換成正式值。暫估不進信號和回測。
-        ${Object.entries(t.estimate_notes ?? {}).map(([d, how]) => `<br>${periodLabel(d, t.frequency)}：${esc(how)}`).join("")}</p>` : ""}
+      ${hasEstimate && Object.keys(t.estimate_notes ?? {}).length ? `<p class="muted" style="margin:8px 0 0">${
+        Object.entries(t.estimate_notes).map(([d, how]) => `${periodLabel(d, t.frequency)} 暫估：${esc(how)}`).join("<br>")}</p>` : ""}
       ${t.balance.pending ? `<div class="msg${t.balance.pending.late ? " warn" : ""}">${esc(t.balance.pending.text)}。</div>` : ""}`
       : '<p class="muted">這張表還沒有任何數據。</p>'}</div>
     <div class="cols"><div class="panel" data-anchor="balance_bars"><h2>各期平衡</h2><div id="bars"></div></div>

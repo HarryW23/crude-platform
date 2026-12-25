@@ -1,7 +1,7 @@
 import { api } from "../../api.js";
 import { scatterChart } from "../../charts.js";
 import { timeLines } from "../../timechart.js";
-import { errorBox, esc, num, signed, time } from "../../ui.js";
+import { errorBox, esc, help, num, signed, time } from "../../ui.js";
 
 const state = { run: null, horizon: "M1", focus: "OVERALL", timer: null };
 const pct = (v, d = 1) => v == null ? "—" : `${num(v * 100, d)}%`;
@@ -25,9 +25,9 @@ export async function render(main) {
   const runs = await api("/backtests");
   if (mine !== state.seq) return;
   if (!runs.some((r) => r.id === state.run)) state.run = runs[0]?.id ?? null;
-  main.innerHTML = `<h2>回測</h2>
-    <p class="sub">拿歷史檢驗方向信號和推演的價格區間：每個評估日算出當時的信號分數，看之後 1 周、1 個月、3 個月的價格走向是否一致。
-      命中率要和「這段時間裡一直看多（或看空）」的命中率比，高出的部分才是信號的價值。</p>
+  main.innerHTML = `<h2>回測${help([
+      "拿歷史檢驗方向信號和推演的價格區間：每個評估日算出當時的信號分數，看之後 1 周、1 個月、3 個月的價格走向是否一致。",
+      "命中率要和「這段時間裡一直看多（或看空）」的命中率比，高出的部分才是信號的價值。"])}</h2>
     <div class="split" style="grid-template-columns:340px minmax(0,1fr)">
       <div>
         <div class="panel" data-write data-section="new"><h2>新的回測</h2>
@@ -65,8 +65,17 @@ export async function render(main) {
   const view = $("view");
   if (run.status === "running") {
     view.innerHTML = '<div class="panel"><p class="muted">回測執行中… 頁面會自動更新。</p></div>';
-    // 輪詢時網絡斷一下不能就此停掉：過一會兒再試
-    const poll = () => { if (document.body.contains(view)) render(main).catch(() => { state.timer = setTimeout(poll, 5000); }); };
+    // 每 2 秒只問這一次回測跑完沒有，跑完（或失敗）才重畫整頁。原來每次都重畫整頁：正在填的「新的回測」表單被清空，
+    // 打開着的說明也被收掉。輪詢時網絡斷一下不能就此停掉：過一會兒再試
+    const id = state.run;
+    const poll = async () => {
+      if (!document.body.contains(view) || mine !== state.seq) return;
+      try {
+        const now = await api(`/backtests/${id}`);
+        if (mine !== state.seq) return;
+        if (now.status === "running") state.timer = setTimeout(poll, 2000); else render(main);
+      } catch { state.timer = setTimeout(poll, 5000); }
+    };
     state.timer = setTimeout(poll, 2000);
     return;
   }
@@ -90,21 +99,22 @@ function renderResults(view, r) {
   const band = r.band.by_horizon;
 
   view.innerHTML = `<div class="panel">
-    <div class="row"><h2 style="margin:0">#${state.run}　${esc(r.anchor_name)}，${r.start} 至 ${r.end}</h2><span style="flex:1"></span>
+    <div class="row"><h2 style="margin:0">#${state.run}　${esc(r.anchor_name)}，${r.start} 至 ${r.end}${help(
+        `分數絕對值小於 ${r.neutral_band} 的日子算中性，不計入命中率。「顯著」指 IC 在有效樣本下 |t| > 2；有效樣本少於 ${r.min_effective_samples} 的不下結論。`,
+        "怎樣算中性、顯著、樣本不足")}</h2><span style="flex:1"></span>
       <div class="tabs">${r.horizons.map((x) => `<button data-h="${x.code}" class="${x.code === h.code ? "on" : ""}">看之後 ${esc(x.name_zh)}</button>`).join("")}</div></div>
-    <p class="sub" style="margin-top:6px">${esc(r.mode_name)}，${r.dates} 個評估日，每 ${r.step} 個交易日一次。分數絕對值小於 ${r.neutral_band} 的日子算中性，不計入命中率。
-      「顯著」指 IC 在有效樣本下 |t| > 2；有效樣本少於 ${r.min_effective_samples} 的不下結論。</p>
+    <p class="sub" style="margin-top:6px">${esc(r.mode_name)}，${r.dates} 個評估日，每 ${r.step} 個交易日一次。</p>
     <div class="cols"><div data-anchor="bt_signals"><div class="scroll"><table>${head}
       ${row("OVERALL", "<b>綜合</b>", "三個數據模組加權；地緣不參與", r.overall.by_horizon[h.code])}${groups}</table></div></div>
       <div><h3 id="focus-title" data-anchor="bt_scatter"></h3><div id="focus"></div>
-        <h3 data-anchor="bt_band">推演的價格區間</h3><p class="sub">基準分支的一倍標準差區間，實際價格落在區間內的比例。理想值約 ${pct(r.band.expected)}：明顯偏低說明區間太窄，偏高說明太寬。</p>
+        <h3 data-anchor="bt_band">推演的價格區間${help(`基準分支的一倍標準差區間，實際價格落在區間內的比例。理想值約 ${pct(r.band.expected)}：明顯偏低說明區間太窄，偏高說明太寬。`)}</h3>
         <table><tr><th>期限</th><th class="n">落在區間內</th><th class="n">高於上沿</th><th class="n">低於下沿</th><th class="n">樣本</th></tr>
           ${r.horizons.map((x) => `<tr><td>${esc(x.name_zh)}</td><td class="n"><b>${pct(band[x.code].coverage)}</b></td><td class="n">${pct(band[x.code].above)}</td>
             <td class="n">${pct(band[x.code].below)}</td><td class="n">${band[x.code].n}</td></tr>`).join("")}</table>
         <h3 data-anchor="bt_score_price">綜合分數與價格</h3><div id="series"></div></div></div>
-    ${(r.fair_values ?? []).map((fv, i) => `<h3${i ? "" : ' data-anchor="bt_fair_value"'}>${esc(fv.name_zh)}${fv.approx ? ' <span class="tag warn">近似</span>' : ""}</h3>
-      <p class="sub">回測期間：能給漂移的 ${fv.coverage.ok} 天，解釋力弱 ${fv.coverage.weak} 天，無法計算 ${fv.coverage.unavailable} 天。
-        「誤差減少」是加了漂移後推演中樞的平均誤差比不加時少了多少，負數表示加了反而更差。</p>
+    ${(r.fair_values ?? []).map((fv, i) => `<h3${i ? "" : ' data-anchor="bt_fair_value"'}>${esc(fv.name_zh)}${fv.approx ? ' <span class="tag warn">近似</span>' : ""}${
+        help("「誤差減少」是加了漂移後推演中樞的平均誤差比不加時少了多少，負數表示加了反而更差。", "「誤差減少」怎麼算")}</h3>
+      <p class="sub">回測期間：能給漂移的 ${fv.coverage.ok} 天，解釋力弱 ${fv.coverage.weak} 天，無法計算 ${fv.coverage.unavailable} 天。</p>
       <div class="cols"><div><table>${head.replace("<th>信號</th>", "<th>偏離作為信號</th>")}
         ${row(`FV:${fv.code}`, "價格高於公允價值 → 看空", "分數 = −偏離 ÷ 典型偏離 ÷ 2", fv.by_horizon[h.code])}</table></div>
       <div><table><tr><th>加漂移後</th>${r.horizons.map((x) => `<th class="n">${esc(x.name_zh)}</th>`).join("")}</tr>
@@ -123,13 +133,14 @@ function renderResults(view, r) {
   const p = focusKey && r.points[focusKey] ? r.points[focusKey][h.code] : null;
   const label = focusKey === "OVERALL" ? "綜合分數" : focusKey?.startsWith("FV:")
     ? (r.fair_values ?? []).find((f) => `FV:${f.code}` === focusKey)?.name_zh + "的偏離" : r.signals.find((s) => s.code === focusKey)?.name_zh;
-  view.querySelector("#focus-title").textContent = p ? `${label}：分數與之後 ${h.name_zh} 的收益` : "點左邊任一信號看散點圖";
+  const title = view.querySelector("#focus-title");
+  title.textContent = p ? `${label}：分數與之後 ${h.name_zh} 的收益` : "點左邊任一信號看散點圖";
   if (p && p.points.length >= 2) {
     view.querySelector("#focus").append(scatterChart({
       code: `bt-${focusKey}-${h.code}`, status: p.slope == null ? "insufficient" : "ok", slope: p.slope, intercept: p.intercept,
       points: p.points.map(([date, x, y]) => ({ date, x, y })),
       x: { name_zh: "信號分數", unit: "−1 … +1" }, y: { name_zh: `之後 ${h.name_zh} 的收益`, unit: "%" } }, { height: 280 }));
-    view.querySelector("#focus").insertAdjacentHTML("beforeend", '<p class="muted">每個點是一個評估日。點越沿著向右上的斜線分佈，信號越有用；一團散沙說明沒有關係。</p>');
+    title.insertAdjacentHTML("beforeend", help("每個點是一個評估日。點越沿著向右上的斜線分佈，信號越有用；一團散沙說明沒有關係。"));
   } else if (p) {
     view.querySelector("#focus").innerHTML = '<p class="muted">這個信號在回測區間裡沒有可評估的點（缺數據或歷史太短）。</p>';
   }
@@ -165,9 +176,10 @@ function calibrationPanel(r) {
       按校準權重 IC <b>${w.calibrated.ic == null ? "—" : signed(w.calibrated.ic)}</b>、命中率 ${pct(w.calibrated.hit_rate)}。
       ${w.better ? '<span class="tag ok">校準後更好</span>' : '<span class="tag warn">校準後沒有更好：不建議採用</span>'}</p>`
     : '<p class="sub">回測區間太短，沒有做逐步前推檢驗。</p>';
-  return `<h3 data-anchor="bt_calibration">權重校準（看之後 ${esc(c.horizon_name)} 的預測力）</h3>
-    <p class="sub">IC 顯著為正（t ≥ 2）的按 IC 給權重（IC ${c.ic_reference} ≈ 權重 1）；不顯著或方向相反的建議為 0（不參與合成，方向相反的請核對方向，不會自動翻轉）；樣本不足的保留現在的權重。
-      建議值用到了全部回測樣本，所以要看下面的逐步前推檢驗：它只用每個時點之前的數據。採用在後台「參數」頁。</p>
+  return `<h3 data-anchor="bt_calibration">權重校準（看之後 ${esc(c.horizon_name)} 的預測力）${help([
+      `IC 顯著為正（t ≥ 2）的按 IC 給權重（IC ${c.ic_reference} ≈ 權重 1）；不顯著或方向相反的建議為 0（不參與合成，方向相反的請核對方向，不會自動翻轉）；樣本不足的保留現在的權重。`,
+      "建議值用到了全部回測樣本，所以要看下面的逐步前推檢驗：它只用每個時點之前的數據。採用在後台「參數」頁。"],
+      "建議權重怎麼定、在哪裡採用")}</h3>
     ${wf}
     <div class="cols"><div class="scroll"><table><tr><th>信號</th><th class="n">現在</th><th class="n">建議</th><th class="n">IC</th><th>結論</th></tr>
       ${c.signals.map((x) => line(esc(x.name_zh), x)).join("")}</table></div>
@@ -195,12 +207,12 @@ function relationsPanel(r, h) {
       <td class="n">${st.same_sign == null ? "—" : pct(st.same_sign, 0)}<div class="muted">R² ${st.r2_median == null ? "—" : num(st.r2_median, 2)}</div></td>
       <td class="n">${num(m.n_eff, 0)}<div>${flag}</div></td></tr>${alt}`;
   }).join("");
-  return `<h3 data-anchor="bt_relations">關係模型的樣本外檢驗（之後 ${esc(h.name_zh)}）</h3>
-    <p class="sub">每個評估日只用當時已知的樣本擬合（扣發佈延遲），再看之後的實際值。
-      「比均值好 / 比不變好」：預測誤差比「y 等於窗口均值」「y 不變」少多少，負數表示還不如這兩個簡單規則；
-      「偏離回歸」：y 高於擬合值時之後是否回落（正 = 會回歸，頁面上的「偏高 / 偏低」有意義）；
-      「斜率同向」：每次重擬合的斜率和中位數方向一致的比例，低說明關係不穩定。
-      灰色行是換成其他寫法（穩健回歸、帶轉折點）的結果：明顯更好時，可以在 config/relations/ 裡改 method / shape。</p>
+  return `<h3 data-anchor="bt_relations">關係模型的樣本外檢驗（之後 ${esc(h.name_zh)}）${help([
+      "每個評估日只用當時已知的樣本擬合（扣發佈延遲），再看之後的實際值。",
+      "「比均值好 / 比不變好」：預測誤差比「y 等於窗口均值」「y 不變」少多少，負數表示還不如這兩個簡單規則。",
+      "「偏離回歸」：y 高於擬合值時之後是否回落（正 = 會回歸，頁面上的「偏高 / 偏低」有意義）。",
+      "「斜率同向」：每次重擬合的斜率和中位數方向一致的比例，低說明關係不穩定。",
+      "灰色行是換成其他寫法（穩健回歸、帶轉折點）的結果：明顯更好時，可以在 config/relations/ 裡改 method / shape。"])}</h3>
     <div class="scroll"><table><tr><th>關係</th><th class="n">比均值好</th><th class="n">比不變好</th><th class="n">偏離回歸</th>
       <th class="n">斜率同向</th><th class="n">有效樣本</th></tr>${rows}</table></div>`;
 }
@@ -216,9 +228,10 @@ function statModelsPanel(r) {
   const driftRows = drifts.map((d) => `<tr><td>${esc(d.name_zh)} ${d.passed ? '<span class="tag ok">通過：可在推演頁選用</span>' : '<span class="tag">未通過</span>'}</td>
     ${r.horizons.map((x) => { const m = d.by_horizon[x.code]; return `<td class="n">${m.improvement == null ? "—" : `<span class="${m.improvement > 0 ? "up" : m.improvement < 0 ? "down" : ""}">${signed(m.improvement * 100, 1)}%</span>`}
       <div class="muted">${m.significant ? "顯著" : "不顯著"}；給漂移 ${pct(m.active_share, 0)} 的日子</div></td>`; }).join("")}</tr>`).join("");
-  return `<h3 data-anchor="bt_models">推演的統計模型</h3>
-    <p class="sub">區間：兩種波動率給出的一倍標準差區間，實際落在區間內的比例（理想約 ${pct(r.band.expected)}）和評分（越小越好，區間太窄或太寬都會變差，✓ 為較好的一種）。
-      改用另一種在 config/projection.yaml 的 volatility_method。漂移：和「不加漂移」比，誤差減少多少；1 個月顯著變好才算通過。</p>
+  return `<h3 data-anchor="bt_models">推演的統計模型${help([
+      `區間：兩種波動率給出的一倍標準差區間，實際落在區間內的比例（理想約 ${pct(r.band.expected)}）和評分（越小越好，區間太窄或太寬都會變差，✓ 為較好的一種）。改用另一種在 config/projection.yaml 的 volatility_method。`,
+      "漂移：和「不加漂移」比，誤差減少多少；1 個月顯著變好才算通過。"],
+      "兩種波動率的區間、漂移模型怎麼比")}</h3>
     <div class="scroll"><table><tr><th>波動率</th>${r.horizons.map((x) => `<th class="n">${esc(x.name_zh)}</th>`).join("")}</tr>${bandRows}</table></div>
     ${drifts.length ? `<div class="scroll" style="margin-top:10px"><table><tr><th>漂移模型</th>${r.horizons.map((x) => `<th class="n">${esc(x.name_zh)}</th>`).join("")}</tr>${driftRows}</table></div>` : ""}`;
 }

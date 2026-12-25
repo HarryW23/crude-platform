@@ -5,7 +5,7 @@ import { api } from "./api.js";
 import { loadMenu } from "./menu.js";
 import { timeChart } from "./timechart.js";
 import { adminLink } from "./site.js";
-import { deltaCell, esc, num, pendingLine, statusTag } from "./ui.js";
+import { deltaCell, esc, help, num, paragraphs, pendingLine, statusTag } from "./ui.js";
 
 const FREQ = { daily: "日", weekly: "周", monthly: "月", quarterly: "季" };
 const unitName = (u) => (u === "1" ? "比例" : u);      // 無量綱在配置裡寫作 "1"
@@ -63,8 +63,10 @@ export async function showIndicator(box, summary) {
   const panel = box.firstElementChild;
   const [data, rolls] = await Promise.all([api(`/indicators/${summary.code}/data`),
     summary.roll_adjusted ? api(`/indicators/${summary.code}/rolls`) : Promise.resolve([])]);
-  panel.innerHTML = `<h2>${esc(summary.name_zh)} <span class="mono muted">${summary.code}</span></h2>
-    <p class="sub mono">${esc(summary.formula)}${summary.notes ? `<br><span style="font-family:inherit">${esc(summary.notes)}</span>` : ""}</p>`;
+  // 指標的說明（配置裡的 notes）：成段的收進名字後面的問號，一句話的照舊留在公式下面
+  const notes = summary.notes ?? "", long = notes.length >= 40;
+  panel.innerHTML = `<h2>${esc(summary.name_zh)} <span class="mono muted">${summary.code}</span>${long ? help(paragraphs(notes), "口徑和注意事項") : ""}</h2>
+    <p class="sub mono">${esc(summary.formula)}${notes && !long ? `<br><span style="font-family:inherit">${esc(notes)}</span>` : ""}</p>`;
   if (summary.pending) panel.insertAdjacentHTML("beforeend", pendingBox(summary));
   if (!data.length) {
     const why = summary.status === "missing_parameter"

@@ -1,6 +1,6 @@
 import { api } from "../../api.js";
 import { timeChart } from "../../timechart.js";
-import { errorBox, esc, MODULES, num, time, zoneLabel } from "../../ui.js";
+import { errorBox, esc, help, MODULES, num, time, zoneLabel } from "../../ui.js";
 
 export async function render(main) {
   const [rows, fresh] = await Promise.all([api("/series"), api("/freshness")]);
@@ -16,8 +16,7 @@ export async function render(main) {
       : `${h.rule}${h.lag == null ? "" : `；目前 ${h.lag}`}`;
     return `<span class="tag ${cls}" title="${esc(tip)}">${text}</span>`;
   };
-  main.innerHTML = `<div class="panel"><h2>序列字典</h2>
-    <p class="sub">定義在 config/master/series/。點一行可以看數據、修訂歷史和手動錄入。</p>
+  main.innerHTML = `<div class="panel"><h2>序列字典${help("定義在 config/master/series/。點一行可以看數據、修訂歷史和手動錄入。", "點一行看數據、修訂歷史和手動錄入")}</h2>
     <div class="row" style="margin-bottom:10px"><input id="q" placeholder="搜尋代碼或名稱" size="24" aria-label="搜尋">
       <select id="mod" aria-label="模組"><option value="">全部模組</option>${Object.entries(MODULES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select>
       <label><input type="checkbox" id="only"> 只看有數據的</label>

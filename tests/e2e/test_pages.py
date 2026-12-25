@@ -539,6 +539,72 @@ def test_refinery_whatif_inputs_are_folded_until_asked(servers, browser):
     assert not errors, errors
 
 
+def test_explanations_sit_behind_a_question_mark(servers, browser):
+    """成段的解釋收在名字後面的圓圈問號裡（ui.js 的 help）：平時不在頁面上；鼠標停上去出一句提示，點一下出整段，
+    再點一下、點別處、按 Esc 收起；面板不超出窗口；問號在停住的那一條裡時面板跟着它走；頁面重畫了面板跟着收。"""
+    page = browser.new_page(viewport={"width": WIDTH, "height": 720})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(f"{servers['front']}/#refinery/models/model_cn_fuel_sd")
+    mark = page.locator("#model h2 button.help")
+    mark.wait_for()
+    tip, pop = page.locator(".help-tip"), page.locator(".help-pop")
+    assert "收率按質量計" not in page.locator("#model").inner_text()          # 模型那一大段說明不在頁面上了
+    assert mark.get_attribute("aria-expanded") == "false" and pop.count() == 0
+    mark.hover()                                                             # 停上去：一句提示（說明的第一句）
+    tip.wait_for()
+    assert tip.inner_text() == "每噸原油的稅後毛利"
+    mark.click()                                                             # 點一下：整段，分了段；提示收掉
+    pop.wait_for()
+    assert "收率按質量計" in pop.inner_text() and pop.locator("p").count() > 3 and tip.count() == 0
+    assert mark.get_attribute("aria-expanded") == "true"
+    inside = page.evaluate("""() => { const r = document.querySelector('.help-pop').getBoundingClientRect();
+        const bar = document.querySelector('header').getBoundingClientRect().bottom;
+        return r.top >= bar && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth; }""")
+    assert inside   # 這一段很長：面板壓矮、裡面能滾，不伸到窗口外面
+    mark.click()                                                             # 再點一下收起
+    assert pop.count() == 0 and mark.get_attribute("aria-expanded") == "false"
+    mark.click()
+    pop.wait_for()
+    page.keyboard.press("Escape")                                            # Esc 收起，焦點回到問號，不跳出提示
+    assert pop.count() == 0 and mark.evaluate("el => el === document.activeElement")
+    page.wait_for_timeout(250)
+    assert tip.count() == 0
+    mark.click()
+    page.locator("#model h2").click(position={"x": 5, "y": 5})   # 點別處收起
+    assert pop.count() == 0
+    other = page.locator("#attr h3 button.help")                             # 開另一個：前一個收掉，頁面上只有一塊面板
+    mark.click()
+    other.scroll_into_view_if_needed()
+    other.click()
+    assert pop.count() == 1 and "貢獻 = 收率 × 價格變化" in pop.inner_text()
+    page.keyboard.press("Escape")
+    # 問號在會停住的那一條裡（試算露着時）：頁面往下滾，面板跟着問號，不留在原地
+    page.locator("#fold").click()
+    bar = page.locator(".whatif-bar h3 button.help")
+    bar.click()
+    pop.wait_for()
+    page.mouse.wheel(0, 400)
+    page.wait_for_function("""() => {
+        const b = document.querySelector('.whatif-bar h3 button.help').getBoundingClientRect();
+        const p = document.querySelector('.help-pop')?.getBoundingClientRect();
+        return p && scrollY > 300 && Math.abs(p.top - b.bottom - 8) < 3; }""")
+    page.locator('#models .tile[data-model="SG_COMPLEX"]').click()           # 換一個模型，頁面重畫：面板跟着收
+    pop.wait_for(state="detached")
+    page.emulate_media(media="print")                                        # 打印時問號不出現
+    assert not page.locator("#model h2 button.help").is_visible()
+    page.emulate_media(media="screen")
+    # 後台也一樣：導入頁開頭那幾段說明在問號裡，模板的下載鏈接留在頁面上
+    page.goto(f"{servers['admin']}/#import")
+    page.wait_for_selector("#file")
+    assert "不要求固定模板" not in page.locator("main").inner_text()
+    assert page.locator('a[download][href$="opec_production.xlsx"]:visible').count() == 1
+    page.locator("main h2 button.help").first.click()
+    assert "不要求固定模板" in pop.inner_text() and pop.locator("p").count() == 5
+    page.close()
+    assert not errors, errors
+
+
 def test_zoomable_chart_edge_cases(servers, browser):
     """可縮放走勢圖的邊界（第四輪審計）：一個點都沒有、夾着空值、上次看的那一段和這次的數據不重疊，都不出錯，
     後兩種照樣畫成可縮放的圖（原來會退回舊圖）；圖表庫第一次沒載入成功，下一張圖會再試一次。"""
@@ -1061,6 +1127,7 @@ def test_stack_chart_falls_back_to_the_plain_one_without_the_library(servers, br
         fills = [bar.locator("rect").evaluate_all("list => list.map((r) => r.getAttribute('fill'))")
                  for bar in chart.locator("svg > g").all()]
         assert [len(f) for f in fills] == [3, 3, 6, 3]                   # 12 月：三項已到的在下、三項還沒到的在上
+        chart.locator("svg rect.hit").scroll_into_view_if_needed()      # 圖可能在窗口下面：鼠標移不到窗口外面去
         box = chart.locator("svg rect.hit").bounding_box()
         page.mouse.move(box["x"] + box["width"] * 0.62, box["y"] + 60)
         chart.locator(".tip", has_text="2026-12（31 天）").wait_for()

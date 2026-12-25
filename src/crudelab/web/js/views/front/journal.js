@@ -1,7 +1,7 @@
 // 觀點覆盤：記下自己的判斷，到期後自動和實際走勢對比；長期統計哪些情況下判斷得準。
 // 記下後不能改，只能在到期前撤銷（後端也這樣限制）。評分規則見 src/crudelab/journal.py 開頭。
 import { api } from "../../api.js";
-import { errorBox, esc, num, signed } from "../../ui.js";
+import { errorBox, esc, help, num, signed } from "../../ui.js";
 
 const pct = (v, d = 0) => (v == null ? "—" : `${num(v * 100, d)}%`);
 const rate = (r) => (r && r.n ? `${pct(r.rate)}<span class="muted">（${r.n}）</span>` : '<span class="muted">—</span>');
@@ -12,10 +12,7 @@ export async function render(main) {
   const d = await api("/views");
   const s = d.summary;
   if (!d.horizons.some((h) => h.code === state.horizon)) state.horizon = d.horizons.find((h) => h.code === "M1")?.code ?? d.horizons[0]?.code;
-  main.innerHTML = `<h2>觀點覆盤</h2>
-    <p class="sub">把每次的判斷記下來：看${esc(d.anchor_name ?? "")}在某個期限後偏多、中性還是偏空，可以加目標區間、把握和理由。
-    系統自動記下當時的價格、波動率和系統信號；到期後按實際走勢評分。記下後不能改，只能在到期前撤銷，這樣統計才可信。
-    時間一長，就能看出自己在什麼情況下判斷得準、什麼情況下不準。</p>
+  main.innerHTML = `<h2>觀點覆盤${help(`把每次的判斷記下來：看${esc(d.anchor_name ?? "")}在某個期限後偏多、中性還是偏空，可以加目標區間、把握和理由。系統自動記下當時的價格、波動率和系統信號；到期後按實際走勢評分。記下後不能改，只能在到期前撤銷，這樣統計才可信。時間一長，就能看出自己在什麼情況下判斷得準、什麼情況下不準。`)}</h2>
 
     <div class="cols">
       <div class="panel" data-write data-section="add"><h2>記一筆</h2>
@@ -30,15 +27,15 @@ export async function render(main) {
           <span class="muted">起點用${esc(d.anchor_name ?? "")}今天（或最近一個交易日）的價格。區間和把握可以不填。</span></div>
         <div id="v-msg"></div></div>
 
-      <div class="panel" data-section="score"><h2>成績</h2>
+      <div class="panel" data-section="score"><h2>成績${s.scored
+          ? help("方向分三類（漲 / 沒怎麼動 / 跌），亂猜大約對三分之一。樣本少於 20 條時，這些比例波動很大，不要急著下結論。") : ""}</h2>
         ${s.scored ? `<div class="stat">
             <div>方向判對<b>${rate(s.hit)}</b></div>
             <div title="同一批判斷裡，實際上漲的比例：一直看多能對這麼多">一直看多<b>${rate(s.always_up)}</b></div>
             <div title="記錄時系統綜合信號給的方向，用同樣規則評分">系統信號<b>${rate(s.system)}</b></div>
             <div>落在區間<b>${rate(s.range)}</b></div>
             <div title="（把握 − 是否判對）² 的平均，越小越好；一直說 50% 是 0.25">Brier<b>${s.brier.mean == null ? "—" : num(s.brier.mean)}</b></div></div>
-          <p class="muted">已評分 ${s.scored} 條，進行中 ${s.open} 條${s.waiting ? `，到期待數據 ${s.waiting} 條` : ""}。方向分三類（漲 / 沒怎麼動 / 跌），亂猜大約對三分之一。
-            樣本少於 20 條時，這些比例波動很大，不要急著下結論。</p>
+          <p class="muted">已評分 ${s.scored} 條，進行中 ${s.open} 條${s.waiting ? `，到期待數據 ${s.waiting} 條` : ""}。</p>
           ${Object.keys(s.by_reason).length ? `<div data-anchor="by_reason"><h3>按理由</h3><table><tr><th>理由</th><th class="n">方向判對</th></tr>
             ${Object.values(s.by_reason).sort((a, b) => b.n - a.n).map((r) => `<tr><td>${esc(r.name_zh)}</td><td class="n">${rate(r)}</td></tr>`).join("")}</table></div>` : ""}
           ${s.calibration.length ? `<div data-anchor="calibration"><h3>把握是否準確</h3><table><tr><th>說的把握</th><th class="n">平均說了</th><th class="n">實際判對</th><th class="n">條數</th></tr>

@@ -1,12 +1,11 @@
 import { api } from "../../api.js";
-import { errorBox, esc, num, time, zoneLabel } from "../../ui.js";
+import { errorBox, esc, help, num, time, zoneLabel } from "../../ui.js";
 
 const since = (d) => d == null ? "" : d === "1900-01-01" ? "自始" : d;
 
 export async function render(main) {
   const rows = await api("/parameters");
-  main.innerHTML = `<h2>參數</h2>
-    <p class="sub">公式和模型裡用到的所有常數。每個值都帶生效日期：填了生效日期，只影響那天之後的計算，歷史結果不變；不填則視為更正目前的值。所有改動都保留。</p>
+  main.innerHTML = `<h2>參數${help("公式和模型裡用到的所有常數。每個值都帶生效日期：填了生效日期，只影響那天之後的計算，歷史結果不變；不填則視為更正目前的值。所有改動都保留。")}</h2>
     <div class="row" style="margin-bottom:14px"><input id="q" placeholder="搜尋" size="20" aria-label="搜尋">
       <label><input type="checkbox" id="todo"> 只看待處理（缺值、待核對或該更新）</label></div><div id="due"></div><div id="calib"></div><div id="editor"></div><div id="list"></div><div id="kpler"></div>`;
   const $ = (id) => main.querySelector("#" + id);

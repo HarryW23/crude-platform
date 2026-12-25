@@ -2,7 +2,7 @@
 // 預期在公佈前可能變動：實際值第一次出現時系統把當時的預期凍結下來，「超預期」用的是凍結的預期。
 import { api } from "../../api.js";
 import { adminLink } from "../../site.js";
-import { esc, signed, time, zoneLabel } from "../../ui.js";
+import { esc, help, signed, time, zoneLabel } from "../../ui.js";
 
 const state = { minStar: 3 };
 const stars = (n) => (n ? "★".repeat(Math.min(n, 5)) : "");
@@ -10,18 +10,19 @@ const stars = (n) => (n ? "★".repeat(Math.min(n, 5)) : "");
 export async function render(main) {
   const [d, rel] = await Promise.all([api(`/calendar?days_back=7&days_ahead=28&min_star=${state.minStar}`), api("/releases")]);
   const upcoming = d.events.filter((e) => e.upcoming), recent = d.events.filter((e) => !e.upcoming).reverse();
-  main.innerHTML = `<h2>財經日曆</h2>
-    <p class="sub">之後四周要公佈的數據和事件，以及最近一周已公佈的結果（來自金十，每 2 小時同步）。做 1 個月判斷時，先看清楚期間有哪些關鍵節點。
-    標了「跟蹤」的項目（例如 EIA 原油庫存），系統會把「實際 − 公佈時的預期」記成序列，積累後用於信號和回測。</p>
+  main.innerHTML = `<h2>財經日曆${help([
+      "之後四周要公佈的數據和事件，以及最近一周已公佈的結果（來自金十，每 2 小時同步）。做 1 個月判斷時，先看清楚期間有哪些關鍵節點。",
+      "標了「跟蹤」的項目（例如 EIA 原油庫存），系統會把「實際 − 公佈時的預期」記成序列，積累後用於信號和回測。"], "之後四周和最近一周的數據與事件")}</h2>
     ${d.configured ? "" : `<div class="msg warn">還沒有設定金十的 token（在服務器上運行 <span class="mono">crudelab secret set JIN10_TOKEN</span>），日曆不會更新。設好後可以在${adminLink("schedule", "定時任務")}點「同步財經日曆」立即取一次。</div>`}
     <div class="row" style="margin-bottom:12px"><span class="ink2">重要性</span><div class="tabs">${[[0, "全部"], [2, "★★ 以上"], [3, "★★★ 以上"], [4, "★★★★ 以上"]].map(([v, n]) => `<button data-star="${v}" class="${v === state.minStar ? "on" : ""}">${n}</button>`).join("")}</div>
       <span class="muted">時間按${esc(zoneLabel())}顯示</span></div>
     <div class="panel" data-section="ahead"><h2>之後四周</h2>${table(upcoming, false)}</div>
     <div class="panel" data-section="recent"><h2>最近一周已公佈</h2>${table(recent, true)}</div>
-    <div class="panel" data-section="releases"><h2>月度數據發佈日曆</h2>
-      <p class="sub">導入的月度數據（海關、統計局、隆眾、OPEC 月報）各自通常哪天發佈、下一期現在算什麼情況。還沒到發佈時間不算問題；過了平時的日子還沒導入才提醒。
-      用到這些數據的指標，最新一期缺數時顯示最新的完整月份，另外給一個暫估（缺的數最多沿用 ${rel.max_carry} 期）。
-      日子寫在 config/releases.yaml，標「待核對」的是初稿，還沒有對照過實際發佈時間。</p>${releaseTable(rel.rows)}</div>`;
+    <div class="panel" data-section="releases"><h2>月度數據發佈日曆${help([
+        "導入的月度數據（海關、統計局、隆眾、OPEC 月報）各自通常哪天發佈、下一期現在算什麼情況。還沒到發佈時間不算問題；過了平時的日子還沒導入才提醒。",
+        `用到這些數據的指標，最新一期缺數時顯示最新的完整月份，另外給一個暫估（缺的數最多沿用 ${rel.max_carry} 期）。`,
+        "日子寫在 config/releases.yaml，標「待核對」的是初稿，還沒有對照過實際發佈時間。"], "各項月度數據的發佈日和暫估規則")}</h2>
+      ${releaseTable(rel.rows)}</div>`;
   main.querySelectorAll("[data-star]").forEach((b) => b.addEventListener("click", () => { state.minStar = Number(b.dataset.star); render(main); }));
 }
 

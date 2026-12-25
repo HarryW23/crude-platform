@@ -1,15 +1,14 @@
 // 進料配比：煉廠模型按油種算原料成本時，各油種佔多少、成本按什麼口徑算。整組一起試算、一起保存（帶生效日期）。
 import { api } from "../../api.js";
-import { errorBox, esc, num, signed } from "../../ui.js";
+import { errorBox, esc, help, num, signed } from "../../ui.js";
 
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const pct = (share) => share == null ? "" : String(Math.round(share * 1e6) / 1e4);     // 0.3 → 30
 
 export async function render(main) {
   const models = await api("/feed-mix");
-  main.innerHTML = `<h2>進料配比</h2>
-    <p class="sub">煉廠實際加工的不是一種油。這裡設每個油種佔多少、它的成本怎麼算；模型的幾個口徑（當天、按採購時點、Brent M+2 當日）都用同一組配比。
-      先按「試算」看改完的毛利，沒問題再「保存」。保存帶生效日期：只影響那天之後的計算，之前的歷史不變。</p>
+  main.innerHTML = `<h2>進料配比${help("煉廠實際加工的不是一種油。這裡設每個油種佔多少、它的成本怎麼算；模型的幾個口徑（當天、按採購時點、Brent M+2 當日）都用同一組配比。"
+      + "先按「試算」看改完的毛利，沒問題再「保存」。保存帶生效日期：只影響那天之後的計算，之前的歷史不變。", "設各油種的配比和成本口徑")}</h2>
     ${models.length ? models.map((m) => `<div class="panel" data-model="${m.code}"></div>`).join("") : '<p class="muted">沒有按油種算原料的煉廠模型。</p>'}`;
   for (const m of models) draw(main.querySelector(`[data-model="${m.code}"]`), m, null);
 }
@@ -33,14 +32,13 @@ function draw(panel, m, trial, note = "") {
   const problems = trial?.problems ?? m.problems ?? [];
   panel.innerHTML = `<h2>${esc(m.name_zh)} <span class="muted">${m.date ?? ""}</span></h2>
     ${m.date ? "" : '<div class="msg warn">這個模型目前算不出毛利（缺價格數據），可以先設配比，試算要等有數據。</div>'}
-    <div class="scroll"><table><tr><th>原料</th><th class="n">配比</th><th>成本口徑</th><th class="n">手填貼水<div class="muted">美元/桶，對 Brent</div></th>
+    <div class="scroll"><table><tr><th>原料</th><th class="n">配比</th><th>成本口徑${help("口徑：<b>手填貼水</b> = 各口徑自己的 Brent（當天口徑用近月，M+2 口徑用第三個合約）加上你填的貼水，負數是折價；<b>手填價格</b> = 直接填到岸價，不隨 Brent 動；"
+      + "<b>跟評估</b> = 用隆眾每天的到岸價或到岸升貼水（只有它評估的油種能選）。手填的數不會自己更新，行情變了要回來改。伊朗油、混合油沒有數據商評估，只能手填。", "三種成本口徑怎麼算")}</th><th class="n">手填貼水<div class="muted">美元/桶，對 Brent</div></th>
       <th class="n">手填到岸價<div class="muted">美元/桶</div></th><th class="n">數據商評估<div class="muted">到岸價（升貼水）</div></th>
       <th class="n">每噸到廠成本<div class="muted">${esc(m.unit)}，含稅</div></th><th class="n">計入成本</th></tr>
       ${feeds.map(row).join("")}
       <tr class="total"><td>合計</td><td class="n" id="sum"></td><td colspan="5"></td><td class="n">${num(shown.feed, 0)}</td></tr></table></div>
-    <p class="muted">口徑：<b>手填貼水</b> = 各口徑自己的 Brent（當天口徑用近月，M+2 口徑用第三個合約）加上你填的貼水，負數是折價；<b>手填價格</b> = 直接填到岸價，不隨 Brent 動；
-      <b>跟評估</b> = 用隆眾每天的到岸價或到岸升貼水（只有它評估的油種能選）。手填的數不會自己更新，行情變了要回來改。伊朗油、混合油沒有數據商評估，只能手填。</p>
-    <div class="scroll"><table style="max-width:560px"><tr><th>毛利（${esc(m.unit)}）</th><th class="n">現在</th>${trial ? '<th class="n">試算</th><th class="n">差異</th>' : ""}</tr>
+    <div class="scroll" style="margin-top:14px"><table style="max-width:560px"><tr><th>毛利（${esc(m.unit)}）</th><th class="n">現在</th>${trial ? '<th class="n">試算</th><th class="n">差異</th>' : ""}</tr>
       ${margins.map(([name, a, b]) => `<tr><td>${esc(name)}</td><td class="n">${num(a, 0)}</td>${trial ? `<td class="n">${num(b, 0)}</td>
         <td class="n ${a == null || b == null ? "" : b - a > 0 ? "up" : b - a < 0 ? "down" : ""}">${a == null || b == null ? "—" : signed(b - a, 0)}</td>` : ""}</tr>`).join("")}</table></div>
     ${problems.map((p) => `<div class="msg bad">${esc(p)}</div>`).join("")}
