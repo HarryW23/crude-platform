@@ -195,6 +195,37 @@ input.num { width: 84px; text-align: right; font-variant-numeric: tabular-nums; 
 .cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
 .cols > .panel { margin-bottom: 0; }
 .cols + .cols, .cols + .panel, .panel + .cols { margin-top: 16px; }
+/* 煉廠模型的明細和試算（js/views/front/refinery.js 的 renderTables）：平時只有數（.read）；按「試算」才露出填數的格子（.edit） */
+.whatif { margin-top: 20px; }
+.whatif:not(.open) .edit, .whatif.open .read { display: none; }
+.whatif-bar { display: flex; align-items: center; gap: 0 10px; flex-wrap: wrap; min-height: 46px; padding: 6px 0; border-bottom: 1px solid var(--hairline); }
+.whatif-bar h3 { margin: 0; }
+.whatif-bar .acts { display: flex; gap: 10px; margin-left: auto; }          /* 三個按鈕一組：排不下時一起換行，還是靠右 */
+.whatif-bar .msgs { flex-basis: 100%; }
+.whatif-bar .msgs .msg { margin: 6px 0 2px; }
+/* 表長：格子露着的時候這一條（連同裡面的提示）停在標題欄和頁內跳轉條下面，「計算」和它的結果一直在眼前 */
+.whatif.open .whatif-bar { position: sticky; top: 92px; z-index: 3; background: var(--surface); }
+.whatif.open input, .whatif.open select { scroll-margin-top: 150px; }       /* 鍵盤往回走時，焦點所在的格子不落到那一條下面 */
+@media (max-width: 720px) { .whatif.open .whatif-bar { position: static; } }  /* 窄屏上頁內跳轉條折成幾行，會把它蓋住：不停 */
+.whatif-result { margin-left: 8px; padding: 2px 10px; border-radius: 99px; background: var(--soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.whatif-note { margin: 8px 0 0; font-size: 12.5px; }
+.whatif-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 0 28px; align-items: start; }      /* 產品那張列多，寬一點 */
+.whatif-grid > .wide { grid-column: 1 / -1; }
+/* 產品那張格子露着、算過之後最少要 650px 左右：窗口不夠寬就三張表各佔一行（收着、露着同一個門檻，按「試算」時表不換位置） */
+@media (max-width: 1240px) { .whatif-grid { grid-template-columns: minmax(0, 1fr); } }
+.whatif h4 { font-size: 13px; font-weight: 600; margin: 18px 0 2px; }
+.whatif th, .whatif td { padding-left: 8px; padding-right: 8px; }
+.whatif td { vertical-align: baseline; }
+/* 價格的公式：只看數的時候寫全（長的折行）；格子露着、列多的時候截短，全文在懸停提示裡 */
+.whatif .src { overflow-wrap: anywhere; }
+.whatif.open .src { max-width: 18ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.whatif .was { font-size: 12px; color: var(--ink-2); }
+.whatif tr.total td.rest { font-weight: 400; }
+/* 格子收進一行字的高度裡：露出來的時候各行不變高，表不上下跳 */
+.whatif input.num { width: 74px; height: 28px; padding: 2px 7px; margin: -3px 0; }
+.whatif select { height: 28px; padding: 2px 4px; margin: -3px 0; }
+.whatif tr:not([data-mode="1"]) input.diff, .whatif tr:not([data-mode="2"]) input.manual { opacity: .45; }
+.whatif tr input.diff:focus, .whatif tr input.manual:focus { opacity: 1; }      /* 正在填的不淡（選擇器和上一條一樣重，寫在後面才贏） */
 /* 主從分欄：左邊是表格，右邊是選中項的詳情，滾動時詳情跟著走 */
 .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(460px, 38%); gap: 16px; align-items: start; }
 .split > .detail { position: sticky; top: 62px; max-height: calc(100vh - 78px); overflow-y: auto; }

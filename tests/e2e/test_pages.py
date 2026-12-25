@@ -452,6 +452,90 @@ def test_long_history_charts_are_zoomable_everywhere(servers, browser):
     page.close()
 
 
+def test_refinery_whatif_inputs_are_folded_until_asked(servers, browser):
+    """煉廠模型的明細和試算：平時只有數，沒有填數的格子；按「試算」才露出來，填完按「計算」或回車出結果；
+    再按一次收起格子，結果留着；「清除試算」回到基準。露出、收起不重畫：填到一半的數還在。"""
+    page = browser.new_page(viewport={"width": WIDTH, "height": 900})
+    errors, asked = [], []                                                  # asked：每次試算送出去的內容
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("request", lambda r: asked.append(r.post_data_json) if r.url.endswith("/scenario") else None)
+    page.goto(f"{servers['front']}/#refinery/models/model_cn_fuel_sd")
+    box = page.locator('[data-anchor="margin_whatif"] .whatif')
+    box.wait_for()
+    controls, fold = box.locator("input:visible, select:visible"), box.locator("#fold")
+    heads = lambda i: box.locator("table").nth(i).locator("th:visible").all_inner_texts()      # noqa: E731
+    assert controls.count() == 0 and box.locator("#run").is_hidden()         # 平時：只有數
+    assert fold.inner_text() == "試算" and fold.get_attribute("aria-expanded") == "false"
+    assert heads(0) == ["項目", "基準"] and "價格變動" not in heads(1) and "手填貼水" not in heads(2)
+    assert box.locator(".whatif-grid > .wide table").count() == 1            # 按油種算的原料那張橫跨整行
+    total = box.locator("table").first.locator("tr.total td.n:not(.edit)")
+    margin = total.first.inner_text()
+    fold.click()                                                             # 露出格子
+    assert controls.count() > 20 and box.locator("#run").is_visible()
+    assert fold.inner_text() == "收起" and fold.get_attribute("aria-expanded") == "true"
+    assert heads(0) == ["項目", "改為", "基準"] and "價格變動" in heads(1) and "手填貼水" in heads(2)
+    assert box.locator(".read:visible").count() == 0                         # 露出格子後，同一個數不再另寫一遍
+    shift = box.locator("input[data-price]").first
+    shift.fill("100")
+    weight = box.locator("input.num.edit[data-param]").first                 # 第一個產品的收率
+    was = weight.input_value()
+    weight.fill("0.28")
+    fold.click()                                                             # 收起再露出：填的數還在
+    assert controls.count() == 0
+    fold.click()
+    assert shift.input_value() == "100"
+    grade = box.locator("tr[data-mode]").first                   # 換口徑：這一行記下選了哪個（用不上的格子變淡）
+    grade.locator("select").select_option("1")
+    assert grade.get_attribute("data-mode") == "1"
+    shift.press("Enter")                                                     # 回車就算，只算一次；改過的都送出去了
+    box.locator("#reset").wait_for()
+    assert len(asked) == 1
+    assert asked[0]["shifts"] == {shift.get_attribute("data-price"): 100}
+    assert asked[0]["parameters"] == {weight.get_attribute("data-param"): 0.28,
+                                      grade.locator("select").get_attribute("data-param"): 1}
+    assert weight.input_value() == "0.28"
+    assert page.evaluate("document.activeElement?.dataset?.price") == shift.get_attribute("data-price")  # 焦點放回去
+    result = box.locator(".whatif-result").inner_text()
+    assert result.startswith(f"毛利 {margin} → ") and controls.count() > 20  # 算完格子還露着
+    assert heads(0) == ["項目", "改為", "基準", "試算", "差異"]
+    assert box.locator("input[data-price]").first.input_value() == "100"
+    with page.expect_response(lambda r: r.url.endswith("/scenario")):        # 重畫過之後再按回車：還是一次請求
+        box.locator("input[data-price]").first.press("Enter")
+    page.wait_for_timeout(300)                                   # 重畫之後多聽了一遍的話，多出來的請求這時也發出去了
+    assert len(asked) == 2
+    box.locator("#fold").click()                                 # 收起：結果留着，改過的寫明原來是多少
+    assert controls.count() == 0 and box.locator(".whatif-result").is_visible()
+    assert heads(0) == ["項目", "基準", "試算", "差異"]
+    assert box.locator(".was").all_inner_texts() == ["原 8,373.00"]          # 只有填了價格變動的那一個價格標成改過
+    assert box.locator("table").nth(1).locator(".read").first.inner_text() == f"{was} → 0.28"
+    box.locator("#reset").click()                                            # 清除：回到基準，還是收着的
+    box.locator(".whatif-result").wait_for(state="detached")
+    assert controls.count() == 0 and heads(0) == ["項目", "基準"]
+    assert total.first.inner_text() == margin
+    # 填了不是數的：不送出去，說清楚。在表的最下面填、按回車，提示在停住的那一條裡，眼前看得到（原來畫在視窗外面）
+    box.locator("#fold").click()
+    last = box.locator("input.num.edit[data-param]").last
+    last.scroll_into_view_if_needed()
+    last.fill("abc")
+    last.press("Enter")
+    box.locator("#smsg .msg.bad").wait_for()
+    seen = page.evaluate("""() => { const r = document.querySelector('#smsg .msg').getBoundingClientRect();
+                                 return r.top >= 0 && r.bottom <= innerHeight; }""")
+    assert seen and len(asked) == 2
+    last.fill("0")                                               # 露着的時候清除：格子還露着，填的價格變動清掉了
+    box.locator("input[data-price]").first.fill("50")
+    box.locator("input[data-price]").first.press("Enter")
+    box.locator("#reset").click()
+    box.locator(".whatif-result").wait_for(state="detached")
+    assert controls.count() > 20 and box.locator("input[data-price]").first.input_value() == ""
+    dim = box.locator('tr[data-mode="4"] input.diff').first                  # 用不上的手填格子是淡的；正在填的不淡
+    assert dim.evaluate("el => getComputedStyle(el).opacity") == "0.45"
+    dim.focus()
+    assert dim.evaluate("el => getComputedStyle(el).opacity") == "1"
+    page.close()
+    assert not errors, errors
+
+
 def test_zoomable_chart_edge_cases(servers, browser):
     """可縮放走勢圖的邊界（第四輪審計）：一個點都沒有、夾着空值、上次看的那一段和這次的數據不重疊，都不出錯，
     後兩種照樣畫成可縮放的圖（原來會退回舊圖）；圖表庫第一次沒載入成功，下一張圖會再試一次。"""

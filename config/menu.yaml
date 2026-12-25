@@ -205,7 +205,7 @@ pages:
           - {key: model_sg_simple, title: 新加坡簡單型, hint: 加工 Dubai，拔頂}
           - {key: margin_history, title: 毛利走勢, hint: 選中的那個模型}
           - {key: margin_breakdown, title: 毛利拆解, hint: 最新一天各項加減}
-          - {key: margin_whatif, title: 試算, hint: 改收率、配比、價格看毛利}
+          - {key: margin_whatif, title: 明細與試算, hint: 改收率、配比、價格看毛利}
           - {key: margin_attribution, title: 毛利變動歸因, hint: 和之前比各項貢獻多少}
       - key: cracks
         title: 裂解價差

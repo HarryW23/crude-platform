@@ -128,67 +128,127 @@ async function renderAttribution(root, m, days) {
   root.querySelectorAll("[data-days]").forEach((btn) => btn.addEventListener("click", () => renderAttribution(root, m, Number(btn.dataset.days))));
 }
 
-// 明細表 + 試算。scenario 為 null 時只顯示基準。state 記住上一次試算填的價格變動。
-function renderTables(root, m, base, scenario, state = { shifts: {} }) {
+// 明細和試算。平時只有數（class="read"）；按「試算」才露出填數的格子（class="edit"：收率、配比、價格變動、成本、
+// 各油種的口徑），填完按「計算」出結果；再按一次收起格子，結果留着。scenario 為 null 時只顯示基準。
+// state：open = 填數的格子是不是露着；shifts = 上一次試算填的價格變動。
+function renderTables(root, m, base, scenario, state = { open: false, shifts: {} }) {
   const cmp = scenario !== null;
-  // 按油種算的原料：口徑（下拉）、手填貼水、手填價格都可以試算；右邊是數據商的評估值作參考
-  const gradeCell = (p, q) => {
-    const g = p.grade, h = q?.grade ?? g;
-    const field = (key, baseValue, value, label) => `<input class="num" style="width:5.5em" data-param="${key}" data-base="${baseValue ?? ""}" data-optional="1" value="${value ?? ""}" placeholder="${label}" inputmode="decimal" aria-label="${esc(p.name_zh)}${label}">`;
-    return `<div class="row" style="gap:4px;flex-wrap:wrap;margin-top:4px">
-      <select data-param="${g.mode_param}" data-base="${g.mode}" aria-label="${esc(p.name_zh)}口徑">${g.modes.map((o) =>
-        `<option value="${o.value}" ${o.value === h.mode ? "selected" : ""}>${esc(o.label)}</option>`).join("")}</select>
-      ${field(g.diff_param, g.diff, h.diff, "貼水")}${field(g.price_param, g.manual_price, h.manual_price, "價格")}
-      <span class="muted">${esc(g.unit)}${g.assessed_price == null ? "" : `　評估 ${num(g.assessed_price)}`}${g.assessed_diff == null ? "" : `（升貼水 ${signed(g.assessed_diff)}）`}</span></div>`;
+  const tone = (d) => d > 0 ? "up" : d < 0 ? "down" : "";
+  // 試算改過的：「原來 → 現在」
+  const arrow = (from, to) => from === to ? from : `${from} → <b>${to}</b>`;
+  // 一個能改的數：平時是字，展開後是格子
+  const field = (param, baseValue, value, label) => `<span class="read">${arrow(String(baseValue ?? "—"), String(value ?? baseValue ?? "—"))}</span>
+    <input class="num edit" data-param="${param}" data-base="${baseValue ?? ""}" value="${value ?? baseValue ?? ""}" inputmode="decimal" aria-label="${esc(label)}">`;
+  const shift = (p) => SIMPLE.test(p.price_formula)
+    ? `<input class="num" data-price="${p.price_formula}" value="${state.shifts[p.price_formula] ?? ""}" placeholder="0" inputmode="decimal" aria-label="${esc(p.name_zh)}價格變動">`
+    : '<span class="muted" title="這個價格由公式折算而來，請改底層序列或參數">—</span>';
+  // 價格：試算改過的（填了價格變動、換了口徑）上面是新的，下面一行小字是原來的（寫成一行太寬，表會橫着溢出去）。
+  // 比的是顯示出來的數：沒有按油種算的原料、產品，後端用「金額 ÷ 配比」反推價格，只改配比時沒動的價格也會差出浮點尾數。
+  // 試算裡算不出價格的（選了手填價格卻沒填）也算改了：寫「—」，不留着基準那個已經用不上的價
+  const price = (p, q) => {
+    const changed = cmp && q && num(q.price) !== num(p.price);
+    return `${changed ? `<b>${num(q.price)}</b>${p.price == null ? "" : `<div class="was">原 ${num(p.price)}</div>`}` : num(p.price)}${
+      p.date && p.date !== base.date ? `<div class="muted" title="當天沒有報價，毛利沿用了這一天的價格">${p.date.slice(5)} 的</div>` : ""}`;
   };
-  const lineRows = (baseLines, scenLines, weightLabel) => baseLines.map((p, i) => {
-    const q = scenLines?.[i];
-    return `<tr><td>${esc(p.name_zh)}${p.grade ? gradeCell(p, q) : `<div class="mono muted">${esc(p.price_formula)}</div>`}</td>
-      <td class="n"><input class="num" data-param="${p.weight_param}" data-base="${p.weight ?? ""}" value="${q?.weight ?? p.weight ?? ""}" inputmode="decimal" aria-label="${esc(p.name_zh)}${weightLabel}"></td>
-      <td class="n">${num(p.price)}${p.date && p.date !== base.date ? `<div class="muted" title="當天沒有報價，毛利沿用了這一天的價格">${p.date.slice(5)} 的</div>` : ""}</td>
-      <td class="n">${SIMPLE.test(p.price_formula)
-        ? `<input class="num" data-price="${p.price_formula}" value="${state.shifts[p.price_formula] ?? ""}" placeholder="0" inputmode="decimal" aria-label="${esc(p.name_zh)}價格變動">`
-        : '<span class="muted" title="這個價格由公式折算而來，請改底層序列或參數">—</span>'}</td>
-      <td class="n">${p.consumption_tax == null ? "" : num(p.consumption_tax)}</td>
+  const source = (p) => `<div class="mono muted src" title="${esc(p.price_formula)}">${esc(p.price_formula)}</div>`;
+  const taxed = base.products.some((p) => p.consumption_tax != null);
+  const hasGrades = base.feeds.some((f) => f.grade);
+  const assessed = base.feeds.some((f) => f.grade && (f.grade.assessed_price != null || f.grade.assessed_diff != null));
+  const gradeUnit = base.feeds.find((f) => f.grade)?.grade.unit ?? "";
+  // 口徑平時寫成一句話：手填的帶上填的數
+  const modeText = (g, h) => {
+    const label = esc(g.modes.find((o) => o.value === h.mode)?.label ?? "—");
+    return h.mode === 1 && h.diff != null ? `${label} ${signed(h.diff)}` : h.mode === 2 && h.manual_price != null ? `${label} ${num(h.manual_price)}` : label;
+  };
+  const blank = (key, baseValue, value, label, kind) => `<input class="num ${kind}" data-param="${key}" data-base="${baseValue ?? ""}" data-optional="1" value="${value ?? ""}" placeholder="—" inputmode="decimal" aria-label="${esc(label)}">`;
+
+  const productRows = base.products.map((p, i) => {
+    const q = scenario?.products[i];
+    return `<tr><td>${esc(p.name_zh)}${source(p)}</td>
+      <td class="n">${field(p.weight_param, p.weight, q?.weight, `${p.name_zh}收率`)}</td>
+      <td class="n">${price(p, q)}</td><td class="n edit">${shift(p)}</td>
+      ${taxed ? `<td class="n">${p.consumption_tax == null ? "" : num(p.consumption_tax)}</td>` : ""}
       <td class="n">${num(p.value)}</td>${cmp ? `<td class="n">${num(q.value)}</td>` : ""}</tr>`;
   }).join("");
-  const hasGrades = base.feeds.some((f) => f.grade);
+  // 原料：按油種算的那種（山東）多出口徑、手填貼水、手填到岸價和數據商的評估，一個油種一行
+  const feedRows = base.feeds.map((p, i) => {
+    const q = scenario?.feeds[i], g = p.grade, h = q?.grade ?? g;
+    const grade = !hasGrades ? "" : !g ? `<td></td><td class="edit"></td><td class="edit"></td>${assessed ? "<td></td><td></td>" : ""}`
+      : `<td><span class="read">${cmp ? arrow(modeText(g, g), modeText(g, h)) : modeText(g, g)}</span>
+          <select class="edit" data-param="${g.mode_param}" data-base="${g.mode}" aria-label="${esc(p.name_zh)}口徑">${g.modes.map((o) =>
+            `<option value="${o.value}" ${o.value === h.mode ? "selected" : ""}>${esc(o.label)}</option>`).join("")}</select></td>
+        <td class="n edit">${blank(g.diff_param, g.diff, h.diff, `${p.name_zh}手填貼水`, "diff")}</td>
+        <td class="n edit">${blank(g.price_param, g.manual_price, h.manual_price, `${p.name_zh}手填價格`, "manual")}</td>
+        ${assessed ? `<td class="n">${g.assessed_price == null ? "—" : num(g.assessed_price)}</td>
+          <td class="n">${g.assessed_diff == null ? "—" : signed(g.assessed_diff)}</td>` : ""}`;
+    return `<tr${g ? ` data-mode="${h.mode}"` : ""}><td>${esc(p.name_zh)}${g ? "" : source(p)}</td>
+      <td class="n">${field(p.weight_param, p.weight, q?.weight, `${p.name_zh}配比`)}</td>${grade}
+      <td class="n">${price(p, q)}</td><td class="n edit">${shift(p)}</td>
+      <td class="n">${num(p.value)}</td>${cmp ? `<td class="n">${num(q.value)}</td>` : ""}</tr>`;
+  }).join("");
   const shareSum = (scenario ?? base).feeds.reduce((a, f) => a + (f.weight ?? 0), 0);
+  const yieldSum = (scenario ?? base).products.reduce((a, p) => a + (p.weight ?? 0), 0);     // 試算改了收率，合計跟着變
+  const editable = base.components.some((c) => c.ref_kind === "parameter");                  // 加減項裡有沒有能改的（加工費這類）
+  const componentRows = base.components.map((c, i) => {
+    const v = c.value, w = scenario?.components[i].value;
+    const diff = v != null && w != null ? w - v : null;      // 有一邊算不出來就不給差異：null 當 0 減會畫出假的數
+    const prefix = c.category === "subtotal" || c.category === "total" ? "" : c.sign > 0 ? "＋ " : "－ ";
+    return `<tr class="${c.category === "total" ? "total" : ""}"><td>${prefix}${esc(c.label)}</td>
+      ${editable ? `<td class="n edit">${c.ref_kind === "parameter" ? `<input class="num" data-param="${c.ref}" data-base="${v ?? ""}" value="${w ?? v ?? ""}" inputmode="decimal" aria-label="${esc(c.label)}">` : ""}</td>` : ""}
+      <td class="n">${num(v)}</td>${cmp ? `<td class="n">${num(w)}</td><td class="n ${tone(diff)}">${diff == null ? "—" : signed(diff)}</td>` : ""}</tr>`;
+  }).join("");
   // 另算的口徑（按採購時點、Brent M+2…）在同一天的毛利：試算時一起比
   const variantRows = (base.variants ?? []).map((v, i) => {
     const w = scenario?.variants?.[i]?.margin, diff = v.margin != null && w != null ? w - v.margin : null;
-    return `<tr><td class="muted">毛利（${esc(v.name_zh)}）</td><td class="n">${num(v.margin)}</td>${cmp ? `<td class="n">${num(w)}</td>
-      <td class="n ${diff > 0 ? "up" : diff < 0 ? "down" : ""}">${diff == null ? "—" : signed(diff)}</td>` : ""}</tr>`;
+    return `<tr><td class="muted">毛利（${esc(v.name_zh)}）</td>${editable ? '<td class="edit"></td>' : ""}<td class="n">${num(v.margin)}</td>${cmp ? `<td class="n">${num(w)}</td>
+      <td class="n ${tone(diff)}">${diff == null ? "—" : signed(diff)}</td>` : ""}</tr>`;
   }).join("");
-  const yieldSum = (scenario ?? base).products.reduce((a, p) => a + (p.weight ?? 0), 0);     // 試算改了收率，合計跟着變
+  const total = base.components.findIndex((c) => c.category === "total");
+  const before = base.components[total]?.value, after = scenario?.components[total]?.value;
+  // 算完在最上面那一條寫結果。試算算不出毛利的（缺價格）也寫出來，不然按了「計算」那一條什麼都沒變
+  const result = !cmp || before == null ? "" : after == null ? `<span class="whatif-result">毛利 ${num(before)} → <b>—</b></span>`
+    : `<span class="whatif-result">毛利 ${num(before)} → <b>${num(after)}</b> <span class="${tone(after - before)}">${signed(after - before)}</span></span>`;
+
+  const components = `<h4>加減項</h4><div class="scroll"><table><tr><th>項目</th>${editable ? '<th class="n edit">改為</th>' : ""}<th class="n">基準</th>${cmp ? '<th class="n">試算</th><th class="n">差異</th>' : ""}</tr>
+    ${componentRows}${variantRows}</table></div>`;
+  const products = `<h4>產品</h4><div class="scroll"><table><tr><th>產品</th><th class="n">收率</th><th class="n">價格</th><th class="n edit">價格變動</th>${taxed ? '<th class="n">消費稅</th>' : ""}<th class="n">收入</th>${cmp ? '<th class="n">試算</th>' : ""}</tr>
+    ${productRows}
+    <tr class="total"><td>合計</td><td class="n">${num(yieldSum, 3)}</td><td colspan="${2 + (taxed ? 1 : 0) + (cmp ? 2 : 1)}" class="muted rest">其餘 ${num((1 - yieldSum) * 100, 1)}% 為未列產品、自用和損失</td></tr></table></div>`;
+  const feeds = `<h4>原料${hasGrades ? "和進料配比" : ""}</h4>
+    <div class="scroll"><table><tr><th>原料</th><th class="n">配比</th>${hasGrades ? `<th>口徑（${esc(gradeUnit)}）</th><th class="n edit">手填貼水</th><th class="n edit">手填價格</th>${assessed ? '<th class="n">評估價</th><th class="n">評估升貼水</th>' : ""}` : ""}
+      <th class="n">價格</th><th class="n edit">價格變動</th><th class="n">成本</th>${cmp ? '<th class="n">試算</th>' : ""}</tr>
+    ${feedRows}
+    ${hasGrades ? `<tr class="total"><td>合計</td><td class="n">${num(shareSum, 3)}</td><td colspan="${6 + (assessed ? 2 : 0) + (cmp ? 1 : 0)}"></td></tr>` : ""}</table></div>`;
 
   const problems = (scenario ?? base).problems ?? [];
-  root.innerHTML = `${problems.map((p) => `<div class="msg bad">${esc(p)}${cmp ? "（試算）" : ""}</div>`).join("")}<div class="cols" style="margin-top:8px">
-    <div><h3>加減項</h3><div class="scroll"><table><tr><th>項目</th><th class="n">基準</th>${cmp ? '<th class="n">試算</th><th class="n">差異</th>' : ""}</tr>
-      ${base.components.map((c, i) => {
-        const v = c.value, w = scenario?.components[i].value;
-        const diff = v != null && w != null ? w - v : null;      // 有一邊算不出來就不給差異：null 當 0 減會畫出假的數
-        const prefix = c.category === "subtotal" || c.category === "total" ? "" : c.sign > 0 ? "＋ " : "－ ";
-        return `<tr class="${c.category === "total" ? "total" : ""}"><td>${prefix}${esc(c.label)}
-          ${c.ref_kind === "parameter" ? `<input class="num" style="margin-left:8px" data-param="${c.ref}" data-base="${v ?? ""}" value="${w ?? v ?? ""}" inputmode="decimal" aria-label="${esc(c.label)}">` : ""}</td>
-          <td class="n">${num(v)}</td>${cmp ? `<td class="n">${num(w)}</td><td class="n ${diff > 0 ? "up" : diff < 0 ? "down" : ""}">${diff == null ? "—" : signed(diff)}</td>` : ""}</tr>`;
-      }).join("")}${variantRows}</table></div></div>
-    <div><h3>產品</h3><div class="scroll"><table><tr><th>產品</th><th class="n">收率</th><th class="n">價格</th><th class="n">價格變動</th><th class="n">消費稅</th><th class="n">收入</th>${cmp ? '<th class="n">試算</th>' : ""}</tr>
-      ${lineRows(base.products, scenario?.products, "收率")}
-      <tr class="total"><td>合計</td><td class="n">${num(yieldSum, 3)}</td><td colspan="${cmp ? 5 : 4}" class="muted" style="font-weight:400">其餘 ${num((1 - yieldSum) * 100, 1)}% 為未列產品、自用和損失</td></tr></table></div>
-      <h3>原料${hasGrades ? "和進料配比" : ""}</h3>
-      ${hasGrades ? `<p class="muted">每個油種可以選口徑：手填貼水（加在這個口徑的 Brent 上）、手填到岸價，或跟數據商的評估。配比填小數（0.3 = 三成），加起來要等於 1。
-        這裡改了按「試算」只是看結果；要正式採用，到${adminLink("feedmix", "進料配比")}保存。</p>` : ""}
-      <div class="scroll"><table><tr><th>原料</th><th class="n">配比</th><th class="n">價格</th><th class="n">價格變動</th><th></th><th class="n">成本</th>${cmp ? '<th class="n">試算</th>' : ""}</tr>
-      ${lineRows(base.feeds, scenario?.feeds, "配比")}
-      ${hasGrades ? `<tr class="total"><td>合計</td><td class="n">${num(shareSum, 3)}</td><td colspan="${cmp ? 5 : 4}"></td></tr>` : ""}</table></div></div></div>
-    <div class="row" style="margin-top:12px"><button class="btn primary" id="run">試算</button>
-      ${cmp ? '<button class="btn" id="reset">清除試算</button>' : ""}
-      <span class="muted">改收率、配比、成本，或在「價格變動」填加減多少（單位 ${esc(m.unit)}），然後按試算。只是臨時計算，不會保存；要永久修改請到${adminLink("params", "參數")}。</span></div>
-    <div id="smsg"></div>`;
+  // 提示（填錯了、算不出、配比之和不對）放在最上面那一條裡：格子露着時那一條是停在頁面頂上的，在表的下半截按「計算」也看得到
+  root.innerHTML = `<div class="whatif${state.open ? " open" : ""}">
+    <div class="whatif-bar"><h3>明細與試算</h3><span class="muted">${base.date}　${esc(m.unit)}</span>${result}
+      <span class="acts"><button class="btn primary edit" id="run">計算</button>
+        ${cmp ? '<button class="btn" id="reset">清除試算</button>' : ""}
+        <button class="btn" id="fold" aria-expanded="${state.open}">${state.open ? "收起" : "試算"}</button></span>
+      <div class="msgs"><div id="smsg" aria-live="polite"></div>
+        ${problems.map((p) => `<div class="msg bad">${esc(p)}${cmp ? "（試算）" : ""}</div>`).join("")}</div></div>
+    <p class="muted whatif-note edit">臨時計算，不保存；「價格變動」填加減多少。永久修改到${adminLink("params", "參數")}${
+      hasGrades ? `、${adminLink("feedmix", "進料配比")}。配比填小數，合計為 1；手填貼水加在所選口徑的 Brent 上。` : "。"}</p>
+    <div class="whatif-grid"><div>${components}</div><div>${products}</div><div class="wide">${feeds}</div></div></div>`;
 
-  root.querySelector("#reset")?.addEventListener("click", () => renderTables(root, m, base, null));
-  root.querySelector("#run").addEventListener("click", async () => {
+  const box = root.querySelector(".whatif"), fold = root.querySelector("#fold");
+  fold.addEventListener("click", () => {                       // 只是露出或收起格子，不重畫：填到一半的數還在
+    state.open = box.classList.toggle("open");
+    fold.setAttribute("aria-expanded", String(state.open));
+    fold.textContent = state.open ? "收起" : "試算";
+  });
+  // 選了哪個口徑，哪個手填的格子才用得上：用不上的變淡（照樣能填，值照樣送出去）
+  root.querySelectorAll("tr[data-mode] select").forEach((select) => select.addEventListener("change", () => {
+    select.closest("tr").dataset.mode = select.value;
+  }));
+  // 聽在這一次畫出來的那一層上（每次重畫都是新的），不聽在 root 上：root 一直是同一個，聽在它上面會越加越多
+  // 輸入法正在選字時的回車是確認選字，不算
+  box.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.isComposing && ev.target.matches("input")) run.click(); });
+  root.querySelector("#reset")?.addEventListener("click", () => renderTables(root, m, base, null, { open: state.open, shifts: {} }));
+  const run = root.querySelector("#run");
+  run.addEventListener("click", async () => {
     const msg = root.querySelector("#smsg");
     const parameters = {}, shifts = {};
     let bad = false;
@@ -205,9 +265,14 @@ function renderTables(root, m, base, scenario, state = { shifts: {} }) {
       else if (v !== 0) shifts[name] = v;
     });
     if (bad) { msg.innerHTML = '<div class="msg bad">請填有效的數字。</div>'; return; }
+    // 焦點在哪個格子：重畫之後放回去，接着改下一個數不用再拿鼠標點一下
+    const at = root.contains(document.activeElement) ? document.activeElement.dataset : null;
+    const back = at?.param ? `[data-param="${CSS.escape(at.param)}"]` : at?.price ? `[data-price="${CSS.escape(at.price)}"]` : null;
+    run.disabled = true;                       // 答案回來之前再按回車不重複送
     try {
       const result = await api(`/refineries/${m.code}/scenario`, { json: { on: base.date, parameters, shifts } });
-      renderTables(root, m, base, result.scenario, { shifts });
-    } catch (e) { msg.innerHTML = errorBox(e); }
+      renderTables(root, m, base, result.scenario, { open: state.open, shifts });
+      if (back) root.querySelector(back)?.focus();
+    } catch (e) { run.disabled = false; msg.innerHTML = errorBox(e); }
   });
 }
