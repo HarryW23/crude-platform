@@ -1172,6 +1172,16 @@ def test_board_follows_the_menu_sections(servers, browser):
     page.wait_for_function("""() => { const top = document.querySelector('#board .detail').getBoundingClientRect().top;
                               const bar = document.querySelector('header').getBoundingClientRect().bottom;
                               return Math.abs(scrollY - 2000) < 2 && top >= bar && top < bar + 20; }""")
+    # 滾到最底下：左邊那一欄的底邊升進了窗口，詳情欄自己變矮、停在原處，不被頂進標題欄下面
+    # （原來整個被往上頂，標題和頭幾行被標題欄蓋住，最多七八十像素）。先等走勢圖畫出來——頁面最下面的署名跟着出現——
+    # 詳情欄那時才是滿高，沒修之前就是從這時候起被頂上去的；趕在它前面看，修沒修都一樣
+    page.locator("footer.site-foot").wait_for()
+    page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+    page.wait_for_function("""() => { const d = document.querySelector('#board .detail').getBoundingClientRect();
+        const bar = document.querySelector('header').getBoundingClientRect().bottom;
+        const left = document.querySelector('#board .split > div').getBoundingClientRect().bottom;
+        return scrollY + innerHeight >= document.documentElement.scrollHeight - 1
+            && d.top >= bar && d.top < bar + 20 && d.bottom <= left + 1 && d.height > 300; }""")
     page.evaluate("document.querySelector('.page').dataset.mark = 'same'")
     page.hover('nav button[data-page="balance"]')                                # 從下拉菜單到另一塊：不換頁，滾過去
     page.wait_for_selector(".nav-sheet.open")

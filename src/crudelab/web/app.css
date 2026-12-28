@@ -243,7 +243,9 @@ button.help[aria-expanded="true"] { border-color: var(--accent); background: var
 .whatif tr input.diff:focus, .whatif tr input.manual:focus { opacity: 1; }      /* 正在填的不淡（選擇器和上一條一樣重，寫在後面才贏） */
 /* 主從分欄：左邊是表格，右邊是選中項的詳情，滾動時詳情跟著走 */
 .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(460px, 38%); gap: 16px; align-items: start; }
-.split > .detail { position: sticky; top: calc(var(--bar, 51px) + 11px); max-height: calc(100vh - var(--bar, 51px) - 27px); overflow-y: auto; }
+/* --room：左邊那一欄的底邊離詳情欄的頂還有多高，頁面滾到最底下時由 app.js 的 fitDetail 給；平時沒有，按窗口高 */
+.split > .detail { position: sticky; top: calc(var(--bar, 51px) + 11px); overflow-y: auto;
+  max-height: min(calc(100vh - var(--bar, 51px) - 27px), var(--room, 100vh)); }
 .split > .detail:empty::before { content: "點左邊任一行，在這裡看走勢和計算追溯。"; display: block; color: var(--muted);
   border: 1px dashed var(--axis); border-radius: 8px; padding: 28px 16px; text-align: center; }
 .split > .detail > .panel { margin-bottom: 0; }

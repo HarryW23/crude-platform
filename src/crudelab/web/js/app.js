@@ -19,6 +19,27 @@ const nav = document.getElementById("nav");
 const bar = nav.closest("header");
 new ResizeObserver(() => document.documentElement.style.setProperty("--bar", `${bar.getBoundingClientRect().height}px`)).observe(bar);
 
+// 指標頁右邊的詳情欄（.split > .detail）黏在標題欄下面，最高按窗口定。頁面滾到最底下時，左邊那一欄的底邊升進了窗口，
+// 詳情欄比剩下的地方高，瀏覽器就把它整個往上頂，頂進標題欄下面（標題和頭幾行被蓋住，最多蓋住七八十像素）。
+// 所以把「左邊那一欄的底邊離詳情欄的頂還有多高」告訴樣式（--room）：到了最底下詳情欄自己變矮，裡面照樣能滾。
+// 左邊那一欄比詳情欄還矮的（行很少的頁）不管：那時是詳情欄撐着這一塊的高度，不會被頂。
+const DETAIL_GAP = 11, DETAIL_FLOOR = 160;       // 詳情欄離標題欄多遠（和樣式裡的一樣）；再矮也留這麼高
+function fitDetail() {
+  for (const detail of main.querySelectorAll(".split > .detail")) {
+    const left = detail.previousElementSibling;
+    const top = bar.getBoundingClientRect().bottom + DETAIL_GAP;
+    const full = innerHeight - top - 16;           // 樣式裡平時的最高
+    const room = left ? left.getBoundingClientRect().bottom - top : full;
+    if (left && left.offsetHeight > full && room < full) detail.style.setProperty("--room", `${Math.max(room, DETAIL_FLOOR)}px`);
+    else detail.style.removeProperty("--room");
+  }
+}
+let fitting = 0;
+const fitSoon = () => { fitting ||= requestAnimationFrame(() => { fitting = 0; fitDetail(); }); };
+addEventListener("scroll", fitSoon, { passive: true });
+addEventListener("resize", fitSoon);
+new ResizeObserver(fitSoon).observe(main);         // 頁面內容變高變矮（數據回來、展開「其餘」）也要重算
+
 // 每次切換頁面都給頁面一個新的容器，換掉 main 裡上一個容器。頁面只往自己的容器裡寫：
 // 切得快時，慢的那一頁（或它還沒回來的請求）之後寫的是已經拿掉的舊容器，不會蓋掉現在這一頁。
 // 網址是 #頁面、#頁面/子菜單 或 #頁面/子菜單/第三級（例如 #balance/stocks、#arrivals/flows/by_grade）：
