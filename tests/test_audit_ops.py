@@ -102,11 +102,12 @@ def test_report_survives_a_failed_narrative(loaded, settings, cfg, monkeypatch):
     assert report.narrative is None and report.markdown
 
 
-def test_inbox_commits_each_file_before_moving_it(session, settings, cfg, sample_path, monkeypatch):
+def test_inbox_commits_each_file_before_moving_it(session, settings, cfg, monkeypatch):
     """文件進了 done/ 就不會再導入，所以數據必須先提交；一個文件出了意料之外的錯，不能連累已經導入的。"""
     inbox = settings.data_dir / "inbox"
     inbox.mkdir(parents=True, exist_ok=True)
-    (inbox / "a_good.xlsx").write_bytes(sample_path.read_bytes())
+    # 路透導出腳本那種寫法（表頭「日期」加序列代碼）：按內容認得出數據源，收件夾才收
+    (inbox / "a_good.csv").write_text("日期,BRENT_M1\n2026-09-01,70\n2026-09-02,71\n", encoding="utf-8")
     (inbox / "b_boom.csv").write_text("Date,LCOc1\n2026-09-01,70\n2026-09-02,71\n", encoding="utf-8")
     old = time.time() - 120
     for p in inbox.iterdir():
@@ -123,7 +124,7 @@ def test_inbox_commits_each_file_before_moving_it(session, settings, cfg, sample
 
     result = jobs.run_now(cfg, settings, "IMPORT_INBOX")
     assert result["status"] == "failed" and "導入 1 個文件" in result["message"] and "1 個文件失敗" in result["message"]
-    assert [p.name.split("_", 1)[1] for p in (inbox / "done").iterdir()] == ["a_good.xlsx"]
+    assert [p.name.split("_", 1)[1] for p in (inbox / "done").iterdir()] == ["a_good.csv"]
     assert [p.name.split("_", 1)[1] for p in (inbox / "failed").iterdir()] == ["b_boom.csv"]
     assert count(session, Observation) > before                     # done/ 裡的文件，數據真的在庫裡
     assert session.scalar(select(func.count()).select_from(ImportBatch)

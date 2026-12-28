@@ -44,6 +44,11 @@ class ImportHoldError(ImportFlowError):
         self.hold = hold
 
 
+class UnrecognizedFile(ImportFlowError):
+    """數據源寫「自動識別」，文件內容卻看不出來自哪個數據源。頁面上讓人選；收件夾沒人可問，不收
+    （見 jobs._import_folder）。"""
+
+
 CONTRACTS_HEADER = "日期,序列代碼,RIC,到期日,合約月"      # scripts/lseg_export.py 寫的合約對照文件的表頭
 AUTO = "auto"                 # 數據源寫 auto：按文件內容認（見 detect_source）
 REUTERS, MOMR, OTHER = "reuters_xls", "opec_momr", "excel_other"
@@ -459,7 +464,8 @@ def preview_file(session: Session, settings: Settings, content: bytes, filename:
                  fallback_source: str | None = None) -> dict:
     """vintage：機構報告的發佈日期。補錄歷史報告（例如 2025 年 3 月那一期 STEO）時填，
     按期保存的序列會記成那一期；不填就是今天。
-    fallback_source：數據源寫 auto、文件內容又認不出來時用這個數據源（收件夾自動導入用：沒有人可以問）。"""
+    fallback_source：數據源寫 auto、文件內容又認不出來時用這個數據源。只給照台賬重做用（當時記在哪個數據源名下，
+    重做還記在哪）；平時認不出來就是認不出來，頁面上讓人選，收件夾不收。"""
     if source_code != AUTO:
         _require_file_source(session, source_code)
     if content.lstrip(b"\xef\xbb\xbf").startswith(CONTRACTS_HEADER.encode()):
@@ -512,7 +518,7 @@ def preview_file(session: Session, settings: Settings, content: bytes, filename:
         source_code = fallback_source
     elif source_code == AUTO:
         if detected is None:
-            raise ImportFlowError(
+            raise UnrecognizedFile(
                 "認不出這個文件來自哪個數據源，請在「數據源」裡選一個：路透上整理出來的表選「路透（Excel 整理）」，"
                 "自己整理的表選「其他 Excel 導入」。鋼聯終端導出的表、Kpler 下載的表、OPEC 月報 PDF 和導入模板、"
                 "路透導出腳本寫的 CSV 能自動識別")

@@ -12,8 +12,9 @@
 #   after / wait_minutes       等 after 裡的任務各自最近一次該跑的那次執行完再執行，最多等 wait_minutes 分鐘（預設 120），
 #                              等不到就照常執行並在結果裡註明。手動運行不等
 #   動作 action：
-#     import_folder  導入收件夾裡的 Excel / CSV。folder 是 data/ 下的文件夾名，source 是記在哪個數據源名下
-#                    導完的文件移到 done/，出錯的移到 failed/。只入庫能自動識別的列
+#     import_folder  導入收件夾裡的 Excel / CSV。folder 是 data/ 下的文件夾名。記在哪個數據源名下按文件內容認
+#                    （鋼聯、Kpler、OPEC 月報、IEA 月報、路透導出腳本寫的文件），認不出的不收。
+#                    導完的文件移到 done/，出錯的、認不出數據源的移到 failed/。只入庫能自動識別的列
 #     pull           從接口取數。還沒配密鑰時只記「跳過」，不算失敗
 #     report         生成報告。kind: daily / weekly / monthly；narrative: true 會調用大模型寫解讀（要花錢）
 #     check_freshness  檢查數據有沒有斷更（規則在 freshness.yaml）。有斷更時記為失敗，從而觸發通知
@@ -25,7 +26,7 @@ timezone: Asia/Shanghai
 
 jobs:
   # 整理數據的同事把 Excel 放進 data/inbox/，十分鐘內自動導入
-  - {code: IMPORT_INBOX, name_zh: 導入收件夾, action: import_folder, source: reuters_xls, folder: inbox,
+  - {code: IMPORT_INBOX, name_zh: 導入收件夾, action: import_folder, folder: inbox,
      every_minutes: 10}
 
   # EIA 周報通常在美東時間周三上午發佈（北京時間周三深夜），周四早上取；另外每天取一次以涵蓋延期和月度數據

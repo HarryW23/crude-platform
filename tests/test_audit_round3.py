@@ -1,7 +1,6 @@
 """第三輪外部審計（2026-12-17，HEAD 47c169f）復現得出來、修了的問題。每個測試先寫清楚原來哪裡不對。"""
 import dataclasses
 import io
-import shutil
 from datetime import date, timedelta
 
 import pandas as pd
@@ -76,12 +75,12 @@ def test_trade_list_with_an_excel_error_is_rejected(session, settings):
         preview_file(session, settings, export([], rows=[row]), "export.xlsx", "auto")
 
 
-def test_inbox_file_that_cannot_be_moved_fails_the_job(session, settings, cfg, sample_path, monkeypatch):
+def test_inbox_file_that_cannot_be_moved_fails_the_job(session, settings, cfg, monkeypatch):
     """收件夾的文件入庫了、卻沒能移到 done/：原來任務報「正常，導入 0 個」，文件留在原地每輪再導一遍。"""
     inbox = settings.data_dir / "inbox"
     inbox.mkdir(parents=True, exist_ok=True)
-    target = inbox / "sample.xlsx"
-    shutil.copyfile(sample_path, target)
+    target = inbox / "sample.csv"            # 路透導出腳本那種寫法：按內容認得出數據源，收件夾才收
+    target.write_text("日期,BRENT_M1\n2026-09-01,70\n2026-09-02,71\n", encoding="utf-8")
     import os
     old = (pd.Timestamp.now() - pd.Timedelta(minutes=10)).timestamp()
     os.utime(target, (old, old))

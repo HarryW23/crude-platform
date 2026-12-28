@@ -22,7 +22,7 @@ from . import credentials, db
 from . import reports as report_service
 from .config import Config
 from .connectors import ConnectorError, ConnectorNotReady, get_connector
-from .imports import AUTO, ImportFlowError, commit_batch, nothing_importable, preview_file
+from .imports import AUTO, ImportFlowError, UnrecognizedFile, commit_batch, nothing_importable, preview_file
 from .ingest import IngestError, write_observations
 from .models import AuditLog, JobRun, Series, utcnow
 from .schema import JobDef
@@ -43,7 +43,7 @@ class JobError(Exception):
 # ------------------------------ 三種動作 ------------------------------
 
 def _source(job: JobDef) -> str:
-    if job.source is None:                      # JobDef 的校驗保證 pull / import_folder 一定有 source
+    if job.source is None:                      # JobDef 的校驗保證 pull 一定有 source
         raise JobError(f"任務 {job.code} 沒有設定 source")
     return job.source
 
@@ -77,7 +77,8 @@ def inbox_dir(settings: Settings, job: JobDef) -> Path:
 
 
 def _import_folder(session: Session, cfg: Config, settings: Settings, job: JobDef) -> Result:
-    """把收件夾裡的文件逐個導入（只入庫能自動識別的列），成功的移到 done/，失敗的移到 failed/。"""
+    """把收件夾裡的文件逐個導入（只收按內容認得出數據源的文件，只入庫能自動識別的列），成功的移到 done/，
+    失敗的、認不出數據源的移到 failed/。"""
     folder = inbox_dir(settings, job)
     for sub in (folder, folder / "done", folder / "failed"):
         sub.mkdir(parents=True, exist_ok=True)
@@ -94,9 +95,15 @@ def _import_folder(session: Session, cfg: Config, settings: Settings, job: JobDe
         entry: dict = {"file": path.name}
         try:
             with session.begin_nested():
-                # 數據源按文件內容認（和後台上傳同一套，見 imports.detect_source）；認不出來的才用任務設定的
-                preview = preview_file(session, settings, path.read_bytes(), path.name, AUTO, ACTOR,
-                                       fallback_source=_source(job))
+                # 數據源按文件內容認（和後台上傳同一套，見 imports.detect_source）。認不出來的不收：這裡沒有人可以問，
+                # 原來一律記到任務設定的數據源（路透）名下。記錯數據源不是小事：同一條序列同一天幾個來源按優先級取一個，
+                # 別家的數記到路透名下，會蓋住真正的來源以後的更新（OPEC 月報的產量就這樣被蓋過）
+                try:
+                    preview = preview_file(session, settings, path.read_bytes(), path.name, AUTO, ACTOR)
+                except UnrecognizedFile:
+                    raise ImportFlowError(
+                        "認不出這個文件來自哪個數據源，沒有自動導入。請到後台「數據導入」頁上傳，在「數據源」裡選："
+                        "路透上整理出來的表選「路透（Excel 整理）」，自己整理的表選「其他 Excel 導入」") from None
                 if (reason := nothing_importable(preview)) is not None:
                     raise ImportFlowError(reason)
                 if preview.get("hold"):                 # 沒人看預覽：疑似單位或篩選條件錯了的不自動收

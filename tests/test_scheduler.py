@@ -139,24 +139,33 @@ def test_tick_runs_due_jobs_once(ready, cfg, session):
 
 
 def test_inbox_import_moves_files_and_reports_problems(ready, cfg, session, sample_path):
+    """收件夾：按內容認得出數據源的文件入庫、移到 done/；打不開的、沒有可入庫數據的、認不出數據源的移到 failed/，
+    各自說清楚原因；不是數據文件的不動。"""
     inbox = ready.data_dir / "inbox"
     inbox.mkdir(parents=True)
-    (inbox / "daily.xlsx").write_bytes(sample_path.read_bytes())
+    # 路透導出腳本寫的 CSV（表頭「日期」加序列代碼）：認得出。多帶一列平台沒有的代碼
+    (inbox / "daily.csv").write_text("日期,BRENT_M1,WTI_M1,NOT_A_SERIES\n2026-09-01,70,66,1\n2026-09-02,71,67,2\n",
+                                     encoding="utf-8")
+    (inbox / "mine.xlsx").write_bytes(sample_path.read_bytes())            # 自己整理的表：看不出來自哪個數據源
     (inbox / "broken.xlsx").write_bytes(b"this is not a workbook")
     (inbox / "notes.txt").write_text("不是數據文件，應該被忽略", encoding="utf-8")
     fresh = inbox / "still-copying.csv"
-    fresh.write_text("Date,LCOc1\n2026-09-01,70\n", encoding="utf-8")
+    fresh.write_text("日期,BRENT_M1\n2026-09-01,70\n", encoding="utf-8")
     result = jobs.run_now(cfg, ready, "IMPORT_INBOX")
-    assert result["status"] == "failed" and "導入 1 個文件" in result["message"] and "2 個文件失敗" in result["message"]
-    assert "沒有認出來" in result["message"]                                 # 演示文件裡有一列認不出
+    assert result["status"] == "failed" and "導入 1 個文件" in result["message"] and "3 個文件失敗" in result["message"]
+    assert "沒有認出來" in result["message"]                                 # 那一列平台沒有的代碼
     assert sorted(p.name for p in inbox.iterdir()) == ["done", "failed", "notes.txt"]
-    assert len(list((inbox / "done").iterdir())) == 1 and len(list((inbox / "failed").iterdir())) == 2
-    assert session.scalar(select(func.count()).select_from(Observation)) > 1000
+    assert len(list((inbox / "done").iterdir())) == 1 and len(list((inbox / "failed").iterdir())) == 3
+    assert session.scalar(select(func.count()).select_from(Observation)) == 4
+    assert set(session.scalars(select(Observation.source_code))) == {"reuters_xls"}      # 記在認出來的那個數據源名下
     assert session.scalar(select(func.count()).select_from(ImportBatch).where(ImportBatch.status == "committed")) == 1
     run = jobs.recent_runs(session, 1)[0]
     files = {f["file"]: f for f in run.detail["files"]}
-    assert "無法打開" in files["broken.xlsx"]["error"] and files["daily.xlsx"]["inserted"] > 1000
-    assert "沒有能自動入庫的數據" in files["still-copying.csv"]["error"]       # 只有一行日期：認不出，算失敗
+    assert "無法打開" in files["broken.xlsx"]["error"] and files["daily.csv"]["inserted"] == 4
+    assert "沒有能自動入庫的數據" in files["still-copying.csv"]["error"]       # 只有一行日期：認不出日期列，算失敗
+    # 認不出數據源的不收（原來一律記成「路透」）：說清楚到哪裡手動上傳、怎麼選
+    assert "認不出這個文件來自哪個數據源，沒有自動導入" in files["mine.xlsx"]["error"]
+    assert "數據導入" in files["mine.xlsx"]["error"] and "inserted" not in files["mine.xlsx"]
     assert run.trigger == "manual"
     assert jobs.run_now(cfg, ready, "IMPORT_INBOX")["status"] == "skipped"   # 收件夾空了
 
@@ -165,7 +174,7 @@ def test_files_still_being_written_are_left_alone(session, settings, cfg, monkey
     inbox = settings.data_dir / "inbox"
     inbox.mkdir(parents=True)
     path = inbox / "x.csv"
-    path.write_text("Date,LCOc1\n2026-09-01,70\n2026-09-02,71\n", encoding="utf-8")
+    path.write_text("日期,BRENT_M1\n2026-09-01,70\n2026-09-02,71\n", encoding="utf-8")
     assert jobs.run_now(cfg, settings, "IMPORT_INBOX")["status"] == "skipped" and path.exists()
     old = time.time() - 120
     os.utime(path, (old, old))

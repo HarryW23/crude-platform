@@ -137,7 +137,7 @@ def test_admin_api_and_inbox(sites, session, settings, cfg):
     inbox = settings.data_dir / "inbox"                       # 收件夾沒有人選：保留手填的，結果裡說出來
     inbox.mkdir(parents=True, exist_ok=True)
     path = inbox / "auto.csv"
-    path.write_bytes(body)
+    path.write_bytes(body.replace(b"Date", "日期".encode()))     # 路透導出腳本的寫法：收件夾按內容認得出數據源
     old = time.time() - 120
     os.utime(path, (old, old))
     result = jobs.run_now(cfg, settings, "IMPORT_INBOX")

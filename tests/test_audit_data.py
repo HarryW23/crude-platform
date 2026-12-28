@@ -293,13 +293,20 @@ def test_opec_template_dropped_into_inbox_is_imported_as_opec_report(session, se
     assert set(session.scalars(select(Observation.source_code))) == {"opec_momr"}
 
 
-def test_inbox_files_nothing_identifies_use_the_job_source(session, settings, cfg):
-    drop_in_inbox(settings, "mine.csv", "\n".join(["Date,BRENT_M1", *days([70, 71, 72])]).encode())
-    assert jobs.run_now(cfg, settings, "IMPORT_INBOX")["status"] == "ok"
+def test_inbox_files_nothing_identifies_are_not_imported(session, settings, cfg):
+    """收件夾裡認不出數據源的文件不收，移到 failed/，任務記為失敗並說清楚到哪裡手動上傳。
+    原來一律記到任務設定的「路透」名下：別家的數記到路透名下，會蓋住真正的來源以後的更新
+    （OPEC 月報的產量就這樣被蓋過）。"""
+    inbox = drop_in_inbox(settings, "mine.csv", "\n".join(["Date,BRENT_M1", *days([70, 71, 72])]).encode())
+    result = jobs.run_now(cfg, settings, "IMPORT_INBOX")
+    assert result["status"] == "failed" and "導入 0 個文件" in result["message"] and "1 個文件失敗" in result["message"]
     session.expire_all()
-    job = next(j for j in cfg.schedule.jobs if j.code == "IMPORT_INBOX")
-    assert job.source == "reuters_xls"
-    assert set(session.scalars(select(Observation.source_code))) == {job.source}
+    assert session.scalar(select(func.count()).select_from(Observation)) == 0
+    assert not (inbox / "mine.csv").exists()
+    assert [p.name.split("_", 1)[1] for p in (inbox / "failed").iterdir()] == ["mine.csv"]
+    error = jobs.recent_runs(session, 1)[0].detail["files"][0]["error"]
+    assert "認不出這個文件來自哪個數據源，沒有自動導入" in error and "數據導入" in error
+    assert next(j for j in cfg.schedule.jobs if j.code == "IMPORT_INBOX").source is None    # 任務不再帶「記在誰名下」
     with pytest.raises(ImportFlowError, match="認不出這個文件來自哪個數據源"):       # 後台選「自動識別」：照舊要人選
         preview_file(session, settings, b"Date,BRENT_M1\n2026-09-01,70\n2026-09-02,71\n", "mine.csv", "auto")
     with pytest.raises(ImportFlowError, match="不能用於文件導入"):

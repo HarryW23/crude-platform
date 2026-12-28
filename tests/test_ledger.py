@@ -237,8 +237,8 @@ def test_savepoints_file_only_after_the_outer_commit(session, settings, cfg):
     from crudelab import jobs
     inbox = settings.data_dir / "inbox"
     inbox.mkdir(parents=True)
-    for name, day in (("c.csv", 5), ("d.csv", 7)):
-        (inbox / name).write_bytes(two_days("BRENT_M1", 73, day))
+    for name, day in (("c.csv", 5), ("d.csv", 7)):       # 表頭「日期」：路透導出腳本的寫法，收件夾按內容認得出
+        (inbox / name).write_bytes(two_days("BRENT_M1", 73, day).replace(b"Date", "日期".encode()))
         os.utime(inbox / name, (time.time() - 120,) * 2)
     done = jobs.run_now(cfg, settings, "IMPORT_INBOX")
     assert done["status"] == "ok", done

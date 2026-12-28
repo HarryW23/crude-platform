@@ -757,7 +757,8 @@ class JobDef(Strict):
       every_minutes    每隔幾分鐘
     動作：
       pull             從拉取型數據源取數（source = 數據源代碼）。沒配密鑰時記為「跳過」，不算失敗
-      import_folder    導入收件夾裡的 Excel / CSV（source = 記在哪個數據源名下；folder = data/ 下的文件夾）
+      import_folder    導入收件夾裡的 Excel / CSV（folder = data/ 下的文件夾）。記在哪個數據源名下按文件內容認，
+                       認不出的不收；source 不用寫（舊配置裡寫了的不報錯，也不再用）
       report           生成報告（kind = daily / weekly / monthly；narrative = 是否讓大模型加解讀）
       check_freshness  檢查數據有沒有斷更（規則在 freshness.yaml）。有斷更時記為失敗，從而觸發通知
       check_parameters 檢查手填的參數有沒有該更新的（每個參數的 review 規則）。有就記為失敗，從而觸發通知
@@ -796,8 +797,8 @@ class JobDef(Strict):
             raise ValueError("at 和 every_minutes 必須寫一個，且只能寫一個")
         if self.every_minutes is not None and (self.days != "daily" or self.day_of_month is not None):
             raise ValueError("every_minutes 不能和 days / day_of_month 一起用")
-        if self.action in ("pull", "import_folder") and not self.source:
-            raise ValueError(f"{self.action} 任務需要 source")
+        if self.action == "pull" and not self.source:
+            raise ValueError("pull 任務需要 source")
         if self.action == "report" and not self.kind:
             raise ValueError("report 任務需要 kind")
         if ".." in self.folder or self.folder.startswith(("/", "\\")):
