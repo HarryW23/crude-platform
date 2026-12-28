@@ -554,7 +554,9 @@ def test_big_blocks_of_explanation_sit_behind_a_question_mark(servers, browser):
     assert mark.get_attribute("aria-expanded") == "false" and pop.count() == 0
     # 一兩行的說明沒有收：頁首那一句、歸因表頭旁邊那一句都還在頁面上，這一頁只有這一個問號
     assert "整廠毛利模型" in page.locator(".page > p.sub").first.inner_text()
-    assert "和這麼久之前比" in page.locator("#attr").inner_text() and page.locator(".page button.help").count() == 1
+    # 歸因那一塊要等接口回來才畫：等它出來再看（不等的話，機器慢的時候讀到的是空的——GitHub 上就這樣失敗過一次）
+    page.locator("#attr").get_by_text("和這麼久之前比").wait_for()
+    assert page.locator(".page button.help").count() == 1
     mark.hover()                                                             # 停上去：一句提示（說明的第一句）
     tip.wait_for()
     assert tip.inner_text() == "每噸原油的稅後毛利"
