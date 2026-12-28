@@ -1165,10 +1165,13 @@ def test_board_follows_the_menu_sections(servers, browser):
     assert also.is_visible() and also.locator(".tag[title='主位置：地域價差 › 運費與套利']").count() == 1
     also.click()
     page.locator("#board .detail h2", has_text="中東→中國 VLCC").wait_for()
-    # 右邊的詳情欄跟着滾，停在標題欄下面一點（原來為了讓出頁內那一排跳轉，停得低一截）
+    # 右邊的詳情欄跟着滾，停在標題欄下面一點（原來為了讓出頁內那一排跳轉，停得低一截）。
+    # 滾到頁面中段再看：這一行在最後一塊，點完時頁面已經在最底下，詳情欄的走勢圖畫出來、變高之後會被那一欄的底邊
+    # 往上頂。原來在最底下直接看，只有趕在走勢圖畫出來之前才看得到它停在標題欄下面，機器慢就超時（GitHub 上紅過一次）
+    page.evaluate("window.scrollTo(0, 2000)")
     page.wait_for_function("""() => { const top = document.querySelector('#board .detail').getBoundingClientRect().top;
                               const bar = document.querySelector('header').getBoundingClientRect().bottom;
-                              return scrollY > 300 && top >= bar && top < bar + 20; }""")
+                              return Math.abs(scrollY - 2000) < 2 && top >= bar && top < bar + 20; }""")
     page.evaluate("document.querySelector('.page').dataset.mark = 'same'")
     page.hover('nav button[data-page="balance"]')                                # 從下拉菜單到另一塊：不換頁，滾過去
     page.wait_for_selector(".nav-sheet.open")
