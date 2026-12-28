@@ -105,6 +105,30 @@ def _days_off(mine: Cells, table: Cells) -> dict[date, tuple[float, float]]:
             for day in sorted(bad)}
 
 
+def _segment(mine: Cells, table: Cells) -> tuple[str, dict[str, float], int] | None:
+    """清單是不是從柱子裡的一段導出來的：導清單時 Split 還停在 Trade status、沒改成 Total，
+    點到哪一段就只有哪一段的貨。
+    認法：兩邊都排到的日子裡，清單只有一種狀態的貨，表裡還有別的狀態；這一種狀態本身兩邊幾乎逐日一樣；
+    清單比表少的量，大半就是表裡別的狀態那些。最後一條是為了分開另一種情況：季度過完之後才導出的清單也只有
+    Delivered 一種，但它的量不少，只是表裡那幾天還算在途——那是兩次下載，不是點錯了柱子。
+    回傳 (那一種狀態, 表裡別的狀態 → 千桶, 這一種狀態對不上的天數)；不是這種情況回傳 None。"""
+    statuses = {status for (_, status), v in mine.items() if v > TOLERANCE}
+    if len(statuses) != 1:
+        return None
+    only = next(iter(statuses))
+    others: dict[str, float] = defaultdict(float)
+    for (_, status), v in table.items():
+        if status != only and v > TOLERANCE:
+            others[status] += v
+    missing = sum(others.values())
+    off = sum(1 for day in {d for d, s in mine.keys() | table.keys() if s == only}
+              if abs(mine.get((day, only), 0.0) - table.get((day, only), 0.0)) > TOLERANCE)
+    short = sum(table.values()) - sum(mine.values())
+    if not others or off > FEW_DAYS or short < missing / 2:
+        return None
+    return only, dict(others), off
+
+
 @dataclass
 class Match:
     anchor: KplerArrivalSnapshot                     # 拿來對的那份按船貨狀態的到港表
@@ -112,6 +136,7 @@ class Match:
     last: date                                       # 兩邊都排到的最後一天
     off: dict[date, tuple[float, float]] = field(default_factory=dict)       # 對不上的日子 → (清單, 表)，千桶
     states: bool = False                             # 對不上的日子裡，每一天的合計都一樣、只是狀態不同
+    segment: tuple[str, dict[str, float], int] | None = None        # 清單只是柱子裡的一段（見 _segment）
     also: int = 0                                    # 另外還有幾份表也逐日對得上（已經過完的日子幾次下載都一樣）
 
     @property
@@ -164,6 +189,7 @@ def match(session: Session, trades: TradeList) -> Match | None:
             seen.add((snapshot.as_of, snapshot.downloaded))
             continue
         found.states = all(abs(a - b) <= TOLERANCE for a, b in found.off.values())
+        found.segment = _segment(mine, theirs)
         if closest is None or (len(found.off) / found.days, -found.days) < (len(closest.off) / closest.days,
                                                                             -closest.days):
             closest = found
@@ -202,7 +228,15 @@ def refusal(session: Session, trades: TradeList, found: Match | None) -> str:
     mine, theirs = (sum(v[i] for v in found.off.values()) for i in (0, 1))
     examples = "、".join(f"{day}（清單 {a / 10:,.1f}，表 {b / 10:,.1f}）"
                         for day, (a, b) in list(found.off.items())[:3])
-    if all(a < b - TOLERANCE for a, b in found.off.values()):
+    if found.segment is not None:
+        only, others, off = found.segment
+        rest = "、".join(f"{name} {kb / 10:,.1f} 萬桶" for name, kb in sorted(others.items(), key=lambda kv: -kv[1]))
+        cause = (f"清單裡只有 {only} 一種狀態的貨，那張表同一段日子裡還有 {rest}，清單裡一筆都沒有："
+                 "多半是導清單時 Split 還停在 Trade status，點到的是柱子裡的一段。"
+                 "把 Split 改成 Total，點整根柱子、滾到底重新導出")
+        if off:
+            cause += f"。{only} 本身也有 {off} 天對不上（下載那張表和導出清單之間有船到了或 Kpler 改了數）：" + again
+    elif all(a < b - TOLERANCE for a, b in found.off.values()):
         cause = ("這些天清單都比表少：多半是 Trades 沒滾到最底下就導出了（清單每次只載入 40 行），"
                  "或者點的柱子不是整月 / 整季。滾到底重新導出")
     elif len(found.off) <= FEW_DAYS:

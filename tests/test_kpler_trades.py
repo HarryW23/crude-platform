@@ -730,6 +730,54 @@ def test_refusal_says_when_only_the_status_differs(session, settings):
     assert "連同這一次導出的全部清單（已經收了的也要）一起再導一遍" in said
 
 
+def test_refusal_says_when_the_list_is_one_segment_of_the_bar(session, settings):
+    """導清單時 Split 還停在 Trade status：點到柱子裡哪一段，清單裡就只有那一種狀態的貨。
+    原來本季度那份被說成「沒滾到最底下」或「Kpler 改了一兩筆貨」，都沒指到原因（2026-12-28 真的這樣下過一次）。"""
+    cargoes = fleet()
+    load(session, settings, status_table(cargoes), name_of("trade status"))
+    session.commit()
+    q4, q1 = quarter(cargoes, 2026, 4), quarter(cargoes, 2027, 1)
+
+    def refused(rows: list[dict]) -> str:
+        with pytest.raises(ImportFlowError) as caught:
+            preview_file(session, settings, export(rows), "export.xlsx", "auto")
+        session.rollback()
+        return str(caught.value)
+
+    delivered = refused([c for c in q4 if c["status"] == "Delivered"])         # 本季度：點到了 Delivered 那一段
+    assert "清單裡只有 Delivered 一種狀態的貨，那張表同一段日子裡還有 In Transit " in delivered
+    assert "多半是導清單時 Split 還停在 Trade status" in delivered and "把 Split 改成 Total" in delivered
+    assert "沒滾到最底下" not in delivered and "本身也有" not in delivered
+    scheduled = refused([c for c in q1 if c["status"] == "Scheduled"])         # 下一季度：點到了 Scheduled 那一段
+    assert "清單裡只有 Scheduled 一種狀態的貨，那張表同一段日子裡還有 In Transit " in scheduled
+    # 下那張表和導清單之間又有船到了：這一種狀態本身也差一天，光改 Split 還是對不上，日表也要重下
+    later = refused([dict(c, status="Delivered") for c in q4 if c["status"] == "Delivered" or c["day"] == AS_OF])
+    assert "Split 還停在 Trade status" in later and "Delivered 本身也有 1 天對不上" in later
+    assert "把按船貨狀態的日表重新下載一份" in later
+
+
+def test_list_exported_after_the_quarter_is_not_called_a_segment(session, settings):
+    """季度過完之後才導出的清單也只有 Delivered 一種，但那是兩次下載，不是點錯了柱子：
+    清單的量一點不少，只是表裡最後那幾天還算在途。不能說成「Split 沒改」。"""
+    as_of = date(2026, 9, 28)                              # 這份表下載時，三季度最後三天的貨還在途
+    cargoes = fleet(as_of)
+    load(session, settings, status_table(cargoes, as_of), name_of("trade status", as_of))
+    session.commit()
+
+    def refused(rows: list[dict]) -> str:
+        with pytest.raises(ImportFlowError) as caught:
+            preview_file(session, settings, export(rows), "export.xlsx", "auto")
+        session.rollback()
+        return str(caught.value)
+
+    after = [dict(c, status="Delivered") for c in quarter(cargoes, 2026, 3)]
+    same = refused(after)
+    assert "有 3 天不一樣：這些天兩邊的合計一樣，只是已到、在途、排期各佔多少不一樣" in same and "Split" not in same
+    # 這期間 Kpler 還改了一筆貨的量：合計也不完全一樣了，仍然不是點錯了柱子（清單沒有少掉在途的那些量）
+    revised = refused([*after[:-1], dict(after[-1], m3=after[-1]["m3"] + 5000)])
+    assert "有 3 天不一樣" in revised and "只差這麼幾天" in revised and "Split" not in revised
+
+
 def test_after_downloading_the_table_again_the_lists_follow_it(session, settings):
     """照拒收提示重新下載了一份日表之後：先前收下的清單還記在頭一份表名下，結果裡要說清楚「把那幾份再導一次」，
     而不是說那個季度沒有清單；再導同一個文件時也不能說「不用重複導」。"""
