@@ -390,9 +390,9 @@ def _preview_arrivals(session: Session, arrival, filename: str, digest: str, sto
     meta: dict = {arrivals.MARK: arrival.split}
     hold: list[str] = []
     if isinstance(arrival, TradeList):
-        # 清單要和庫裡一份按船貨狀態的到港表逐日對得上才收（下載時間取自那份表），對不上的說明差在哪
+        # 清單要和庫裡一份按船貨狀態的到港表逐日對得上、或者差得很少才收（下載時間取自那份表），不收的說明差在哪
         found = cargo.match(session, arrival)
-        if found is None or not found.matched:
+        if found is None or not found.accepted:
             raise ImportFlowError(cargo.refusal(session, arrival, found))
         info, warnings = cargo.describe(arrival, found)
         meta[arrivals.EXPECTED] = found.anchor.id     # 入庫時要還是對着這一份表（cargo.store）

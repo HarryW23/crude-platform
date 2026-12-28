@@ -301,9 +301,11 @@ def test_list_that_does_not_match_is_refused_with_the_reason(session, settings, 
     short = refused([c for c in whole if c["day"] >= date(2026, 12, 10)])
     assert "2026-12-01 至 2026-12-31 的 31 天裡有 9 天不一樣" in short and "沒滾到最底下" in short
     assert "2026-12-14 02:13 下載的按船貨狀態到港表" in short
-    moved = dict(whole[-1], day=whole[-1]["day"] - timedelta(days=1))  # 一筆貨挪了一天：兩次下載之間 Kpler 改了
-    few = refused([*whole[:-1], moved])
-    assert "58 天裡有 2 天不一樣" in few and "只差這麼幾天" in few and "重新下載一份" in few
+    # 一筆貨挪了一天、另一天少了兩筆：只差三天，但合計差了 0.5% 以上，不照收（只挪一筆的照收，見下面 near 那幾條）
+    moved = dict(whole[-1], day=whole[-1]["day"] - timedelta(days=1))
+    few = refused([c for c in [*whole[:-1], moved] if not (c["day"] == date(2026, 12, 5) and c["trade"] % 10 < 2)])
+    assert "58 天裡有 3 天不一樣" in few and "只差這麼幾天，但這段日子的合計差了" in few
+    assert "超過能照收的 0.5%，沒有照收" in few and "重新下載一份" in few
     other = refused(quarter(fleet(AS_OF - timedelta(days=6)), 2026, 4))  # 六天前那次下載的清單，那次的表沒導入
     assert "不是同一次下載的" in other and "先導入同一次下載的那張" in other
     assert session.scalar(select(func.count()).select_from(ImportBatch).where(ImportBatch.source_code == "kpler_xls",
@@ -328,9 +330,11 @@ def test_when_nothing_matches_the_closest_table_is_named(session, settings):
     load(session, settings, status_table(fleet(newer), newer), name_of("trade status", newer, "10h00"))
     session.commit()
     whole = quarter(cargoes, 2026, 4)
-    moved = dict(whole[-1], day=whole[-1]["day"] - timedelta(days=1))
-    with pytest.raises(ImportFlowError, match="最接近的是 2026-12-14 02:13 下載的.*有 2 天不一樣"):
-        preview_file(session, settings, export([*whole[:-1], moved]), "export.xlsx", "auto")
+    late = {date(2026, 12, 20), date(2026, 12, 24), date(2026, 12, 28)}        # 三筆貨各挪了一天：六天不一樣，不照收
+    shifted = [dict(c, day=c["day"] - timedelta(days=1)) if c["day"] in late and c["trade"] % 10 == 0 else c
+               for c in whole]
+    with pytest.raises(ImportFlowError, match="最接近的是 2026-12-14 02:13 下載的.*有 6 天不一樣"):
+        preview_file(session, settings, export(shifted), "export.xlsx", "auto")
 
 
 # ------------------------------ 由清單算出到港快照 ------------------------------
@@ -718,16 +722,18 @@ def test_refusal_names_the_table_that_really_is_closest(session, settings):
 
 
 def test_refusal_says_when_only_the_status_differs(session, settings):
+    """合計一樣、只是狀態不同：差的天數多才拒收（不是同一次下載）；只差幾天的照收，見下面 near 那幾條。"""
     cargoes = fleet()
     load(session, settings, status_table(cargoes), name_of("trade status"))
     session.commit()
     whole = quarter(cargoes, 2026, 4)
-    arrived = [dict(c, status="Delivered") if c["day"] == AS_OF else c for c in whole]     # 下載日那天的船到了
+    week = [AS_OF + timedelta(days=i) for i in range(6)]
+    arrived = [dict(c, status="Delivered") if c["day"] in week else c for c in whole]      # 六天的船都到了
     with pytest.raises(ImportFlowError) as caught:
         preview_file(session, settings, export(arrived), "export.xlsx", "auto")
     said = str(caught.value)
-    assert "有 1 天不一樣：這些天兩邊的合計一樣，只是已到、在途、排期各佔多少不一樣（例如 2026-12-14）" in said
-    assert "連同這一次導出的全部清單（已經收了的也要）一起再導一遍" in said
+    assert "有 6 天不一樣：這些天兩邊的合計一樣，只是已到、在途、排期各佔多少不一樣（例如 2026-12-14" in said
+    assert "差的天數多：這份清單和庫裡的表不是同一次下載的" in said
 
 
 def test_refusal_says_when_the_list_is_one_segment_of_the_bar(session, settings):
@@ -757,25 +763,142 @@ def test_refusal_says_when_the_list_is_one_segment_of_the_bar(session, settings)
 
 
 def test_list_exported_after_the_quarter_is_not_called_a_segment(session, settings):
-    """季度過完之後才導出的清單也只有 Delivered 一種，但那是兩次下載，不是點錯了柱子：
-    清單的量一點不少，只是表裡最後那幾天還算在途。不能說成「Split 沒改」。"""
+    """季度過完之後才導出的清單也只有 Delivered 一種，但那不是點錯了柱子：清單的量一點不少，
+    只是表裡最後那幾天還算在途。不能說成「Split 沒改」。"""
     as_of = date(2026, 9, 28)                              # 這份表下載時，三季度最後三天的貨還在途
     cargoes = fleet(as_of)
     load(session, settings, status_table(cargoes, as_of), name_of("trade status", as_of))
     session.commit()
-
-    def refused(rows: list[dict]) -> str:
-        with pytest.raises(ImportFlowError) as caught:
-            preview_file(session, settings, export(rows), "export.xlsx", "auto")
-        session.rollback()
-        return str(caught.value)
-
     after = [dict(c, status="Delivered") for c in quarter(cargoes, 2026, 3)]
-    same = refused(after)
-    assert "有 3 天不一樣：這些天兩邊的合計一樣，只是已到、在途、排期各佔多少不一樣" in same and "Split" not in same
-    # 這期間 Kpler 還改了一筆貨的量：合計也不完全一樣了，仍然不是點錯了柱子（清單沒有少掉在途的那些量）
-    revised = refused([*after[:-1], dict(after[-1], m3=after[-1]["m3"] + 5000)])
-    assert "有 3 天不一樣" in revised and "只差這麼幾天" in revised and "Split" not in revised
+    # 這期間 Kpler 還把最後一天的兩筆貨改大了一倍：合計差得多，不照收，但也不是點錯了柱子（清單沒有少掉在途的那些量）
+    bigger = [dict(c, m3=c["m3"] * 2, tonnes=c["tonnes"] * 2) if c["day"] == date(2026, 9, 30) and c["trade"] % 10 < 2
+              else c for c in after]
+    with pytest.raises(ImportFlowError) as caught:
+        preview_file(session, settings, export(bigger), "export.xlsx", "auto")
+    session.rollback()
+    said = str(caught.value)
+    assert "有 3 天不一樣" in said and "只差這麼幾天，但這段日子的合計差了" in said and "Split" not in said
+    # 量沒變、只是那三天的船都到了：差得少，照收，說的是狀態不一樣
+    preview = preview_file(session, settings, export(after), "export.xlsx", "auto")
+    told = "".join(preview["warnings"])
+    assert "其中 3 天不一樣" in told and "只是已到、在途、排期各佔多少不一樣" in told and "Split" not in told
+
+
+# ------------------------------ 差得很少的照收 ------------------------------
+
+def test_list_a_cargo_or_two_off_is_taken_and_says_where(session, settings):
+    """Kpler 的數幾十分鐘內就在改，導清單又要滾很久：日表和清單很難落在同一刻。對不上的不超過四天、
+    整段合計只差 0.5% 以內的照收，預覽和批次統計裡寫明差在哪幾天。原來一格不差才收，他連下三輪都被拒（2026-12-28）。"""
+    cargoes = fleet()
+    load(session, settings, status_table(cargoes), name_of("trade status"))
+    q4, q1 = quarter(cargoes, 2026, 4), quarter(cargoes, 2027, 1)
+    moved = dict(q4[-1], day=q4[-1]["day"] - timedelta(days=1))               # 一筆貨的到港日挪了一天
+    preview = preview_file(session, settings, export([*q4[:-1], moved]), "export.xlsx", "auto")
+    told = "".join(preview["warnings"])
+    assert "共 58 天，其中 2 天不一樣：2026-12-30（清單 " in told and "這段日子的合計差 +0.0 萬桶（0.00%）" in told
+    assert "差得少，照收" in told and "其餘拆分和千噸看清單" in told
+    result = commit_batch(session, preview["batch_id"])
+    assert [day for day, _, _ in result["arrivals"]["off"]] == ["2026-12-30", "2026-12-31"]
+    done = load(session, settings, export(q1), "export-q1.xlsx")                # 另一份逐日一致：統計裡沒有差的日子
+    assert done["arrivals"]["off"] == [] and "已經由逐筆清單算出來" in done["notes"][0]
+    # 差的那兩天：按船貨狀態的千桶是那張表的，其餘拆分是清單的，兩邊差的正好是挪走的那一筆
+    table = cells(session, session.scalars(select(KplerArrivalSnapshot).where(
+        KplerArrivalSnapshot.split == "trade_status", KplerArrivalSnapshot.derived_from.is_(None))).one())
+    grades = cells(session, derived(session, "grade"))
+    kb = moved["m3"] * BBL_PER_M3 / 1000
+    for day, sign in ((date(2026, 12, 30), 1), (date(2026, 12, 31), -1)):
+        ours = sum(v for (d, _), v in grades.items() if d == day)
+        theirs = sum(v for (d, _), v in table.items() if d == day)
+        assert ours - theirs == pytest.approx(sign * kb)
+    other = date(2026, 12, 20)
+    assert sum(v for (d, _), v in grades.items() if d == other) == pytest.approx(
+        sum(v for (d, _), v in table.items() if d == other))
+
+
+def test_status_changes_on_a_few_days_are_taken(session, settings):
+    cargoes = fleet()
+    load(session, settings, status_table(cargoes), name_of("trade status"))
+    whole = quarter(cargoes, 2026, 4)
+    arrived = [dict(c, status="Delivered") if c["day"] == AS_OF else c for c in whole]     # 下載日那天的船到了
+    preview = preview_file(session, settings, export(arrived), "export.xlsx", "auto")
+    told = "".join(preview["warnings"])
+    assert "其中 1 天不一樣：2026-12-14（" in told
+    assert "這幾天兩邊的合計一樣，只是已到、在途、排期各佔多少不一樣" in told
+    assert commit_batch(session, preview["batch_id"])["arrivals"]["off"][0][0] == "2026-12-14"
+
+
+def test_list_short_on_its_earliest_day_is_not_taken(session, settings):
+    """沒滾到底的清單少的是最早那些貨。只少最後一頁裡的幾筆時量差得很少，光看合計攔不住：
+    清單最早那一天比表少、少掉的量又沒有出現在別的日子，就不照收。Kpler 把那天的一筆貨挪到後面去不算。"""
+    cargoes = fleet()
+    load(session, settings, status_table(cargoes), name_of("trade status"))
+    session.commit()
+    q1 = quarter(cargoes, 2027, 1)
+    first = date(2027, 1, 1)
+
+    def told(rows: list[dict]) -> str:
+        said = "".join(preview_file(session, settings, export(rows), "export.xlsx", "auto")["warnings"])
+        session.rollback()
+        return said
+
+    def halved(day: date) -> list[dict]:
+        """那一天的一筆貨只剩一半的量（整段只少 0.3%，在能照收的 0.5% 以內）。"""
+        return [dict(c, m3=c["m3"] // 2, tonnes=c["tonnes"] // 2) if c["day"] == day and c["trade"] % 10 == 0 else c
+                for c in q1]
+
+    with pytest.raises(ImportFlowError, match="這些天清單都比表少：多半是 Trades 沒滾到最底下"):
+        preview_file(session, settings, export(halved(first)), "export.xlsx", "auto")
+    session.rollback()
+    # 同樣少這麼多，但不在最早那一天：是 Kpler 改了數，照收
+    assert "其中 1 天不一樣" in told(halved(date(2027, 1, 10)))
+    # 最早那天的一筆挪到了後面：那天也比表少，但量出現在另一天，照收
+    later = [dict(c, day=date(2027, 1, 5)) if c["day"] == first and c["trade"] % 10 == 0 else c for c in q1]
+    assert "其中 2 天不一樣" in told(later)
+
+
+def test_near_list_goes_to_the_closest_table(session, settings):
+    """幾張表都只是差得少時，記在差的天數最少的那一張名下。"""
+    cargoes = fleet()
+    q4 = quarter(cargoes, 2026, 4)
+    x, y = (next(c for c in q4 if c["day"] == day and c["trade"] % 10 == 0)
+            for day in (date(2026, 12, 20), date(2026, 12, 24)))
+
+    def shift(rows: list[dict], *which: dict) -> list[dict]:
+        ids = {c["trade"] for c in which}
+        return [dict(c, day=c["day"] - timedelta(days=1)) if c["trade"] in ids else c for c in rows]
+
+    load(session, settings, status_table(cargoes), name_of("trade status"))                          # 02:13
+    load(session, settings, status_table(shift(cargoes, x)), name_of("trade status", clock="03h20"))  # 後來 x 挪了一天
+    done = load(session, settings, export(shift(q4, x, y)), "export.xlsx")      # 清單導出時 y 也挪了
+    assert done["arrivals"]["downloaded"] == "2026-12-14 03:20" and len(done["arrivals"]["off"]) == 2
+
+
+def test_lists_between_two_tables_of_the_same_day_end_up_together(session, settings):
+    """同一天下了兩張日表、清單夾在中間導出：一次下載的兩份清單各自離不同的表更近，拆開之後哪一張都湊不齊。
+    結果裡會說清單記在同一天另一張表名下、再導一次；再導時它跟到已經有清單、這幾天還沒清單管的那一張去。"""
+    cargoes = fleet()
+    q4, q1 = quarter(cargoes, 2026, 4), quarter(cargoes, 2027, 1)
+
+    def pick(rows: list[dict], *days: date) -> list[dict]:
+        return [next(c for c in rows if c["day"] == day and c["trade"] % 10 == 0) for day in days]
+
+    def shift(rows: list[dict], which: list[dict]) -> list[dict]:
+        ids = {c["trade"] for c in which}
+        return [dict(c, day=c["day"] - timedelta(days=1)) if c["trade"] in ids else c for c in rows]
+
+    x = pick(q4, date(2026, 12, 20))                       # 第一張表之後挪的
+    y = pick(q4, date(2026, 12, 24))                       # 第二張表之後、導清單之前挪的
+    z = pick(q1, date(2027, 1, 10), date(2027, 1, 14), date(2027, 1, 18))     # 導清單之後、第二張表之前挪的
+    w = pick(q1, date(2027, 1, 22))                        # 導清單之前挪的（兩張表都沒有）
+    load(session, settings, status_table(cargoes), name_of("trade status"))                                # 02:13
+    load(session, settings, status_table(shift(cargoes, x + z)), name_of("trade status", clock="03h20"))
+    first = load(session, settings, export(shift(q4, x + y)), "export-q4.xlsx")
+    assert first["arrivals"]["downloaded"] == "2026-12-14 03:20"                # 本季度那份離第二張近（差兩天對四天）
+    second = load(session, settings, export(shift(q1, w)), "export-q1.xlsx")
+    assert second["arrivals"]["downloaded"] == "2026-12-14 02:13"               # 下一季度那份只有第一張差得少
+    assert "的清單記在同一天另一份日表（2026-12-14 03:20 下載）名下" in second["notes"][0]
+    again = load(session, settings, export(shift(q4, x + y)), "export-q4-again.xlsx")
+    assert again["arrivals"]["downloaded"] == "2026-12-14 02:13" and "已經由逐筆清單算出來" in again["notes"][0]
 
 
 def test_after_downloading_the_table_again_the_lists_follow_it(session, settings):

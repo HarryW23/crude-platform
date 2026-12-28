@@ -6,9 +6,12 @@
     清單管的月份（最早一筆所在的月初到最晚一筆所在的月底）和那份表都排到的日子裡，
     每一天、每種狀態的桶數都一樣（差不超過 TOLERANCE），就認定是同一次下載，下載日、下載時間取自那份表。
     對得上的不止一份時怎麼挑見 match（清單裡全是已到港的貨時會這樣）。
-    一份都對不上的拒收，並說出差在哪：沒滾到底就導出、兩次下載之間 Kpler 改了數、或者同一次下載的那張表還沒導入。
-    不設「人確認了也能收」的路：收了對不上的清單，算出來的拆分就和那份表不是一回事了，頁面上分不出來。
-    所以庫裡每一份清單，在它管的每一天都和它對着的那份表一格不差。
+  - 差得很少的也收（2026-12-28 倉庫主人定的，見 _near）：對不上的不超過 FEW_DAYS 天，整段合計只差 NEAR_SHARE 以內。
+    原來要求一格不差，但 Kpler 的數幾十分鐘內就在改（那天 68 分鐘裡兩張日表之間有 9 天的數變了，合計只差 0.03%），
+    而導清單要滾很久，日表和清單很難落在同一刻，他連下三輪都對不上。
+    差的那幾天，按船貨狀態的千桶看那份表，其餘拆分和全部千噸看清單，兩邊會差那一兩筆貨；差在哪幾天記在批次的統計裡。
+  - 其餘對不上的拒收，並說出差在哪：沒滾到底就導出、導清單時 Split 沒改成 Total、不是同一次下載、
+    或者同一次下載的那張表還沒導入。不設「人確認了也能收」的路：收了差得多的清單，算出來的拆分就和那份表不是一回事了。
   - 一次下載通常是兩三份清單（上季度、本季度、下季度），各導各的、各對各的，不用一起傳。
     對一份到港表來說，哪一天用哪份清單：和它對上的清單裡最後導入的。只用同一次下載的清單，不借更早下載的
     （已經過完的日子 Kpler 也會補油種、補碼頭，量不變，逐日對不出來）。
@@ -46,6 +49,7 @@ TOLERANCE = 0.005             # 千桶。清單加總和到港表的一格差在
 CANDIDATES = 400              # 往回最多拿多少份到港表來對（只拿排得到清單那些日子的；一周下兩次，一年一百份）
 PAST_DAYS = 30                # 算出來的快照往回至少要到下載日前這麼多天（arrivals.PAST_DAYS 就是它）
 FEW_DAYS = 4                  # 只有這麼幾天對不上：多半是兩次下載之間 Kpler 改了一兩筆貨，不是下錯了表
+NEAR_SHARE = 0.005            # 只差那麼幾天、整段合計又只差這麼多以內的清單照收（見 _near）。少載入一頁 40 行約差 4%
 PAIR_MINUTES = 60             # 推品質分類的那一對表，下載時間最多差這麼久（隔久了 Kpler 可能給貨換過油種，會推錯）
 STATUS_SPLIT = "trade_status"
 DERIVED_SPLITS = ("crude_quality", "grade", "origin_country", "destination_installation")
@@ -129,6 +133,26 @@ def _segment(mine: Cells, table: Cells) -> tuple[str, dict[str, float], int] | N
     return only, dict(others), off
 
 
+def _cut_short(first_day: date, off: dict[date, tuple[float, float]], net: float) -> bool:
+    """像是沒滾到底：清單最早那一天（或者更早）比表少，而且少掉的量大半沒有出現在別的日子。
+    清單是從新到舊排的，沒滾到底少的就是最早那些；只少最後一頁裡的幾筆時量差得很少，光看合計攔不住。
+    Kpler 把一筆貨的到港日往後挪也會讓最早那天變少，但那筆量會出現在另一天，合計不變，不算。"""
+    short = sum(b - a for day, (a, b) in off.items() if day <= first_day and a < b - TOLERANCE)
+    return short > TOLERANCE and net < -short / 2
+
+
+def _near(first_day: date, mine: Cells, table: Cells, off: dict[date, tuple[float, float]],
+          segment: bool) -> tuple[bool, float, float]:
+    """對不上、但差得很少，可以照收：對不上的不超過 FEW_DAYS 天，整段合計只差 NEAR_SHARE 以內。
+    兩種情況不放行，因為分不清是 Kpler 改了數還是導出時出了錯：清單只是柱子裡的一段（segment，見 _segment）；
+    像是沒滾到底（_cut_short）。
+    回傳 (能不能照收, 清單合計 − 表合計, 表合計)，千桶。first_day 是清單裡最早一筆貨的到港日。"""
+    total = sum(table.values())
+    net = sum(mine.values()) - total
+    few = bool(off) and len(off) <= FEW_DAYS and total > 0 and abs(net) <= NEAR_SHARE * total
+    return few and not segment and not _cut_short(first_day, off, net), net, total
+
+
 @dataclass
 class Match:
     anchor: KplerArrivalSnapshot                     # 拿來對的那份按船貨狀態的到港表
@@ -137,11 +161,19 @@ class Match:
     off: dict[date, tuple[float, float]] = field(default_factory=dict)       # 對不上的日子 → (清單, 表)，千桶
     states: bool = False                             # 對不上的日子裡，每一天的合計都一樣、只是狀態不同
     segment: tuple[str, dict[str, float], int] | None = None        # 清單只是柱子裡的一段（見 _segment）
+    near: bool = False                               # 對不上，但差得很少，照收（見 _near）
+    net: float = 0.0                                 # 兩邊都排到的日子裡，清單合計 − 表合計，千桶
+    total: float = 0.0                               # 兩邊都排到的日子裡，表合計，千桶
     also: int = 0                                    # 另外還有幾份表也逐日對得上（已經過完的日子幾次下載都一樣）
 
     @property
     def matched(self) -> bool:
         return not self.off
+
+    @property
+    def accepted(self) -> bool:
+        """這份清單收不收：逐日對得上，或者差得很少。"""
+        return self.matched or self.near
 
     @property
     def days(self) -> int:
@@ -161,14 +193,22 @@ def _covered(session: Session, anchor_id: int, first: date, last: date) -> bool:
     return True
 
 
+def _has_lists(session: Session, anchor_id: int) -> bool:
+    return (session.scalar(select(func.count()).select_from(KplerTradeList).where(
+        KplerTradeList.anchor_id == anchor_id)) or 0) > 0
+
+
 def match(session: Session, trades: TradeList) -> Match | None:
-    """這份清單和哪一份到港表是同一次下載：逐日對得上的那一份。一份都排不到回傳 None。
-    對得上的不止一份時（清單裡全是已經到港的貨，那幾天幾次下載的表都一樣）：取最新的、那幾天還沒有清單管的一份。
+    """這份清單記在哪一份到港表名下（下載時間取自那份表）。一份都排不到回傳 None；回傳的那一份 accepted 才收。
+    先看逐日對得上的。不止一份時（清單裡全是已經到港的貨，那幾天幾次下載的表都一樣）：取最新的、那幾天還沒有清單管的一份。
     這樣補導更早一次下載的文件時，它的清單會記到它自己那份表名下，不會頂掉更新那次下載自己的清單；
     每一份都有清單管了，才記到最新的一份名下（同一份清單重導）。
     同一份表導入過兩次的（下載時間一樣）算一份，清單都記在先導入的那一份名下。
-    沒有一份對得上時回傳差得最少的那一份（off 裡是對不上的日子）：按對不上的日子佔兩邊都排到的日子的比例比，
-    比例一樣取排到的日子多的，再一樣取新的。只按天數比的話，一份只和清單重疊兩三天的舊表會被當成「最接近」。"""
+    沒有逐日對得上的，看差得很少、可以照收的（_near）：取對不上的天數最少的，一樣少取新的。
+    只有一處例外：同一天下了兩張表、清單夾在中間導出時，一次下載的幾份清單可能各自離不同的表更近，
+    拆開之後哪一張表都湊不齊；所以同一個下載日的幾張裡，已經有清單、這幾天又還沒清單管的那一張優先。
+    都不能收時回傳差得最少的那一份（off 裡是對不上的日子），拿去說明為什麼不收：按對不上的日子佔兩邊都排到的
+    日子的比例比，比例一樣取排到的日子多的，再一樣取新的。只按天數比的話，一份只和清單重疊兩三天的舊表會被當成「最接近」。"""
     claimed_first, claimed_last = trades.months()
     rows = [(r["destination_date"], r["status"], r["m3"]) for r in trades.rows]
     overlapping = select(KplerArrivalSnapshot).where(
@@ -177,27 +217,36 @@ def match(session: Session, trades: TradeList) -> Match | None:
         KplerArrivalSnapshot.first_date <= claimed_last, KplerArrivalSnapshot.last_date >= claimed_first).order_by(
             KplerArrivalSnapshot.as_of.desc(), KplerArrivalSnapshot.downloaded.desc(), KplerArrivalSnapshot.id)
     exact: list[Match] = []
+    near: list[Match] = []                             # 新的在前（和 overlapping 的順序一樣）
     closest: Match | None = None
     seen: set[tuple[date, str]] = set()
     for snapshot in session.scalars(overlapping.limit(CANDIDATES)):
         first, last = max(claimed_first, snapshot.first_date), min(claimed_last, snapshot.last_date)
         mine, theirs = _sum_status(rows, first, last), _status_cells(session, snapshot.id, first, last)
         found = Match(snapshot, first, last, _days_off(mine, theirs))
+        again = (snapshot.as_of, snapshot.downloaded) in seen          # 同一份表導了兩次：只認先導入的那一份
+        seen.add((snapshot.as_of, snapshot.downloaded))
         if found.matched:
-            if (snapshot.as_of, snapshot.downloaded) not in seen:      # 同一份表導了兩次：只認先導入的那一份
+            if not again:
                 exact.append(found)
-            seen.add((snapshot.as_of, snapshot.downloaded))
             continue
         found.states = all(abs(a - b) <= TOLERANCE for a, b in found.off.values())
         found.segment = _segment(mine, theirs)
+        found.near, found.net, found.total = _near(trades.first_day, mine, theirs, found.off, found.segment is not None)
+        if found.near and not again:
+            near.append(found)
         if closest is None or (len(found.off) / found.days, -found.days) < (len(closest.off) / closest.days,
                                                                             -closest.days):
             closest = found
-    if not exact:
-        return closest
-    chosen = next((m for m in exact if not _covered(session, m.anchor.id, m.first, m.last)), exact[0])
-    chosen.also = len(exact) - 1
-    return chosen
+    if exact:
+        chosen = next((m for m in exact if not _covered(session, m.anchor.id, m.first, m.last)), exact[0])
+        chosen.also = len(exact) - 1
+        return chosen
+    if near:
+        best = min(near, key=lambda m: len(m.off))             # min 取第一個最小的：一樣少時就是新的那一份
+        return next((m for m in near if m.anchor.as_of == best.anchor.as_of and _has_lists(session, m.anchor.id)
+                     and not _covered(session, m.anchor.id, m.first, m.last)), best)
+    return closest
 
 
 def _span(first: date, last: date) -> str:
@@ -240,7 +289,14 @@ def refusal(session: Session, trades: TradeList, found: Match | None) -> str:
         cause = ("這些天清單都比表少：多半是 Trades 沒滾到最底下就導出了（清單每次只載入 40 行），"
                  "或者點的柱子不是整月 / 整季。滾到底重新導出")
     elif len(found.off) <= FEW_DAYS:
-        cause = "只差這麼幾天：多半是下載那張表和導出清單之間 Kpler 改了一兩筆貨。" + again
+        # 只差幾天、合計又差得少的本來照收（_near）；走到這裡是另外兩種
+        if _cut_short(trades.first_day, found.off, found.net):
+            why = "但清單最早的那一天比表少，少掉的量又沒有出現在別的日子，分不清是 Kpler 改了數還是沒滾到底"
+        else:
+            share = abs(found.net) / found.total if found.total else 0.0
+            why = (f"但這段日子的合計差了 {abs(found.net) / 10:,.1f} 萬桶（{share:.2%}），"
+                   f"超過能照收的 {NEAR_SHARE:.1%}")
+        cause = f"只差這麼幾天，{why}，沒有照收。" + again
     else:
         cause = ("差得多、有多有少：這份清單和庫裡的表不是同一次下載的。"
                  "先導入同一次下載的那張按船貨狀態的日表，再導清單")
@@ -248,8 +304,23 @@ def refusal(session: Session, trades: TradeList, found: Match | None) -> str:
             + cause)
 
 
+def _verdict(found: Match) -> str:
+    """核對的結果，一句話：逐日一致，或者差在哪幾天、為什麼照收。"""
+    if found.matched:
+        return "每一天、每種狀態都一致。"
+    days = "、".join(f"{day}（清單 {a / 10:,.1f}，表 {b / 10:,.1f} 萬桶）" for day, (a, b) in found.off.items())
+    share = abs(found.net) / found.total if found.total else 0.0
+    if found.states:
+        gap = "這幾天兩邊的合計一樣，只是已到、在途、排期各佔多少不一樣"
+    else:
+        gap = f"這段日子的合計差 {found.net / 10:+,.1f} 萬桶（{share:.2%}）"
+    return (f"其中 {len(found.off)} 天不一樣：{days}。{gap}。差得少，照收"
+            "（多半是下載那張表和導出清單之間 Kpler 改了一兩筆貨）：這幾天按船貨狀態的千桶看那張表，"
+            "其餘拆分和千噸看清單，兩邊會差這一點。")
+
+
 def describe(trades: TradeList, found: Match) -> tuple[dict, list[str]]:
-    """預覽用：這份清單的概況和提醒。found 是對上的那份到港表（match 的結果，已經確認對得上）。"""
+    """預覽用：這份清單的概況和提醒。found 是收下它的那份到港表（match 的結果，accepted）。"""
     volume = sum(_kb(r["m3"]) for r in trades.rows)
     info = {"split": trades.split, "zone": trades.zone, "cargoes": len(trades.rows), "dropped": trades.dropped,
             "first_day": trades.first_day.isoformat(), "last_day": trades.last_day.isoformat(),
@@ -261,7 +332,9 @@ def describe(trades: TradeList, found: Match) -> tuple[dict, list[str]]:
              + "不進序列，在前台「赴華到港」頁看",
              f"和 {found.anchor.downloaded} 下載的按船貨狀態到港表（批次 {found.anchor.batch_id}，"
              f"{_span(found.anchor.first_date, found.anchor.last_date)}）逐日核對過：{_span(found.first, found.last)} "
-             f"共 {found.days} 天，每一天、每種狀態都一致。下載時間按那份表的算"]
+             f"共 {found.days} 天，" + _verdict(found) + "下載時間按那份表的算"]
+    if found.near:
+        info["off"] = [[day.isoformat(), round(a, 3), round(b, 3)] for day, (a, b) in found.off.items()]
     if found.also:
         notes.append(f"這份清單和庫裡另外 {found.also} 份日表也逐日對得上（裡面的貨都已經到港，"
                      "那幾天幾次下載的表一樣）。記在上面這一份名下：最新的、這幾天還沒有清單的那一份")
@@ -272,7 +345,7 @@ def store(session: Session, batch: ImportBatch, trades: TradeList, anchor_id: in
     """入庫：清單一行（kpler_trade_list）加它的每一筆貨。再對一次到港表：對上的不是預覽時那一份了
     （預覽之後有人導入、撤銷過到港表），拋 ValueError，讓人重新預覽。回傳批次的統計（鍵和一般導入的一樣，頁面共用）。"""
     found = match(session, trades)
-    if found is None or not found.matched or found.anchor.id != anchor_id:
+    if found is None or not found.accepted or found.anchor.id != anchor_id:
         raise ValueError("預覽之後到港表有變化（導入或撤銷過），這份清單要對的表不一樣了，沒有入庫；請重新上傳、預覽")
     session.add(KplerTradeList(
         batch_id=batch.id, zone=trades.zone, anchor_id=found.anchor.id, as_of=found.anchor.as_of,
@@ -286,7 +359,9 @@ def store(session: Session, batch: ImportBatch, trades: TradeList, anchor_id: in
                          "downloaded": found.anchor.downloaded, "anchor": found.anchor.id,
                          "anchor_batch": found.anchor.batch_id, "first_date": found.first.isoformat(),
                          "last_date": found.last.isoformat(), "first_day": trades.first_day.isoformat(),
-                         "last_day": trades.last_day.isoformat(), "cargoes": len(trades.rows)}}
+                         "last_day": trades.last_day.isoformat(), "cargoes": len(trades.rows),
+                         # 差得很少照收的：差在哪幾天（[日期, 清單千桶, 表千桶]）。逐日一致的是空的
+                         "off": [[day.isoformat(), round(a, 3), round(b, 3)] for day, (a, b) in found.off.items()]}}
 
 
 def label(stats: dict | None) -> str | None:
