@@ -36,6 +36,19 @@
 - {code: SIG_BRENT_FAIR_VALUE, name_zh: Brent 偏離公允價值, module: balance, source: fair_value, input: BRENT_FV,
    direction: -1, weight: 0, notes: 價格比公允價值高出越多標準差越偏空；權重由回測校準}
 
+# 候選信號（2026-12-29，他說先加進來看回測）：權重 0，只計算、不參與合成，綜合分數和推演不受影響。
+# 12 月新接的數據裡，歷史夠長、能回測的三個庫存口徑。霍爾木茲過船（2026 年 1 月起）、赴華到港（最多兩年）太短，沒有加。
+# 回測顯示有預測力、逐步前推檢驗裡讓綜合分數變好，再和他商量給多少權重；沒用的就一直留在 0，或者拿掉。
+- {code: SIG_KPLER_ONSHORE_STOCKS, name_zh: 全球陸上庫存偏離（Kpler）, module: balance, input: STK_KPLER_ONSHORE_VS_5Y_KNOWN,
+   direction: -1, lookback_days: 1095, min_points: 52, weight: 0,
+   notes: 庫存高於五年同期越多越利空。美國以外的庫存裡只有它是周度的；用的是晚一周的數（見指標的說明）}
+- {code: SIG_KPLER_FLOATING, name_zh: 全球浮倉（Kpler）, module: balance, input: STK_KPLER_FLOATING_KNOWN,
+   direction: -1, lookback_days: 1095, min_points: 52, weight: 0,
+   notes: 浮倉偏多 = 現貨賣不動，偏利空。受制裁的油滯留海上也會推高它，那時不代表市場寬鬆：方向對不對看回測}
+- {code: SIG_IEA_OECD_STOCKS, name_zh: OECD 庫存偏離（IEA）, module: balance, input: IEA_OECD_STK_VS_3Y,
+   direction: -1, lookback_days: 1825, min_points: 24, weight: 0,
+   notes: 和「OECD 庫存偏離」是同一件事的另一個口徑：那個用 EIA 月度展望的估計，這個用 IEA 月報的數}
+
 # ---------- 煉廠：利潤高，煉廠有動力多買原油 ----------
 - {code: SIG_US_321, name_zh: 美國 3-2-1 裂解, module: refinery, input: CRK_US_321, direction: 1}
 - {code: SIG_ICE_GASOIL_CRACK, name_zh: ICE 柴油裂解, module: refinery, input: CRK_ICE_GASOIL, direction: 1}

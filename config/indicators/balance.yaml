@@ -128,6 +128,21 @@
    notes: 貝克休斯周度。一般認為領先美國產量幾個月，平台沒有驗證過}
 - {code: US_RIGS_OIL_YOY, name_zh: 美國石油鑽機數同比, module: balance, group: 美國供應, unit: rig, formula: "yoy(US_OIL_RIGS)"}
 
+# ---------- 全球原油庫存（Kpler，周度） ----------
+# Kpler 用衛星量罐估的庫存，一周一個數，日期記的是那一周的周一。最近一兩周的數還會改
+# （罐沒有全部重新量到，文件裡的 Revisit Rate 不到 1）。
+- {code: STK_KPLER_ONSHORE_VS_5Y, name_zh: 全球陸上原油庫存 − 五年同期均值（Kpler）, module: balance, group: 全球庫存（Kpler）,
+   unit: kb, formula: "KPLER_ONSHORE_WORLD - seasonal_avg(KPLER_ONSHORE_WORLD, 5)", notes: 正 = 比過去五年同一周多，偏寬鬆}
+- {code: STK_KPLER_FLOATING, name_zh: 全球原油浮倉（Kpler）, module: balance, group: 全球庫存（Kpler）, unit: kb,
+   formula: "KPLER_FLOATING_WORLD", notes: 停在海上當倉庫用的油。現貨賣不動時變多；受制裁的油滯留海上也會推高它}
+# 給候選信號用的兩個中間量（不顯示）：往後挪一周。日期記的是周一，那一周的數要等過完、下周才下得到，頭一兩周還會改；
+# 回測按「數據日期之後 5 天已知」算（那是 EIA 周報的情況：日期是周五，下周三發佈）。不挪的話，等於一周才過到周六就用上了
+# 整周的數，是偷看。代價是信號比最新一周晚一周，對看三年位置的庫存信號沒有影響
+- {code: STK_KPLER_ONSHORE_VS_5Y_KNOWN, name_zh: 全球陸上原油庫存偏離（Kpler，晚一周）, module: balance, group: 全球庫存（Kpler）,
+   unit: kb, formula: "lag(STK_KPLER_ONSHORE_VS_5Y, 1)", hidden: true}
+- {code: STK_KPLER_FLOATING_KNOWN, name_zh: 全球原油浮倉（Kpler，晚一周）, module: balance, group: 全球庫存（Kpler）,
+   unit: kb, formula: "lag(KPLER_FLOATING_WORLD, 1)", hidden: true}
+
 # ---------- 霍爾木茲海峽（Kpler 過船記錄，日度） ----------
 # 單日的量跳得很大，都看滾動平均。最近一周多是 Kpler 的暫定數，之後常往上修。
 # 分國的 7 天平均跳得厲害（科威特六成、卡塔爾八成多的日子沒有船；沙特 9–12 月在 0–630 萬桶/日之間）：

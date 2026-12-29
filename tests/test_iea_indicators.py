@@ -32,14 +32,16 @@ def test_month_avg_is_the_calendar_month_mean_stamped_on_the_first_and_skips_the
 
 
 def test_every_iea_indicator_is_declared_in_its_group_and_only_uses_iea_data_as_meant(cfg):
-    """七組指標各有幾個；都不是方向信號的輸入（新指標不改現有結果）；月均那兩個是月度的中間量。"""
+    """七組指標各有幾個；都不進綜合分數（新指標不改現有結果）；月均那兩個是月度的中間量。
+    2026-12-29 起有一個權重 0 的候選信號（SIG_IEA_OECD_STOCKS）用到其中一個：只算、不參與合成，等回測。"""
     by_group: dict[str, int] = {}
     for ind in cfg.indicators.values():
         if ind.group in GROUPS:
             by_group[ind.group] = by_group.get(ind.group, 0) + 1
     assert by_group == GROUPS
     ours = {c for c, ind in cfg.indicators.items() if ind.group in GROUPS}
-    assert not {s.code for s in cfg.signals.values() if s.input in ours}
+    assert not {s.code for s in cfg.signals.values() if s.input in ours and s.weight}
+    assert {s.code for s in cfg.signals.values() if s.input in ours} == {"SIG_IEA_OECD_STOCKS"}
     for code in ("REF_NWE_MODEL_MAVG", "REF_SG_MODEL_MAVG"):
         assert cfg.indicators[code].hidden and cfg.frequency_of(code) == "monthly"
     assert cfg.frequency_of("REF_NWE_MODEL_VS_IEA") == "monthly"
