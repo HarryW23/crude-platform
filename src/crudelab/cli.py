@@ -390,6 +390,8 @@ def cmd_replay(args) -> int:
         return 0
     for entry in result["applied"]:
         print("已重做" + _ledger_lines([entry]))
+        if entry["id"] in result.get("retired", {}):
+            print("    其中 " + "、".join(result["retired"][entry["id"]]) + " 現在已經停用或改了名，那幾列沒有導")
     for entry, reason in result["failed"]:
         print(f"沒做成{_ledger_lines([entry])}\n    台賬編號 {entry['id']}：{reason}", file=sys.stderr)
     left = len(todo) - len(result["applied"]) - len(result["failed"])

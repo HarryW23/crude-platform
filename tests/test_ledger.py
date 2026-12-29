@@ -442,6 +442,31 @@ def before_the_ledger(session, settings) -> None:
 
 
 @sqlite_only
+@sqlite_only
+def test_replay_leaves_out_columns_whose_series_has_been_retired_since(session, settings, tmp_path, capsys):
+    """當時導入的一條序列後來在配置裡停用（或改了名）：重做時那一列不導，其餘照做，後面的台賬接着做。
+    原來整個文件被「未知的序列代碼」拒掉，重做就停在它這裡（第八輪審計）。平時導入遇到停用的序列也是略過那一列。"""
+    from crudelab.models import Series
+    keep_database(settings, tmp_path)
+    load(session, settings, csv("Date,BRENT_M1,WTI_M1", "2026-09-01,70,66", "2026-09-02,71,67"), "two.csv",
+         "reuters_xls", minute=0)
+    load(session, settings, two_days("WTI_M1", 65, 5), "only-the-retired.csv", "reuters_xls", minute=1)
+    load(session, settings, two_days("DUBAI_CASH", 72), "after.csv", "reuters_xls", minute=2)
+    session.commit()
+    session.close()
+    put_back(settings, tmp_path / "last-night.db")
+    check = db.get_session()
+    check.execute(update(Series).where(Series.code == "WTI_M1").values(active=False))
+    check.commit()
+
+    result = ledger.replay(settings)
+    assert [e["file"]["name"] for e in result["applied"]] == ["two.csv", "only-the-retired.csv", "after.csv"]
+    assert result["failed"] == [] and sorted(result["retired"].values()) == [["WTI_M1"], ["WTI_M1"]]
+    assert {o[0] for o in state(check)["observations"]} == {"BRENT_M1", "DUBAI_CASH"}
+    assert ledger.pending(check, ledger.directory(settings)) == ([], [])     # 三條都算做過了，下次不再試
+    check.close()
+
+
 def test_batches_from_before_the_ledger_are_backfilled_once_and_can_be_replayed(session, settings, cfg, templates):
     load(session, settings, csv("Date,BRENT_M1", "2026-09-01,70", "2026-09-02,71"), "a.csv", "reuters_xls")
     wrong = load(session, settings, csv("Date,BRENT_M1", "2026-09-02,710", "2026-09-04,730"), "b.csv", "reuters_xls")

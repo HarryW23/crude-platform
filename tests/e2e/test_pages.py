@@ -525,6 +525,10 @@ def test_refinery_whatif_inputs_are_folded_until_asked(servers, browser):
         return [r.top >= bar && r.bottom <= innerHeight, stuck - bar]; }""")
     assert seen and len(asked) == 2
     assert -2 <= gap <= 2                                        # 那一條貼着標題欄停住：不留空，也不被它蓋住
+    box.locator("#fold").click()                                 # 收起：這句報錯是格子裡的事，不留在只讀的表上面
+    assert box.locator("#smsg .msg.bad").is_hidden()
+    box.locator("#fold").click()                                 # 再露出來：格子裡還是 abc，報錯也還在
+    assert box.locator("#smsg .msg.bad").is_visible() and last.input_value() == "abc"
     last.fill("0")                                               # 露着的時候清除：格子還露着，填的價格變動清掉了
     box.locator("input[data-price]").first.fill("50")
     box.locator("input[data-price]").first.press("Enter")
@@ -537,6 +541,73 @@ def test_refinery_whatif_inputs_are_folded_until_asked(servers, browser):
     assert dim.evaluate("el => getComputedStyle(el).opacity") == "1"
     page.close()
     assert not errors, errors
+
+
+def test_refinery_late_answers_do_not_overwrite_what_was_asked_for_later(servers, browser):
+    """煉廠頁三處先後（第八輪審計）：切模型切得快，慢的那個後回來不能蓋掉現在選的；
+    按了「計算」沒等結果就按「清除試算」，結果回來不能把試算蓋回來；歸因的窗口連着點，只畫最後點的。"""
+    page = browser.new_page(viewport={"width": WIDTH, "height": 900})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    # 在頁面裡把指定的請求拖慢（window.__slow：網址裡含這個字串的多等 600 毫秒）。不在測試這一頭攔：那樣會把點擊也卡住
+    page.add_init_script("""(() => { const real = window.fetch.bind(window);
+        window.fetch = (url, options) => window.__slow && String(url).includes(window.__slow)
+            ? new Promise((done) => setTimeout(done, 600)).then(() => real(url, options)) : real(url, options); })()""")
+    page.goto(f"{servers['front']}/#refinery/models/model_cn_fuel_sd")
+    page.locator("#model .whatif").wait_for()
+    name = lambda: page.locator("#model h2").first.inner_text()            # noqa: E731
+    slow_one = name()
+    page.locator('#models .tile[data-model="NWE_COMPLEX"]').click()
+    page.wait_for_function("name => document.querySelector('#model h2')?.innerText !== name", arg=slow_one)
+    fast = name()
+    page.evaluate("window.__slow = '/refineries/CN_FUEL_SD'")
+    page.locator('#models .tile[data-model="CN_FUEL_SD"]').click()         # 慢的
+    page.locator('#models .tile[data-model="NWE_COMPLEX"]').click()        # 馬上換回快的
+    page.wait_for_timeout(1200)                                            # 慢的那個這時早回來了
+    assert name() == fast and page.locator('#models .tile.on').get_attribute("data-model") == "NWE_COMPLEX"
+    page.evaluate("window.__slow = ''")
+    page.locator('#models .tile[data-model="CN_FUEL_SD"]').click()         # 下面兩樣在山東這個模型上看
+    page.locator("#model .whatif").wait_for()
+    # 歸因：先點「一年」（慢），馬上點「一周」
+    page.evaluate("window.__slow = 'days=365'")
+    page.locator('#attr [data-days="365"]').click()
+    page.locator('#attr [data-days="7"]').click()
+    page.locator('#attr .tabs button.on[data-days="7"]').wait_for()        # 後點的先回來，畫上了
+    page.wait_for_timeout(900)                                             # 先點的那個這時也回來了
+    assert page.locator("#attr .tabs button.on").get_attribute("data-days") == "7"
+    # 試算：先算出一次（才有「清除試算」），再算一次、不等結果就清除
+    box = page.locator("#model .whatif")
+    box.locator("#fold").click()
+    box.locator("input[data-price]").first.fill("50")
+    box.locator("#run").click()
+    box.locator(".whatif-result").wait_for()
+    page.evaluate("window.__slow = '/scenario'")
+    box = page.locator("#model .whatif")
+    box.locator("input[data-price]").first.fill("80")
+    box.locator("#run").click()
+    box.locator("#reset").click()
+    assert page.locator("#model .whatif-result").count() == 0
+    page.wait_for_timeout(900)
+    assert page.locator("#model .whatif-result").count() == 0             # 晚回來的結果沒有把試算蓋回來
+    page.close()
+    assert not errors, errors
+
+
+def test_help_hint_is_not_cut_inside_a_bracket(servers, browser):
+    """問號的那句提示取說明的第一句。句讀在括號裡面的不算：中國原油月度平衡的說明是「…隱含庫存變動（正 = 累庫：…）」，
+    原來斷在括號裡的冒號上，提示成了「…隱含庫存變動（正 = 累庫」，少半個括號（第八輪審計）。"""
+    page = browser.new_page()
+    page.goto(f"{servers['front']}/#overview")
+    hint = """async (text) => { const ui = await import('/static/js/ui.js');
+        const box = document.createElement('div');
+        box.innerHTML = ui.help(ui.paragraphs(text));
+        return box.querySelector('button.help').dataset.hint; }"""
+    notes = ("產量 + 淨進口 − 煉廠加工 = 隱含庫存變動（正 = 累庫：進了商業庫存、戰略儲備，或者統計不到的地方）。 "
+             "產量、淨進口是隆眾整理的統計局和海關數據。")
+    assert page.evaluate(hint, notes) == "產量 + 淨進口 − 煉廠加工 = 隱含庫存變動"     # 太長：連括號一起不要
+    assert page.evaluate(hint, "每噸原油的稅後毛利：收率按質量計。 第二句。") == "每噸原油的稅後毛利"
+    assert page.evaluate(hint, "甲（乙：丙）丁；戊。") == "甲（乙：丙）丁"
+    page.close()
 
 
 def test_big_blocks_of_explanation_sit_behind_a_question_mark(servers, browser):
@@ -1137,6 +1208,51 @@ def test_stack_chart_falls_back_to_the_plain_one_without_the_library(servers, br
         for batch in mine:
             urlopen(Request(f"{servers['admin']}/api/imports/{batch}/revert", method="POST")).close()
         page.close()
+    assert not errors, errors
+
+
+def test_detail_column_stays_below_the_header_when_the_list_is_no_taller_than_it(servers, browser):
+    """右邊的詳情欄滾到最底下不被頂進標題欄下面——左邊那一欄比它矮一點、或者矮得多的時候也一樣。
+    頭一次修只管了左欄比窗口高的頁；左欄略矮的（常見的筆記本窗口開「資金與宏觀」）照樣被蓋住七八十像素（第八輪審計）。
+    那時這一塊的高度是詳情欄撐起來的，沒有地方讓它黏着，頁面一滾它就跟着上去。"""
+    probe = """() => { const d = document.querySelector('#board .detail').getBoundingClientRect();
+        const bar = document.querySelector('header').getBoundingClientRect().bottom;
+        return {top: Math.round(d.top), bar: Math.round(bar), y: Math.round(scrollY), h: Math.round(d.height),
+                max: document.documentElement.scrollHeight - innerHeight}; }"""
+    page = browser.new_page(viewport={"width": WIDTH, "height": 900})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(f"{servers['front']}/#positioning")
+    page.wait_for_selector("#board tr[data-ind]")
+    left = page.evaluate("document.querySelector('#board .split > div').getBoundingClientRect().height")
+
+    def at_the_bottom(height: int) -> dict:
+        page.set_viewport_size({"width": WIDTH, "height": height})
+        page.locator("#board .detail").evaluate("el => el.replaceChildren()")
+        page.locator("#board tr[data-ind]").first.click()
+        page.locator("#board .detail canvas").first.wait_for()   # 走勢圖畫出來了：詳情欄是滿高
+        page.locator("footer.site-foot").wait_for()
+        page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+        page.wait_for_function("scrollY + innerHeight >= document.documentElement.scrollHeight - 1")
+        before = None
+        for _ in range(20):                                      # 等它停住：連着兩次量到的一樣。一直在變就是在來回跳
+            page.wait_for_timeout(250)
+            now = page.evaluate(probe)
+            if now == before:
+                return now
+            before = now
+        raise AssertionError(f"詳情欄沒有停下來，還在變：{before}")
+
+    # 窗口比左欄高四十像素：詳情欄的上限比左欄高一點，這一塊由它撐着
+    seen = at_the_bottom(int(left) + 78 + 40)
+    assert seen["max"] > 20 and seen["y"] == seen["max"]         # 頁面確實能滾（不然什麼都沒驗到）
+    assert seen["bar"] <= seen["top"] < seen["bar"] + 20 and seen["h"] > 300
+    # 左欄矮得多：把後面幾塊拿掉，只留頭一塊（行很少的頁就是這樣）
+    page.evaluate("document.querySelectorAll('#board .split > div > .panel').forEach((p, i) => { if (i) p.remove(); })")
+    short = page.evaluate("document.querySelector('#board .split > div').getBoundingClientRect().height")
+    seen = at_the_bottom(int(short) + 78 + 220)
+    assert seen["top"] >= seen["bar"] and seen["h"] > 160
+    page.close()
     assert not errors, errors
 
 

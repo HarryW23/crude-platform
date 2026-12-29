@@ -19,19 +19,26 @@ const nav = document.getElementById("nav");
 const bar = nav.closest("header");
 new ResizeObserver(() => document.documentElement.style.setProperty("--bar", `${bar.getBoundingClientRect().height}px`)).observe(bar);
 
-// 指標頁右邊的詳情欄（.split > .detail）黏在標題欄下面，最高按窗口定。頁面滾到最底下時，左邊那一欄的底邊升進了窗口，
-// 詳情欄比剩下的地方高，瀏覽器就把它整個往上頂，頂進標題欄下面（標題和頭幾行被蓋住，最多蓋住七八十像素）。
-// 所以把「左邊那一欄的底邊離詳情欄的頂還有多高」告訴樣式（--room）：到了最底下詳情欄自己變矮，裡面照樣能滾。
-// 左邊那一欄比詳情欄還矮的（行很少的頁）不管：那時是詳情欄撐着這一塊的高度，不會被頂。
+// 指標頁右邊的詳情欄（.split > .detail）黏在標題欄下面，最高按窗口定。頁面滾到最底下時它會被頂進標題欄下面
+// （標題和頭幾行被蓋住，最多七八十像素），兩種情況都是因為這一塊下面還有東西（頁面底部的留白、走勢圖的署名）：
+//   左邊那一欄比它高：左欄的底邊升進了窗口，詳情欄比剩下的地方高，瀏覽器把它整個往上頂；
+//   左邊那一欄比它矮（行少的頁、窗口矮的筆記本）：這一塊的高度是它撐起來的，沒有地方讓它黏，頁面一滾它就跟着上去。
+// 所以告訴樣式它最高能到哪（--room），取兩個數裡大的那個：
+//   room：左欄的底邊離它的頂還有多高（左欄高的時候，到了最底下它變矮，底邊和左欄對齊）；
+//   cap ：窗口裡扣掉標題欄和這一塊下面那些東西之後還剩多高（它撐着這一塊時，最高到這裡，滾到底正好停在標題欄下面）。
+// 平時 room 很大，樣式裡另有按窗口定的上限，不受影響。cap 只和窗口、下面那些東西有關，不隨滾動變，頁面不會來回跳。
 const DETAIL_GAP = 11, DETAIL_FLOOR = 160;       // 詳情欄離標題欄多遠（和樣式裡的一樣）；再矮也留這麼高
 function fitDetail() {
   for (const detail of main.querySelectorAll(".split > .detail")) {
     const left = detail.previousElementSibling;
     const top = bar.getBoundingClientRect().bottom + DETAIL_GAP;
-    const full = innerHeight - top - 16;           // 樣式裡平時的最高
-    const room = left ? left.getBoundingClientRect().bottom - top : full;
-    if (left && left.offsetHeight > full && room < full) detail.style.setProperty("--room", `${Math.max(room, DETAIL_FLOOR)}px`);
-    else detail.style.removeProperty("--room");
+    // 這一塊下面還有多高：拿兩個框的底邊相減（都是量出來的小數）。用 scrollHeight 的話它是取整過的，
+    // 和帶小數的滾動位置一減會差出不到一像素，詳情欄跟着一點一點地變，停不下來
+    const below = document.documentElement.getBoundingClientRect().bottom - detail.parentElement.getBoundingClientRect().bottom;
+    const cap = innerHeight - top - below;
+    const room = left ? left.getBoundingClientRect().bottom - top : 0;
+    const most = `${Math.round(Math.max(room, cap, DETAIL_FLOOR))}px`;      // 取整：差不到一像素的不來回改
+    if (detail.style.getPropertyValue("--room") !== most) detail.style.setProperty("--room", most);
   }
 }
 let fitting = 0;

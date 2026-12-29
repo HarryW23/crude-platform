@@ -145,7 +145,8 @@ def _import_folder(session: Session, cfg: Config, settings: Settings, job: JobDe
         if not entry.get("refused"):
             settle(path, entry)
     waiting = [path for path, entry in found.items() if entry.get("refused")]
-    if any("error" not in entry for entry in found.values()):
+    # 入了庫、只是沒能移走的（stuck）也算有文件入庫：等它的那些文件照樣該再試一次
+    if any("error" not in entry or entry.get("stuck") for entry in found.values()):
         for path in waiting:
             found[path] = attempt(path)
     for path in waiting:

@@ -30,6 +30,7 @@
 """
 from __future__ import annotations
 
+import math
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -49,6 +50,7 @@ TOLERANCE = 0.005             # 千桶。清單加總和到港表的一格差在
 CANDIDATES = 400              # 往回最多拿多少份到港表來對（只拿排得到清單那些日子的；一周下兩次，一年一百份）
 PAST_DAYS = 30                # 算出來的快照往回至少要到下載日前這麼多天（arrivals.PAST_DAYS 就是它）
 FEW_DAYS = 4                  # 只有這麼幾天對不上：多半是兩次下載之間 Kpler 改了一兩筆貨，不是下錯了表
+DENSITY_SLACK = 1e-6          # 公斤/立方米。推密度時邊界上的浮點誤差按這麼多容（Kpler 的密度最多三位小數）
 NEAR_SHARE = 0.005            # 只差那麼幾天、整段合計又只差這麼多以內的清單照收（見 _near）。少載入一頁 40 行約差 4%
 PAIR_MINUTES = 60             # 推品質分類的那一對表，下載時間最多差這麼久（隔久了 Kpler 可能給貨換過油種，會推錯）
 STATUS_SPLIT = "trade_status"
@@ -127,8 +129,13 @@ def _segment(mine: Cells, table: Cells) -> tuple[str, dict[str, float], int] | N
     missing = sum(others.values())
     off = sum(1 for day in {d for d, s in mine.keys() | table.keys() if s == only}
               if abs(mine.get((day, only), 0.0) - table.get((day, only), 0.0)) > TOLERANCE)
-    short = sum(table.values()) - sum(mine.values())
+    total = sum(table.values())
+    short = total - sum(mine.values())
     if not others or off > FEW_DAYS or short < missing / 2:
+        return None
+    if missing <= NEAR_SHARE * total:
+        # 表裡別的狀態一共才這麼一點（在能照收的差距以內）：分不出是點錯了柱子，還是季末最後一兩筆在途的船
+        # 到港日挪到了下一季（那一季清單裡就只剩已到港的）。不當成點錯柱子，交給 _near 按差多少來定
         return None
     return only, dict(others), off
 
@@ -219,22 +226,27 @@ def match(session: Session, trades: TradeList) -> Match | None:
     exact: list[Match] = []
     near: list[Match] = []                             # 新的在前（和 overlapping 的順序一樣）
     closest: Match | None = None
+    # 同一份表導了兩次（下載日、下載時間一樣）：只認先導入的那一份。逐日一致的和差得少的各記各的，而且只記真的收進去的：
+    # 下載時間只到分鐘，同一分鐘裡下過兩張不同的表時（先下錯了、馬上改回來重下），對不上的那一張不能把對得上的那一張擠掉
     seen: set[tuple[date, str]] = set()
+    seen_near: set[tuple[date, str]] = set()
     for snapshot in session.scalars(overlapping.limit(CANDIDATES)):
         first, last = max(claimed_first, snapshot.first_date), min(claimed_last, snapshot.last_date)
         mine, theirs = _sum_status(rows, first, last), _status_cells(session, snapshot.id, first, last)
         found = Match(snapshot, first, last, _days_off(mine, theirs))
-        again = (snapshot.as_of, snapshot.downloaded) in seen          # 同一份表導了兩次：只認先導入的那一份
-        seen.add((snapshot.as_of, snapshot.downloaded))
+        stamp = (snapshot.as_of, snapshot.downloaded)
         if found.matched:
-            if not again:
+            if stamp not in seen:
                 exact.append(found)
+            seen.add(stamp)
             continue
         found.states = all(abs(a - b) <= TOLERANCE for a, b in found.off.values())
         found.segment = _segment(mine, theirs)
         found.near, found.net, found.total = _near(trades.first_day, mine, theirs, found.off, found.segment is not None)
-        if found.near and not again:
-            near.append(found)
+        if found.near:
+            if stamp not in seen_near:
+                near.append(found)
+            seen_near.add(stamp)
         if closest is None or (len(found.off) / found.days, -found.days) < (len(closest.off) / closest.days,
                                                                             -closest.days):
             closest = found
@@ -292,9 +304,10 @@ def refusal(session: Session, trades: TradeList, found: Match | None) -> str:
         # 只差幾天、合計又差得少的本來照收（_near）；走到這裡是另外兩種
         if _cut_short(trades.first_day, found.off, found.net):
             why = "但清單最早的那一天比表少，少掉的量又沒有出現在別的日子，分不清是 Kpler 改了數還是沒滾到底"
+        elif found.total <= 0:
+            why = f"但那張表這段日子一點量都沒有，清單卻有 {abs(found.net) / 10:,.1f} 萬桶"
         else:
-            share = abs(found.net) / found.total if found.total else 0.0
-            why = (f"但這段日子的合計差了 {abs(found.net) / 10:,.1f} 萬桶（{share:.2%}），"
+            why = (f"但這段日子的合計差了 {abs(found.net) / 10:,.1f} 萬桶（{abs(found.net) / found.total:.2%}），"
                    f"超過能照收的 {NEAR_SHARE:.1%}")
         cause = f"只差這麼幾天，{why}，沒有照收。" + again
     else:
@@ -598,9 +611,10 @@ def _write(session: Session, anchor: KplerArrivalSnapshot, existing: KplerArriva
             downloaded=anchor.downloaded, first_date=first, last_date=anchor.last_date, unit=unit)
         session.add(snapshot)
     session.flush()
-    session.execute(insert(KplerArrival), [
-        {"snapshot_id": snapshot.id, "arrival_date": day, "key": key, "kb": value}
-        for (day, key), value in sorted(cells.items())])
+    if cells:               # 一格都沒有（那段日子清單裡沒有貨）：空的列表交給 insert 會變成插一行全空的，撞上非空約束
+        session.execute(insert(KplerArrival), [
+            {"snapshot_id": snapshot.id, "arrival_date": day, "key": key, "kb": value}
+            for (day, key), value in sorted(cells.items())])
 
 
 def _build(session: Session, anchor: KplerArrivalSnapshot) -> dict:
@@ -617,11 +631,14 @@ def _build(session: Session, anchor: KplerArrivalSnapshot) -> dict:
                     "missing": [[a.isoformat(), b.isoformat()] for a, b in chosen.missing], "elsewhere": []}
     if chosen.missing and chosen.first is None:
         # 缺的那幾天，同一個下載日的另一份日表名下有沒有清單（日表重新下載過一次、清單還記在先前那一份名下）
-        gap_first, gap_last = chosen.missing[0][0], chosen.missing[-1][1]
-        result["elsewhere"] = sorted(set(session.scalars(select(KplerTradeList.downloaded).where(
+        # 一段一段地查：幾段缺口合成一個大範圍去查的話，中間那段兩張表都有清單時，會把人指到另一張表去，
+        # 而那張表其實也沒有缺的這幾段
+        others = session.execute(select(KplerTradeList.downloaded, KplerTradeList.first_date,
+                                        KplerTradeList.last_date).where(
             KplerTradeList.zone == anchor.zone, KplerTradeList.as_of == anchor.as_of,
-            KplerTradeList.anchor_id != anchor.id, KplerTradeList.last_date >= gap_first,
-            KplerTradeList.first_date <= gap_last))))
+            KplerTradeList.anchor_id != anchor.id)).all()
+        result["elsewhere"] = sorted({stamp for stamp, first, last in others
+                                      if any(last >= a and first <= b for a, b in chosen.missing)})
     wanted: dict[tuple[str, str], Cells] = {}
     if chosen.first is not None and chosen.owner is not None:
         rows = _plan_rows(session, chosen, chosen.first, anchor.last_date)
@@ -808,9 +825,11 @@ def densities(session: Session, zone: str | None = None) -> list[dict]:
         consistent = False
         if lowest < highest:
             for digits in range(4):
-                step = 10 ** -digits
-                candidate = round(-(-1000 * lowest // step) * step, digits)     # 範圍裡最小的、只有 digits 位小數的數
-                if candidate < 1000 * highest:
+                # 範圍裡最小的、只有 digits 位小數的數。先乘成整數再取整：用 0.1、0.01 這樣的浮點數去整除，
+                # 下界正好是個整數（840.85）時常常多進一格。DENSITY_SLACK 容得下浮點誤差，又遠小於密度表最細的一格
+                scale = 10 ** digits
+                candidate = math.ceil(1000 * lowest * scale - DENSITY_SLACK) / scale
+                if candidate < 1000 * highest - DENSITY_SLACK:
                     density, consistent = candidate, True
                     break
         out.append({"grade": name, "cargoes": int(rows), "kg_per_m3": density, "consistent": consistent,

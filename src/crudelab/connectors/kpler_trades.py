@@ -43,6 +43,7 @@ SEARCH_ROWS = 5               # 表頭在前幾行裡找（導出的在第一行
 MAX_ROWS = 20000              # 一份清單最多這麼多行（中國一個季度九百多行）
 MAX_M3 = 1_000_000            # 一筆貨的立方米上限（最大的油輪裝五十萬立方米上下）：超過多半不是這種表
 TEXT_MAX = 128                # 庫裡各列的長度
+PLAIN = (type(None), str, int, float, bool, date, datetime)      # 一格裡該有的東西；別的（公式物件）一律不收
 LONG_MAX = 2000               # 買家、賣家是一串公司名，最長見過五百多字
 YEARS = (2000, 2100)          # 日期的年份要在這個範圍裡：出了範圍是錄錯的，不是船期
 # 認這種表靠這三列：別的表不會同時有
@@ -192,7 +193,9 @@ def _parse(rows, names: list[str], header_line: int) -> TradeList:
         broken = next((v for v in cells.values() if isinstance(v, str) and v.strip().upper() in EXCEL_ERRORS), None)
         if broken:
             raise ArrivalFileError(where + f"有一格是 Excel 的錯誤值（{broken}），不是數據。請重新導出")
-        if any(isinstance(v, str) and v.startswith("=") for v in cells.values()):
+        # 公式有兩種樣子：普通的是「=」開頭的字串；陣列公式、數據表公式讀出來是 openpyxl 自己的物件（不是字串），
+        # 放過去的話會被當成文字，把「<openpyxl…ArrayFormula object at 0x…>」寫進油種、船號裡
+        if any((isinstance(v, str) and v.startswith("=")) or not isinstance(v, PLAIN) for v in cells.values()):
             raise ArrivalFileError(where + "有一格是公式，不是數據：Kpler 導出的清單裡沒有公式，"
                                    "這個文件被別的程序改寫過。請重新導出，不要改動")
         if _text(cells["group"]) != CRUDE:

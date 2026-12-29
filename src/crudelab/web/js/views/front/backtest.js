@@ -72,9 +72,9 @@ export async function render(main) {
       if (!document.body.contains(view) || mine !== state.seq) return;
       try {
         const now = await api(`/backtests/${id}`);
-        if (mine !== state.seq) return;
+        if (!document.body.contains(view) || mine !== state.seq) return;      // 等的時候換了別的回測、或者離開了這一頁
         if (now.status === "running") state.timer = setTimeout(poll, 2000); else render(main);
-      } catch { state.timer = setTimeout(poll, 5000); }
+      } catch { if (document.body.contains(view) && mine === state.seq) state.timer = setTimeout(poll, 5000); }
     };
     state.timer = setTimeout(poll, 2000);
     return;

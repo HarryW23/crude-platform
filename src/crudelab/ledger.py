@@ -471,8 +471,10 @@ def _clear_inbox(entry: dict, inboxes: Sequence[Path]) -> None:
                             path.name, type(exc).__name__)
 
 
-def _replay_import(session: Session, settings: Settings, entry: dict) -> None:
+def _replay_import(session: Session, settings: Settings, entry: dict) -> list[str]:
+    """照台賬把一次入庫再做一遍。回傳當時有、現在已經停用（或改了名）的序列：那幾列這次沒有導。"""
     from .imports import AUTO, commit_batch, preview_file
+    from .models import Series
     info = entry["file"]
     path = settings.raw_dir / info["path"]
     try:
@@ -496,20 +498,34 @@ def _replay_import(session: Session, settings: Settings, entry: dict) -> None:
     mapping = chosen
     if entry.get("kind") == "series" and isinstance(entry.get("mapping"), dict):
         mapping = entry["mapping"]        # 當時每一列最後對到哪條序列：照它來，不靠現在庫裡的別名再認一遍
+    replace = options.get("replace_manual") or []
+    # 當時對到的序列，有的後來在配置裡停用或改了名：那幾列不導，其餘照做。平時導入遇到停用的序列也是略過那一列
+    # （imports.make_resolver）；這裡不略過的話，commit_batch 會因為這一條「未知的序列代碼」把整個文件拒掉，
+    # 後面的台賬也都停在它這裡——過上幾個月，配置總會改，台賬就重做不完了
+    active = set(session.scalars(select(Series.code).where(Series.active)))
+    gone = sorted({code for code in [*mapping.values(), *chosen.values(), *replace] if code and code not in active})
+    if gone:
+        mapping = {label: code if code in active else None for label, code in mapping.items()}
+        chosen = {label: code if code in active else None for label, code in chosen.items()}
+        replace = [code for code in replace if code in active]
+        log.warning("照台賬重做 %s：%s 現在已經停用或改了名，那幾列沒有導", info["name"], "、".join(gone))
     # 要先核對的問題當時已經確認過；別名只記當時讓記、而且是人指定的那幾列（explicit）
     commit_batch(session, preview["batch_id"], mapping=mapping, learn=bool(options.get("learn")), actor=entry["actor"],
-                 replace_manual=options.get("replace_manual") or [], accept_hold=True, explicit=chosen)
+                 replace_manual=replace, accept_hold=True, explicit=chosen)
+    return gone
 
 
-def apply(session: Session, settings: Settings, entry: dict) -> None:
-    """照一條台賬把那次操作再做一遍，時間固定在當時那一刻。事務由調用方管（做完提交，出錯回滾）。"""
+def apply(session: Session, settings: Settings, entry: dict) -> list[str]:
+    """照一條台賬把那次操作再做一遍，時間固定在當時那一刻。事務由調用方管（做完提交，出錯回滾）。
+    回傳這一條裡因為序列已經停用而沒有導的那幾條序列（見 _replay_import）；沒有就是空的。"""
+    gone: list[str] = []
     from . import purge
     from .import_revert import revert_batch
     token = _REPLAYING.set(entry)
     try:
         with clock.at(_moment(entry["at"])):
             if entry["op"] == "import":
-                _replay_import(session, settings, entry)
+                gone = _replay_import(session, settings, entry)
             elif entry["op"] == "revert":
                 batch = session.scalar(select(ImportBatch).join(ImportLedger, ImportLedger.batch_id == ImportBatch.id)
                                        .where(ImportLedger.entry_id == entry.get("target")))
@@ -527,6 +543,7 @@ def apply(session: Session, settings: Settings, entry: dict) -> None:
         _REPLAYING.reset(token)
     if session.scalar(select(ImportLedger.id).where(ImportLedger.entry_id == entry["id"])) is None:
         raise LedgerError("做完了卻沒有記進台賬表，已回滾")
+    return gone
 
 
 def replay(settings: Settings, *, dry_run: bool = False, skip_failed: bool = False, include_older: bool = False,
@@ -534,6 +551,7 @@ def replay(settings: Settings, *, dry_run: bool = False, skip_failed: bool = Fal
     """把數據庫裡沒有、比庫裡最新一條還晚的台賬按先後重做，一條一個事務。回傳 {"pending": 這次要做的,
     "applied": 做成的, "failed": [(台賬, 原因)], "older": 庫裡沒有、卻比庫裡最新一條早、這次沒有補的}。
     dry_run：只列出，什麼都不改。
+    當時導入的序列有的現在已經停用時，回傳裡多一項 "retired"：{台賬編號: 那幾條序列}（那幾列沒有導，其餘照做）。
     預設做到第一條不成的就停（後面的可能要靠它，例如逐筆清單要先有到港表）；skip_failed：跳過它接着做。
     include_older：比庫裡最新一條早的那些（見 pending）也和其餘的一起按先後補（同一個數據點之後又導入過的，
     會被它蓋回舊的數）。預設不補，只在 older 裡列出；確定不要它們用 discard_older。
@@ -551,7 +569,7 @@ def replay(settings: Settings, *, dry_run: bool = False, skip_failed: bool = Fal
     for entry in todo:
         try:
             with db.session_scope() as session:
-                apply(session, settings, entry)
+                gone = apply(session, settings, entry)
         except (LedgerError, ImportFlowError, IngestError) as exc:
             result["failed"].append((entry, str(exc)))
         except Exception as exc:          # 意料之外的：照樣說是哪一條，原文進日誌
@@ -559,6 +577,8 @@ def replay(settings: Settings, *, dry_run: bool = False, skip_failed: bool = Fal
             result["failed"].append((entry, f"未預期的錯誤（{type(exc).__name__}），詳情見日誌"))
         else:
             result["applied"].append(entry)
+            if gone:      # 有才帶這一項：台賬編號 → 重做時因為已經停用（或改了名）而沒有導的序列
+                result.setdefault("retired", {})[entry["id"]] = gone
             if entry["op"] == "import":
                 _clear_inbox(entry, inboxes)
             continue

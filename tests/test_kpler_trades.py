@@ -622,6 +622,23 @@ def test_densities_come_from_the_rows(session, settings):
         assert entry["bbl_per_t"] == pytest.approx(BBL_PER_M3 / density) and entry["cargoes"] == 123
 
 
+def test_density_right_on_a_round_number_is_found(session, settings):
+    """密度正好是個整數（840.85、700.2）時，原來用 0.01、0.1 這樣的浮點數去整除，常常多進一格：
+    兩筆一致的貨被說成「不一致」，或者給出範圍外的 700.3 還說「一致」（第八輪審計）。"""
+    download(session, settings)
+    batch = session.scalar(select(KplerTradeList.batch_id))
+    base = session.scalars(select(KplerCargo).where(KplerCargo.batch_id == batch)).first()
+    copy = {c.name: getattr(base, c.name) for c in KplerCargo.__table__.columns if c.name != "id"}
+    for n, (grade, m3, tonnes) in enumerate([("Round A", 500000, 420425), ("Round A", 415000, 348952),
+                                             ("Round B", 10000, 7002)]):
+        session.add(KplerCargo(**copy | {"grade": grade, "m3": m3, "tonnes": tonnes, "trade_id": f"T{n}",
+                                         "shipment_id": f"S{n}", "source_row": 90000 + n}))
+    session.flush()
+    found = {d["grade"]: d for d in cargo.densities(session)}
+    assert (found["Round A"]["kg_per_m3"], found["Round A"]["consistent"]) == (840.85, True)
+    assert (found["Round B"]["kg_per_m3"], found["Round B"]["consistent"]) == (700.2, True)      # 不是範圍外的 700.3
+
+
 def test_kpler_factors_are_shown_on_the_admin_site_only(session, settings, admin, client, cfg):
     download(session, settings)
     session.commit()
@@ -856,6 +873,69 @@ def test_list_short_on_its_earliest_day_is_not_taken(session, settings):
     assert "其中 2 天不一樣" in told(later)
 
 
+def test_a_wrong_table_of_the_same_minute_does_not_shut_out_the_right_one(session, settings):
+    """下載時間只到分鐘。同一分鐘裡下過兩張不同的日表（先下錯了、馬上改回來重下）：對不上的那一張不能把
+    逐日一致的那一張擠掉。放寬核對時把「這一份已經見過」記早了，後一張被當成同一份表導了兩次、直接跳過（第八輪審計）。"""
+    cargoes = fleet()
+    load(session, settings, status_table([c for c in cargoes if c["day"].day % 3]), name_of("trade status"))
+    load(session, settings, status_table(cargoes), name_of("trade status"))
+    right = session.scalars(select(KplerArrivalSnapshot.id).order_by(KplerArrivalSnapshot.id.desc())).first()
+    preview = preview_file(session, settings, export(quarter(cargoes, 2026, 4)), "export.xlsx", "auto")
+    assert preview["arrivals"]["anchor"] == right and "每一天、每種狀態都一致" in "".join(preview["warnings"])
+
+
+def test_last_ship_of_the_quarter_slipping_into_the_next_is_not_called_a_segment(session, settings):
+    """季末那一兩天下載：整季的貨幾乎都到了，表裡只剩一筆在途。導清單之前它的到港日挪到了下一季，
+    這一季的清單裡就只有已到港的——看起來和「點到了柱子裡 Delivered 那一段」一樣，但少的只是這一筆（不到 0.5%）。
+    原來一律當成 Split 沒改，拒收（第八輪審計）；現在少掉的量在能照收的差距以內就不這麼說，照收。"""
+    as_of = date(2026, 9, 30)
+    cargoes = fleet(as_of)
+    last = [c for c in cargoes if c["day"] == as_of]
+    small = dict(last[0], m3=last[0]["m3"] // 2, tonnes=last[0]["tonnes"] // 2)           # 季末那天只剩這一筆在途
+    load(session, settings, status_table([c for c in cargoes if c["day"] != as_of] + [small], as_of),
+         name_of("trade status", as_of))
+    listed = [c for c in quarter(cargoes, 2026, 3) if c["day"] != as_of]                   # 它挪去了下一季
+    told = "".join(preview_file(session, settings, export(listed), "export.xlsx", "auto")["warnings"])
+    assert "其中 1 天不一樣：2026-09-30（清單 0.0，" in told and "差得少，照收" in told and "Split" not in told
+
+
+def test_refusal_when_the_table_has_nothing_on_those_days(session, settings):
+    """表裡那段日子一點量都沒有：原來寫成「合計差了 … 萬桶（0.00%），超過能照收的 0.5%」，自相矛盾。"""
+    cargoes = fleet(last=date(2026, 12, 31))
+    load(session, settings, status_table(cargoes), name_of("trade status"))
+    session.commit()
+    one = [c for c in fleet() if c["day"] == date(2027, 1, 5)][:1]
+    with pytest.raises(ImportFlowError) as caught:
+        preview_file(session, settings, export(one), "export.xlsx", "auto")
+    said = str(caught.value)
+    assert "但那張表這段日子一點量都沒有，清單卻有" in said and "0.00%" not in said
+
+
+def test_missing_stretches_are_looked_up_one_by_one_in_the_other_table(session, settings):
+    """同一天兩張日表、各自只有本季度的清單，前後兩頭都缺：原來把兩段缺口合成一個大範圍去查，中間那一段兩張表
+    都有清單，於是說「清單記在同一天另一份日表名下，再導一次」——可另一張也沒有缺的這兩段（第八輪審計）。"""
+    as_of, end = date(2026, 11, 8), date(2027, 1, 7)       # 表從 9-29 排到 1-07：本季度前後各露出一小段
+    cargoes = fleet(as_of, last=end)
+    load(session, settings, status_table(cargoes, as_of), name_of("trade status", as_of))
+    load(session, settings, status_table(cargoes, as_of), name_of("trade status", as_of, "03h20"))
+    q4 = export(quarter(cargoes, 2026, 4))
+    load(session, settings, q4, "export.xlsx")                              # 記到新的那一張名下
+    done = load(session, settings, q4, "export-again.xlsx")                 # 再導一次：記到還沒有清單的那一張名下
+    assert "還沒有逐筆清單" in done["notes"][0] and "另一份日表" not in done["notes"][0]
+
+
+def test_nothing_to_write_for_a_split_does_not_crash(session, settings):
+    """算出來一格都沒有（那段日子清單裡沒有貨）：空的列表交給 insert 會變成插一行全空的，撞上非空約束（第八輪審計）。"""
+    cargoes, _ = download(session, settings)
+    anchor = session.scalars(select(KplerArrivalSnapshot).where(
+        KplerArrivalSnapshot.split == "trade_status", KplerArrivalSnapshot.derived_from.is_(None))).one()
+    owner = session.scalar(select(KplerTradeList.batch_id).order_by(KplerTradeList.batch_id.desc()))
+    existing = derived(session, "grade")
+    cargo._write(session, anchor, existing, "grade", "kb", anchor.first_date, owner, {})
+    session.flush()
+    assert cells(session, existing) == {}
+
+
 def test_near_list_goes_to_the_closest_table(session, settings):
     """幾張表都只是差得少時，記在差的天數最少的那一張名下。"""
     cargoes = fleet()
@@ -988,6 +1068,21 @@ def test_formulas_and_absurd_dates_are_refused_cleanly(tmp_path):
         kpler_trades.read(path)
 
 
+def test_array_formulas_are_refused_like_plain_ones(tmp_path):
+    """陣列公式（UNIQUE、FILTER、{=…}）讀出來是 openpyxl 自己的物件，不是「=」開頭的字串：原來查公式時漏了它，
+    物件的名字「<openpyxl.worksheet.formula.ArrayFormula object at 0x…>」被當成油種、船號寫進庫（第八輪審計）。"""
+    from openpyxl import load_workbook
+    from openpyxl.worksheet.formula import ArrayFormula
+    book = load_workbook(io.BytesIO(export(quarter(fleet(), 2026, 4)[:5])))
+    sheet = book.worksheets[0]
+    cell = sheet.cell(row=2, column=[c.value for c in sheet[1]].index("Grade") + 1)
+    cell.value = ArrayFormula(cell.coordinate, "=UNIQUE(A1:A3)")
+    path = tmp_path / "export.xlsx"
+    book.save(path)
+    with pytest.raises(ArrivalFileError, match="第 2 行：有一格是公式，不是數據"):
+        kpler_trades.read(path)
+
+
 def test_inbox_retries_a_list_that_was_tried_before_its_table(session, settings, cfg):
     """清單的文件名被改過、排在到港表前面：頭一次被拒收，等這一輪別的文件入庫之後再試一次，照樣收。"""
     from crudelab import jobs
@@ -1005,6 +1100,31 @@ def test_inbox_retries_a_list_that_was_tried_before_its_table(session, settings,
     assert list((inbox / "failed").iterdir()) == []
     session.expire_all()
     assert derived(session, "grade") is not None
+
+
+def test_inbox_retries_the_list_even_when_its_table_could_not_be_moved_away(session, settings, cfg, monkeypatch):
+    """到港表入了庫、只是沒能移到 done/（文件被佔用）：它也算這一輪有文件入庫，等它的清單照樣要再試一次。
+    原來只看「沒有出錯的」，而移不走的那一項帶着錯誤說明，清單就不試了、直接進 failed/（第八輪審計）。"""
+    from crudelab import jobs
+    inbox = settings.data_dir / "inbox"
+    inbox.mkdir(parents=True)
+    cargoes = fleet()
+    table = name_of("trade status")
+    for name, content in {"A list Q4.xlsx": export(quarter(cargoes, 2026, 4)), table: status_table(cargoes)}.items():
+        (inbox / name).write_bytes(content)
+        os.utime(inbox / name, (time.time() - 120,) * 2)
+    move = jobs.shutil.move
+
+    def stubborn(src, dst):
+        if src.endswith(table):
+            raise PermissionError("in use")
+        return move(src, dst)
+    monkeypatch.setattr(jobs.shutil, "move", stubborn)
+    result = jobs.run_now(cfg, settings, "IMPORT_INBOX")
+    assert "導入 2 個文件" in result["message"] and "沒能從收件夾移到 done/" in result["message"]
+    assert [p.name.split("_", 1)[1] for p in (inbox / "done").iterdir()] == ["A list Q4.xlsx"]
+    assert list((inbox / "failed").iterdir()) == []
+    assert session.scalar(select(func.count()).select_from(KplerTradeList)) == 1
 
 
 def test_revert_plan_says_whether_the_computed_tables_stay(session, settings):

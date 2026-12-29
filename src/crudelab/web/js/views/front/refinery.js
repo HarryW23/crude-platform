@@ -22,11 +22,14 @@ export async function render(main) {
     <div id="board"></div>`;
   mountBoard(main.querySelector("#board"), board.list.filter((i) => !i.model), board);
 
-  const box = main.querySelector("#model");
+  const model = main.querySelector("#model");
   const select = async (code) => {
     sessionStorage.setItem("refinery-model", code);
     main.querySelectorAll("#models .tile").forEach((t) => t.classList.toggle("on", t.dataset.model === code));
+    // 每選一次，畫在自己新的一層裡：切得快時，慢的那個模型後回來，寫的是已經換掉的那一層，蓋不到現在這個
+    const box = document.createElement("div");
     box.innerHTML = '<p class="muted">載入中…</p>';
+    model.replaceChildren(box);
     try { await renderModel(box, code); } catch (e) { box.innerHTML = errorBox(e); }
   };
   main.querySelectorAll("#models .tile").forEach((t) => t.addEventListener("click", () => select(t.dataset.model)));
@@ -36,6 +39,7 @@ export async function render(main) {
 
 async function renderModel(box, code) {
   const m = await api(`/refineries/${code}`);
+  if (!box.isConnected) return;                  // 等的時候已經換了別的模型（或者離開了這一頁）：不畫了
   const b = m.breakdown;
   // 模型的說明：成段的大塊（山東那一段近千字）收進名字後面的問號，一兩行的照舊寫在下面
   const about = m.notes ?? "", long = about.length >= LONG_NOTE;
@@ -114,6 +118,7 @@ async function renderAttribution(root, m, days) {
     <div class="tabs">${WINDOWS.map(([d, label]) => `<button class="${d === days ? "on" : ""}" data-days="${d}">${label}</button>`).join("")}</div>
     <span class="muted">和這麼久之前比，毛利變了多少、各項各貢獻多少。正 = 把毛利推高（產品漲價、成本或稅下降）</span></div>`;
   let content;
+  root.dataset.want = days;                      // 連着點了幾個窗口：只畫最後點的那個，先點的後回來也不蓋它
   try {
     const a = await api(`/refineries/${m.code}/attribution?days=${days}`);
     const rows = a.rows.filter((r) => r.effect !== 0).sort((x, y) => Math.abs(y.effect ?? 0) - Math.abs(x.effect ?? 0));
@@ -126,6 +131,7 @@ async function renderAttribution(root, m, days) {
         <td class="n">${a.change == null ? "—" : signed(a.change)}</td><td></td></tr></table></div>
       <p class="muted">產品和原料兩列是價格（${esc(m.unit)}），稅和成本是金額；沒有變化的項目不列。貢獻 = 收率 × 價格變化，原料、稅、成本取負號。</p>`;
   } catch (e) { content = `<div class="msg">${esc(e.message ?? String(e))}</div>`; }
+  if (root.dataset.want !== String(days)) return;
   root.innerHTML = head + content;
   root.querySelectorAll("[data-days]").forEach((btn) => btn.addEventListener("click", () => renderAttribution(root, m, Number(btn.dataset.days))));
 }
@@ -229,7 +235,7 @@ function renderTables(root, m, base, scenario, state = { open: false, shifts: {}
       <span class="acts"><button class="btn primary edit" id="run">計算</button>
         ${cmp ? '<button class="btn" id="reset">清除試算</button>' : ""}
         <button class="btn" id="fold" aria-expanded="${state.open}">${state.open ? "收起" : "試算"}</button></span>
-      <div class="msgs"><div id="smsg" aria-live="polite"></div>
+      <div class="msgs"><div id="smsg" class="edit" aria-live="polite"></div>
         ${problems.map((p) => `<div class="msg bad">${esc(p)}${cmp ? "（試算）" : ""}</div>`).join("")}</div></div>
     <p class="muted whatif-note edit">臨時計算，不保存；「價格變動」填加減多少。永久修改到${adminLink("params", "參數")}${
       hasGrades ? `、${adminLink("feedmix", "進料配比")}。配比填小數，合計為 1；手填貼水加在所選口徑的 Brent 上。` : "。"}</p>
@@ -273,6 +279,7 @@ function renderTables(root, m, base, scenario, state = { open: false, shifts: {}
     run.disabled = true;                       // 答案回來之前再按回車不重複送
     try {
       const result = await api(`/refineries/${m.code}/scenario`, { json: { on: base.date, parameters, shifts } });
+      if (!run.isConnected) return;              // 等的時候按了「清除試算」（表已經重畫過）：這次的結果不要了
       renderTables(root, m, base, result.scenario, { open: state.open, shifts });
       if (back) root.querySelector(back)?.focus();
     } catch (e) { run.disabled = false; msg.innerHTML = errorBox(e); }

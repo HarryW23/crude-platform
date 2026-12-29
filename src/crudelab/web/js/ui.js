@@ -118,8 +118,16 @@ function firstSentence(html) {
   const t = document.createElement("template");
   t.innerHTML = html;
   const text = (t.content.querySelector("p, li") ?? t.content).textContent.replace(/\s+/g, " ").trim();
-  const first = text.match(/^.*?[。！？；：]/)?.[0].slice(0, -1) ?? text;
-  return first.length > 46 ? `${first.slice(0, 45)}…` : first;
+  // 到第一個句讀為止，括號裡面的不算：「隱含庫存變動（正 = 累庫：…）」斷在括號裡的冒號上，提示就少半個括號
+  let depth = 0, end = text.length, open = -1;        // open：最外層那個還沒關上的括號從哪裡開始
+  for (let i = 0; i < text.length && i <= 45; i++) {
+    if ("（(".includes(text[i])) { if (!depth++) open = i; }
+    else if ("）)".includes(text[i])) { depth = Math.max(0, depth - 1); if (!depth) open = -1; }
+    else if (!depth && "。！？；：".includes(text[i])) { end = i; break; }
+  }
+  if (end <= 46) return text.slice(0, end);
+  // 太長：截到 45 個字。正截在一對括號中間的，連括號一起不要（前面夠長的話），不留半句括號裡的話
+  return open >= 8 ? text.slice(0, open) : `${text.slice(0, 45)}…`;
 }
 
 const helping = { tip: null, alive: 0, pop: null, button: null, timer: 0, watch: null, quiet: false };
@@ -129,7 +137,8 @@ const ceiling = () => (document.querySelector("header")?.getBoundingClientRect()
 function hideTip() { clearTimeout(helping.timer); clearInterval(helping.alive); helping.tip?.remove(); helping.tip = null; }
 function showTip(button) {
   hideTip();
-  if (!button.dataset.hint || button.getAttribute("aria-expanded") === "true") return;
+  // 鼠標剛移上來、提示還沒出，問號所在的那一塊就被重畫掉了：不出了（出的話量不到位置，會閃在頁面左上角）
+  if (!button.isConnected || !button.dataset.hint || button.getAttribute("aria-expanded") === "true") return;
   const tip = helping.tip = document.createElement("div");
   tip.className = "help-tip noprint";
   tip.setAttribute("role", "tooltip");
