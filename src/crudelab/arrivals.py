@@ -138,6 +138,38 @@ PORT_PROVINCES = {port: province for province, ports in {
     "福建": ("Dongshan Bay", "Quanzhou"), "廣東": ("Huizhou", "Jieyang", "Maoming", "Zhanjiang"),
     "廣西": ("Qinzhou",), "海南": ("Yangpu",),
 }.items() for port in ports}
+# 「逐筆船貨」頁上目的港、來源國顯示的中文名（2026-12-29 他要的）。和碼頭的中文名一樣只管顯示：
+# 庫裡存的、篩選用的、導入時對的都還是 Kpler 的原名，這裡沒有的名字頁面照原樣顯示英文。
+# 港口：他到那時為止的清單裡出現過的 33 個，加上歸省表裡的。China 是港口還沒定（清單裡只寫了國名），
+# Hong Kong Light. 是香港外海的過駁區，Lanqiao 是 Kpler 劃的一個區（跨日照嵐山和連雲港）。
+PORT_NAMES = {
+    "Bayuquan": "鮁魚圈", "Caofeidian": "曹妃甸", "Changxing": "長興島", "China": "港口未定", "Dalian": "大連",
+    "Dongjiakou": "董家口", "Dongshan Bay": "東山灣", "Dongying": "東營", "Hong Kong Light.": "香港過駁區",
+    "Huizhou": "惠州", "Huludao": "葫蘆島", "Jieyang": "揭陽", "Laizhou": "萊州", "Lanqiao": "嵐橋",
+    "Lianyungang": "連雲港", "Longkou": "龍口", "Maoming": "茂名", "Ningbo": "寧波", "Ningbo Area": "寧波地區",
+    "Panjin": "盤錦", "Qingdao": "青島", "Qinzhou": "欽州", "Quanzhou": "泉州", "Rizhao Area": "日照地區",
+    "Rizhao Port": "日照港", "Shandong": "山東", "Tianjin": "天津", "Yangpu": "洋浦", "Yantai": "煙台",
+    "Yantai Area": "煙台地區", "Zhanjiang": "湛江", "Zhoushan": "舟山", "Zhoushan Islands": "舟山群島",
+}
+# 來源國：兩年的按來源國到港表和清單裡出現過的，再加幾個常見的產油國、中轉地。
+# 叫法跟平台別處一致（沙特、阿聯酋、剛果（布））
+COUNTRY_NAMES = {
+    "Algeria": "阿爾及利亞", "Angola": "安哥拉", "Argentina": "阿根廷", "Australia": "澳大利亞",
+    "Azerbaijan": "阿塞拜疆", "Bahrain": "巴林", "Benin": "貝寧", "Brazil": "巴西", "Brunei": "文萊",
+    "Cameroon": "喀麥隆", "Canada": "加拿大", "Chad": "乍得", "China": "中國", "Colombia": "哥倫比亞",
+    "Curacao": "庫拉索", "Democratic Republic of the Congo": "剛果（金）", "Ecuador": "厄瓜多爾", "Egypt": "埃及",
+    "Equatorial Guinea": "赤道幾內亞", "Gabon": "加蓬", "Georgia": "格魯吉亞", "Ghana": "加納", "Guyana": "圭亞那",
+    "India": "印度", "Indonesia": "印度尼西亞", "Iran": "伊朗", "Iraq": "伊拉克", "Japan": "日本",
+    "Kazakhstan": "哈薩克斯坦", "Kuwait": "科威特", "Libya": "利比亞", "Malaysia": "馬來西亞", "Mexico": "墨西哥",
+    "Netherlands": "荷蘭", "New Zealand": "新西蘭", "Niger": "尼日爾", "Nigeria": "尼日利亞", "Norway": "挪威",
+    "Oman": "阿曼", "Panama": "巴拿馬", "Papua New Guinea": "巴布亞新幾內亞", "Peru": "秘魯", "Portugal": "葡萄牙",
+    "Qatar": "卡塔爾", "Republic of the Congo": "剛果（布）", "Russian Federation": "俄羅斯", "Saudi Arabia": "沙特",
+    "Saudi-Kuwaiti Neutral Zone": "沙特—科威特中立區", "Senegal": "塞內加爾", "Singapore": "新加坡",
+    "Singapore Republic": "新加坡", "South Korea": "韓國", "South Sudan": "南蘇丹", "Sudan": "蘇丹",
+    "Suriname": "蘇里南", "Syria": "敘利亞", "Thailand": "泰國", "Trinidad and Tobago": "特立尼達和多巴哥",
+    "Tunisia": "突尼斯", "Turkey": "土耳其", "United Arab Emirates": "阿聯酋", "United Kingdom": "英國",
+    "United States": "美國", "Unknown": "來源不明", "Venezuela": "委內瑞拉", "Vietnam": "越南", "Yemen": "也門",
+}
 # 還分不了省、但知道中文名的：Taidi 是泰地石化（它在溫州、嘉興、連雲港、廈門、黃驊都有碼頭，
 # Kpler 上只寫「多用途進口碼頭」，沒寫在哪）
 TERMINAL_NAMES = {
@@ -838,13 +870,22 @@ def shandong(session: Session) -> dict:
 
 def _cargo(session: Session, zone: str) -> dict | None:
     """這個卸貨地最新一次下載的逐筆清單（cargo.summary），每筆加上省份：按卸貨碼頭歸；碼頭沒填的按目的港
-    （PORT_PROVINCES；清單裡目的港寫的是國名的就是港口也沒定，歸「未分省」）。"""
+    （PORT_PROVINCES；清單裡目的港寫的是國名的就是港口也沒定，歸「未分省」）。
+    另帶 names：來源國、目的港、碼頭的原名 → 中文名，頁面顯示用。"""
     data = cargo.summary(session, zone)
     if data is None:
         return None
     for row in data["rows"] + data["missing"]:
         row["province"] = (PROVINCE_OF.get(row["terminal"]) or PORT_PROVINCES.get(row["port"])
                            or PROVINCE_OF.get(row["port"], NO_PROVINCE))
+    # 來源國、目的港、碼頭的中文名：只給這一次用得到的（這些行現在的值、和上次比改掉的舊值）。行裡的值不動
+    tables = {"origin": COUNTRY_NAMES, "port": PORT_NAMES, "terminal": TERMINAL_NAMES}
+    data["names"] = {field: {} for field in tables}
+    for row in data["rows"] + data["missing"]:
+        for field, table in tables.items():
+            for raw in (row.get(field), row.get("before", {}).get(field)):
+                if raw in table:
+                    data["names"][field][raw] = table[raw]
     return data
 
 

@@ -612,6 +612,23 @@ def test_cargo_page_shows_the_latest_download_and_what_changed(session, settings
     assert listed[-1]["label"] is None
 
 
+def test_cargo_page_gets_chinese_names_for_origin_port_and_terminal(session, settings, client):
+    """「逐筆船貨」頁的來源國、目的港、碼頭顯示中文：服務器另給一份原名 → 中文名的對照（names），
+    行裡的值還是 Kpler 的原名（篩選、和上次比都按原名）。只給這一次用得到的名字；對照表裡沒有的不給，頁面照原樣顯示。"""
+    download(session, settings)
+    session.commit()
+    data = client.get("/api/arrivals").json()["cargo"]
+    assert data["names"]["origin"] == {"Russian Federation": "俄羅斯", "Saudi Arabia": "沙特", "Iraq": "伊拉克",
+                                       "Malaysia": "馬來西亞"}
+    assert data["names"]["port"] == {"Rizhao Area": "日照地區", "Qingdao": "青島", "Ningbo": "寧波",
+                                     "Dongjiakou": "董家口", "China": "港口未定"}
+    assert data["names"]["terminal"] == {"Rizhao": "日照", "Qingdao Huangdao": "青島黃島",
+                                         "Dongjiakou Oil Terminal": "董家口油碼頭"}
+    assert {r["origin"] for r in data["rows"]} == {"Russian Federation", "Saudi Arabia", "Iraq", "", "Malaysia"}
+    # 歸了省的港口都要有中文名：以後往歸省表裡加港口，忘了加名字的話這裡會提醒
+    assert set(arrivals.PORT_PROVINCES) <= set(arrivals.PORT_NAMES)
+
+
 def test_densities_come_from_the_rows(session, settings):
     download(session, settings)
     found = {d["grade"]: d for d in cargo.densities(session)}

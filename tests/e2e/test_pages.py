@@ -320,9 +320,19 @@ def test_china_trade_filters_only_count_matching_cargo(servers, browser, tmp_pat
         page.select_option("#window", "7")
         assert "7 筆" in page.inner_text("#totals")
         lines = page.inner_text("#lines")
-        assert "TANKER" in lines and "Rizhao" in lines and "Market,Port" in lines
+        assert "TANKER" in lines and "Market,Port" in lines
+        # 來源國、目的港、碼頭顯示中文名；鼠標停上去是 Kpler 的原名；篩選的值還是原名
+        assert "俄羅斯" in lines and "日照地區" in lines and "Rizhao" not in lines and "Russian" not in lines
+        assert page.locator('#lines span[title="Rizhao Area"]').first.inner_text() == "日照地區"
+        assert page.locator('[data-field="origin"] option[value="Russian Federation"]').inner_text() == "俄羅斯"
+        assert page.locator('[data-field="port"] option[value="China"]').inner_text() == "港口未定"
         page.select_option("#window", "late")
         assert "0 筆" in page.inner_text("#totals") and "沒有符合條件的分貨" in page.inner_text("#pivot")
+        page.click("#clear")
+        page.select_option("#group", "origin")                                 # 按來源國匯總：名字是中文，點了照樣篩
+        assert "沙特" in page.inner_text("#pivot") and "Saudi" not in page.inner_text("#pivot")
+        page.click('[data-pick="Saudi Arabia"]')
+        assert "79 筆" in page.inner_text("#totals")
         page.click("#clear")
         page.select_option('[data-field="quality"]', "未歸類")                 # 沒導過按油種、按品質的表：分類推不出來
         assert f"{5 * 79} 筆" in page.inner_text("#totals")

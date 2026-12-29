@@ -9,7 +9,14 @@ const fields = { status: "狀態", grade: "油種", quality: "品質", origin: "
   port: "目的港", terminal: "碼頭", sources: "貨量來歷" };
 const names = { ...fields, vessel: "船名", imo: "IMO", day: "到港日", barrels: "桶數" };
 const value = (r, k) => r[k] || "未知";
-const display = (k, v) => esc(k === "status" ? STATES.get(v) : v || "未知");
+// 來源國、目的港、碼頭顯示中文名（服務器給的對照：Kpler 的原名 → 中文）。數據、篩選用的值都還是原名，只是顯示換了；
+// 對照裡沒有的照原樣顯示英文
+let zh = {};
+const shown = (k, v) => k === "status" ? STATES.get(v) : zh[k]?.[v] ?? (v || "未知");
+const display = (k, v) => esc(shown(k, v));
+// 明細表裡：中文名，鼠標停上去看得到 Kpler 的原名（要回 Kpler 裡對的時候用）
+const named = (k, v) => zh[k]?.[v] ? `<span title="${esc(v)}">${esc(zh[k][v])}</span>` : esc(v || "未知");
+const byName = new Intl.Collator("zh");
 const amount = (b) => num(b / 10000, 2);
 const change = (r) => r.new ? "新增" : Object.entries(r.before)
   .map(([k, v]) => names[k] + "原為 " + (k === "barrels" ? amount(v) + " 萬桶" : display(k, v))).join("、") || "—";
@@ -44,8 +51,10 @@ function board(el, c) {
       <p class="sub">到${adminLink("import", "數據導入")}先傳「按船貨狀態」的到港日表，再傳同一次下載的 Kpler 逐筆清單（export.xlsx）。</p></div>`;
     return;
   }
+  zh = c.names ?? {};
   const filters = Object.entries(fields).map(([k, label]) => {
     const options = [...new Set(c.rows.map((r) => value(r, k)))].sort();
+    if (zh[k]) options.sort((a, b) => byName.compare(shown(k, a), shown(k, b)));       // 換成中文名的，按中文名排
     return `<label>${label} <select data-field="${k}"><option value="">全部</option>
       ${options.map((v) => `<option value="${esc(v)}">${display(k, v)}</option>`).join("")}</select></label>`;
   }).join("");
@@ -67,7 +76,7 @@ function board(el, c) {
     ${c.missing.length ? `<details><summary>上次有、這次清單裡沒有 ${c.missing.length} 筆</summary>
       <div class="scroll"><table><tr><th>貨號</th><th>船名</th><th>原狀態</th><th>油種</th><th>萬桶</th><th>原到港日</th><th>原目的港</th></tr>
       ${c.missing.map((r) => `<tr><td>${esc(r.id)}</td><td>${esc(r.vessel)}</td><td>${display("status",r.status)}</td>
-      <td>${esc(r.grade)}</td><td>${amount(r.barrels)}</td><td>${esc(r.day)}</td><td>${esc(value(r,"port"))}</td></tr>`).join("")}</table></div></details>` : ""}
+      <td>${esc(r.grade)}</td><td>${amount(r.barrels)}</td><td>${esc(r.day)}</td><td>${named("port", value(r,"port"))}</td></tr>`).join("")}</table></div></details>` : ""}
     </div>`;
   const by = (s) => el.querySelector(s);
   const selects = [...el.querySelectorAll("[data-field]")];
@@ -98,7 +107,7 @@ function board(el, c) {
     by("#pivot").innerHTML = !rows.length ? "<p>沒有符合條件的分貨。</p>" : `<table><tr><th>${fields[group]}</th><th>已到＋在途 · 萬桶</th>
       ${[...STATES.values()].map((label) => `<th class="n">${label}</th>`).join("")}</tr>
       ${[...groups].sort((a,b) => size(b[1])-size(a[1])).map(([k,m]) =>
-        `<tr><td><button class="btn" data-pick="${esc(k)}">${esc(k)}</button></td>
+        `<tr><td><button class="btn" data-pick="${esc(k)}">${display(group, k)}</button></td>
         <td class="cargo-share"><span class="cargo-bar"><i style="width:${100*size(m)/max}%"></i></span>${amount(size(m))}</td>
         ${[...STATES.keys()].map((s) => `<td class="n">${amount(m.get(s) || 0)}</td>`).join("")}</tr>`).join("")}</table>`;
     el.querySelectorAll("[data-pick]").forEach((b) => b.addEventListener("click", () => {
@@ -111,8 +120,8 @@ function board(el, c) {
         ${rows.slice(n*limit,(n+1)*limit).map((r) => `<tr><td class="nw">${esc(r.day)}</td>
         <td>${esc(r.vessel)}<br>${esc(r.imo)}</td><td>${display("status",r.status)}</td><td class="n">${amount(r.barrels)}</td>
         <td class="n">${amount(r.tonnes)}</td>
-        <td>${esc(value(r,"grade"))}<br>${esc(value(r,"quality"))}</td><td>${esc(value(r,"origin"))}</td>
-        <td>${esc(r.province)} · ${esc(value(r,"port"))}<br>${esc(value(r,"terminal"))}</td>
+        <td>${esc(value(r,"grade"))}<br>${esc(value(r,"quality"))}</td><td>${named("origin", value(r,"origin"))}</td>
+        <td>${esc(r.province)} · ${named("port", value(r,"port"))}<br>${named("terminal", value(r,"terminal"))}</td>
         <td>${esc(value(r,"sources"))}</td><td>${esc(r.id)}</td><td>${change(r)}</td></tr>`).join("")}</table>`;
       by("#pages").innerHTML = rows.length > limit ? `<button class="btn" id="prev" ${n ? "" : "disabled"}>上一頁</button>
         第 ${n+1} / ${Math.ceil(rows.length/limit)} 頁<button class="btn" id="next" ${(n+1)*limit >= rows.length ? "disabled" : ""}>下一頁</button>` : "";
