@@ -366,6 +366,27 @@ def test_names_that_only_show_up_in_two_years_of_history():
     assert arrivals.CHART_MONTHS_BACK == 24
 
 
+def test_origin_countries_show_chinese_names_but_keep_kpler_keys(session, settings):
+    """「按來源國」的表和圖顯示中文國名（2026-12-29 他要的）：和碼頭一樣另給一份 labels，鍵還是 Kpler 的英文名。
+    Unknown 頁面上另叫「來源不明」，不在 labels 裡；對照表裡沒有的國名不給，照原樣顯示。"""
+    daily = {i: [3000, 2500, 2000, 500, 300, 100] for i in range(-30, 15)}
+    name = STATUS_NAME.replace("trade status", "origin country")
+    columns = ["Russian Federation", "Saudi Arabia", "Unknown", "Republic of the Congo", "Atlantis",
+               "Unidentified discharges (adjustment)"]
+    _store(session, settings, table(columns, daily), name)
+    split = next(s for s in arrivals.summary(session)["splits"] if s["split"] == "origin_country")
+    assert [r["key"] for r in split["rows"]] == columns                       # 鍵和順序不變
+    assert split["labels"] == {"Russian Federation": "俄羅斯", "Saudi Arabia": "沙特",
+                               "Republic of the Congo": "剛果（布）",
+                               "Unidentified discharges (adjustment)": "認不出的卸貨（Kpler 的調整項）"}
+    assert set(split["weekly"][0]["kb"]) == set(columns)
+    assert len(set(arrivals.COUNTRY_NAMES.values())) == len(arrivals.COUNTRY_NAMES) - 1     # 只有新加坡有兩種寫法
+    # 別的拆分不受影響
+    other = STATUS_NAME.replace("trade status", "grade")
+    _store(session, settings, table(["ESPO", "Russian Federation"], {i: [5000, 3000] for i in range(-30, 15)}), other)
+    assert "labels" not in next(s for s in arrivals.summary(session)["splits"] if s["split"] == "grade")
+
+
 def test_terminals_show_chinese_names_but_keep_kpler_keys(session, settings):
     """卸貨碼頭在頁面上顯示中文名：接口另給一份 labels（英文鍵 → 中文名），表、圖、歸省用的鍵還是 Kpler 的英文名。
     沒有中文名的（新碼頭、還沒查到的）不在 labels 裡，頁面照原樣顯示英文。"""

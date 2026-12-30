@@ -17,7 +17,7 @@ const QUALITY = {
 const CAVEATS = {
   crude_quality: "照 Kpler 的原樣。三個毛病：輕質含硫有一半以上是 Kpler 用「ME」「Arab」這種泛稱歸進去的；還沒到的船未知品質比已到的多很多；2026 年 10 月 Kpler 改過歸類（原來的未知有一大塊改記輕質含硫），跨 10 月比佔比會錯。",
   grade: "按 Kpler 的品種分類原樣列出。帶 unspec- 前綴的是泛稱，不是具體品種，其貨量不分攤到其他品種。",
-  origin_country: "Unknown 是 Kpler 沒認出裝貨港的，叫「來源不明」，不當成伊朗油：逐日對卸貨碼頭驗過，只有四成上下落在煙台、董家口，其餘散在國營煉廠的碼頭。Panama、Egypt 這類是轉運地。伊朗這塊看下面的伊朗水上原油。",
+  origin_country: "Unknown 是 Kpler 沒認出裝貨港的，叫「來源不明」，不當成伊朗油：逐日對卸貨碼頭驗過，只有四成上下落在煙台、董家口，其餘散在國營煉廠的碼頭。巴拿馬、埃及這類是轉運地。伊朗這塊看下面的伊朗水上原油。",
   destination_installation: "省的數是它下面各碼頭加起來的（碼頭歸哪個省是平台按名字分的，分不準的歸「未分省」）。先卸在一個港再轉走的油記在第一個卸貨港，分省的數會因此偏高或偏低。還沒到的船多半還不知道卸哪個碼頭，所以往後幾周主要看「碼頭不明」，分省只看已到的。",
 };
 // 每張拆分表的注意事項：收起來放在說明下面，點開才看到
@@ -151,7 +151,7 @@ function monthNote(months, share, focusName, grouped = false) {
 }
 
 function mountSplit(panel, s, data) {
-  // 卸貨碼頭顯示中文名（接口給的 labels）。鍵還是 Kpler 的英文名：點選、對省、和上次比都按鍵，這裡只換顯示
+  // 卸貨碼頭、來源國顯示中文名（接口給的 labels）。鍵還是 Kpler 的英文名：點選、對省、和上次比都按鍵，這裡只換顯示
   const zh = s.labels ?? {};
   // 油種表：泛稱（Kpler 沒對應到具體品種的）前面加 unspec-、後面跟一句灰字；表頭標出各周品種未確認的佔多少
   const generic = s.generic ?? {}, unknown = s.generic_share;

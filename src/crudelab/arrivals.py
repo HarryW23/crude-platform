@@ -709,6 +709,13 @@ def _split_summary(session: Session, snapshot: KplerArrivalSnapshot) -> dict:
         # 顯示用的中文名：鍵還是 Kpler 的英文名（表、圖、和上次比都按它對），這裡只給出換哪個名字顯示
         keys = dict.fromkeys([*rows, *charted])
         out["labels"] = {key: shown for key in keys if (shown := terminal_name(key))}
+    if snapshot.split == "origin_country":
+        # 來源國顯示中文名，做法同上：鍵還是 Kpler 的英文名，沒有中文名的照原樣顯示。
+        # Unknown 不在這裡：頁面把它叫「來源不明」，後面還跟一個灰字的原名（見 arrivals.js 的 label）
+        names = {**COUNTRY_NAMES, cargo.ADJUSTMENT: TERMINAL_NAMES[cargo.ADJUSTMENT]}
+        charted = dict.fromkeys(key for bar in [*out["weekly"], *out["monthly"]] for key in bar["kb"])
+        out["labels"] = {key: names[key] for key in dict.fromkeys([*rows, *charted])
+                         if key in names and key != "Unknown"}
     return out
 
 

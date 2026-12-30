@@ -338,6 +338,10 @@ def test_china_trade_filters_only_count_matching_cargo(servers, browser, tmp_pat
         assert f"{5 * 79} 筆" in page.inner_text("#totals")
         page.click('[data-view="flows"]')
         assert "未歸類" in page.inner_text("#flows") and "萬噸" in page.inner_text("#flows")
+        origin = page.inner_text('[data-anchor="by_origin_country"]')        # 按來源國：表和圖例裡的國名是中文
+        assert "俄羅斯" in origin and "沙特" in origin and "Russian Federation" not in origin
+        named = page.locator('[data-anchor="by_origin_country"] span[title="Kpler 上的名字：Iraq"]')
+        assert named.first.inner_text() == "伊拉克"                             # 鼠標停上去是 Kpler 的原名
         page.click('[data-view="sd"]')
         assert "地煉加工量" in page.inner_text("#sd") and "萬噸" in page.inner_text("#sd")
     finally:
