@@ -145,6 +145,22 @@ STATUS = table(["Delivered", "In Transit", "Scheduled", "Loading"],
                 **{d: [0, 2000.0, 6000.0, 0] for d in range(18, 30)}})
 
 
+def test_kplers_adjustment_column_counts_as_delivered(session, settings):
+    """船貨狀態表裡的「Unidentified discharges (adjustment)」是 Kpler 認不出哪條船卸的、自己補上去的卸貨量：
+    算已到，不當成不認得的狀態歸到排期未裝，頁面也不再提示。真不認得的列照舊歸未裝並提示。"""
+    daily = {**{d: [10000.0, 0, 0, 0, 0, 0] for d in range(-30, 0)}, -20: [10000.0, 0, 0, 0, 1850.0, 0],
+             3: [0, 9000.0, 0, 0, 0, 700.0]}
+    header = ["Delivered", "In Transit", "Scheduled", "Loading", "Unidentified discharges (adjustment)", "Diverted"]
+    content = table(header, daily)
+    _store(session, settings, content, STATUS_NAME)
+    o = arrivals.summary(session)["overview"]
+    day = {row["date"]: row for row in o["daily"]}
+    adjusted = day[(AS_OF - timedelta(days=20)).isoformat()]
+    assert (adjusted["delivered"], adjusted["planned"]) == (11850.0, 0.0)          # 調整量和當天已到的加在一起
+    assert o["unknown_statuses"] == ["Diverted"]                                   # 真不認得的才提示
+    assert day[(AS_OF + timedelta(days=3)).isoformat()]["planned"] == 700.0
+
+
 def test_month_estimate_counts_delivered_and_loaded_only(session, settings):
     """有船貨狀態的表：當月預判 =（當月已到 + 當月內到的已裝船在途）÷ 當月天數，排期未裝和正在裝的另列。"""
     preview = preview_file(session, settings, STATUS, STATUS_NAME, "auto")

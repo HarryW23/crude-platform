@@ -44,8 +44,12 @@ NEAR_DAYS = 14                # 和上一次下載比、預覽說明用的近端
 FIRM_SHARE = 0.8              # 一周裡已到加已裝船的佔到這麼多，才算「基本定了」
 SPLIT_ORDER = ("trade_status", "crude_quality", "grade", "origin_country", "destination_installation",
                "destination_port")
-# 船貨狀態表的列 → 三類。不認得的列歸「未裝」（寧可少算，不把沒裝船的當成定了的）
-STATUS = {"delivered": "delivered", "in transit": "loaded", "loading": "planned", "scheduled": "planned"}
+# 船貨狀態表的列 → 三類。不認得的列歸「未裝」（寧可少算，不把沒裝船的當成定了的）。
+# 調整量（Unidentified discharges (adjustment)）不是狀態：是 Kpler 認不出哪條船卸的、自己補上去的卸貨量，
+# 已經卸了，算已到
+# （原來沒列在這裡，被當成不認得的狀態歸了「未裝」，頁面上還提示一句；2026-12-30 他看到後定的）
+STATUS = {"delivered": "delivered", "in transit": "loaded", "loading": "planned", "scheduled": "planned",
+          cargo.ADJUSTMENT.lower(): "delivered"}
 # 卸貨碼頭 → 省，和頁面上顯示的中文名。英文名是 Kpler 的原名，也是庫裡、接口裡、頁面邏輯裡用的鍵，一律不改；
 # 中文名只在顯示時換上（summary 的 labels），所以改中文名不影響任何數據。空字串 = 還沒有確定的中文名，照原樣顯示英文。
 # 省是 Claude 按碼頭名分的（2026-12-15 那份表裡的 41 個）；拿不準的不寫，歸「未分省」。
