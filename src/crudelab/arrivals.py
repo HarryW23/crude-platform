@@ -618,6 +618,13 @@ def _split_summary(session: Session, snapshot: KplerArrivalSnapshot, pending: di
     past_from = max(snapshot.first_date, as_of - timedelta(days=PAST_DAYS))
     near_end = as_of + timedelta(days=NEAR_DAYS)
     cells = _cells(session, snapshot.id)
+    if pending is not None and snapshot.derived_from is None:
+        # Kpler 自己的拆分表：清單裡還沒到的貨要都能落到表裡有的列上才分。品質那一種最容易對不上：
+        # 油種的品質分類還沒學到（沒導過成對的按油種、按品質的表）時，清單這邊全記在「未歸類」，表裡沒有這一列，
+        # 減不到任何一項上，圖上的開關就成了擺設（第九輪審計）
+        columns = {key for _, key, _ in cells}
+        if any(key not in columns for part in pending.values() for _, key in part):
+            pending = None
     rows: dict[str, dict] = {}
     for day, key, kb in cells:
         bucket = _bucket(day, as_of, past_from)

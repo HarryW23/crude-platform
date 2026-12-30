@@ -36,7 +36,7 @@ export function stackView(slot, { height = 340, ranges = null } = {}) {
 
   // 「近 N 個月」從哪根柱數起：最新那份表裡第一根還沒到（或一部分沒到）的柱，往後的都帶上
   const anchor = () => {
-    const k = model.weeks.findIndex((w) => !w.as_of && model.unsettled(w));
+    const k = model.weeks.findIndex((w) => !w.as_of && (w.future || model.unsettled(w)));
     return k < 0 ? model.weeks.length - 1 : k;
   };
   const back = (months) => model.monthly ? months : Math.round(months * 4.345);
@@ -74,7 +74,8 @@ export function stackView(slot, { height = 340, ranges = null } = {}) {
       tooltip: { show: false }, emphasis: { disabled: true }, data: weeks.map((w) => m.whole(w) / 10) }];
     // 「還沒到」的底色：從最新那份表裡第一根整段還沒到的柱起，到最右邊，上沿寫一行字。
     // 自己按格子的邊界畫：圖表庫現成的區域標記在類別軸上對準的是柱子的中心，頭尾兩根各被切掉一半，只有一根時寬度是 0、整塊不見
-    const aheadFrom = weeks.findIndex((w) => w.ahead && !w.as_of);
+    // future：去掉幾類還沒到的貨之後（charts.js 的 cutStack），柱還在下載日之後、但不一定整根是斜紋，底色照舊從它起
+    const aheadFrom = weeks.findIndex((w) => (w.future ?? w.ahead) && !w.as_of);
     if (aheadFrom >= 0) {
       const text = m.monthly ? "整月還沒到" : `${weeks[aheadFrom].from.slice(5)} 下載，往右還沒到`;
       series.push({ id: "ahead", name: "還沒到", type: "custom", yAxisIndex: 1, silent: true, z: 1, tooltip: { show: false },
@@ -112,7 +113,9 @@ export function stackView(slot, { height = 340, ranges = null } = {}) {
       // 柱頂寫合計：只在按月看量、而且每一項都畫出來的時候（「其他」沒畫時柱頂不是合計；按周太擠）
       series.push({ id: "total", name: "合計", type: "bar", stack: "all", silent: true, tooltip: { show: false }, data: weeks.map(() => 0),
         label: { show: m.monthly && !m.share && m.focus == null && !m.hidden, position: "top", distance: 4, color: muted, fontSize: 11,
-          formatter: (p) => num(m.whole(weeks[p.dataIndex]) / 10) }, labelLayout: { hideOverlap: true } });
+          // 空的柱（只看已到時還沒到的月）不寫「0」
+          formatter: (p) => m.whole(weeks[p.dataIndex]) > 0 ? num(m.whole(weeks[p.dataIndex]) / 10) : "" },
+        labelLayout: { hideOverlap: true } });
     } else {
       // 只看一項的佔比：折線。已到的實線、實心點；還沒到的（含一部分沒到的）從前一個點接着畫虛線、空心點
       const c = colour(columns[0].ci), dots = n <= 40;

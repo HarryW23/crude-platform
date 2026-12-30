@@ -248,6 +248,30 @@ export const stackEmpty = (monthly) => monthly ? "這份表排不滿一個整月
 // （下面的 weeklyStack 自己用 SVG 畫，stackchart.js 用 ECharts 畫），改口徑只改這裡。
 // weeks：[{from, to, days, ahead, values: {名字: 千桶}, aheadValues: {名字: 其中還沒到的千桶}, as_of, firm_share}]
 // monthly：每根柱是一個自然月。下載日落在柱裡時一部分已到、一部分還沒到（aheadValues），整根都沒到的 ahead 為真
+// 一根柱去掉幾類還沒到的貨之後的樣子（赴華到港四張分類圖上方那個四格的開關，一格比一格多去一類）：
+// cut = scheduled 去掉排期未裝 → loading 再去掉正在裝 → transit 再去掉已裝船在途（只剩已到）。
+// w 除了 values 還帶 transit / loading / scheduled（各項裡這三類各多少，由逐筆清單算的）。
+// 回傳的柱：values 是留下的量，aheadValues 是其中還沒到的（按每筆貨的狀態分，不按到港日）。
+// - 三類各自不超過這一項在這根柱裡的量，柱裡沒有的項不算：Kpler 自己的拆分表和清單差一兩筆時（同一天兩次下載之間
+//   Kpler 改了一筆貨的來源國），不能讓斜紋比整根柱還高（看佔比時會衝出 100%）
+// - 整段都在下載日之後的柱（w.ahead）裡也可能有已到的：Kpler 把下載日當天到的記成已到。有的話這根柱不能整根畫斜紋，
+//   只看已到時也不能把它清空。future 記下「這一段在下載日之後」（底色和「往右還沒到」那行字跟它走），ahead 只管整根是不是斜紋
+export function cutStack(w, cut) {
+  const values = {}, coming = {};
+  let arrivedAny = false;
+  for (const [k, v] of Object.entries(w.values)) {
+    const transit = Math.min(v, w.transit?.[k] ?? 0), loading = Math.min(v - transit, w.loading?.[k] ?? 0);
+    const scheduled = Math.min(v - transit - loading, w.scheduled?.[k] ?? 0);
+    const arrived = v - transit - loading - scheduled;
+    const ahead = cut === "scheduled" ? transit + loading : cut === "loading" ? transit : 0;
+    if (arrived + ahead > 1e-6) values[k] = arrived + ahead;
+    if (ahead > 1e-6) coming[k] = ahead;
+    arrivedAny ||= arrived > 1e-6;
+  }
+  const drawn = Object.keys(values).length > 0;
+  return { ...w, values, aheadValues: coming, future: w.ahead, ahead: w.ahead && drawn && !arrivedAny };
+}
+
 // rank：按哪一組柱的量定「哪些項上色、什麼順序」（不給就按畫出來的 weeks）。同一張圖換着看幾種口徑
 // （含不含排期未裝的）時給同一組，顏色和圖例的順序就不跟着換
 export function stackModel(weeks, series, { focus = null, focusLabel = null, share = false, hideOther = null,
@@ -372,7 +396,7 @@ export function weeklyStack(weeks, series, { height = 260, onPick = null, onTogg
     const fill = (i, ahead) => i < 0 ? (ahead ? `url(#${id}-o)` : "var(--other-fill)") : ahead ? `url(#${id}-${i})` : color(i);
     const pattern = (suffix, c) => `<pattern id="${id}-${suffix}" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
       <rect width="5" height="5" fill="${c}" opacity="0.28"/><rect width="2" height="5" fill="${c}"/></pattern>`;
-    const firstAhead = weeks.findIndex((w) => w.ahead);
+    const firstAhead = weeks.findIndex((w) => w.future ?? w.ahead);
     // 折線（只看一項的佔比）：實線連已到的幾周，虛線從最後一個已到的點接着連到還沒到的幾周
     const trace = () => {
       const ink = color(Math.max(top.findIndex((s) => s.name === focus), 0));

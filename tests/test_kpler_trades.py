@@ -416,6 +416,28 @@ def test_chart_bars_say_how_much_has_not_arrived_by_status(session, settings):
         assert any(bar["loading_kb"] for bar in week) and any(bar["scheduled_kb"] for bar in week)
 
 
+def test_kplers_own_quality_table_is_not_split_by_status_until_classes_are_known(session, settings):
+    """Kpler 自己的按品質表（同一次下載）：油種的品質分類還沒學到時，清單裡還沒到的貨全記在「未歸類」，表裡沒有這一列，
+    減不到任何一項上。這時圖上不能出「去掉還沒到的貨」的開關（第九輪審計）；學到了才出。別的拆分不受影響。"""
+    cargoes = fleet()
+    load(session, settings, status_table(cargoes), name_of("trade status"))
+    kinds = sorted({class_of(c) for c in cargoes})
+    # 只導了按品質的，沒導按油種的
+    load(session, settings, flows(cargoes, class_of, kinds), name_of("crude quality"))
+    for year, q in ((2026, 4), (2027, 1)):
+        load(session, settings, export(quarter(cargoes, year, q)), f"export-{year}Q{q}.xlsx")
+    splits = {s["split"]: s for s in arrivals.summary(session, "China")["splits"]}
+    assert splits["crude_quality"]["derived"] is False and splits["crude_quality"]["by_status"] is False
+    assert not any("scheduled_kb" in bar for bar in splits["crude_quality"]["weekly"])
+    assert splits["origin_country"]["by_status"] and splits["grade"]["by_status"]
+    grades = sorted({grade_of(c) for c in cargoes})
+    load(session, settings, flows(cargoes, grade_of, grades), name_of("grade"))            # 補上按油種的：分類學到了
+    splits = {s["split"]: s for s in arrivals.summary(session, "China")["splits"]}
+    assert splits["crude_quality"]["by_status"] is True
+    bar = next(b for b in splits["crude_quality"]["weekly"] if b["scheduled_kb"])
+    assert set(bar["scheduled_kb"]) <= set(bar["kb"])
+
+
 def test_grades_without_a_class_are_listed_apart_until_the_two_tables_teach_them(session, settings):
     cargoes, result = download(session, settings, teach=False)
     assert "5 個油種平台還推不出屬於哪一類，單獨列在「未歸類」（佔 100.0%" in result["warnings"][0]

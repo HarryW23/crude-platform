@@ -923,6 +923,49 @@ def test_other_is_hidden_when_it_is_most_of_the_chart(servers, browser, tmp_path
     assert not errors, errors
 
 
+def test_cutting_what_has_not_arrived_keeps_what_arrived_on_the_download_day(servers, browser):
+    """圖上一類一類去掉還沒到的貨（charts.js 的 cutStack，第九輪審計）：
+    - 下載日當天到的貨 Kpler 記成已到，按周的圖第 1 周從下載日起算、整段標着「還沒到」：
+      去掉在途以後這部分要留着（實心），
+      不能跟着清空，也不能整根畫成斜紋；
+    - 清單裡的量比這根柱裡那一項還多、或者是柱裡沒有的項（Kpler 自己的拆分表和清單差一筆）時，斜紋不超過整根柱。"""
+    page = browser.new_page()
+    try:
+        page.goto(f"{servers['front']}/#overview")
+        bars = page.evaluate("""async () => {
+          const { cutStack } = await import("/static/js/charts.js");
+          // 沙特有 2000 是下載日當天已到的
+          const first = { from: "2026-12-14", ahead: true, values: { Saudi: 3000, Iraq: 500 }, aheadValues: {},
+            transit: { Saudi: 900 }, loading: { Saudi: 60 }, scheduled: { Saudi: 40, Iraq: 500 } };
+          const later = { from: "2026-12-21", ahead: true, values: { Saudi: 800 }, aheadValues: {},
+            transit: { Saudi: 700 }, loading: {}, scheduled: { Saudi: 100 } };
+          // 表和清單對不上的一根
+          const odd = { from: "2026-12-01", ahead: false, values: { Unknown: 400, Saudi: 100 }, aheadValues: {},
+            transit: { Iraq: 400, Saudi: 250 }, loading: {}, scheduled: {} };
+          const out = {};
+          for (const cut of ["scheduled", "loading", "transit"]) {
+            out[cut] = [first, later, odd].map((w) => cutStack(w, cut));
+          }
+          return out;
+        }""")
+        first, later, odd = bars["scheduled"]
+        # 排期未裝的去掉；已到的 2000 是實心
+        assert first["values"] == {"Saudi": 2960} and first["aheadValues"] == {"Saudi": 960}
+        assert first["ahead"] is False and first["future"] is True          # 不整根畫斜紋；底色照舊從這一周起
+        assert later["values"] == {"Saudi": 700} and later["ahead"] is True            # 沒有已到的：整根斜紋
+        assert bars["loading"][0]["values"] == {"Saudi": 2900} and bars["loading"][0]["aheadValues"] == {"Saudi": 900}
+        first, later, odd = bars["transit"]
+        # 只剩已到：下載日當天到的還在
+        assert first["values"] == {"Saudi": 2000} and first["aheadValues"] == {} and first["ahead"] is False
+        # 空的柱不算「還沒到的」
+        assert later["values"] == {} and later["ahead"] is False and later["future"] is True
+        # 對不上的那根：斜紋不超過那一項在柱裡的量，柱裡沒有的項不算
+        assert bars["scheduled"][2]["values"] == {"Unknown": 400, "Saudi": 100}
+        assert bars["scheduled"][2]["aheadValues"] == {"Saudi": 100}
+    finally:
+        page.close()
+
+
 def test_generic_grades_are_tagged_on_the_grade_table(servers, browser, tmp_path):
     """油種表：Kpler 的泛稱（ME、Arab）前面加 unspec-、後面跟說明，圖例也加前綴；表頭標出每列品種未確認的佔比；
     注意事項默認收起，點開才看到。具體品種（ESPO）照原樣；點選還是按 Kpler 的原名。"""
@@ -2107,6 +2150,7 @@ def test_arrivals_can_be_seen_in_tonnes_when_the_kt_tables_are_there(servers, br
         page.click('[data-view="flows"]')
         panel = page.locator("[data-split]").first
         legend = panel.locator("[data-chart] .legend")
+        panel.locator("[data-chart] .legend", has_text="萬桶 / 周").wait_for()         # 圖是後到的（庫要另外載入）
         assert page.locator("[data-unit]").all_inner_texts() == ["桶", "萬噸"]
         assert page.locator("[data-unit].on").inner_text() == "桶" and "萬桶 / 周" in legend.inner_text()
         # 單位切換是一個膠囊裡兩格：兩格挨着、等寬、共用一個圓角邊框；上面蓋一層藍底白字的滑塊，只露出選中的那一格
@@ -2129,6 +2173,23 @@ def test_arrivals_can_be_seen_in_tonnes_when_the_kt_tables_are_there(servers, br
         assert look["slide"] > 0.1 and look["mouse"] == "none"                   # 會滑；點擊落在下面的按鈕上
         assert look["words"] == ["桶", "萬噸"]
         assert "日均 10,000 千桶/日" in panel.inner_text()
+        # 換單位時數據沒取到（服務正在重啟）：頁面還是桶，開關要退回桶、不記住沒換成的單位，再點一次能重試（第九輪審計）
+        asked = []
+        broken = "**/api/arrivals?unit=kt*"
+        page.route(broken, lambda route: (asked.append(1), route.fulfill(status=500, body="{}")))
+        page.click('[data-unit="kt"]')
+        page.locator("#arr-head .msg.bad").wait_for()
+        assert page.locator("[data-unit].on").inner_text() == "桶" and "萬桶 / 周" in legend.inner_text()
+        assert page.locator(".unit-tabs").evaluate("(el) => el.style.getPropertyValue('--seg-i')") == "0"
+        assert page.evaluate("localStorage.getItem('arrivals-unit')") != "kt"
+        page.click('[data-unit="kt"]')                                           # 再點一次：確實又去取了一次
+        page.wait_for_function("() => document.querySelector('[data-unit].on')?.textContent === '桶'")
+        for _ in range(40):
+            if len(asked) == 2:
+                break
+            page.wait_for_timeout(50)
+        assert len(asked) == 2
+        page.unroute(broken)
         page.click('[data-unit="kt"]')
         page.locator("[data-unit='kt'].on").wait_for()
         # 一點下去滑塊就動（不等數據回來）：序號馬上換成 1，窗口滑到右邊那一格

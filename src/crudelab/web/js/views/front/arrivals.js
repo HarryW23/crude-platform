@@ -1,7 +1,7 @@
 // 赴華到港：Kpler 到港表的最新一份快照。口徑見 arrivals.py 開頭：可信的邊界跟着「船裝了沒有」走，
 // 當月預判 = 已到 + 已裝船在途；其他拆分按到港周分；配套看中國庫存和伊朗水上原油。
 import { api } from "../../api.js";
-import { arrivalBars, lineChart, quantity } from "../../charts.js";
+import { arrivalBars, cutStack, lineChart, quantity } from "../../charts.js";
 import { stackView } from "../../stackchart.js";
 import { adminLink } from "../../site.js";
 import { errorBox, esc, num, segPick, segmented, signed } from "../../ui.js";
@@ -71,11 +71,11 @@ const HOW = `在 Kpler 終端 Cargo analytics → Flows：To 選 China，From �
 
 export async function render(main) {
   let seq = 0;                        // 切換卸貨地時，後點的那個說了算：先發的請求晚回來不再往頁面上寫
-  // after：換單位時開關上的滑塊還在滑，等它滑完再重畫（見 segPick）
+  // after：換單位時開關上的滑塊還在滑，等它滑完再重畫（見 segPick）。回傳接口實際用的單位；被後點的請求頂掉、沒畫的回傳 null
   const draw = async (zone, unit = localStorage.getItem(UNIT_KEY) === "kt" ? "kt" : "kb", after = null) => {
     const mine = ++seq;
     const [data] = await Promise.all([api(`/arrivals?unit=${unit}` + (zone ? `&zone=${encodeURIComponent(zone)}` : "")), after]);
-    if (mine !== seq) return;
+    if (mine !== seq) return null;
     Object.assign(U, data.unit === "kt" ? { big: "萬噸", small: "千噸" } : { big: "萬桶", small: "千桶" });
     Object.assign(quantity, U);                    // 圖上的叫法跟着換
     if (!data.zones.length) {
@@ -85,10 +85,10 @@ export async function render(main) {
         <div class="panel" id="arr-stocks" data-anchor="stocks"></div></section>`;
       mountStocks(main.querySelector("#arr-stocks"), data.stocks);
       research(main, data);
-      return;
+      return data.unit;
     }
     const o = data.overview;
-    if (!o) { main.innerHTML = '<h2>赴華到港</h2><div class="panel"><p class="muted">這個卸貨地的數據剛被撤銷，請重新整理。</p></div>'; return; }
+    if (!o) { main.innerHTML = '<h2>赴華到港</h2><div class="panel"><p class="muted">這個卸貨地的數據剛被撤銷，請重新整理。</p></div>'; return data.unit; }
     // 這個卸貨地千桶版、千噸版都有才出這個切換（只有一種就直接看那一種），放在「到港總量與結構」這一頁裡（逐筆船貨一直是桶，山東供需自己挑單位，都不跟這個切換；那兩頁不出）。
     // 切到萬噸時只列導入過千噸版的那幾種拆分
     const units = data.zones.find((z) => z.zone === data.zone)?.units ?? [];
@@ -106,15 +106,21 @@ export async function render(main) {
     main.querySelectorAll("[data-zone]").forEach((b) => b.addEventListener("click", () => draw(b.dataset.zone)
       .catch((e) => { main.querySelector("#arr-head").innerHTML = errorBox(e); })));
     main.querySelectorAll("[data-unit]").forEach((b) => b.addEventListener("click", () => {
+      const was = b.parentElement.querySelector("button.on");
       const slid = segPick(b);                     // 滑塊先滑過去；已經是這個單位就不用動
       if (!slid) return;
-      localStorage.setItem(UNIT_KEY, b.dataset.unit);
-      draw(data.zone, b.dataset.unit, slid).catch((e) => { main.querySelector("#arr-head").innerHTML = errorBox(e); });
+      // 取到了數才記住選的單位；沒取到（服務正在重啟）頁面還是原來的單位：滑塊退回去，不然開關說的和下面畫的對不上，
+      // 再點同一格也不會重試（它已經是選中的）
+      draw(data.zone, b.dataset.unit, slid).then((drawn) => { if (drawn) localStorage.setItem(UNIT_KEY, b.dataset.unit); }, (e) => {
+        if (was?.isConnected && b.classList.contains("on")) segPick(was);
+        main.querySelector("#arr-head").innerHTML = errorBox(e);
+      });
     }));
     mountOverview(main.querySelector("#arr-head"), data.zone, o);
     data.splits.forEach((s, i) => mountSplit(main.querySelector(`[data-split="${i}"]`), s, data));
     mountStocks(main.querySelector("#arr-stocks"), data.stocks);
     research(main, data);
+    return data.unit;
   };
   await draw(null);
 }
@@ -214,16 +220,7 @@ function mountSplit(panel, s, data) {
   // 只有分得出每筆貨狀態的表才有（s.by_status，要逐筆清單）。去掉以後按每筆貨的狀態分實心和斜紋；all 照舊按到港日分。
   // 只管圖，下面的表不跟着變
   let cut = "all";
-  const less = (a, b) => Object.fromEntries(Object.entries(a).map(([k, v]) => [k, v - (b[k] ?? 0)]).filter(([, v]) => v > 1e-6));
-  const plus = (a, b) => Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map((k) => [k, (a[k] ?? 0) + (b[k] ?? 0)]));
-  const cutBar = (w) => {
-    if (cut === "all") return w;
-    const kept = less(w.values, w.scheduled);
-    if (cut === "scheduled") return { ...w, values: kept, aheadValues: plus(w.transit, w.loading) };
-    if (cut === "loading") return { ...w, values: less(kept, w.loading), aheadValues: w.transit };
-    // 只剩已到：整段還沒到的柱裡沒有已到的
-    return { ...w, values: w.ahead ? {} : less(less(kept, w.loading), w.transit), aheadValues: {} };
-  };
+  const cutBar = (w) => cut === "all" ? w : cutStack(w, cut);
   const CUT_NOTE = { scheduled: "現在不畫排期未裝的貨（Kpler 的預報，變動大）。", loading: "現在不畫排期未裝和正在裝的貨；斜紋是已裝船在途的。",
     transit: "現在只畫已到港的。" };
   const byPeriod = { week: bars(s.weekly), month: bars(s.monthly) };
@@ -312,11 +309,14 @@ function mountSplit(panel, s, data) {
         if (focus && !focus.grouped && groupOf?.[focus.name]) unfold(groupOf[focus.name], true);
       } });
     const past = stacked.filter((w) => !w.ahead).length, ahead = stacked.length - past, older = stacked.filter((w) => w.as_of).length;
-    note.textContent = !stacked.length ? "" : monthly ? monthNote(stacked, share, focus ? plain(focus.name) : null, Boolean(s.groups), cutNote)
+    const shown = stacked.map(cutBar);                         // 圖下那句話照畫出來的說：去掉了還沒到的，就不再提斜紋的幾周
+    const coming = shown.some((w) => w.ahead || Object.keys(w.aheadValues ?? {}).length);
+    note.textContent = !stacked.length ? "" : monthly ? monthNote(shown, share, focus ? plain(focus.name) : null, Boolean(s.groups), cutNote)
       : `${share && focus ? "每個點" : "每根柱"}是 7 天，從下載日往兩邊數（和表裡的第 1 周、第 2 周是同一個分法）：往回 ${past} 周，往後 ${ahead} 周。`
       + (older ? `更早的 ${older} 周最新的表已經排不到，取自當時下載的表，之後 Kpler 的修訂沒有計入。` : "")
-      + (share ? `現在看的是佔比：每一項佔那一周合計的百分之幾。${focus ? "虛線" : "斜紋"}的幾周還沒到，船少、又不全，佔比跳得很厲害，只看左邊${focus ? "實線" : "實心"}的幾周。`
-        : cutNote ?? "斜紋的幾周還沒到，越往後越不全（沒裝船的貨多半還沒出現），不要和左邊的柱比高矮。")
+      + (share ? "現在看的是佔比：每一項佔那一周合計的百分之幾。" + (coming ? `${focus ? "虛線" : "斜紋"}的幾周還沒到，船少、又不全，佔比跳得很厲害，只看左邊${focus ? "實線" : "實心"}的幾周。` : "")
+        : cutNote ? "" : "斜紋的幾周還沒到，越往後越不全（沒裝船的貨多半還沒出現），不要和左邊的柱比高矮。")
+      + (cutNote ?? "")
       + (focus ? `現在只看「${plain(focus.name)}」；點圖例裡的「看全部」回到堆疊。` : s.groups ? TREE_HINT : "點圖例或表裡的一行，只看那一項。");
     panel.querySelectorAll("tr.grp").forEach((tr) => tr.classList.toggle("on", !!focus && focus.grouped && tr.dataset.group === focus.name));
     panel.querySelectorAll("[data-measure]").forEach((b) => b.classList.toggle("on", (b.dataset.measure === "share") === share));

@@ -213,6 +213,11 @@ def test_flat_rate_is_not_carried_into_the_next_year(session, cfg):
     assert float(freight["2025-12-22"]) == pytest.approx(75.0 / 100 * old / per_tonne)    # 年內缺報價：照常沿用前一個
     assert pd.Timestamp(2026, 1, 2) not in freight.dropna().index         # 新年頭一天沒有遠期報價：留空，不用去年的
     assert float(freight["2026-01-05"]) == pytest.approx(82.0 / 100 * new / per_tonne)
+    # 往下一層：到岸成本這類允許沿用 14 天的指標，那天拿到的是年前最後一個算出來的運費（美元/桶，是當時真實的價），
+    # 不是空的，也不是用錯費率算的（第九輪審計指出原先「依賴運費的指標當天都留空」的說法不準）
+    assert engine.value_asof("FRT_TD3C_BBL", date(2026, 1, 2), 14) == (
+        pytest.approx(75.0 / 100 * old / per_tonne), date(2025, 12, 22))
+    assert engine.value_asof("FRT_TD3C_BBL", date(2026, 1, 2), 3) == (None, None)
     # 拆解、追溯和計算同一個規矩：那天基準費率這個節點是空的，並說明為什麼沒有沿用
     assert engine.value_asof("FLAT_TD3C_FFA", date(2026, 1, 2), 3) == (None, None)
     assert engine.value_asof("FLAT_TD3C_FFA", date(2025, 12, 22), 3) == (pytest.approx(old), date(2025, 12, 19))
