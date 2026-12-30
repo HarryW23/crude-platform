@@ -2081,20 +2081,39 @@ def test_arrivals_can_be_seen_in_tonnes_when_the_kt_tables_are_there(servers, br
         legend = panel.locator("[data-chart] .legend")
         assert page.locator("[data-unit]").all_inner_texts() == ["桶", "萬噸"]
         assert page.locator("[data-unit].on").inner_text() == "桶" and "萬桶 / 周" in legend.inner_text()
-        # 單位切換是一個膠囊裡兩格：兩格挨着、共用一個圓角邊框，選中的那一格填色，沒選中的是透明的
+        # 單位切換是一個膠囊裡兩格：兩格挨着、等寬、共用一個圓角邊框；上面蓋一層藍底白字的滑塊，只露出選中的那一格
         look = page.locator(".unit-tabs").evaluate("""(el) => {
-          const [a, b] = el.querySelectorAll("button"), css = (x) => getComputedStyle(x);
+          const [a, b] = el.querySelectorAll("button"), thumb = el.querySelector(".seg-thumb");
+          const css = (x) => getComputedStyle(x);
           return { gap: Math.round(b.getBoundingClientRect().left - a.getBoundingClientRect().right),
+                   same: Math.abs(a.getBoundingClientRect().width - b.getBoundingClientRect().width) < 0.5,
                    radius: parseFloat(css(el).borderTopLeftRadius), edge: parseFloat(css(el).borderTopWidth),
-                   inner: parseFloat(css(a).borderTopWidth), on: css(a).backgroundColor, off: css(b).backgroundColor,
-                   inside: a.getBoundingClientRect().top > el.getBoundingClientRect().top }; }""")
-        assert look["gap"] == 0 and look["radius"] >= 19 and look["edge"] == 1 and look["inner"] == 0 and look["inside"]
-        assert look["off"] == "rgba(0, 0, 0, 0)" and look["on"] not in ("rgba(0, 0, 0, 0)", look["off"])
+                   inner: parseFloat(css(a).borderTopWidth),
+                   inside: a.getBoundingClientRect().top > el.getBoundingClientRect().top,
+                   buttons: [css(a).backgroundColor, css(b).backgroundColor], fill: css(thumb).backgroundColor,
+                   clip: css(thumb).clipPath, slide: parseFloat(css(thumb).transitionDuration),
+                   mouse: css(thumb).pointerEvents, words: [...thumb.children].map((x) => x.textContent),
+                   index: el.style.getPropertyValue("--seg-i") }; }""")
+        assert look["gap"] == 0 and look["same"] and look["radius"] >= 19 and look["edge"] == 1 and look["inner"] == 0
+        clear = "rgba(0, 0, 0, 0)"
+        assert look["inside"] and look["buttons"] == [clear, clear] and look["fill"] != clear
+        assert look["clip"] == "inset(0px 50% 0px 0% round 99px)" and look["index"] == "0"       # 露出左邊那一格
+        assert look["slide"] > 0.1 and look["mouse"] == "none"                   # 會滑；點擊落在下面的按鈕上
+        assert look["words"] == ["桶", "萬噸"]
         assert "日均 10,000 千桶/日" in panel.inner_text()
         page.click('[data-unit="kt"]')
         page.locator("[data-unit='kt'].on").wait_for()
+        # 一點下去滑塊就動（不等數據回來）：序號馬上換成 1，窗口滑到右邊那一格
+        assert page.locator(".unit-tabs").evaluate("(el) => el.style.getPropertyValue('--seg-i')") == "1"
         panel = page.locator("[data-split]").first
         panel.locator("[data-chart] .legend", has_text="萬噸 / 周").wait_for()
+        clip = "(el) => getComputedStyle(el).clipPath"
+        assert page.locator(".unit-tabs .seg-thumb").evaluate(clip) == "inset(0px 0% 0px 50% round 99px)"
+        assert page.locator("[data-unit].on").get_attribute("aria-pressed") == "true"
+        page.emulate_media(reduced_motion="reduce")                    # 系統關了動態效果：不滑，直接換
+        duration = "(el) => getComputedStyle(el).transitionDuration"
+        assert page.locator(".unit-tabs .seg-thumb").evaluate(duration) == "0s"
+        page.emulate_media(reduced_motion="no-preference")
         assert "日均 1,389 千噸/日" in panel.inner_text() and "歷史 30 天（萬噸）" in panel.inner_text()
         flows = page.locator("#arr-head").inner_text() + panel.inner_text()
         assert "千噸/日" in flows and "萬桶" not in flows and "千桶" not in flows          # 到港的部分沒有剩下的「桶」

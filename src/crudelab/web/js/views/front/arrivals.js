@@ -4,7 +4,7 @@ import { api } from "../../api.js";
 import { arrivalBars, lineChart, quantity } from "../../charts.js";
 import { stackView } from "../../stackchart.js";
 import { adminLink } from "../../site.js";
-import { errorBox, esc, num, signed } from "../../ui.js";
+import { errorBox, esc, num, segPick, segmented, signed } from "../../ui.js";
 
 import { research } from "./cargo.js";
 
@@ -71,9 +71,10 @@ const HOW = `在 Kpler 終端 Cargo analytics → Flows：To 選 China，From �
 
 export async function render(main) {
   let seq = 0;                        // 切換卸貨地時，後點的那個說了算：先發的請求晚回來不再往頁面上寫
-  const draw = async (zone, unit = localStorage.getItem(UNIT_KEY) === "kt" ? "kt" : "kb") => {
+  // after：換單位時開關上的滑塊還在滑，等它滑完再重畫（見 segPick）
+  const draw = async (zone, unit = localStorage.getItem(UNIT_KEY) === "kt" ? "kt" : "kb", after = null) => {
     const mine = ++seq;
-    const data = await api(`/arrivals?unit=${unit}` + (zone ? `&zone=${encodeURIComponent(zone)}` : ""));
+    const [data] = await Promise.all([api(`/arrivals?unit=${unit}` + (zone ? `&zone=${encodeURIComponent(zone)}` : "")), after]);
     if (mine !== seq) return;
     Object.assign(U, data.unit === "kt" ? { big: "萬噸", small: "千噸" } : { big: "萬桶", small: "千桶" });
     Object.assign(quantity, U);                    // 圖上的叫法跟着換
@@ -91,8 +92,8 @@ export async function render(main) {
     // 這個卸貨地千桶版、千噸版都有才出這個切換（只有一種就直接看那一種），放在「到港總量與結構」這一頁裡（逐筆船貨一直是桶，山東供需自己挑單位，都不跟這個切換；那兩頁不出）。
     // 切到萬噸時只列導入過千噸版的那幾種拆分
     const units = data.zones.find((z) => z.zone === data.zone)?.units ?? [];
-    const unitTabs = units.length > 1 ? `<div class="tabs unit-tabs" role="group" aria-label="到港量的單位" style="margin-left:auto;flex:none">
-        <button type="button" data-unit="kb" class="${data.unit === "kb" ? "on" : ""}">桶</button><button type="button" data-unit="kt" class="${data.unit === "kt" ? "on" : ""}">萬噸</button></div>` : "";
+    const unitTabs = units.length > 1 ? segmented([["kb", "桶"], ["kt", "萬噸"]], data.unit,
+      { attr: "data-unit", label: "到港量的單位", cls: "unit-tabs", style: "margin-left:auto;flex:none" }) : "";
     main.innerHTML = `<h2>赴華到港</h2><div id="research"></div><section id="flows">
       <div class="row" style="align-items:flex-start;flex-wrap:nowrap">
         <p class="sub" style="flex:1;margin-top:0">Kpler Flows · 船貨狀態、品質、油種、來源國和碼頭分別匯總。表頭百分比只適用於全周合計，不能推算個別油種的在途量。${data.unit === "kt"
@@ -105,8 +106,10 @@ export async function render(main) {
     main.querySelectorAll("[data-zone]").forEach((b) => b.addEventListener("click", () => draw(b.dataset.zone)
       .catch((e) => { main.querySelector("#arr-head").innerHTML = errorBox(e); })));
     main.querySelectorAll("[data-unit]").forEach((b) => b.addEventListener("click", () => {
+      const slid = segPick(b);                     // 滑塊先滑過去；已經是這個單位就不用動
+      if (!slid) return;
       localStorage.setItem(UNIT_KEY, b.dataset.unit);
-      draw(data.zone, b.dataset.unit).catch((e) => { main.querySelector("#arr-head").innerHTML = errorBox(e); });
+      draw(data.zone, b.dataset.unit, slid).catch((e) => { main.querySelector("#arr-head").innerHTML = errorBox(e); });
     }));
     mountOverview(main.querySelector("#arr-head"), data.zone, o);
     data.splits.forEach((s, i) => mountSplit(main.querySelector(`[data-split="${i}"]`), s, data));

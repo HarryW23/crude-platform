@@ -103,6 +103,26 @@ export const errorBox = (e) => `<div class="msg bad">${esc(e.message ?? e)}</div
 // 2026-12-25 第一版按 40 字的線鋪了 66 處，連後台也鋪了，他明確說太寬、後台不要動：別再把線放低，別動後台。
 //   body  正文，HTML（裡面的變量自己 esc）。幾段話給數組，一段一項；也可以直接給 <ul>…</ul>
 //   hint  停上去的那一句，不給就取正文的第一句
+// 分段開關：一個膠囊裡幾格，選中的那一格上蓋着滑塊（樣式和做法見 app.css 的 .seg）。
+// options 是 [[值, 顯示名], …]；attr 是每格上放值的屬性名（例如 data-unit）
+export function segmented(options, selected, { attr, label, cls = "", style = "" }) {
+  const at = Math.max(0, options.findIndex(([value]) => value === selected));
+  return `<div class="seg ${cls}" role="group" aria-label="${esc(label)}" style="--seg-n:${options.length};--seg-i:${at};${style}">${
+    options.map(([value, name], i) => `<button type="button" ${attr}="${esc(value)}" class="${i === at ? "on" : ""}"
+      aria-pressed="${i === at}">${esc(name)}</button>`).join("")}<div class="seg-thumb" aria-hidden="true">${
+    options.map(([, name]) => `<span>${esc(name)}</span>`).join("")}</div></div>`;
+}
+// 點了分段開關的某一格：滑塊馬上滑過去、字跟着換，不等數據。回傳一個 Promise，滑完才兌現：點了之後頁面要整個重畫的，
+// 等它兌現再畫（開關自己也在被重畫的範圍裡，滑到一半被換掉會跳）。本來就選着這一格：回傳 null，什麼都不用做
+export function segPick(button) {
+  if (button.classList.contains("on")) return null;
+  const seg = button.closest(".seg"), all = [...seg.querySelectorAll("button")];
+  all.forEach((b) => { b.classList.toggle("on", b === button); b.setAttribute("aria-pressed", String(b === button)); });
+  seg.style.setProperty("--seg-i", all.indexOf(button));
+  const ms = parseFloat(getComputedStyle(seg.querySelector(".seg-thumb")).transitionDuration) * 1000 || 0;   // 關了動態效果時是 0
+  return new Promise((done) => setTimeout(done, ms));
+}
+
 export function help(body, hint) {
   const parts = (Array.isArray(body) ? body : [body]).filter(Boolean);
   if (!parts.length) return "";
