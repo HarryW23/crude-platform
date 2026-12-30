@@ -2077,6 +2077,15 @@ def test_arrivals_can_be_seen_in_tonnes_when_the_kt_tables_are_there(servers, br
         legend = panel.locator("[data-chart] .legend")
         assert page.locator("[data-unit]").all_inner_texts() == ["桶", "萬噸"]
         assert page.locator("[data-unit].on").inner_text() == "桶" and "萬桶 / 周" in legend.inner_text()
+        # 單位切換是一個膠囊裡兩格：兩格挨着、共用一個圓角邊框，選中的那一格填色，沒選中的是透明的
+        look = page.locator(".unit-tabs").evaluate("""(el) => {
+          const [a, b] = el.querySelectorAll("button"), css = (x) => getComputedStyle(x);
+          return { gap: Math.round(b.getBoundingClientRect().left - a.getBoundingClientRect().right),
+                   radius: parseFloat(css(el).borderTopLeftRadius), edge: parseFloat(css(el).borderTopWidth),
+                   inner: parseFloat(css(a).borderTopWidth), on: css(a).backgroundColor, off: css(b).backgroundColor,
+                   inside: a.getBoundingClientRect().top > el.getBoundingClientRect().top }; }""")
+        assert look["gap"] == 0 and look["radius"] >= 19 and look["edge"] == 1 and look["inner"] == 0 and look["inside"]
+        assert look["off"] == "rgba(0, 0, 0, 0)" and look["on"] not in ("rgba(0, 0, 0, 0)", look["off"])
         assert "日均 10,000 千桶/日" in panel.inner_text()
         page.click('[data-unit="kt"]')
         page.locator("[data-unit='kt'].on").wait_for()

@@ -281,6 +281,12 @@ table.periods td.est { font-style: italic; color: var(--ink-2); font-weight: 400
 .tabs button { border: 1px solid var(--axis); background: var(--surface); color: var(--ink-2); padding: 6px 14px;
   border-radius: 99px; font: inherit; cursor: pointer; }
 .tabs button.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+/* 赴華到港的單位切換（桶 / 萬噸）：一個膠囊裡兩格，選中的那一格填藍（2026-12-30 他要的；別的幾排開關還是一個一個的） */
+.tabs.unit-tabs { gap: 0; flex-wrap: nowrap; padding: 3px; border: 1px solid var(--axis); border-radius: 99px; background: var(--surface); }
+.tabs.unit-tabs button { border: 0; background: transparent; padding: 4px 16px; white-space: nowrap; transition: background .15s, color .15s; }
+.tabs.unit-tabs button.on { background: var(--accent); color: var(--accent-ink); }
+.tabs.unit-tabs button:not(.on):hover { color: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .tabs.unit-tabs button { transition: none; } }
 /* 開關 */
 .switch { position: relative; display: inline-block; width: 38px; height: 22px; vertical-align: middle; }
 .switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; z-index: 1; }
