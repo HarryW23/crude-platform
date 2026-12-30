@@ -143,6 +143,19 @@ main { max-width: 1840px; margin: 0 auto; padding: 20px 28px 48px; }
 .panel > details.howto > summary { padding: 0; }
 .panel > details.howto ul { margin: 0; padding-left: 1.3em; color: var(--ink-2); max-width: 86ch; }
 .panel > details.howto li { margin: 2px 0; }
+.panel > details.howto p { margin: 8px 0 0; color: var(--ink-2); max-width: 86ch; }
+.panel > details.howto table.why { margin: 4px 0 2px; max-width: 124ch; color: var(--ink-2); }
+.panel > details.howto table.why td:first-child { white-space: nowrap; color: var(--ink); }
+/* 窄屏上三列擠不下（名字不折行，後兩列只剩幾個字寬）：一類一塊，名字一行，原因、推斷各一段 */
+@media (max-width: 720px) {
+  table.why, table.why tbody, table.why tr, table.why td { display: block; }
+  table.why tr:first-child { display: none; }
+  table.why tr { padding: 8px 0; border-bottom: 1px solid var(--hairline); }
+  table.why td { border: 0; padding: 1px 0; }
+  .panel > details.howto table.why td:first-child { white-space: normal; font-weight: 600; }
+  table.why td:nth-child(2)::before { content: "未識別原因："; color: var(--muted); }
+  table.why td:nth-child(3)::before { content: "推斷的主要品種："; color: var(--muted); }
+}
 h2 { font-size: 16px; margin: 0 0 4px; }
 h3 { font-size: 14px; margin: 18px 0 6px; }
 .sub { color: var(--ink-2); margin: 0 0 14px; max-width: 78ch; }

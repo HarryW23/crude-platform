@@ -924,13 +924,21 @@ def test_generic_grades_are_tagged_on_the_grade_table(servers, browser, tmp_path
         assert panel.locator("table tr.pick[data-focus='ME']").count() == 1            # 點選的鍵沒變
         legend = panel.locator("[data-chart] .legend").inner_text()
         assert "unspec-ME" in legend and "unspec-Arab" in legend
-        head = panel.locator("table tr").first.inner_text()
+        head = panel.locator("table:not(.why) tr").first.inner_text()
         assert "品種未確認佔比 30%" in head and "品種未確認佔比 75%" in head
         notes = panel.locator("details.howto")
-        assert notes.get_attribute("open") is None and notes.locator("li").count() == 7
+        assert notes.get_attribute("open") is None and notes.locator("li").count() == 5
         assert not notes.locator("li").first.is_visible()
         notes.locator("summary").click()
         assert notes.locator("li").first.is_visible()
+        # 注意事項裡有一張表：各類泛稱為什麼沒認出、推斷是什麼油（平台的推斷，寫明不是 Kpler 的數）
+        why = notes.locator("table.why")
+        assert why.locator("tr").count() == 12
+        assert why.locator("th").all_inner_texts() == ["泛稱", "未識別原因", "推斷的主要品種"]
+        row = why.locator("tr", has_text="unspec-ME").inner_text()
+        assert "裝貨港未識別" in row and "不是伊朗原油" in row and "Upper Zakum" in row
+        assert "unspec-Brazil Crude" in why.inner_text() and "不是 Kpler 的數據" in notes.inner_text()
+        assert panel.locator("table tr.pick[data-focus='ME']").count() == 1            # 沒有多出能點選的行
     finally:
         with urlopen(f"{servers['admin']}/api/imports") as response:
             mine = [b["id"] for b in json.load(response) if b["filename"] == path.name and b["status"] != "reverted"]

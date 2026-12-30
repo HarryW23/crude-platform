@@ -24,14 +24,37 @@ const CAVEATS = {
 const HOWTO = {
   grade: [
     "帶 unspec- 前綴的行是 Kpler 的泛稱：貨物未對應到具體品種，只按來源地區或國別歸類。全部貨量都已歸入某一行，表內不另設「未知」行。",
-    "unspec-ME 是品種未確認的中東原油，不等同於伊朗原油。",
-    "unspec-EOPL 是在馬來西亞外海船對船過駁後運來的原油，來源未確認，和「按來源國」表裡的「來源不明」基本是同一批貨。",
     "沙特各等級的數字偏低：部分貨量留在 unspec-Arab，未分到具體等級。巴西、安哥拉按油田細分為十餘行，單行數量小。比較國別總量請用「按來源國」表。",
     "尚未到港的各周，船期越遠品種確認率越低（見表頭「品種未確認佔比」），不宜據此判斷品種結構。",
     "統計範圍是海運原油和凝析油。管道進口應不包括在內（未向 Kpler 核實），表內 ESPO 只是海運裝船部分。",
     "各行按「已到港加未來四周」的合計排序，不是按歷史 30 天排序。",
   ],
 };
+// 泛稱各類：為什麼沒認出、推斷主要是什麼油（放在「按油種」的注意事項裡）。2026-12-30 用 7 月以來的逐筆船貨
+// （裝貨碼頭、過駁、船東、船齡、租家）和兩年的到港表推的，是平台的估計，不是 Kpler 的數。各類的構成會變
+// （ME 是 2026 年 9 月才成規模的），隔一陣要重看；依據和算法記在 docs/handoff.md
+const UNSPEC_WHY = [
+  [["ME"], "裝貨港未識別：船舶駛出海灣後才首次被記錄，約四成另在富查伊拉、蘇哈爾外海經 VLCC 過駁。",
+    "海灣阿拉伯產油國原油，不是伊朗原油。阿聯酋（Upper Zakum 為主）和沙特合計約六至七成，其餘為科威特、伊拉克、卡塔爾。"],
+  [["Arab"], "裝貨碼頭已識別（多為朱艾馬），該碼頭同時出口四個等級，等級未能區分。", "阿拉伯輕質、中質、重質都有，輕質略多。"],
+  [["Iran"], "受制裁貨物，船舶關閉或偽造信號。可確認在伊朗裝船（多為哈爾克島），品種無法區分。",
+    "伊朗重質和伊朗輕質。兩者比例沒有數據支持，一般認為重質居多。"],
+  [["EOPL"], "受制裁貨物，只記錄到在馬來西亞外海或香港外海過駁，上游裝貨港缺失。", "絕大部分是伊朗原油。"],
+  [["Crude"], "已到港的：在巴拿馬太平洋側的轉運碼頭裝船，多國原油經那裡出口。未到港的：預報船期，尚未裝船。",
+    "已到港的以哥倫比亞 Castilla 為主，其次是圭亞那、厄瓜多爾原油。"],
+  [["Crude/Co"], "預報船期，尚未裝船，是原油還是凝析油也未確定。", "裝船後改記具體品種。"],
+  [["Western Russia Crude"], "在摩爾曼斯克換船轉運，轉運後品種未能對應。", "北極原油 Novy Port、Varandey。"],
+  [["Ecuador Crude"], "裝貨碼頭已識別（Balao），該碼頭出口兩個品種。", "Napo 約七成，Oriente 約三成。"],
+  [["Brazil Crude", "Angola Crude", "Congo Crude", "WAF"], "多為預報船期，尚未裝船。", "裝船後改記具體品種。"],
+  [["Syrian"], "裝貨碼頭已識別（塔爾圖斯），品種未區分。", "敘利亞重質原油。"],
+  [["Venezuela Crude"], "受制裁貨物，多經轉運或過駁，品種未能確認。", "以 Merey 為主。"],
+];
+const unspecWhy = (prefix) => `<p>各類泛稱未識別的原因和推斷的主要品種：</p>
+  <div class="scroll"><table class="why"><tr><th>泛稱</th><th>未識別原因</th><th>推斷的主要品種</th></tr>
+  ${UNSPEC_WHY.map(([names, why, what]) => `<tr><td>${names.map((n) => esc(prefix + n)).join("<br>")}</td><td>${why}</td><td>${what}</td></tr>`).join("")}</table></div>
+  <p>${["以上是平台的推斷，不是 Kpler 的數據：依據 2026 年 7 月以來的逐筆船貨（裝貨碼頭、過駁記錄、船東、船齡、租家）和兩年的到港表，",
+    "推斷於 2026 年 12 月，各類的構成會隨時間變化。",
+    `${esc(prefix)}EOPL 在 2025 年和「按來源國」表的「來源不明」基本是同一批貨；2026 年下半年起「來源不明」還包含 ${esc(prefix)}ME。`].join("")}</p>`;
 const TOP = 15;                       // 列多的拆分（油種有九十個）先顯示前這麼多個
 const OPEN_GROUPS = new Set();        // 「按省和卸貨碼頭」裡展開着的省（卸貨地|省）：換單位、換卸貨地重畫之後還照原樣開着
 const wan = (kb) => kb == null ? "—" : num(kb / 10, 0);              // 千桶 → 萬桶（千噸 → 萬噸也是除以 10）
@@ -231,7 +254,8 @@ function mountSplit(panel, s, data) {
     <p class="sub">${s.derived && s.split === "crude_quality" ? "分類是平台從「按油種」「按品質」兩張表推的，推不出的列在「未歸類」。" : ""}${esc(CAVEATS[s.split] ?? "")} 按到港日期統計，未核實每筆狀態。歷史為下載日之前 ${s.past_days} 天（日均 ${kbd(s.arrived_kbd)} ${U.small}/日）；
       還沒到的按到港周分，下載日 ${esc(md(s.as_of))} 起每 7 天一周${firm.some((v) => v != null) ? "，表頭為全周已到加在途的比例，含未裝船的預排量只列在各行總數中" : "；和船貨狀態的表不是同一天下載的，沒法標每周裝船的比例"}。
       下載時間 ${esc(s.downloaded)}。</p>
-    ${HOWTO[s.split] ? `<details class="howto"><summary class="muted">注意事項</summary><ul>${HOWTO[s.split].map((t) => `<li>${t}</li>`).join("")}</ul></details>` : ""}
+    ${HOWTO[s.split] ? `<details class="howto"><summary class="muted">注意事項</summary><ul>${HOWTO[s.split].map((t) => `<li>${t}</li>`).join("")}</ul>${
+      s.split === "grade" ? unspecWhy(s.generic_prefix ?? "unspec-") : ""}</details>` : ""}
     ${s.compare ? compareLine(s.compare) : ""}
     <div class="chart-bar">
       <div class="tabs" role="group" aria-label="圖上看什麼">
