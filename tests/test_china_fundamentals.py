@@ -193,6 +193,36 @@ def test_flat_rate_is_derived_from_the_two_versions_of_a_freight_forward(session
     assert not {"FLAT_TD15", "FLAT_TD20", "FLAT_TD25"} & set(cfg.parameters)
 
 
+def test_flat_rate_is_not_carried_into_the_next_year(session, cfg):
+    """基準費率每年 1 月 1 日換新：新年頭一個交易日遠期沒報價時，不能拿去年的費率去乘今年的點數
+    （缺值沿用前幾天是通用規則，12-31 到 01-02 只隔兩天，正好夠得著）。那天的運費留空；年內照常沿用。"""
+    old, new = 21.84, 21.47
+    quotes = [(date(2025, 12, 18), old), (date(2025, 12, 19), old),              # 12 月合約
+              (date(2025, 12, 29), new), (date(2025, 12, 30), new), (date(2025, 12, 31), new),   # 近月合約已換成 1 月的
+              (date(2026, 1, 5), new)]                                           # 01-02 沒有遠期報價
+    points = [Obs("FFA_TD3C_WS_M1", d, 100.0) for d, _ in quotes]
+    points += [Obs("FFA_TD3C_USD_M1", d, rate) for d, rate in quotes]
+    points += [Obs("TD3C_WS", date(2025, 12, 19), 70.0), Obs("TD3C_WS", date(2025, 12, 22), 75.0),
+               Obs("TD3C_WS", date(2026, 1, 2), 80.0), Obs("TD3C_WS", date(2026, 1, 5), 82.0)]
+    write_observations(session, points, "manual")
+    session.commit()
+    engine = IndicatorEngine(session, cfg)
+    flat, freight = engine.compute("FLAT_TD3C_FFA"), engine.compute("FRT_TD3C_BBL")
+    per_tonne = engine.value_at("BBL_PER_T_ARAB_LIGHT", date(2026, 1, 2))
+    assert round(float(flat["2025-12-31"]), 2) == old                     # 12 月下旬沿用今年的（hold_year_end），沒有變
+    assert float(freight["2025-12-22"]) == pytest.approx(75.0 / 100 * old / per_tonne)    # 年內缺報價：照常沿用前一個
+    assert pd.Timestamp(2026, 1, 2) not in freight.dropna().index         # 新年頭一天沒有遠期報價：留空，不用去年的
+    assert float(freight["2026-01-05"]) == pytest.approx(82.0 / 100 * new / per_tonne)
+    # 拆解、追溯和計算同一個規矩：那天基準費率這個節點是空的，並說明為什麼沒有沿用
+    assert engine.value_asof("FLAT_TD3C_FFA", date(2026, 1, 2), 3) == (None, None)
+    assert engine.value_asof("FLAT_TD3C_FFA", date(2025, 12, 22), 3) == (pytest.approx(old), date(2025, 12, 19))
+    node = next(c for c in engine.trace("FRT_TD3C_BBL", date(2026, 1, 2))["children"] if c["code"] == "FLAT_TD3C_FFA")
+    assert node["value"] is None and "只在當年有效" in node["note"] and "2025-12-31" in node["note"]
+    # 四條基準費率都標了；別的指標都沒有這個標記
+    assert {c for c, i in cfg.indicators.items() if i.valid_within == "year"} == {
+        "FLAT_TD3C_FFA", "FLAT_TD15_FFA", "FLAT_TD20_FFA", "FLAT_TD25_FFA"}
+
+
 def test_hold_year_end_keeps_this_years_value_through_december():
     """近月合約 12 月下旬就換成 1 月的：從它算出來的「按年換的數」那幾天沿用今年的，1 月才換。"""
     days = pd.to_datetime(["2025-12-18", "2025-12-19", "2025-12-24", "2025-12-31", "2026-01-02", "2026-06-30"])

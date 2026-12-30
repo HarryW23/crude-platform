@@ -437,6 +437,9 @@ class IndicatorDef(Strict):
     unit: str
     formula: str
     ffill_limit: int = Field(default=0, ge=0)   # 輸入缺值時最多沿用幾天（跨市場假期）
+    # year：這個指標的值只在它所在的那一年有效（每年 1 月 1 日換新的費率）。別的指標引用它、當天缺值要沿用前幾天的時，
+    # 不跨過 1 月 1 日：上一年的值在新年裡當作沒有（那天上一層沒有結果，不會用去年的數算出一個錯的）
+    valid_within: Literal["year"] | None = None
     notes: str | None = None
     hidden: bool = False           # 中間量：不在列表裡顯示，但可以被引用和追溯
     model: str | None = None       # 由哪個煉廠模型生成

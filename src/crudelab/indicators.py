@@ -5,6 +5,7 @@
   2. 把所有輸入對齊到同一個日期索引（各「隨時間變化」的輸入的日期並集）
        序列缺值時最多沿用 max(指標的 ffill_limit, 序列的 valid_days) 天
        月度、季度序列例外：一個值只用於它自己那個期間，不沿用到下一期（最新一期缺數時另給暫估，見 estimate_info）
+       標了 valid_within: year 的指標（按年換的基準費率）同理：沿用不跨過 1 月 1 日
        參數按生效日期取值，不限天數
   3. 逐日代入公式；任何一個輸入在當天沒有值，當天就沒有結果（不估算、不插值）
 只引用參數的指標是「純參數指標」，它本身也是階梯函數，被引用時和參數一樣處理。
@@ -611,6 +612,8 @@ class IndicatorEngine:
                 elif tolerance[name]:
                     aligned[name] = values.reindex(index, method="ffill",
                                                    tolerance=pd.Timedelta(days=tolerance[name]))
+                    if self._yearly(name):
+                        aligned[name] = _within_year(values, index, aligned[name])
                 else:
                     aligned[name] = values.reindex(index)
             raw = fx.evaluate(ind.formula, aligned).replace([np.inf, -np.inf], np.nan)
@@ -668,9 +671,14 @@ class IndicatorEngine:
             part = values[values.index.to_period(freq) == ts.to_period(freq)]
         else:
             part = values[(values.index <= ts) & (values.index >= ts - pd.Timedelta(days=tolerance))]
+            if self._yearly(name):                # 只在當年有效：上一年的值不沿用到新年（和 compute 的對齊一樣）
+                part = part[part.index.year == ts.year]
         if part.empty:
             return None, None
         return float(part.iloc[-1]), part.index[-1].date()
+
+    def _yearly(self, name: str) -> bool:
+        return name in self.cfg.indicators and self.cfg.indicators[name].valid_within == "year"
 
     def summary(self, code: str) -> dict:
         """指標的摘要（最新值、變化、歷史分位）。共用結果時按（指標, 今天）記住：日期變了「最新」也會變。"""
@@ -777,6 +785,13 @@ class IndicatorEngine:
         notes = []
         if used is not None and used != on:
             notes.append(f"當天無值，沿用 {used.isoformat()} 的值")
+        if value is None and _tolerance and self._yearly(name):
+            # 幾天內有值、但是上一年的：說清楚為什麼沒有沿用，不然看起來像漏了數
+            earlier = self.compute(name)
+            earlier = earlier[(earlier.index <= pd.Timestamp(on))
+                              & (earlier.index >= pd.Timestamp(on) - pd.Timedelta(days=_tolerance))]
+            if len(earlier):
+                notes.append(f"只在當年有效，不沿用上一年 {earlier.index[-1].date().isoformat()} 的值")
         delta = self._scenario_delta(name, day)
         if value is not None and delta:
             notes.append(f"含情境調整 {delta:+g}（公式算出來是 {value - delta:g}）")
@@ -898,6 +913,14 @@ def _period_start(day: date, frequency: str) -> date:
     if frequency == "quarterly":
         return date(day.year, (day.month - 1) // 3 * 3 + 1, 1)
     return date(day.year, day.month, 1)
+
+
+def _within_year(values: pd.Series, index: pd.DatetimeIndex, carried: pd.Series) -> pd.Series:
+    """只在當年有效的指標（每年 1 月 1 日換新的費率）：carried 是已經按天數沿用好的，把跨了年的那些去掉。"""
+    if values.empty:
+        return carried
+    source = pd.Series(values.index, index=values.index).reindex(index, method="ffill")      # 每天沿用的是哪一天的值
+    return carried.where(source.dt.year.to_numpy() == index.year)
 
 
 def _within_period(values: pd.Series, index: pd.DatetimeIndex, frequency: str) -> pd.Series:

@@ -151,14 +151,17 @@
 # 基準費率（美元/噸）= 運費遠期近月合約的 美元/噸 ÷ 點數 × 100。用 2016–2026 的真實數據驗過：同一年裡是一個固定的數
 #（例如 TD3C 2024 年每天都是 21.74），1 月 1 日換新的，個別年份年中改過一次（TD25 2020-03-31、TD3C 2017-04-28）。
 # 近月合約在 12 月下旬就換成 1 月的，算出來的費率會提前四五天跳到明年的：hold_year_end 讓那幾天沿用今年的。
-- {code: FLAT_TD3C_FFA, name_zh: TD3C 基準費率（從運費遠期算）, module: spread, group: 運費, unit: USD/t,
+# valid_within: year：費率每年 1 月 1 日換新，運費那邊缺值沿用前幾天的時不跨年。不然新年頭一個交易日遠期沒報價、
+# 又只隔兩三天（12-31 到 01-02）的話，會拿去年的費率乘今年的點數，錯一個費率變動的幅度（2026 → 2027 TD3C 是 +11%）。
+# 十年的數據裡沒觸發過（2018-01-02 缺過報價，隔了四天）；實務上費率也是按年查表、不跨年用的（2026-12-30）
+- {code: FLAT_TD3C_FFA, name_zh: TD3C 基準費率（從運費遠期算）, module: spread, group: 運費, unit: USD/t, valid_within: year,
    formula: "hold_year_end(FFA_TD3C_USD_M1 / FFA_TD3C_WS_M1 * WS_BASE)"}
-- {code: FLAT_TD15_FFA, name_zh: TD15 基準費率（從運費遠期算）, module: spread, group: 運費, unit: USD/t,
+- {code: FLAT_TD15_FFA, name_zh: TD15 基準費率（從運費遠期算）, module: spread, group: 運費, unit: USD/t, valid_within: year,
    formula: "FFA_TD15_USD_M1 / FFA_TD15_WS_M1 * WS_BASE",
    notes: TD15 取的是每個月當月的合約（不是連續合約），12 月用的就是 12 月合約，不需要 hold_year_end}
-- {code: FLAT_TD20_FFA, name_zh: TD20 基準費率（從運費遠期算）, module: spread, group: 運費, unit: USD/t,
+- {code: FLAT_TD20_FFA, name_zh: TD20 基準費率（從運費遠期算）, module: spread, group: 運費, unit: USD/t, valid_within: year,
    formula: "hold_year_end(FFA_TD20_USD_M1 / FFA_TD20_WS_M1 * WS_BASE)"}
-- {code: FLAT_TD25_FFA, name_zh: TD25 基準費率（從運費遠期算）, module: spread, group: 運費, unit: USD/t,
+- {code: FLAT_TD25_FFA, name_zh: TD25 基準費率（從運費遠期算）, module: spread, group: 運費, unit: USD/t, valid_within: year,
    formula: "hold_year_end(FFA_TD25_USD_M1 / FFA_TD25_WS_M1 * WS_BASE)"}
 - {code: FRT_TD3C_BBL, name_zh: 中東→中國 VLCC, module: spread, group: 運費, unit: USD/bbl, ffill_limit: 3,
    formula: "TD3C_WS / WS_BASE * FLAT_TD3C_FFA / BBL_PER_T_ARAB_LIGHT",
