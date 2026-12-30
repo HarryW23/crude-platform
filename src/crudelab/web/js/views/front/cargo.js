@@ -21,7 +21,9 @@ const amount = (b) => num(b / 10000, 2);
 const change = (r) => r.new ? "新增" : Object.entries(r.before)
   .map(([k, v]) => names[k] + "原為 " + (k === "barrels" ? amount(v) + " 萬桶" : display(k, v))).join("、") || "—";
 
-let chosen = null;            // 用戶自己點過的分頁：換卸貨地重畫時留在那裡。沒點過就按有沒有逐筆船貨決定
+// 用戶自己點過的分頁：換卸貨地、換單位重畫時留在那裡。沒點過就開第一個（到港總量與結構），和菜單裡的順序一樣
+// （原來有逐筆清單時先開逐筆船貨；2026-12-30 他導入清單後發現默認進了第二頁，讓改成一律第一頁）
+let chosen = null;
 
 export function research(main, data) {
   const flows = main.querySelector("#flows");
@@ -42,7 +44,7 @@ export function research(main, data) {
   board(main.querySelector("#cargo"), c);
   shandong(main.querySelector("#sd"), data.shandong);
   if (chosen === "cargo" && !c) chosen = null;          // 逐筆船貨被清掉了：不停在空分頁
-  select(chosen ?? (c ? "cargo" : "flows"));
+  select(chosen ?? "flows");
 }
 
 function board(el, c) {

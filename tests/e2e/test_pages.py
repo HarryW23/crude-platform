@@ -312,6 +312,10 @@ def test_china_trade_filters_only_count_matching_cargo(servers, browser, tmp_pat
         assert "已經由逐筆清單算出來" in page.inner_text("#out")
         assert "逐筆清單 · China · 2027-01-01 至 2027-01-31 · 155 筆" in page.inner_text("#hist")
         page.goto(f"{servers['front']}/#arrivals")
+        page.wait_for_selector('[data-view="cargo"]')
+        # 導入過逐筆清單，默認開的仍是第一個分頁（到港總量與結構），不是逐筆船貨
+        assert "on" in page.locator('[data-view="flows"]').get_attribute("class")
+        assert page.locator("#flows").is_visible() and not page.locator("#cargo").is_visible()
         page.click('[data-view="cargo"]')
         assert f"{AS_OF} 02:13 下載" in page.inner_text("#cargo")
         page.select_option('[data-field="province"]', "山東")
