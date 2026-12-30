@@ -346,6 +346,34 @@ def test_china_trade_filters_only_count_matching_cargo(servers, browser, tmp_pat
         assert "俄羅斯" in origin and "沙特" in origin and "Russian Federation" not in origin
         named = page.locator('[data-anchor="by_origin_country"] span[title="Kpler 上的名字：Iraq"]')
         assert named.first.inner_text() == "伊拉克"                             # 鼠標停上去是 Kpler 的原名
+        # 圖上方的分段開關：一格比一格多去掉一類還沒到的貨（全部 → 去除排期未裝 → 去除正在裝 → 去除在途）。只管圖
+        panel = page.locator('[data-anchor="by_origin_country"]')
+        cut, chart = panel.locator(".cut-tabs"), panel.locator("[data-chart]")
+        assert cut.locator("button").all_inner_texts() == ["全部", "去除排期未裝", "去除正在裝", "去除在途"]
+        assert cut.locator("button.on").inner_text() == "全部"                  # 預設還是原來的樣子
+
+        def drawn() -> tuple[int, int, list[str]]:
+            rows = stack(chart)["series"]
+            size = lambda part: round(sum(v or 0 for r in part for v in r["data"]))      # noqa: E731
+            return size(rows), size([r for r in rows if r["hatched"]]), [r["id"] for r in rows]
+        everything, table = drawn(), panel.locator(".scroll table").first.inner_text()
+        cut.locator('[data-cut="scheduled"]').click()
+        assert cut.evaluate("(el) => el.style.getPropertyValue('--seg-i')") == "1"
+        no_plan = drawn()
+        assert no_plan[0] < everything[0] and no_plan[1] < everything[1]          # 排期未裝的不畫了：斜紋的少了
+        assert no_plan[2] == everything[2]                                       # 哪些國家上色、什麼順序不跟着變
+        assert "現在不畫排期未裝的貨" in panel.locator("[data-chart-note]").inner_text()
+        cut.locator('[data-cut="loading"]').click()
+        assert drawn()[:2] == no_plan[:2]                                        # 這份數據裡沒有正在裝的：一樣
+        cut.locator('[data-cut="transit"]').click()
+        arrived = drawn()
+        assert arrived[1] == 0 and 0 < arrived[0] < no_plan[0]                   # 只剩已到的：沒有斜紋
+        assert "現在只畫已到港的" in panel.locator("[data-chart-note]").inner_text()
+        assert panel.locator(".scroll table").first.inner_text() == table        # 下面的表不跟着變
+        cut.locator('[data-cut="all"]').click()
+        assert drawn() == everything
+        other = page.locator('[data-anchor="by_grade"] .cut-tabs button.on')     # 各張圖各管各的
+        assert other.inner_text() == "全部"
         page.click('[data-view="sd"]')
         assert "地煉加工量" in page.inner_text("#sd") and "萬噸" in page.inner_text("#sd")
     finally:

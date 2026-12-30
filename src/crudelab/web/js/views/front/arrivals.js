@@ -161,7 +161,7 @@ const splitName = (split) => SPLIT_LABEL[split] ?? split;
 
 const TREE_HINT = "點圖例，只看那個省；表裡點省份展開它的碼頭，再點碼頭只看那個碼頭。";
 // 按月的圖下面那句話：和按周的分法不一樣的地方都寫在這裡
-function monthNote(months, share, focusName, grouped = false) {
+function monthNote(months, share, focusName, grouped = false, cutNote = null) {
   const ym = (w) => w.from.slice(0, 7);
   const span = (list) => list.length > 1 ? `${ym(list[0])} 至 ${ym(list.at(-1))}` : ym(list[0]);
   const mixed = months.filter((w) => !w.ahead && Object.keys(w.aheadValues).length), ahead = months.filter((w) => w.ahead);
@@ -170,7 +170,7 @@ function monthNote(months, share, focusName, grouped = false) {
   return `${share && focusName ? "每個點" : "每根柱"}是一個自然月（按周的圖從下載日起每 7 天一段，兩者對不上），只畫表裡排滿整月的 ${span(months)}。`
     + (mixed.length ? `${span(mixed)} 是下載日所在的月，${share && focusName ? "含還沒到的量" : "實心是已到的，斜紋是還沒到的"}。` : "")
     + (ahead.length ? `${span(ahead)} 整月還沒到，越往後越不全，${share ? "佔比不可靠" : "不要和左邊比高矮"}。` : "")
-    + (mixed.length || ahead.length ? `${mark}的部分含未裝船的預排量，和頁面上方的「海運到港預判」（只算已到加已裝船）不是一個口徑。` : "")
+    + (cutNote ?? (mixed.length || ahead.length ? `${mark}的部分含未裝船的預排量，和頁面上方的「海運到港預判」（只算已到加已裝船）不是一個口徑。` : ""))
     + (borrowed.length ? `${span(borrowed)} 最新的表已經排不到，取自當時下載的表，之後 Kpler 的修訂沒有計入。` : "")
     + (share ? "" : "各月天數不同，日均看提示框。")
     + (focusName ? `現在只看「${focusName}」；點圖例裡的「看全部」回到堆疊。` : grouped ? TREE_HINT : "點圖例或表裡的一行，只看那一項。");
@@ -204,9 +204,28 @@ function mountSplit(panel, s, data) {
     return values;
   };
   const bars = (list) => ({
-    stacked: (list ?? []).map((w) => ({ ...w, values: regroup(w.kb), aheadValues: regroup(w.ahead_kb) })),
-    byKey: (list ?? []).map((w) => ({ ...w, values: w.kb, aheadValues: w.ahead_kb ?? {} })),
+    stacked: (list ?? []).map((w) => ({ ...w, values: regroup(w.kb), aheadValues: regroup(w.ahead_kb),
+      transit: regroup(w.transit_kb), loading: regroup(w.loading_kb), scheduled: regroup(w.scheduled_kb) })),
+    byKey: (list ?? []).map((w) => ({ ...w, values: w.kb, aheadValues: w.ahead_kb ?? {}, transit: w.transit_kb ?? {},
+      loading: w.loading_kb ?? {}, scheduled: w.scheduled_kb ?? {} })),
   });
+  // 圖上去掉哪幾類還沒到的貨（2026-12-30 他要的：排期未裝的是 Kpler 的預報，四天裡按量三成多整筆消失）。一格比一格多去一類：
+  // all 全部（原來的樣子，預設）→ scheduled 去掉排期未裝 → loading 再去掉正在裝 → transit 再去掉已裝船在途（只剩已到）。
+  // 只有分得出每筆貨狀態的表才有（s.by_status，要逐筆清單）。去掉以後按每筆貨的狀態分實心和斜紋；all 照舊按到港日分。
+  // 只管圖，下面的表不跟着變
+  let cut = "all";
+  const less = (a, b) => Object.fromEntries(Object.entries(a).map(([k, v]) => [k, v - (b[k] ?? 0)]).filter(([, v]) => v > 1e-6));
+  const plus = (a, b) => Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map((k) => [k, (a[k] ?? 0) + (b[k] ?? 0)]));
+  const cutBar = (w) => {
+    if (cut === "all") return w;
+    const kept = less(w.values, w.scheduled);
+    if (cut === "scheduled") return { ...w, values: kept, aheadValues: plus(w.transit, w.loading) };
+    if (cut === "loading") return { ...w, values: less(kept, w.loading), aheadValues: w.transit };
+    // 只剩已到：整段還沒到的柱裡沒有已到的
+    return { ...w, values: w.ahead ? {} : less(less(kept, w.loading), w.transit), aheadValues: {} };
+  };
+  const CUT_NOTE = { scheduled: "現在不畫排期未裝的貨（Kpler 的預報，變動大）。", loading: "現在不畫排期未裝和正在裝的貨；斜紋是已裝船在途的。",
+    transit: "現在只畫已到港的。" };
   const byPeriod = { week: bars(s.weekly), month: bars(s.monthly) };
   let period = "week";                 // 圖上一根柱是一周還是一個月
   // 這裡只給顯示名和並列時的先後（表的順序）；哪些項上色、什麼順序，圖自己按畫出來的那一整段時間的量定
@@ -261,8 +280,13 @@ function mountSplit(panel, s, data) {
       s.split === "grade" ? unspecWhy(s.generic_prefix ?? "unspec-") : ""}</details>` : ""}
     ${s.compare ? compareLine(s.compare) : ""}
     <div class="chart-bar">
-      <div class="tabs" role="group" aria-label="圖上看什麼">
+      <div class="chart-left"><div class="tabs" role="group" aria-label="圖上看什麼">
         <button type="button" data-measure="amount" class="on">到港量</button><button type="button" data-measure="share">佔比</button></div>
+        ${s.by_status ? segmented([["all", "全部", "已到、已裝船在途、正在裝、排期未裝的都畫"],
+          ["scheduled", "去除\n排期未裝", "不畫排期未裝的（Kpler 的預報，幾天內常有三成以上整筆消失）；剩下已到、在途、正在裝的"],
+          ["loading", "去除\n正在裝", "再去掉正在裝的；剩下已到和已裝船在途的"],
+          ["transit", "去除\n在途", "再去掉已裝船在途的；只剩已到港的"]],
+          cut, { attr: "data-cut", label: "圖上去掉哪幾類還沒到的貨", cls: "cut-tabs" }) : ""}</div>
       <div class="tabs quiet" role="group" aria-label="看多長時間" data-ranges hidden></div>
       <div class="tabs" role="group" aria-label="一根柱是多長時間">
         <button type="button" data-period="week" class="on">按周</button><button type="button" data-period="month">按月</button></div>
@@ -275,8 +299,10 @@ function mountSplit(panel, s, data) {
   const drawChart = () => {
     const single = Boolean(focus && !focus.grouped);          // 正在看某個碼頭（卸貨碼頭那張表），不是某個省
     const monthly = period === "month", { stacked, byKey } = byPeriod[period];
-    const data = single ? byKey : stacked, names = single ? rowSeries : series;
-    view.update(data, names, { share, monthly, focus: focus?.name ?? null, focusLabel: focus ? plain(focus.name) : null,
+    const every = single ? byKey : stacked, data = every.map(cutBar), names = single ? rowSeries : series;
+    const cutNote = CUT_NOTE[cut] ?? null;
+    // rank：哪些項上色、什麼順序一直按全部的量定，換口徑時同一個國家顏色不變
+    view.update(data, names, { share, monthly, rank: every, focus: focus?.name ?? null, focusLabel: focus ? plain(focus.name) : null,
       hideOther, labelOf: plain, neutral: single ? [] : s.neutral ?? [], onToggleOther: (hide) => { hideOther = hide; drawChart(); },
       // 點圖例換一項時留在原來的層級：看碼頭時圖例裡是碼頭，點了還是看碼頭（不然拿碼頭名去省的數裡找，整張圖是空的）
       onPick: (name) => {
@@ -286,11 +312,11 @@ function mountSplit(panel, s, data) {
         if (focus && !focus.grouped && groupOf?.[focus.name]) unfold(groupOf[focus.name], true);
       } });
     const past = stacked.filter((w) => !w.ahead).length, ahead = stacked.length - past, older = stacked.filter((w) => w.as_of).length;
-    note.textContent = !stacked.length ? "" : monthly ? monthNote(stacked, share, focus ? plain(focus.name) : null, Boolean(s.groups))
+    note.textContent = !stacked.length ? "" : monthly ? monthNote(stacked, share, focus ? plain(focus.name) : null, Boolean(s.groups), cutNote)
       : `${share && focus ? "每個點" : "每根柱"}是 7 天，從下載日往兩邊數（和表裡的第 1 周、第 2 周是同一個分法）：往回 ${past} 周，往後 ${ahead} 周。`
       + (older ? `更早的 ${older} 周最新的表已經排不到，取自當時下載的表，之後 Kpler 的修訂沒有計入。` : "")
       + (share ? `現在看的是佔比：每一項佔那一周合計的百分之幾。${focus ? "虛線" : "斜紋"}的幾周還沒到，船少、又不全，佔比跳得很厲害，只看左邊${focus ? "實線" : "實心"}的幾周。`
-        : "斜紋的幾周還沒到，越往後越不全（沒裝船的貨多半還沒出現），不要和左邊的柱比高矮。")
+        : cutNote ?? "斜紋的幾周還沒到，越往後越不全（沒裝船的貨多半還沒出現），不要和左邊的柱比高矮。")
       + (focus ? `現在只看「${plain(focus.name)}」；點圖例裡的「看全部」回到堆疊。` : s.groups ? TREE_HINT : "點圖例或表裡的一行，只看那一項。");
     panel.querySelectorAll("tr.grp").forEach((tr) => tr.classList.toggle("on", !!focus && focus.grouped && tr.dataset.group === focus.name));
     panel.querySelectorAll("[data-measure]").forEach((b) => b.classList.toggle("on", (b.dataset.measure === "share") === share));
@@ -322,6 +348,11 @@ function mountSplit(panel, s, data) {
   }));
   panel.querySelectorAll("[data-period]").forEach((b) => b.addEventListener("click", () => {
     period = b.dataset.period;
+    drawChart();
+  }));
+  panel.querySelectorAll("[data-cut]").forEach((b) => b.addEventListener("click", () => {
+    if (!segPick(b)) return;                       // 滑塊滑過去；圖跟着換（只重畫圖，這一格不會被換掉）
+    cut = b.dataset.cut;
     drawChart();
   }));
   panel.querySelectorAll("tr.pick").forEach((tr) => {

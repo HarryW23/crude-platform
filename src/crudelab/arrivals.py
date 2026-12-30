@@ -510,8 +510,8 @@ def _next_month(first: date) -> date:
     return date(first.year + first.month // 12, first.month % 12 + 1, 1)
 
 
-def _chart_bars(session: Session, snapshot: KplerArrivalSnapshot,
-                cells: list[tuple[date, str, float]]) -> tuple[list[dict], list[dict]]:
+def _chart_bars(session: Session, snapshot: KplerArrivalSnapshot, cells: list[tuple[date, str, float]],
+                pending: dict | None = None) -> tuple[list[dict], list[dict]]:
     """畫圖用的兩種分法，各項分開（千桶）：(按周, 按月)。
     按周：每 7 天一段，從下載日往兩邊數（和表裡「第 1 周、第 2 周」同一個分法），往回最多 CHART_WEEKS_BACK 段。
     按月：自然月，從下載日所在的月往回最多 CHART_MONTHS_BACK 個月。兩種分法的數對不上。
@@ -520,7 +520,10 @@ def _chart_bars(session: Session, snapshot: KplerArrivalSnapshot,
     最新的表排不到的更早的段取自更早的下載：最後一份排滿該段、而且下載時那一段已經過完的快照
     （as_of 是它的下載日，那以後 Kpler 的修訂不計入），一直往回接到接不上（中間缺一段就停，不留空檔）或到上限為止。
     下載時還沒過完的段不借：那裡面是當時的預排量，幾個月後還當歷史畫出來就錯了（第五輪審計）。
-    所以「還沒到」的只會出現在最新這份表的右端。"""
+    所以「還沒到」的只會出現在最新這份表的右端。
+    pending（cargo.pending）：最新這份表裡還沒到的貨按狀態分的三類。給了的話，最新這份表的每一段另帶
+    transit_kb（已裝船在途）、loading_kb（正在裝）、scheduled_kb（排期未裝），圖上可以一類一類去掉；
+    借來的更早的段都已到港，不帶。"""
     as_of, one = snapshot.as_of, timedelta(days=1)
 
     def week_span(k: int) -> tuple[date, date]:
@@ -561,6 +564,14 @@ def _chart_bars(session: Session, snapshot: KplerArrivalSnapshot,
         months[month] = blank(month_span(month), snapshot)
         month = _next_month(month)
     fill(cells, snapshot, weeks, months)
+    if pending is not None:
+        for bar in (*weeks.values(), *months.values()):
+            bar.update({f"{name}_kb": {} for name in pending})
+        for name, part in pending.items():
+            for (day, key), value in part.items():
+                for found in (weeks.get((day - as_of).days // 7), months.get(day.replace(day=1))):
+                    if found is not None:
+                        found[f"{name}_kb"][key] = found[f"{name}_kb"].get(key, 0.0) + value
 
     # 更早的段：一段一段往回找，各取最後一份排滿它的下載
     oldest_month = as_of.replace(day=1)
@@ -598,7 +609,7 @@ def _chart_bars(session: Session, snapshot: KplerArrivalSnapshot,
     return [weeks[k] for k in sorted(weeks)], [months[m] for m in sorted(months) if m >= oldest_month]
 
 
-def _split_summary(session: Session, snapshot: KplerArrivalSnapshot) -> dict:
+def _split_summary(session: Session, snapshot: KplerArrivalSnapshot, pending: dict | None = None) -> dict:
     as_of = snapshot.as_of
     past_from = max(snapshot.first_date, as_of - timedelta(days=PAST_DAYS))
     near_end = as_of + timedelta(days=NEAR_DAYS)
@@ -677,7 +688,8 @@ def _split_summary(session: Session, snapshot: KplerArrivalSnapshot) -> dict:
            "arrived_kbd": total["arrived"] / past_days if past_days else None,
            "weeks_kb": total["weeks"], "near_kb": sum(total["weeks"][:NEAR_DAYS // 7]),
            "beyond_kb": total["beyond"], "compare": compare, "rows": table}
-    out["weekly"], out["monthly"] = _chart_bars(session, snapshot, cells)
+    out["weekly"], out["monthly"] = _chart_bars(session, snapshot, cells, pending)
+    out["by_status"] = pending is not None                 # 圖上分得出在途、正在裝、排期未裝的（要有逐筆清單）
     if snapshot.split == "grade":           # 泛稱（沒認出具體油種的）：哪幾行是、各佔多少（還沒到的幾周會高得多）
         generic = [key for key in rows if key in GENERIC_GRADES]
         # 說明和前綴也給圖上才有的泛稱（只在更早的周、月出現過，表裡沒有）；佔比照舊只算表裡的
@@ -941,11 +953,20 @@ def summary(session: Session, zone: str | None = None, unit: str = "kb") -> dict
                 overview["earlier_months"], overview["earlier_from"] = borrowed, longest.split
     firm = {w["from"]: w["firm_share"] for w in overview["weeks"]} if overview["has_status"] else {}
     splits = []
+    # 圖上還沒到的貨分已裝船在途、排期未裝：靠一份按船貨狀態的表名下的逐筆清單。
+    # 由清單算出來的拆分用它自己那份表的（哪怕總覽用的是後來另一次下載，它的清單還是它的）；
+    # Kpler 自己的拆分表用總覽那份表的，只有同一次下載才對得上
+    shared = session.get(KplerArrivalSnapshot, status.derived_from) if status is not None and status.derived_from \
+        else status
+    rows_once: dict = {}
     for snapshot in snapshots:
         if snapshot.split == "trade_status":        # 船貨狀態的內容都在總覽裡
             continue
-        s = _split_summary(session, snapshot)
         together = _same_download(base, snapshot)
+        anchor = (session.get(KplerArrivalSnapshot, snapshot.derived_from) if snapshot.derived_from is not None
+                  else shared if base is status and together else None)
+        s = _split_summary(session, snapshot, cargo.pending(session, anchor, snapshot.split, snapshot.unit, rows_once)
+                           if anchor is not None else None)
         # 這種拆分的表沒有跟着最新那次一起下載：頁面要標出來，免得混着看。文件原表只按下載日比（比總覽新的不算舊）；
         # 算出來的還要是總覽那份表算的
         s["stale"] = snapshot.as_of < newest or (snapshot.derived_from is not None and not together)

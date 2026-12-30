@@ -374,6 +374,48 @@ def test_derived_snapshots_equal_what_kpler_would_have_given(session, settings):
     assert week["total"] == pytest.approx(sum(c["tonnes"] for c in span) / 1000)
 
 
+def test_chart_bars_say_how_much_has_not_arrived_by_status(session, settings):
+    """圖上能一類一類去掉還沒到的貨（2026-12-30 他要的）：最新那份表的每根柱另帶已裝船在途、正在裝、排期未裝各多少，
+    按列分，和清單裡的行對得上。由清單算出來的拆分、同一次下載的 Kpler 自己的拆分表都有；沒有清單就分不出，不帶。"""
+    cargoes = fleet()
+    for c in cargoes:                                   # 編的貨裡沒有正在裝的：下載日後第 3 天的算正在裝
+        if (c["day"] - AS_OF).days == 3:
+            c["status"] = "Loading"
+    load(session, settings, status_table(cargoes), name_of("trade status"))
+    grades = sorted({grade_of(c) for c in cargoes})
+    load(session, settings, flows(cargoes, grade_of, grades), name_of("grade"))       # Kpler 自己的按油種表
+    bare = arrivals.summary(session, "China")
+    assert [(s["split"], s["by_status"]) for s in bare["splits"]] == [("grade", False)]       # 還沒有清單：分不出
+    assert not any("scheduled_kb" in bar for s in bare["splits"] for bar in s["weekly"] + s["monthly"])
+    for year, q in ((2026, 4), (2027, 1)):
+        load(session, settings, export(quarter(cargoes, year, q)), f"export-{year}Q{q}.xlsx")
+    keys = {"grade": grade_of, "crude_quality": lambda c: cargo.UNCLASSED,
+            "origin_country": lambda c: c["origin"] or "Unknown",
+            "destination_installation": lambda c: c["terminal"] or "Unknown"}
+    names = {"transit": "In Transit", "loading": "Loading", "scheduled": "Scheduled"}
+    for unit in ("kb", "kt"):
+        data = arrivals.summary(session, "China", unit)
+        assert sorted(s["split"] for s in data["splits"]) == sorted(cargo.DERIVED_SPLITS)
+        assert all(s["by_status"] for s in data["splits"])
+        grade = next(s for s in data["splits"] if s["split"] == "grade")
+        assert grade["derived"] is (unit == "kt")                    # 千桶的是 Kpler 自己的表，千噸的是清單算的
+        for s in data["splits"]:
+            for bar in s["weekly"] + s["monthly"]:
+                first, last = date.fromisoformat(bar["from"]), date.fromisoformat(bar["to"])
+                for name, status in names.items():
+                    want = expected([c for c in cargoes if c["status"] == status], keys[s["split"]], unit, first, last)
+                    by_key: dict[str, float] = defaultdict(float)
+                    for (_, key), value in want.items():
+                        by_key[key] += value
+                    assert bar[f"{name}_kb"] == pytest.approx(dict(by_key), abs=1e-6), (s["split"], bar["from"], name)
+                coming = {key: sum(bar[f"{name}_kb"].get(key, 0) for name in names) for key in bar["kb"]}
+                if bar["ahead"]:                        # 整段還沒到的柱：三類加起來就是整根
+                    assert coming == pytest.approx(bar["kb"], abs=1e-6)
+                assert all(coming[key] <= bar["kb"][key] + 1e-6 for key in bar["kb"])
+        week = next(s for s in data["splits"] if s["split"] == "origin_country")["weekly"]
+        assert any(bar["loading_kb"] for bar in week) and any(bar["scheduled_kb"] for bar in week)
+
+
 def test_grades_without_a_class_are_listed_apart_until_the_two_tables_teach_them(session, settings):
     cargoes, result = download(session, settings, teach=False)
     assert "5 個油種平台還推不出屬於哪一類，單獨列在「未歸類」（佔 100.0%" in result["warnings"][0]

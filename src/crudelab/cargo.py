@@ -495,6 +495,36 @@ def _plan_rows(session: Session, chosen: Plan, first: date, last: date) -> list[
     return out
 
 
+# 還沒到的貨按 Kpler 的狀態分三類，越往後越不可靠：已裝船在途、正在裝、排期未裝。
+# 排期未裝的是 Kpler 的預報：九成多是算法推的，多半沒有卸貨港、沒有油種；2026-12-24 那次下載的排期未裝，
+# 四天後按量有三成多整筆消失（同一條船換了編號重排的不算）
+PENDING = {"In Transit": "transit", "Loading": "loading", "Scheduled": "scheduled"}
+
+
+def pending(session: Session, anchor: KplerArrivalSnapshot, split: str, unit: str,
+            cache: dict | None = None) -> dict[str, Cells] | None:
+    """anchor 那次下載裡，還沒到的貨在某一種拆分下各列各天是多少：
+    {"transit": {(到港日, 列名): 量}, "loading": {…}, "scheduled": {…}}，
+    量是千桶（unit = kb）或千噸（kt）。列名、範圍和由清單算出來的快照一樣（_build）。
+    這份表名下的清單不夠算（沒導、缺日子）時回傳 None：分不出來。cache：同一次請求裡幾種拆分共用一次查出來的行。"""
+    cache = {} if cache is None else cache
+    if anchor.id not in cache:
+        chosen = plan(session, anchor)
+        cache[anchor.id] = None
+        if chosen.first is not None and chosen.owner is not None:
+            cache[anchor.id] = [row for row in _plan_rows(session, chosen, chosen.first, anchor.last_date)
+                                if row.status in PENDING]
+    rows = cache[anchor.id]
+    if rows is None:
+        return None
+    kinds = classes(session, anchor.zone) if split == "crude_quality" else {}
+    out: dict[str, Cells] = {name: defaultdict(float) for name in dict.fromkeys(PENDING.values())}
+    for row in rows:
+        key = kinds.get(_key("grade", row), UNCLASSED) if split == "crude_quality" else _key(split, row)
+        out[PENDING[row.status]][(row.destination_date, key)] += _kb(row.m3) if unit == "kb" else row.tonnes / 1000
+    return out
+
+
 # ------------------------------ 品質分類 ------------------------------
 
 _CLASSES: WeakKeyDictionary = WeakKeyDictionary()        # 數據庫連接 → {卸貨地: (庫裡那兩種表有哪些, 對照表)}

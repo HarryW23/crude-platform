@@ -248,8 +248,10 @@ export const stackEmpty = (monthly) => monthly ? "這份表排不滿一個整月
 // （下面的 weeklyStack 自己用 SVG 畫，stackchart.js 用 ECharts 畫），改口徑只改這裡。
 // weeks：[{from, to, days, ahead, values: {名字: 千桶}, aheadValues: {名字: 其中還沒到的千桶}, as_of, firm_share}]
 // monthly：每根柱是一個自然月。下載日落在柱裡時一部分已到、一部分還沒到（aheadValues），整根都沒到的 ahead 為真
+// rank：按哪一組柱的量定「哪些項上色、什麼順序」（不給就按畫出來的 weeks）。同一張圖換着看幾種口徑
+// （含不含排期未裝的）時給同一組，顏色和圖例的順序就不跟着換
 export function stackModel(weeks, series, { focus = null, focusLabel = null, share = false, hideOther = null,
-  labelOf = (name) => name, monthly = false, neutral = [] } = {}) {
+  labelOf = (name) => name, monthly = false, neutral = [], rank = null } = {}) {
   const span = monthly ? "月" : "周";
   const long = !monthly && weeks.length > 60;              // 按周跨了一年多：刻度帶上年份
   const tick = (w) => monthly ? w.from.slice(0, 7) : long ? w.from.slice(2) : w.from.slice(5);
@@ -259,7 +261,7 @@ export function stackModel(weeks, series, { focus = null, focusLabel = null, sha
   // （不然那根柱大半是「其他」），其餘按整段的合計從大到小補；圖例和堆疊的順序也按整段的合計。
   // 合計相同的照 series 的順序（表的順序）。只在早先出現過、表裡沒有的項也能上色；neutral 裡的（碼頭不明這類）不上色
   const totals = new Map(), must = new Set(), skip = new Set(neutral);
-  for (const w of weeks) {
+  for (const w of rank ?? weeks) {
     for (const [k, v] of Object.entries(w.values)) totals.set(k, (totals.get(k) ?? 0) + v);
     Object.entries(w.values).filter(([k, v]) => v > 0 && !skip.has(k)).sort((a, b) => b[1] - a[1])
       .slice(0, STACK_PER_BAR).forEach(([k]) => must.add(k));

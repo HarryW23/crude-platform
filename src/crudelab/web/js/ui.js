@@ -104,13 +104,15 @@ export const errorBox = (e) => `<div class="msg bad">${esc(e.message ?? e)}</div
 //   body  正文，HTML（裡面的變量自己 esc）。幾段話給數組，一段一項；也可以直接給 <ul>…</ul>
 //   hint  停上去的那一句，不給就取正文的第一句
 // 分段開關：一個膠囊裡幾格，選中的那一格上蓋着滑塊（樣式和做法見 app.css 的 .seg）。
-// options 是 [[值, 顯示名], …]；attr 是每格上放值的屬性名（例如 data-unit）
+// options 是 [[值, 顯示名, 鼠標停上去的說明（可以不給）], …]；attr 是每格上放值的屬性名（例如 data-unit）。
+// 顯示名裡的換行符是「擠的時候從這裡折成兩行」：平時不折（樣式裡把 <br> 藏了），窄屏上才折。上下兩層字折在同一個地方
 export function segmented(options, selected, { attr, label, cls = "", style = "" }) {
   const at = Math.max(0, options.findIndex(([value]) => value === selected));
+  const text = (name) => esc(name).replace(/\n/g, "<br>");
   return `<div class="seg ${cls}" role="group" aria-label="${esc(label)}" style="--seg-n:${options.length};--seg-i:${at};${style}">${
-    options.map(([value, name], i) => `<button type="button" ${attr}="${esc(value)}" class="${i === at ? "on" : ""}"
-      aria-pressed="${i === at}">${esc(name)}</button>`).join("")}<div class="seg-thumb" aria-hidden="true">${
-    options.map(([, name]) => `<span>${esc(name)}</span>`).join("")}</div></div>`;
+    options.map(([value, name, hint], i) => `<button type="button" ${attr}="${esc(value)}" class="${i === at ? "on" : ""}"
+      aria-pressed="${i === at}"${hint ? ` title="${esc(hint)}"` : ""}>${text(name)}</button>`).join("")}<div class="seg-thumb" aria-hidden="true">${
+    options.map(([, name]) => `<span>${text(name)}</span>`).join("")}</div></div>`;
 }
 // 點了分段開關的某一格：滑塊馬上滑過去、字跟着換，不等數據。回傳一個 Promise，滑完才兌現：點了之後頁面要整個重畫的，
 // 等它兌現再畫（開關自己也在被重畫的範圍裡，滑到一半被換掉會跳）。本來就選着這一格：回傳 null，什麼都不用做
