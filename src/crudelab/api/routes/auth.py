@@ -99,6 +99,16 @@ def change_own_password(body: PasswordChange, request: Request, response: Respon
 
 # ------------------------------ 帳號管理（後台） ------------------------------
 
+@admin_router.get("/access/usage")
+def front_usage(session: Session = DB, state: AppState = Depends(get_state)):
+    """前台的取數記錄：最近 14 天每個帳號每天發了多少請求、看了多少個不同指標的歷史、被拒絕幾次，以及現在的上限。"""
+    from ... import access
+    access.tracker.flush()
+    limits = state.cfg.access
+    return {"enabled": state.settings.auth_enabled, "requests_per_minute": limits.requests_per_minute,
+            "histories_per_day": limits.histories_per_day, "rows": access.recent_usage(session)}
+
+
 @admin_router.get("/users")
 def list_users(session: Session = DB):
     return [_user(session, u) for u in session.scalars(select(UserAccount).order_by(UserAccount.id))]

@@ -7,7 +7,7 @@
   船貨         kpler_arrival_snapshot / kpler_arrival / kpler_trade_list / kpler_cargo —— Kpler 日度到港表和逐筆清單
   判斷         scenario / adjustment / event / projection / projection_case / market_view —— 人的判斷，和數據分開存
   產出         report / backtest_run —— 生成時刻的快照
-  帳號         user_account / user_session / login_failure
+  帳號         user_account / user_session / login_failure / front_usage —— 最後一張是每個帳號每天在前台取了多少數
   調度與運行   job_run / scheduler_heartbeat / switch / notification / app_setting
   大模型       llm_call / llm_pause
   修訂歷史     observation_revision
@@ -669,6 +669,20 @@ class ImportLedger(Base):
     batch_id: Mapped[int | None] = mapped_column(ForeignKey("import_batch.id"))   # 這個庫裡對應的批次（清除的沒有）
     payload: Mapped[dict] = mapped_column(JSON)                      # 台賬文件的全部內容：原文件、數據源、選項、列對應…
     filed: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())   # 台賬文件寫好了沒有
+
+
+class FrontUsage(Base):
+    """前台的取數記錄：每個帳號每天一行（見 access.py）。開了登錄才記。
+    用來看有沒有人在批量取數，也讓「每天最多看多少個指標」重啟之後還接得上。"""
+    __tablename__ = "front_usage"
+    __table_args__ = (UniqueConstraint("day", "actor"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    day: Mapped[date] = mapped_column(Date, index=True)                 # 哪一天（服務器的日期）
+    actor: Mapped[str] = mapped_column(String(64))                      # 帳號
+    requests: Mapped[int] = mapped_column(Integer, default=0)           # 這一天發了多少個請求
+    histories: Mapped[list] = mapped_column(JSON, default=list)         # 看過歷史數據的指標 / 庫存序列（不重複的代碼）
+    limited: Mapped[int] = mapped_column(Integer, default=0)            # 被拒絕了幾次（超過每分鐘或每天的上限）
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 # ----------------------------- 取值約束 -----------------------------

@@ -13,8 +13,11 @@ from ...ingest import IngestError, Obs, load_points, load_points_cached, series_
 from ...models import AuditLog, ObservationRevision
 from ..deps import DB, AppState, get_actor, get_as_of, get_state
 
-router = APIRouter(tags=["series"])                # 兩個站點都有：只讀
-admin_router = APIRouter(tags=["series-admin"])    # 只在後台：錄入數據
+# 前台不給「一條原始序列的全部歷史」：那等於把庫裡的原始數據一條條交出去（649 條序列逐條取，十幾秒就是全部）。
+# 前台頁面畫的是指標，用不到它；序列的數據、修訂歷史只在後台的「序列」頁看。前台的序列字典也只列庫存類
+# （平衡表頁的同期圖要選庫存序列），別的序列前台沒有入口
+router = APIRouter(tags=["series"])                # 兩個站點都有：序列字典
+admin_router = APIRouter(tags=["series-admin"])    # 只在後台：一條序列的數據、修訂歷史、錄入數據
 
 
 class ManualPoint(BaseModel):
@@ -30,7 +33,9 @@ class ManualEntry(BaseModel):
 @router.get("/series")
 def list_series(session: Session = DB, state: AppState = Depends(get_state)):
     series = state.cfg.series
-    codes = sorted(series)
+    if state.site == "front":
+        series = {code: s for code, s in series.items() if s.kind == "stock"}
+    codes = sorted(state.cfg.series)               # 緩存按全部序列存一份（見下），不跟着這裡列哪些變
     coverage = series_coverage(session, codes)
     # 和指標引擎用同一個緩存、同一份序列清單（緩存只存一份，清單不同會互相擠掉）：數據沒變時不再重讀全部數據點
     points = load_points_cached(session, codes)
@@ -47,7 +52,7 @@ def list_series(session: Session = DB, state: AppState = Depends(get_state)):
     return out
 
 
-@router.get("/series/{code}/data")
+@admin_router.get("/series/{code}/data")
 def series_data(code: str, start: date | None = None, end: date | None = None,
                 as_of: datetime | None = Depends(get_as_of),
                 session: Session = DB, state: AppState = Depends(get_state)):
@@ -58,7 +63,7 @@ def series_data(code: str, start: date | None = None, end: date | None = None,
             for r in df.itertuples()]
 
 
-@router.get("/series/{code}/revisions")
+@admin_router.get("/series/{code}/revisions")
 def series_revisions(code: str, session: Session = DB, state: AppState = Depends(get_state)):
     if code not in state.cfg.series:
         raise HTTPException(404, f"沒有名為 {code} 的序列")

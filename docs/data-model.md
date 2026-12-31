@@ -15,7 +15,7 @@
   船貨         kpler_arrival_snapshot / kpler_arrival / kpler_trade_list / kpler_cargo —— Kpler 日度到港表和逐筆清單
   判斷         scenario / adjustment / event / projection / projection_case / market_view —— 人的判斷，和數據分開存
   產出         report / backtest_run —— 生成時刻的快照
-  帳號         user_account / user_session / login_failure
+  帳號         user_account / user_session / login_failure / front_usage —— 最後一張是每個帳號每天在前台取了多少數
   調度與運行   job_run / scheduler_heartbeat / switch / notification / app_setting
   大模型       llm_call / llm_pause
   修訂歷史     observation_revision
@@ -30,7 +30,7 @@
 有了記錄時間，就能還原任意時點當時看到的數據（as_of），回測時不會偷看到後來的修訂。
 ```
 
-共 39 張表。取值約束由 `src/crudelab/domain.py` 統一定義。
+共 40 張表。取值約束由 `src/crudelab/domain.py` 統一定義。
 
 ## adjustment
 
@@ -180,6 +180,22 @@
 | `started_at` | DATETIME | 否 |  | 開始時間（UTC） |
 | `status` | VARCHAR(16) | 否 |  | 狀態；取值：ok / failed |
 | `message` | TEXT | 是 |  | 結果說明（已脫敏） |
+
+## front_usage
+
+前台的取數記錄：每個帳號每天一行（見 access.py）。開了登錄才記。 用來看有沒有人在批量取數，也讓「每天最多看多少個指標」重啟之後還接得上。
+
+| 列 | 類型 | 可空 | 鍵 | 說明 |
+|---|---|---|---|---|
+| `id` | INTEGER | 否 | PK | 自增主鍵 |
+| `day` | DATE | 否 | IX | 哪一天（服務器的日期） |
+| `actor` | VARCHAR(64) | 否 |  | 帳號 |
+| `requests` | INTEGER | 否 |  | 這一天發了多少個請求 |
+| `histories` | JSON | 否 |  | 看過歷史數據的指標 / 庫存序列（不重複的代碼） |
+| `limited` | INTEGER | 否 |  | 被拒絕了幾次（超過每分鐘或每天的上限） |
+| `updated_at` | DATETIME | 否 |  | 最後修改時間（UTC） |
+
+- 唯一：day, actor
 
 ## import_batch
 

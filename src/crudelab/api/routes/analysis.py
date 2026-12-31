@@ -42,6 +42,9 @@ def seasonal(name: str, years: int = Query(5, ge=1, le=10), window_days: int = Q
 
     某個日期湊不齊 years 年的同期值時，那個日期的 min / max / avg 為 null。
     """
+    # 序列只認庫存類的（平衡表頁選的就是它們）：別的原始序列不從這裡給歷史，見 routes/series.py 開頭
+    if name in engine.cfg.series and engine.cfg.series[name].kind != "stock":
+        raise HTTPException(404, f"{name} 不是庫存類序列：同期圖只給庫存類序列和指標")
     values = _values(engine, name)
     if values.empty:
         return {"name": name, "name_zh": _name(engine, name), "unit": engine.cfg.unit_of(name), "years": years,

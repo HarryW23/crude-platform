@@ -68,15 +68,15 @@ def test_data_flow(loaded_client, admin):
     assert client.get("/api/indicators/NOPE/data").status_code == 404
 
     # 手動錄入優先於導入的數據；被改寫的值留在修訂歷史裡；as_of 能看回當時
-    last = client.get("/api/series/BRENT_M1/data").json()[-1]
+    last = admin.get("/api/series/BRENT_M1/data").json()[-1]        # 一條序列的數據、修訂歷史只在後台
     before = datetime.now(UTC).isoformat()
     point = {"series_code": "BRENT_M1", "obs_date": last["date"], "value": 123.0}
     assert admin.post("/api/observations", json={"points": [point]}).json()["inserted"] == 1
     assert admin.post("/api/observations", json={"points": [{**point, "value": 124.0}]}).json()["updated"] == 1
-    assert client.get("/api/series/BRENT_M1/data").json()[-1]["value"] == 124.0
-    assert client.get("/api/series/BRENT_M1/revisions").json()[0]["old_value"] == 123.0
-    assert client.get("/api/series/BRENT_M1/data", params={"as_of": before}).json()[-1]["value"] == last["value"]
-    assert client.get("/api/series/NOPE/data").status_code == 404
+    assert admin.get("/api/series/BRENT_M1/data").json()[-1]["value"] == 124.0
+    assert admin.get("/api/series/BRENT_M1/revisions").json()[0]["old_value"] == 123.0
+    assert admin.get("/api/series/BRENT_M1/data", params={"as_of": before}).json()[-1]["value"] == last["value"]
+    assert admin.get("/api/series/NOPE/data").status_code == 404
     assert admin.post("/api/observations", json={"points": [{**point, "series_code": "NOPE"}]}).status_code == 400
 
     sources = {s["code"]: s for s in admin.get("/api/sources").json()}
@@ -181,7 +181,8 @@ def test_balance_scenario_and_analysis_api(loaded_client):
     assert seasonal["unit"] == "kb" and 50 <= len(seasonal["points"]) <= 54
     last = seasonal["points"][-1]
     assert last["min"] <= last["avg"] <= last["max"]
-    assert client.get("/api/seasonal/BRENT_M1").json()["points"][-1]["avg"] is None      # 歷史不夠五年 → 不給區間
+    # 歷史不夠五年 → 不給區間
+    assert client.get("/api/seasonal/SPR_BRENT_WTI").json()["points"][-1]["avg"] is None
     assert client.get("/api/seasonal/NOPE").status_code == 404
 
     relations = {r["code"]: r for r in client.get("/api/relations").json()}
@@ -230,9 +231,10 @@ def test_front_and_admin_are_separate_sites(sites, sample_path):
         assert admin.get(path).status_code == 404, path
     assert admin.post("/api/chat", json={"question": "x"}).status_code == 404
 
-    # 兩邊共用同一份數據：後台錄入，前台立刻看得到
+    # 兩邊共用同一份數據：後台改了，前台立刻看得到
     assert admin.post("/api/observations", json=point).json()["inserted"] == 1
-    assert front.get("/api/series/BRENT_M1/data").json()[0]["value"] == 1
+    assert admin.get("/api/series/BRENT_M1/data").json()[0]["value"] == 1
+    assert front.get("/api/series/BRENT_M1/data").status_code == 404        # 原始序列的歷史前台不給
     assert admin.post("/api/parameters/CN_PORT_MISC/versions", json={"value": 55}).status_code == 200
     assert {p["key"]: p for p in front.get("/api/parameters").json()}["CN_PORT_MISC"]["value"] == 55
 

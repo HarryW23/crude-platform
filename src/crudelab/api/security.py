@@ -26,7 +26,7 @@ from urllib.parse import urlparse
 from fastapi import Depends, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 
-from .. import auth
+from .. import access, auth
 from ..models import UserAccount
 from .deps import DB, AppState, get_state
 
@@ -83,6 +83,12 @@ def guard(request: Request, state: AppState = Depends(get_state), session: Sessi
     if auth.rank(user.role) < auth.rank(needed):
         raise HTTPException(403, f"權限不足：這個操作需要「{auth.ROLE_NAMES[needed]}」，"
                                  f"你的帳號是「{auth.ROLE_NAMES[user.role]}」")
+    if state.site == "front":
+        # 前台防批量取數：每個帳號每分鐘、每天的上限，並記下取了多少（access.py）。管理員只記不限
+        try:
+            access.tracker.check(user.username, request.url.path, state.cfg.access, limited=user.role != "admin")
+        except access.Limited as exc:
+            raise HTTPException(429, exc.message) from None
 
 
 def current_user(request: Request) -> UserAccount | None:

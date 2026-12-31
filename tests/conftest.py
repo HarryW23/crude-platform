@@ -49,6 +49,13 @@ def _pg_admin():
     return create_engine(f"{TEST_PG}/postgres", isolation_level="AUTOCOMMIT")
 
 
+@pytest.fixture(autouse=True)
+def fresh_access_tracker(monkeypatch):
+    """前台的取數計數是進程裡的一份（access.tracker）：每個測試換一份新的，不讓上一個測試的計數帶過來。"""
+    from crudelab import access
+    monkeypatch.setattr(access, "tracker", access.Tracker())
+
+
 @pytest.fixture(scope="session")
 def cfg():
     return load_config(CONFIG_DIR)

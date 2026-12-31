@@ -1102,6 +1102,21 @@ class Jin10Settings(Strict):
     term_overrides: dict[str, str] = {}      # 繁→簡逐字轉不出來的用詞（例如 日圓 → 日元），見 zh.py
 
 
+# ------------------------------ 前台的取數限制 ------------------------------
+
+class AccessSettings(Strict):
+    """前台防批量取數（做法見 access.py）。只在開了登錄時起作用，只管前台，管理員帳號不受限。
+
+    requests_per_minute   一個帳號一分鐘最多發多少個請求。把 13 個前台頁面各開一遍是 40 個；
+                          很快地連點 40 個指標是 93 個。
+    histories_per_day     一個帳號一天最多看多少個「不同的」指標（或庫存序列）的歷史數據。看過的再看不算。
+                          前台看得到的指標有三百多個：這個數決定了一個帳號最快幾天能把它們取完。
+    0 = 不限。每個帳號每天發了多少請求、看了多少個指標、被拒絕幾次，記在 front_usage 表裡，後台「帳號」頁看。
+    """
+    requests_per_minute: int = Field(default=240, ge=0, le=100000)
+    histories_per_day: int = Field(default=150, ge=0, le=100000)
+
+
 # ------------------------------ 備份 ------------------------------
 
 class BackupSettings(Strict):

@@ -141,6 +141,9 @@ def _port_in_use(host: str, port: int) -> bool:
         return False
 
 
+LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1")      # 只聽本機：別的機器連不上
+
+
 def _site_url(host: str, port: int) -> str:
     return f"http://[{host}]:{port}" if ":" in host else f"http://{host}:{port}"
 
@@ -163,6 +166,12 @@ def cmd_serve(args) -> int:
                   f"{_site_url(args.host, ports[site])} 即可；否則用 --port / --admin-port 換一個端口", file=sys.stderr)
             return 1
     base = get_settings()
+    if not base.auth_enabled and args.host not in LOCAL_HOSTS:
+        # 沒開登錄時所有人都以 local 身份操作，任何連得上的人都能看、能改、能把數據取走：只准本機自己用
+        print(f"沒有啟動：登錄功能沒有開，不能對本機以外開放（--host {args.host}）。\n"
+              "先開登錄再啟動：crudelab user add 用戶名 --role admin，然後 crudelab local set CRUDELAB_AUTH on；\n"
+              "只在這台機器上自己用的話，不要帶 --host。", file=sys.stderr)
+        return 1
     settings = replace(base,      # 沒有用環境變量指定對外地址時，按實際端口互相連結
                        front_url=os.environ.get("CRUDELAB_FRONT_URL") or _site_url(args.host, ports["front"]),
                        admin_url=os.environ.get("CRUDELAB_ADMIN_URL") or _site_url(args.host, ports["admin"]))
@@ -175,9 +184,6 @@ def cmd_serve(args) -> int:
         print(exc, file=sys.stderr)
         return 1
     names = {"front": "前台", "admin": "後台"}
-    if not settings.auth_enabled and args.host not in ("127.0.0.1", "localhost", "::1"):
-        print("警告：登錄功能沒有啟用，而站點正對本機以外開放，任何連得上的人都能查看和修改數據。\n"
-              "      對外提供服務前請設 CRUDELAB_AUTH=on。", file=sys.stderr)
     print("crudelab 已啟動（這個窗口要保持開著；按 Ctrl+C 停止）", flush=True)
     for site in sites:
         print(f"  {names[site]}：{_site_url(args.host, ports[site])}", flush=True)

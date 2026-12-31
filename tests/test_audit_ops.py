@@ -513,10 +513,10 @@ def test_as_of_with_a_utc_offset_means_that_instant(session, sites):
     assert deps.get_as_of(None) is None
     write_observations(session, [Obs("BRENT_M1", date(2026, 11, 19), 70.0)], "manual", now=datetime(2026, 11, 20, 3, 0))
     session.commit()
-    front = sites["front"]
+    admin = sites["admin"]                       # 一條序列的數據只在後台（前台不給原始序列的歷史）
 
     def points(as_of: str) -> int:
-        return len(front.get("/api/series/BRENT_M1/data", params={"as_of": as_of}).json())
+        return len(admin.get("/api/series/BRENT_M1/data", params={"as_of": as_of}).json())
     assert points("2026-11-20T02:00:00Z") == 0 and points("2026-11-20T04:00:00Z") == 1
     assert points("2026-11-20T10:00:00+08:00") == 0                 # 02:00 UTC：那時這個點還沒錄
     assert points("2026-11-20T12:00:00+08:00") == 1

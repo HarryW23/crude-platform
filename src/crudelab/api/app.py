@@ -79,7 +79,9 @@ def create_app(settings: Settings | None = None, site: Site = "front") -> FastAP
     settings = settings or get_settings()
     db.init_engine(settings)
     credentials.install_log_redaction()
-    app = FastAPI(title=_TITLES[site], version="0.6.0")
+    # 不開接口說明頁（/docs、/redoc、/openapi.json）：它們不經過訪問控制，開了登錄、沒登錄的人也打得開，
+    # 等於把有哪些接口、怎麼調用的清單交出去。平台自己的頁面用不到
+    app = FastAPI(title=_TITLES[site], version="0.6.0", docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.exception_handler(HTTPException)
     async def _redacted_http_error(_request, exc: HTTPException):

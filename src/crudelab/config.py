@@ -23,6 +23,7 @@ config/ 的結構：
     backtest.yaml              回測設定
     fair_value.yaml            基本面公允價值模型
     backup.yaml                備份位置與保留策略
+    access.yaml                前台防批量取數：每個帳號每分鐘、每天的上限
     llm.yaml                   大模型的調用限制
     jin10.yaml                 金十數據：額度、財經日曆的換算規則、快訊關鍵詞
     calendars.yaml             交易所節假日日曆
@@ -49,6 +50,7 @@ from .calendars import build as build_calendar
 from .refinery import RefinerySpec, compile_model
 from .schema import (
     FREQUENCY_ORDER,
+    AccessSettings,
     AnalogDef,
     AtomDef,
     BacktestSettings,
@@ -123,6 +125,7 @@ class Config:
     releases: ReleasesDef = field(default_factory=ReleasesDef)
     backtest: BacktestSettings = field(default_factory=BacktestSettings)
     backup: BackupSettings = field(default_factory=BackupSettings)
+    access: AccessSettings = field(default_factory=AccessSettings)
     llm: LLMSettings = field(default_factory=LLMSettings)
     jin10: Jin10Settings = field(default_factory=Jin10Settings)
     fair_values: dict[str, FairValueModel] = field(default_factory=dict)
@@ -322,6 +325,7 @@ def _load_sections(ld: _Loader, cfg: Config) -> None:
     cfg.jin10 = ld.section(Jin10Settings, "jin10.yaml") or Jin10Settings()
     cfg.llm = ld.section(LLMSettings, "llm.yaml") or LLMSettings()
     cfg.backup = ld.section(BackupSettings, "backup.yaml") or BackupSettings()
+    cfg.access = ld.section(AccessSettings, "access.yaml") or AccessSettings()
     cfg.freshness = ld.section(FreshnessDef, "freshness.yaml") or FreshnessDef()
     cfg.menu = ld.section(MenuDef, "menu.yaml") or MenuDef()
     cfg.releases = ld.section(ReleasesDef, "releases.yaml") or ReleasesDef()
