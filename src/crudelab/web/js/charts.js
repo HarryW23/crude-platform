@@ -175,18 +175,45 @@ export function balanceBars(bars, { unit = "", height = 220 } = {}) {
 export const quantity = { big: "萬桶", small: "千桶" };
 
 // bars: [{date, delivered, loaded, planned, forecast}]（千桶，或千噸）。還沒到的畫成斜紋，並標出從哪天起還沒到；疊一條 7 天滾動平均。
+// 平時頁面上這張圖是 dailychart.js 用 ECharts 畫的（能縮放拖動，鼠標停上去出當天的數）；下面是兩種畫法共用的算法，
+// 和圖表庫載入不了時用的 SVG 畫法。
+// 每天一根柱，從下往上疊：已到、已裝船在途、排期未裝；沒有船貨狀態的表只分得出已到和 Kpler 預測
+const ARRIVAL_KINDS = [["delivered", "已到"], ["loaded", "已裝船在途"], ["forecast", "在途（Kpler 預測，分不出裝船沒有）"], ["planned", "排期未裝"]];
+const ARRIVAL_SWATCH = { delivered: "background:var(--series-1)",
+  loaded: "background:repeating-linear-gradient(45deg,var(--series-1) 0 2px,transparent 2px 4px)",
+  forecast: "background:repeating-linear-gradient(45deg,var(--series-1) 0 2px,transparent 2px 4px)",
+  planned: "background:repeating-linear-gradient(45deg,var(--neutral-bar) 0 2px,transparent 2px 4px)" };
+const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+
+// kinds：這份表裡有量的幾種 [鍵, 名字]（從下往上疊的順序）；totals / rolling：每天的合計、7 天滾動平均（當天和前 6 天，湊不齊的是 null）；
+// firstAhead：第一根還沒到的柱的序號（沒有是 -1）；legend：圖例的 HTML；tip(i)：第 i 天的提示（HTML，ECharts 的提示框用）。
+export function arrivalModel(bars) {
+  const totals = bars.map((b) => ARRIVAL_KINDS.reduce((a, [k]) => a + (b[k] || 0), 0));
+  const kinds = ARRIVAL_KINDS.filter(([k]) => bars.some((b) => b[k] > 0));
+  const rolling = totals.map((_, i) => i < 6 ? null : totals.slice(i - 6, i + 1).reduce((a, v) => a + v, 0) / 7);
+  const lastDelivered = bars.map((b) => b.delivered > 0).lastIndexOf(true);
+  const firstAhead = lastDelivered >= 0 && lastDelivered + 1 < bars.length ? lastDelivered + 1 : -1;
+  const legend = `${kinds.map(([k, label]) => `<span><i style="${ARRIVAL_SWATCH[k]}"></i>${label}</span>`).join("")}
+    <span><i style="background:var(--series-2);height:2px"></i>7 天滾動平均</span><span>${quantity.small}/日</span>`;
+  const dot = (style) => `<i style="display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;${style}"></i>`;
+  const tip = (i) => {
+    const b = bars[i], day = new Date(`${b.date}T00:00:00Z`).getUTCDay();
+    // 從上往下列，和柱裡疊的順序一樣（最上面那段在最前）
+    const lines = kinds.filter(([k]) => b[k] > 0).reverse().map(([k, name]) => `${dot(ARRIVAL_SWATCH[k])}${name}　<b>${num(b[k], 0)}</b>`);
+    return `${esc(b.date)}（${WEEKDAYS[day]}）${firstAhead >= 0 && i >= firstAhead ? "（還沒到）" : ""}　合計 <b>${num(totals[i], 0)}</b> ${quantity.small}`
+      + (lines.length ? "<br>" + lines.join("<br>") : "")
+      + (rolling[i] == null ? "" : `<br><span class="muted">${dot("background:var(--series-2);height:2px;vertical-align:middle")}7 天平均 ${num(rolling[i], 0)}</span>`);
+  };
+  return { kinds, totals, rolling, firstAhead, legend, tip };
+}
+
 let hatchSeq = 0;
 export function arrivalBars(bars, { height = 260 } = {}) {
   if (!bars.length) return empty("沒有可以畫的日子。");
   const id = `hatch${hatchSeq++}`;
-  // 每天一根柱，從下往上疊：已到、已裝船在途、排期未裝；沒有船貨狀態的表只分得出已到和 Kpler 預測
-  const KINDS = [["delivered", "已到", "var(--series-1)"], ["loaded", "已裝船在途", `url(#${id}-t)`],
-    ["forecast", "在途（Kpler 預測，分不出裝船沒有）", `url(#${id}-t)`], ["planned", "排期未裝", `url(#${id}-b)`]];
-  const sum = (b) => KINDS.reduce((a, [k]) => a + (b[k] || 0), 0);
-  const totals = bars.map(sum);
-  const used = KINDS.filter(([k]) => bars.some((b) => b[k] > 0));
-  // 7 天滾動平均：當天和前 6 天；湊不齊 7 天的不畫
-  const rolling = totals.map((_, i) => i < 6 ? null : totals.slice(i - 6, i + 1).reduce((a, v) => a + v, 0) / 7);
+  const FILL = { delivered: "var(--series-1)", loaded: `url(#${id}-t)`, forecast: `url(#${id}-t)`, planned: `url(#${id}-b)` };
+  const KINDS = ARRIVAL_KINDS.map(([k, name]) => [k, name, FILL[k]]);
+  const { totals, rolling, firstAhead, legend } = arrivalModel(bars);
   return responsive((box, W) => {
     const H = height, L = 66, R = 10, T = 22, B = 30;
     const hi = Math.max(...totals, 1) * 1.06;
@@ -195,15 +222,8 @@ export function arrivalBars(bars, { height = 260 } = {}) {
     const every = Math.ceil(bars.length / Math.max(Math.floor((W - L - R) / 70), 1));
     const pattern = (suffix, color) => `<pattern id="${id}-${suffix}" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
       <rect width="5" height="5" fill="${color}" opacity="0.28"/><rect width="2" height="5" fill="${color}"/></pattern>`;
-    const swatch = { delivered: "background:var(--series-1)",
-      loaded: "background:repeating-linear-gradient(45deg,var(--series-1) 0 2px,transparent 2px 4px)",
-      forecast: "background:repeating-linear-gradient(45deg,var(--series-1) 0 2px,transparent 2px 4px)",
-      planned: "background:repeating-linear-gradient(45deg,var(--neutral-bar) 0 2px,transparent 2px 4px)" };
-    const lastDelivered = bars.map((b) => b.delivered > 0).lastIndexOf(true);
-    const firstAhead = lastDelivered >= 0 && lastDelivered + 1 < bars.length ? lastDelivered + 1 : -1;
     const line = rolling.map((v, i) => v == null ? "" : `${rolling[i - 1] == null ? "M" : "L"}${(L + slot * (i + 0.5)).toFixed(1)},${y(v).toFixed(1)}`).join("");
-    box.innerHTML = `<div class="legend">${used.map(([k, label]) => `<span><i style="${swatch[k]}"></i>${label}</span>`).join("")}
-        <span><i style="background:var(--series-2);height:2px"></i>7 天滾動平均</span><span>${quantity.small}/日</span></div>
+    box.innerHTML = `<div class="legend">${legend}</div>
       <svg width="${W}" height="${H}" role="img" aria-label="按日到港量">
         <defs>${pattern("t", "var(--series-1)")}${pattern("b", "var(--neutral-bar)")}</defs>
         ${ticks(0, hi).map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--hairline)"/>

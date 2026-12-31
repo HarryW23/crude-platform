@@ -385,6 +385,84 @@ def test_china_trade_filters_only_count_matching_cargo(servers, browser, tmp_pat
     assert not errors, errors
 
 
+def test_the_daily_arrivals_chart_tells_each_day_on_hover_and_can_be_zoomed(servers, browser, tmp_path):
+    """赴華到港最上面按日的那張圖（已到、已裝船在途、排期未裝）和下面幾張一樣用 ECharts 畫：
+    鼠標停在哪一天就出那一天的數，滾輪能放大，底下有滑塊；樣子和原來一樣（還沒到的是斜紋，標出從哪天起還沒到）。"""
+    import json
+    import sys
+    from urllib.request import Request, urlopen
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from test_kpler_arrivals import STATUS, STATUS_NAME
+    path = tmp_path / STATUS_NAME
+    path.write_bytes(STATUS)
+    page = browser.new_page(viewport={"width": WIDTH, "height": 900})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(f"{servers['admin']}/#import")
+    page.wait_for_selector("#file")
+    page.set_input_files("#file", str(path))
+    page.click("#go")
+    page.click("#commit")
+    page.wait_for_selector(".msg.ok")
+    try:
+        page.goto(f"{servers['front']}/#arrivals")
+        slot = page.locator("#arr-head [data-daily]")
+        slot.locator("canvas").first.wait_for()
+        seen = slot.evaluate("""(el) => {
+          const o = el.daily.chart.getOption(), all = o.series.filter(Boolean), days = o.xAxis[0].data;
+          const at = days.indexOf("2026-12-14"), bars = all.filter((x) => x.type === "bar");
+          return { engine: el.daily.engine, days: days.length, ids: all.map((x) => x.id),
+            today: Object.fromEntries(bars.map((x) => [x.id, x.data[at]])),
+            hatched: Object.fromEntries(bars.map((x) => [x.id, Boolean(x.itemStyle.decal)])),
+            rolling: all.find((x) => x.id === "rolling").data.slice(at - 1, at + 1),
+            zoom: [o.dataZoom[0].start, o.dataZoom[0].end], kinds: o.dataZoom.map((z) => z.type),
+            slider: o.dataZoom[1].show,
+            ahead: days[el.daily.model.firstAhead], tip: el.daily.model.tip(at) };
+        }""")
+        assert seen["engine"] == "echarts" and seen["days"] == 87
+        assert seen["ids"] == ["outline", "delivered", "loaded", "planned", "rolling", "ahead"]
+        # 下載日那天：已到 4,000（實心）在下，已裝船在途 5,000（斜紋）在上；排期未裝那天沒有
+        assert seen["today"] == {"delivered": 4000, "loaded": 5000, "planned": None}
+        assert seen["hatched"] == {"delivered": False, "loaded": True, "planned": True}
+        assert seen["rolling"] == [10000, pytest.approx((6 * 10000 + 9000) / 7)]       # 7 天滾動平均：當天和前 6 天
+        assert seen["zoom"] == [0, 100] and seen["kinds"] == ["inside", "slider"] and seen["slider"] is True
+        assert seen["ahead"] == "2026-12-15"                                     # 虛線標在第一天還沒到的柱前
+        assert "2026-12-14（周一）" in seen["tip"] and "合計 <b>9,000</b> 千桶" in seen["tip"]
+        legend = slot.locator(".legend").inner_text()
+        assert all(word in legend for word in ("已到", "已裝船在途", "排期未裝", "7 天滾動平均", "千桶/日"))
+        # 鼠標停在圖上：出那一天的提示（哪一天、合計、各段、7 天平均）
+        plot = slot.locator(".plot")
+        plot.scroll_into_view_if_needed()
+        box = plot.bounding_box()
+        page.mouse.move(box["x"] + box["width"] * 0.2, box["y"] + box["height"] * 0.5)
+        tip = slot.locator(".stack-tip")
+        tip.wait_for()
+        text = tip.inner_text()
+        assert "2026-11-" in text and "合計 10,000 千桶" in text and "已到" in text and "7 天平均 10,000" in text
+        page.mouse.move(box["x"] + box["width"] * 0.62, box["y"] + box["height"] * 0.5)   # 下載日往後的
+        page.wait_for_function(
+            "() => document.querySelector('[data-daily] .stack-tip')?.textContent.includes('（還沒到）')")
+        assert "已裝船在途" in tip.inner_text()
+        # 滾輪放大：看的那一段變窄
+        for _ in range(3):
+            page.mouse.wheel(0, -240)
+        page.wait_for_function("""() => {
+          const z = document.querySelector('[data-daily]').daily.chart.getOption().dataZoom[0];
+          return z.end - z.start < 99;
+        }""")
+        # 切到別的分頁再回來、換單位都重畫：圖還在，不報錯
+        page.click('[data-view="cargo"]')
+        page.click('[data-view="flows"]')
+        assert slot.locator("canvas").count() >= 1
+    finally:
+        with urlopen(f"{servers['admin']}/api/imports") as response:
+            mine = [b["id"] for b in json.load(response) if b["filename"] == path.name and b["status"] != "reverted"]
+        for batch in mine:
+            urlopen(Request(f"{servers['admin']}/api/imports/{batch}/revert", method="POST")).close()
+        page.close()
+    assert not errors, errors
+
+
 def test_arrival_tables_have_a_weekly_chart_that_can_focus_on_one_item(servers, browser, tmp_path):
     """赴華到港的每張拆分表上面有一張按周的堆疊柱圖；點表裡的一行或圖例，圖上只看那一項，再點回到堆疊。"""
     import json
@@ -1285,6 +1363,11 @@ def test_stack_chart_falls_back_to_the_plain_one_without_the_library(servers, br
         chart = panel.locator("[data-chart]")
         chart.locator("svg").wait_for()
         assert chart.evaluate("el => el.stack.engine") == "svg" and chart.locator("canvas").count() == 0
+        # 最上面按日的那張也退回 SVG 畫的：內容一樣，只是不能縮放
+        daily = page.locator("#arr-head [data-daily]")
+        daily.locator("svg[aria-label='按日到港量']").wait_for()
+        assert daily.evaluate("el => el.daily.engine") == "svg" and daily.locator("canvas").count() == 0
+        assert "7 天滾動平均" in daily.locator(".legend").inner_text()
         assert not panel.locator("[data-ranges]").is_visible()
         assert chart.locator("svg g rect[fill='var(--stack-1)']").count() > 0
         assert chart.locator(".legend button").count() == 3

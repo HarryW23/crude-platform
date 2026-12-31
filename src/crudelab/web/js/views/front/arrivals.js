@@ -1,7 +1,8 @@
 // 赴華到港：Kpler 到港表的最新一份快照。口徑見 arrivals.py 開頭：可信的邊界跟着「船裝了沒有」走，
 // 當月預判 = 已到 + 已裝船在途；其他拆分按到港周分；配套看中國庫存和伊朗水上原油。
 import { api } from "../../api.js";
-import { arrivalBars, cutStack, lineChart, quantity } from "../../charts.js";
+import { cutStack, lineChart, quantity } from "../../charts.js";
+import { dailyView } from "../../dailychart.js";
 import { stackView } from "../../stackchart.js";
 import { adminLink } from "../../site.js";
 import { errorBox, esc, num, segPick, segmented, signed } from "../../ui.js";
@@ -152,7 +153,10 @@ function mountOverview(top, zone, o) {
       ${m.planned_kb > 0 ? `另有排期未裝、正在裝的 ${wan(m.planned_kb)} ${U.big}寫着${monthName}內到，沒有計入。` : ""}
       ${earlier ? `同一口徑的前幾個月（${U.small}/日，取自按${esc(splitName(o.earlier_from))}的表）：${earlier}。` : ""}</p>` : ""}
     ${o.unknown_statuses.length ? `<p class="muted">表裡有平台不認得的船貨狀態（${o.unknown_statuses.map(esc).join("、")}），當作未裝船。</p>` : ""}`;
-  top.append(arrivalBars(o.daily));
+  const daily = document.createElement("div");
+  daily.dataset.daily = "";
+  top.append(daily);
+  dailyView(daily, o.daily);
   if (o.weeks.length) top.insertAdjacentHTML("beforeend", `<div class="scroll"><table>
     <tr><th>下載日起</th>${o.weeks.map((w, i) => `<th class="n">第 ${i + 1} 周<br><span class="muted">${md(w.from)}–${md(w.to)}</span></th>`).join("")}</tr>
     <tr><td>日均（${U.small}/日）</td>${o.weeks.map((w) => `<td class="n">${kbd(w.kbd)}</td>`).join("")}</tr>

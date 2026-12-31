@@ -7,20 +7,29 @@ import { stackEmpty, stackLegend, stackLegendClicks, stackModel, stackTip, weekl
 
 const LIBRARY = "/static/vendor/echarts/echarts-6.1.0.esm.min.mjs";
 let library = null;
-// 載入失敗（服務正在重啟、網絡斷了一下）不記住：下一張圖再試一次
-const load = () => (library ??= import(LIBRARY).catch((error) => { library = null; throw error; }));
+// 載入失敗（服務正在重啟、網絡斷了一下）不記住：下一張圖再試一次。按日的那張圖（dailychart.js）也從這裡取
+export const loadCharts = () => (library ??= import(LIBRARY).catch((error) => { library = null; throw error; }));
 
 const RANGES = [["近 3 個月", 3], ["近 6 個月", 6], ["近 1 年", 12], ["全部", null]];
 const LONG = 34;                         // 柱比這個多才值得先只看近半年（按周看兩年有一百多根）
 const SLIDER = 16;                       // 柱比這個多才畫底下的滑塊
 const OTHER = "\u0000other";             // 「其他」那一段的序列名（不會和真的名字撞上）
-const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-const rgba = (hex, a) => {
+export const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+export const rgba = (hex, a) => {
   if (!/^#[0-9a-f]{6}$/i.test(hex)) return hex;
   const n = parseInt(hex.slice(1), 16);
   return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
 };
 const num = (v) => Math.round(v).toLocaleString("en-US");
+// 圖底下那條滑塊的樣子：赴華到港的幾張圖共用
+export const zoomSlider = (show) => {
+  const surface = css("--surface"), axis = css("--axis"), accent = css("--accent");
+  return { type: "slider", filterMode: "weakFilter", show, height: 20, bottom: 10, borderColor: "transparent", backgroundColor: css("--soft"),
+    fillerColor: rgba(accent, 0.16), showDetail: false, brushSelect: false, moveHandleSize: 0, handleSize: "110%",
+    handleStyle: { color: surface, borderColor: accent, borderWidth: 1.5 },
+    dataBackground: { lineStyle: { color: axis, width: 1 }, areaStyle: { color: axis, opacity: 0.35 } },
+    selectedDataBackground: { lineStyle: { color: accent, width: 1 }, areaStyle: { color: accent, opacity: 0.25 } } };
+};
 
 // slot：放圖的地方。ranges：放「近 3 個月 / 近 6 個月 / 近 1 年 / 全部」那排按鈕的地方（可以不給）。
 // 回傳 { update(weeks, series, options) }：參數和 weeklyStack 一樣，每次狀態變了調一次；同一種分法之間切換時保留正在看的那一段。
@@ -62,7 +71,7 @@ export function stackView(slot, { height = 340, ranges = null } = {}) {
   function option() {
     const m = model, weeks = m.weeks, n = weeks.length;
     const surface = css("--surface"), ink2 = css("--ink-2"), muted = css("--muted"), hair = css("--hairline"), axis = css("--axis");
-    const accent = css("--accent"), band = css("--band");
+    const band = css("--band");
     const colour = (i) => i < 0 ? css("--other-fill") : css(`--stack-${i + 1}`);
     const long = !m.monthly && n > 60;                       // 跨了一年多：周的標籤帶上年份
     const tick = (iso) => m.monthly ? iso.slice(0, 7) : long ? iso.slice(2) : iso.slice(5);
@@ -149,11 +158,7 @@ export function stackView(slot, { height = 340, ranges = null } = {}) {
       dataZoom: [
         // weakFilter：「還沒到」的底色跨好幾根柱，只要有一部分在看的那一段裡就留着（柱子只有一個橫坐標，和普通的過濾一樣）
         { type: "inside", filterMode: "weakFilter", zoomOnMouseWheel: true, moveOnMouseMove: true, minValueSpan: Math.min(3, Math.max(n - 1, 0)) },
-        { type: "slider", filterMode: "weakFilter", show: slider, height: 20, bottom: 10, borderColor: "transparent", backgroundColor: css("--soft"),
-          fillerColor: rgba(accent, 0.16), showDetail: false, brushSelect: false, moveHandleSize: 0, handleSize: "110%",
-          handleStyle: { color: surface, borderColor: accent, borderWidth: 1.5 },
-          dataBackground: { lineStyle: { color: axis, width: 1 }, areaStyle: { color: axis, opacity: 0.35 } },
-          selectedDataBackground: { lineStyle: { color: accent, width: 1 }, areaStyle: { color: accent, opacity: 0.25 } } },
+        zoomSlider(slider),
       ],
       series,
     };
@@ -190,7 +195,7 @@ export function stackView(slot, { height = 340, ranges = null } = {}) {
   }
 
   slot.replaceChildren(box);
-  load().then((echarts) => {
+  loadCharts().then((echarts) => {
     if (!slot.isConnected) return;
     chart = echarts.init(plot);
     // 點柱裡的一段：只看那一項；正在只看一項時再點一下回到全部
