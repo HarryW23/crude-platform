@@ -64,8 +64,13 @@ def guard(request: Request, state: AppState = Depends(get_state), session: Sessi
     #（撤銷導入、執行任務……），攔它只能靠這裡。瀏覽器的跨站寫請求一定帶 Origin；命令行、腳本不帶，不受影響
     if request.method not in SAFE_METHODS:
         origin = request.headers.get("origin")
-        if origin and urlparse(origin).netloc != request.headers.get("host"):
-            raise HTTPException(403, "請求來源和本站不一致，已拒絕")
+        if origin:
+            try:
+                netloc: str | None = urlparse(origin).netloc
+            except ValueError:                  # 寫壞了的來源（http://[invalid）：解析不了，當作不一致
+                netloc = None
+            if netloc != request.headers.get("host"):
+                raise HTTPException(403, "請求來源和本站不一致，已拒絕")
     if not state.settings.auth_enabled:
         return
     user = auth.resolve_session(session, request.cookies.get(COOKIE))

@@ -372,7 +372,8 @@ def columns_of(frame) -> list[str]:
 def pick_field(frame, wanted: str | None) -> str | None:
     columns = columns_of(frame)
     if wanted:
-        return wanted if wanted in columns else None
+        # 指定了字段：有這一列還不夠，要有數。整列都是空的當作沒取到（記進問題清單），不寫一列空的出去
+        return wanted if wanted in columns and frame.iloc[:, columns.index(wanted)].notna().any() else None
     for name in PREFERRED_FIELDS:
         if name in columns and frame.iloc[:, columns.index(name)].notna().any():
             return name

@@ -30,6 +30,7 @@ from typing import ClassVar
 
 from openpyxl import load_workbook
 
+from .excel import BROKEN_CONTENT
 from .kpler_arrivals import EXCEL_ERRORS, ArrivalFileError
 
 MARK = "kpler_trades"         # 批次上的記號，和到港表的拆分方式放在同一個位置（arrivals.MARK）
@@ -160,6 +161,8 @@ def read(path: Path) -> TradeList | None:
             return None
         line_no, names = found
         return _parse(sheet.iter_rows(min_row=line_no + 2, values_only=True), names, line_no + 1)
+    except BROKEN_CONTENT:            # 打得開、表的內容是壞的：和打不開一樣，交給一般的導入流程去報錯
+        return None
     finally:
         wb.close()
 

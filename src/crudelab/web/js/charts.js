@@ -289,7 +289,9 @@ export function cutStack(w, cut) {
     arrivedAny ||= arrived > 1e-6;
   }
   const drawn = Object.keys(values).length > 0;
-  return { ...w, values, aheadValues: coming, future: w.ahead, ahead: w.ahead && drawn && !arrivedAny };
+  // firm_share（這一周已到加已裝船的佔比）說的是沒去掉任何一類時的整周：去掉幾類以後柱裡的量變了，
+  // 提示框裡再寫它會對不上（空的柱寫「合計 0……佔 100%」），不帶
+  return { ...w, values, aheadValues: coming, future: w.ahead, ahead: w.ahead && drawn && !arrivedAny, firm_share: null };
 }
 
 // rank：按哪一組柱的量定「哪些項上色、什麼順序」（不給就按畫出來的 weeks）。同一張圖換着看幾種口徑

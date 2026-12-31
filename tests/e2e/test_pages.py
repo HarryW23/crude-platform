@@ -513,11 +513,132 @@ def test_arrival_tables_have_a_weekly_chart_that_can_focus_on_one_item(servers, 
         surface = page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--surface').trim()")
         assert lines[1]["color"] == surface and lines[0]["color"] != surface    # 空心點的心是底色，不是寫死的白
         assert "現在看的是佔比" in page.locator("[data-split] [data-chart-note]").first.inner_text()
+        # 先切到別的分頁（圖被藏起來，尺寸是 0）再離開這一頁：圖表對象也要釋放掉。原來只靠「尺寸變了」發現自己被換走，
+        # 藏着的時候尺寸不會再變，圖表和深淺色的監聽就一直留着（第十輪審計 M10）
+        page.evaluate("""() => {
+          window.__charts = [...document.querySelectorAll("[data-split] [data-chart]")].map((el) => el.stack.chart)
+            .concat([document.querySelector("[data-daily]").daily.chart]);
+        }""")
+        assert page.evaluate("window.__charts.map((c) => Boolean(c.isDisposed()))") == [False, False]
+        page.click('[data-view="sd"]')
+        page.wait_for_timeout(300)                   # 等「尺寸變成 0」那一次通知過去：之後離開，尺寸不會再變
+        page.evaluate("location.hash = '#overview'")
+        page.wait_for_function("() => window.__charts.every((c) => c.isDisposed())")
     finally:
         with urlopen(f"{servers['admin']}/api/imports") as response:
             mine = [b["id"] for b in json.load(response) if b["filename"] == path.name and b["status"] != "reverted"]
         for batch in mine:
             urlopen(Request(f"{servers['admin']}/api/imports/{batch}/revert", method="POST")).close()
+        page.close()
+    assert not errors, errors
+
+
+def test_a_late_failure_of_an_earlier_click_leaves_the_newer_detail_alone(servers, browser):
+    """指標看板：連點兩行，先點的那一行的數晚失敗時，不能清掉後點那一行已經畫好的詳情（第十輪審計 M13）。"""
+    page = browser.new_page(viewport={"width": WIDTH, "height": 900})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    try:
+        page.goto(f"{servers['front']}/#spreads")
+        rows = page.locator("tr[data-ind]")
+        rows.first.wait_for()
+        first = rows.nth(0).get_attribute("data-ind")
+        held = []
+        page.route(f"**/api/indicators/{first}/data", lambda route: held.append(route))
+        rows.nth(0).click()
+        for _ in range(60):
+            if held:
+                break
+            page.wait_for_timeout(50)
+        rows.nth(1).click()
+        title = page.locator(".split > .detail h2")
+        title.wait_for()
+        second = title.inner_text()
+        held[0].fulfill(status=500, content_type="application/json", body='{"detail": "先點的那一行出錯了"}')
+        page.wait_for_timeout(400)
+        assert title.count() == 1 and title.inner_text() == second
+        assert "先點的那一行出錯了" not in page.locator(".split > .detail").inner_text()
+    finally:
+        page.close()
+    assert not errors, errors
+
+
+def test_report_and_backtest_pages_stack_into_one_column_on_a_phone(servers, browser):
+    """報告、回測兩頁左邊一欄是定寬的。原來寬度寫成行內樣式，蓋過了窄屏的規則：手機上右邊那一欄被壓成 0，
+    看不了（第十輪審計 M11）。寬屏照舊是兩欄。"""
+    columns = "(el) => getComputedStyle(el).gridTemplateColumns.split(' ').length"
+    for width, expected in ((390, 1), (1400, 2)):
+        page = browser.new_page(viewport={"width": width, "height": 800})
+        try:
+            for name in ("reports", "backtest"):
+                page.goto(f"{servers['front']}/#{name}")
+                split = page.locator(".split.left")
+                split.wait_for()
+                assert split.evaluate(columns) == expected, (name, width)
+                assert split.evaluate("(el) => el.lastElementChild.getBoundingClientRect().width") > 200, (name, width)
+        finally:
+            page.close()
+
+
+def test_chat_side_list_can_be_closed_on_a_phone(servers, browser):
+    """手機上問答的對話列表是蓋在上面的一塊，會蓋住開它的按鈕。原來只能選一個對話才關得掉：
+    現在點列表外面、按 Esc 都收起來（第十輪審計 M12）。"""
+    page = browser.new_page(viewport={"width": 390, "height": 800})
+    try:
+        page.goto(f"{servers['front']}/#chat")
+        page.locator("#side-toggle").click()
+        page.locator(".chatx.side-open #side").wait_for()
+        side = page.locator("#side").bounding_box()
+        chat = page.locator(".chatx").bounding_box()
+        # 貼着問答這一塊的左上角，不漂到頁面外
+        assert abs(side["x"] - chat["x"]) < 2 and abs(side["y"] - chat["y"]) < 2
+        page.mouse.click(side["x"] + side["width"] + 40, side["y"] + 200)              # 點列表外面
+        page.wait_for_function("() => !document.querySelector('.chatx').classList.contains('side-open')")
+        page.locator("#side-toggle").click()
+        page.locator(".chatx.side-open #side").wait_for()
+        page.locator("#side").click(position={"x": 20, "y": 300})                      # 點列表裡面的空白：不收
+        assert page.locator(".chatx.side-open").count() == 1
+        page.keyboard.press("Escape")
+        page.wait_for_function("() => !document.querySelector('.chatx').classList.contains('side-open')")
+    finally:
+        page.close()
+
+
+def test_feed_mix_page_keeps_thirds_and_tries_on_the_chosen_day(servers, browser):
+    """後台進料配比（第十輪審計 M14）：存進去的 33.33333 / 33.33333 / 33.33334 再打開要原樣顯示
+    （原來只留 4 位，變成三個 33.3333，下次保存合計差一點點被拒絕）；「試算」把生效日期一起送，和保存按同一天檢查。
+    不保存任何東西：配比是在接口的回應裡改的。"""
+    page = browser.new_page(viewport={"width": WIDTH, "height": 900})
+    errors, sent = [], []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+
+    def thirds(route):
+        response = route.fetch()
+        models = response.json()
+        for i, feed in enumerate(models[0]["feeds"]):
+            feed["weight"] = [0.3333333, 0.3333333, 0.3333334][i] if i < 3 else 0
+        route.fulfill(response=response, json=models)
+
+    page.route("**/api/feed-mix", thirds)
+    page.on("request", lambda r: sent.append(r.post_data_json) if r.url.endswith("/preview") else None)
+    try:
+        page.goto(f"{servers['admin']}/#feedmix")
+        panel = page.locator("[data-model]").first
+        shares = panel.locator("tr td:nth-child(2) input")
+        shares.first.wait_for()
+        assert shares.count() >= 3
+        assert [shares.nth(i).input_value() for i in range(3)] == ["33.33333", "33.33333", "33.33334"]
+        assert panel.locator("#sum").inner_text().startswith("100")
+        panel.locator('[data-key="__date"]').fill("2026-11-03")
+        panel.locator('[data-act="try"]').click()
+        for _ in range(80):
+            if sent:
+                break
+            page.wait_for_timeout(50)
+        assert sent[0]["valid_from"] == "2026-11-03"
+        thirds_sent = sorted(v for v in sent[0]["values"].values() if isinstance(v, float) and 0.3 < v < 0.34)
+        assert thirds_sent == pytest.approx([0.3333333, 0.3333333, 0.3333334]) and sum(thirds_sent) == pytest.approx(1)
+    finally:
         page.close()
     assert not errors, errors
 
@@ -1013,8 +1134,8 @@ def test_cutting_what_has_not_arrived_keeps_what_arrived_on_the_download_day(ser
         bars = page.evaluate("""async () => {
           const { cutStack } = await import("/static/js/charts.js");
           // 沙特有 2000 是下載日當天已到的
-          const first = { from: "2026-12-14", ahead: true, values: { Saudi: 3000, Iraq: 500 }, aheadValues: {},
-            transit: { Saudi: 900 }, loading: { Saudi: 60 }, scheduled: { Saudi: 40, Iraq: 500 } };
+          const first = { from: "2026-12-14", ahead: true, firm_share: 0.9, values: { Saudi: 3000, Iraq: 500 },
+            aheadValues: {}, transit: { Saudi: 900 }, loading: { Saudi: 60 }, scheduled: { Saudi: 40, Iraq: 500 } };
           const later = { from: "2026-12-21", ahead: true, values: { Saudi: 800 }, aheadValues: {},
             transit: { Saudi: 700 }, loading: {}, scheduled: { Saudi: 100 } };
           // 表和清單對不上的一根
@@ -1030,6 +1151,7 @@ def test_cutting_what_has_not_arrived_keeps_what_arrived_on_the_download_day(ser
         # 排期未裝的去掉；已到的 2000 是實心
         assert first["values"] == {"Saudi": 2960} and first["aheadValues"] == {"Saudi": 960}
         assert first["ahead"] is False and first["future"] is True          # 不整根畫斜紋；底色照舊從這一周起
+        assert first["firm_share"] is None            # 去掉幾類以後不再帶整周的「已到加已裝船佔比」（第十輪審計 L7）
         assert later["values"] == {"Saudi": 700} and later["ahead"] is True            # 沒有已到的：整根斜紋
         assert bars["loading"][0]["values"] == {"Saudi": 2900} and bars["loading"][0]["aheadValues"] == {"Saudi": 900}
         first, later, odd = bars["transit"]
@@ -2272,6 +2394,23 @@ def test_arrivals_can_be_seen_in_tonnes_when_the_kt_tables_are_there(servers, br
                 break
             page.wait_for_timeout(50)
         assert len(asked) == 2
+        page.unroute(broken)
+        # 點了萬噸、數還沒回來就點回桶：萬噸那一次後來才失敗，不能把已經畫好的桶的頁面換成報錯（第十輪審計 M13）
+        held = []
+        page.route(broken, lambda route: held.append(route))
+        page.click('[data-unit="kt"]')
+        for _ in range(60):
+            if held:
+                break
+            page.wait_for_timeout(50)
+        page.evaluate("document.querySelector('#arr-head').dataset.old = '1'")
+        page.click('[data-unit="kb"]')
+        page.locator("#arr-head:not([data-old])").wait_for()                     # 桶的那一次畫完了（整塊是新的）
+        page.locator("[data-split] [data-chart] .legend", has_text="萬桶 / 周").first.wait_for()
+        held[0].fulfill(status=500, body="{}")
+        page.wait_for_timeout(400)
+        assert page.locator("#arr-head .msg.bad").count() == 0 and "到了多少" in page.locator("#arr-head").inner_text()
+        assert page.locator("[data-unit].on").inner_text() == "桶"
         page.unroute(broken)
         page.click('[data-unit="kt"]')
         page.locator("[data-unit='kt'].on").wait_for()

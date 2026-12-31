@@ -47,7 +47,9 @@ export async function render(main) {
   const safe = (box, job) => job().catch((e) => { box.innerHTML = errorBox(e); });
   const drawTable = () => safe($("table"), () => renderTable($("table"), main));
   const drawSeasonal = () => safe($("seasonal"), async () => {
-    const data = await api(`/seasonal/${state.stock}`);
+    const stock = state.stock;
+    const data = await api(`/seasonal/${stock}`);
+    if (stock !== state.stock) return;             // 連換了兩次庫存：先發的那次晚回來不再畫
     $("seasonal").replaceChildren(seasonalChart(data.points, { unit: data.unit, years: data.years }));
   });
   const drawRelation = () => safe($("scatter"), () => renderRelation($("scatter")));
@@ -191,7 +193,9 @@ async function renderAdjustments(box, t, main) {
 const sig = (v) => v == null ? "—" : `${v > 0 ? "+" : ""}${Number(v.toPrecision(3))}`;
 
 async function renderRelation(box) {
-  const fit = await api(`/relations/${state.relation}`);
+  const relation = state.relation;
+  const fit = await api(`/relations/${relation}`);
+  if (relation !== state.relation) return;         // 連換了兩次：先發的那次晚回來不再畫
   box.innerHTML = `<p class="sub" style="margin-bottom:6px">${esc(fit.notes ?? "")}</p>`;
   if (fit.status === "ok") {
     const l = fit.latest;

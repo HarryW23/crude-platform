@@ -21,6 +21,16 @@ export const rgba = (hex, a) => {
   return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
 };
 const num = (v) => Math.round(v).toLocaleString("en-US");
+// 放圖的地方離開頁面時叫 cleanup 一次；尺寸變了叫 resize。赴華到港的幾張圖共用。
+// 光靠 ResizeObserver 不夠：圖所在的分頁被隱藏着（切到「逐筆船貨」）的時候尺寸已經是 0，之後整頁換走尺寸沒有變，
+// 它不會再叫，圖表對象和深淺色的監聽就一直留在內存裡。所以另外盯着頁面上元素的增減
+export function tend(slot, { resize, cleanup }) {
+  const done = () => { sizes.disconnect(); nodes.disconnect(); cleanup(); };
+  const sizes = new ResizeObserver(() => { if (slot.isConnected) resize(); else done(); });
+  const nodes = new MutationObserver(() => { if (!slot.isConnected) done(); });
+  sizes.observe(slot);
+  nodes.observe(document.body, { childList: true, subtree: true });
+}
 // 圖底下那條滑塊的樣子：赴華到港的幾張圖共用
 export const zoomSlider = (show) => {
   const surface = css("--surface"), axis = css("--axis"), accent = css("--accent");
@@ -195,8 +205,9 @@ export function stackView(slot, { height = 340, ranges = null } = {}) {
   }
 
   slot.replaceChildren(box);
+  let gone = false;                      // 庫還沒載入完頁面就換走了：載入完也不再建圖
   loadCharts().then((echarts) => {
-    if (!slot.isConnected) return;
+    if (gone || !slot.isConnected) return;
     chart = echarts.init(plot);
     // 點柱裡的一段：只看那一項；正在只看一項時再點一下回到全部
     chart.on("click", (p) => {
@@ -228,14 +239,12 @@ export function stackView(slot, { height = 340, ranges = null } = {}) {
   });
   // 寬度變了跟着變；頁面換走了就把圖表釋放掉。深淺色切換時重畫（顏色是畫的時候從 CSS 變量裡讀的）
   const scheme = matchMedia("(prefers-color-scheme: dark)"), recolor = () => { if (chart && model) draw(); };
-  const watch = new ResizeObserver(() => {
-    if (slot.isConnected) { chart?.resize(); return; }
-    watch.disconnect();
+  tend(slot, { resize: () => chart?.resize(), cleanup: () => {
+    gone = true;
     scheme.removeEventListener("change", recolor);
     chart?.dispose();
     chart = null;
-  });
-  watch.observe(slot);
+  } });
   scheme.addEventListener("change", recolor);
   return { update(weeks, series, options = {}) { args = [weeks, series, options]; draw(); } };
 }

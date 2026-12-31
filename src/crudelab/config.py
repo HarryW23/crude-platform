@@ -698,7 +698,12 @@ def _validate_indicators(cfg: Config) -> list[str]:
         # 純參數指標和參數一樣不算「有頻率的輸入」：它跟着別的輸入的日期走
         dynamic = [n for n in deps[ind.code] if n in cfg.series or n in cfg.views
                    or (n in cfg.indicators and not pure_parameter(n))]
-        freqs = {cfg.frequency_of(n) for n in dynamic}
+        try:
+            freqs = {cfg.frequency_of(n) for n in dynamic}
+        except fx.FormulaError:
+            # 它引用的某個指標公式本身寫錯了：那個錯上面已經報過。這裡再去解析那條公式會拋 FormulaError，
+            # 不接住的話衝出去的不是 ConfigError，「配置寫錯了就繼續用上一份」的保護接不住它，所有請求都變 500
+            continue
         if len(freqs) > 1:
             errors.append(f"指標 {ind.code}：公式用了按期數計算的函數（lag / ma / diff 等），但輸入的頻率不同"
                           f"（{'、'.join(sorted(freqs))}）。請先分別算成同一頻率的指標再組合")

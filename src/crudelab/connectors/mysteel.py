@@ -10,7 +10,6 @@
 """
 from __future__ import annotations
 
-import zipfile
 from datetime import date, datetime
 from pathlib import Path
 
@@ -65,15 +64,18 @@ def _first_rows(path: Path) -> list[list]:
     if path.suffix.lower() not in (".xlsx", ".xlsm"):
         return []
     from openpyxl import load_workbook
-    from openpyxl.utils.exceptions import InvalidFileException
+
+    from .excel import BROKEN_CONTENT, BROKEN_FILE
     try:
         wb = load_workbook(path, read_only=True, data_only=True)
-    except (zipfile.BadZipFile, InvalidFileException, KeyError, OSError):
+    except BROKEN_FILE:
         return []
     try:
         if not wb.worksheets:
             return []
         return [list(row) for row in wb.worksheets[0].iter_rows(min_row=1, max_row=HEAD_ROWS + 1, values_only=True)]
+    except BROKEN_CONTENT:            # 打得開、裡面的表是壞的：不是鋼聯的表，交給一般的導入流程去報錯
+        return []
     finally:
         wb.close()
 

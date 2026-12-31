@@ -28,7 +28,7 @@ from pathlib import Path
 from openpyxl import load_workbook
 
 from .. import clock
-from .excel import parse_date, parse_number
+from .excel import BROKEN_CONTENT, parse_date, parse_number
 from .kpler import SHEET
 
 STAMP = re.compile(r"(\d{4})_(\d{2})_(\d{2})_(\d{2})h(\d{2})")            # 文件名裡的下載時間：2026-12-14 02h13
@@ -111,6 +111,8 @@ def read(path: Path, filename: str, today: date | None = None) -> ArrivalFile | 
         if m is None or m.group("zone").strip().lower() == "world" or m.group("kind").lower() != "imports":
             return None
         rows = [list(r) for r in ws.iter_rows(values_only=True)]
+    except BROKEN_CONTENT:            # 打得開、表的內容是壞的：和打不開一樣，交給一般的導入流程去報錯
+        return None
     finally:
         wb.close()
     zone, title = m.group("zone").strip(), ws.title.strip()

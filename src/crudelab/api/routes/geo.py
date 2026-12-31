@@ -49,7 +49,7 @@ class EventPatch(BaseModel):
 class ImpactIn(BaseModel):
     target: str
     delta: float
-    duration_days: int | None = Field(default=None, ge=1)
+    duration_days: int | None = Field(default=None, ge=1, le=36500)     # 上限一百年：再大日期算不出來（會溢出）
     note: str | None = None
 
 

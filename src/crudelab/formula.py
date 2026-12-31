@@ -243,6 +243,19 @@ def _names_inside(formula: str, func: str, first: int, last: int | None) -> tupl
     return tuple(dict.fromkeys(out))
 
 
+@lru_cache(maxsize=16384)
+def names_only_inside(formula: str, func: str) -> frozenset[str]:
+    """只寫在 func(...) 第一個參數裡、公式別處沒有用到的名字（例如 month_avg(A) * P → {A}；month_avg(A) - A → 空）。"""
+    tree = parse(formula)
+    function_nodes = {id(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)}     # 函數名不是引用的名字
+    within: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and _func(node) == func and node.args:
+            within |= {id(n) for n in ast.walk(node.args[0]) if isinstance(n, ast.Name)}
+    found = [(n.id, id(n) in within) for n in ast.walk(tree) if isinstance(n, ast.Name) and id(n) not in function_nodes]
+    return frozenset(n for n, inside in found if inside) - frozenset(n for n, inside in found if not inside)
+
+
 def inactive_names(formula: str, value_of: Callable[[str], float | None], funcs: tuple[str, ...] = ("gate", "pick"),
                    ) -> set[str]:
     """公式裡「這一次用不到」的名字：gate(x, 開關) 的開關是 0 時 x 裡面的名字；pick(k, a, b, …) 裡沒被選中的那幾個

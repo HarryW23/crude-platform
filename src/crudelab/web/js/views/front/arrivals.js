@@ -75,7 +75,13 @@ export async function render(main) {
   // after：換單位時開關上的滑塊還在滑，等它滑完再重畫（見 segPick）。回傳接口實際用的單位；被後點的請求頂掉、沒畫的回傳 null
   const draw = async (zone, unit = localStorage.getItem(UNIT_KEY) === "kt" ? "kt" : "kb", after = null) => {
     const mine = ++seq;
-    const [data] = await Promise.all([api(`/arrivals?unit=${unit}` + (zone ? `&zone=${encodeURIComponent(zone)}` : "")), after]);
+    let data;
+    try {
+      [data] = await Promise.all([api(`/arrivals?unit=${unit}` + (zone ? `&zone=${encodeURIComponent(zone)}` : "")), after]);
+    } catch (e) {
+      if (mine !== seq) return null;               // 被後點的頂掉的那一次失敗了：不報，不然會蓋掉後點的已經畫好的頁面
+      throw e;
+    }
     if (mine !== seq) return null;
     Object.assign(U, data.unit === "kt" ? { big: "萬噸", small: "千噸" } : { big: "萬桶", small: "千桶" });
     Object.assign(quantity, U);                    // 圖上的叫法跟着換

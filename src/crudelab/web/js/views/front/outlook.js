@@ -1,7 +1,7 @@
 import { api } from "../../api.js";
 import { timeLines } from "../../timechart.js";
 import { adminLink } from "../../site.js";
-import { errorBox, esc, num, signed } from "../../ui.js";
+import { errorBox, esc, num, signed, turn } from "../../ui.js";
 
 const state = { projection: null, horizon: "M1" };
 // 信號的歷史表現（最近一次回測）。結論由後端判定，這裡只負責顯示
@@ -28,8 +28,10 @@ function scoreBar(score) {
 }
 
 export async function render(main) {
+  const current = turn(main);                      // 連點兩個期限、連換兩次推演：先發的那次晚回來不再畫
   const [sig, projections, scenarios, fvs, track] = await Promise.all([api("/signals"), api("/projections"),
     api("/scenarios"), api("/fair-value"), api("/signals/track-record")]);
+  if (!current()) return;
   if (!track.horizons.some((h) => h.code === state.horizon)) state.horizon = track.horizons[0]?.code;
   const h = state.horizon, hName = track.horizons.find((x) => x.code === h)?.name_zh ?? "";
   if (!projections.some((p) => p.id === state.projection)) state.projection = projections.at(-1)?.id ?? null;

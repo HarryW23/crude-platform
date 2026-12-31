@@ -109,14 +109,15 @@ function mountChoice(main, s) {
     try {
       const asked = provider.value;
       const r = await api("/llm/models", { json: { provider: asked } });
-      if (provider.value !== asked) { ev.target.disabled = false; return; }     // 等的時候換了供應商：這份結果不是它的
+      // 等的時候換了供應商：這份結果不是它的（換成了「不使用」的話，按鈕照舊是停用的）
+      if (provider.value !== asked) { ev.target.disabled = provider.value === "none"; return; }
       listed = r.models;
       fillModels();
       if (provider.value !== s.provider || !s.model) model.value = listed[0] ?? "";
       msg.innerHTML = listed.length ? `<div class="msg ok">這個密鑰能用 ${listed.length} 個模型，已列在「模型」裡。</div>`
         : '<div class="msg warn">供應商沒有返回模型列表，請手動填寫型號名。</div>';
     } catch (e) { msg.innerHTML = errorBox(e); }
-    ev.target.disabled = false;
+    ev.target.disabled = provider.value === "none";
   });
 
   $("#c-save").addEventListener("click", async (ev) => {
@@ -124,7 +125,8 @@ function mountChoice(main, s) {
     ev.target.disabled = true;
     try {
       await api("/llm/choice", { method: "PUT", json: { provider: provider.value, model: chosen, thinking: $("#c-think").checked,
-                                                         base_url: $("#c-base").value.trim() || null,
+                                                         // 接口地址只有「其他兼容接口」用：換到別家以後那一格藏起來了，裡面留着的舊值不送
+                                                         base_url: provider.value === "compatible" ? $("#c-base").value.trim() || null : null,
                                                          effort: $("#c-effort").value || null, web: $("#c-web").checked } });
       await render(main);
       main.querySelector("#c-msg").innerHTML = '<div class="msg ok">已保存，立即生效。建議點下面的「連通測試」確認一下。</div>';

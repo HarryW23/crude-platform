@@ -1,6 +1,6 @@
 import { api } from "../../api.js";
 import { mountBoard } from "../../indicator-board.js";
-import { MODULES } from "../../ui.js";
+import { MODULES, turn } from "../../ui.js";
 
 export async function render(main) {
   main.innerHTML = `<h2>指標</h2>
@@ -12,7 +12,9 @@ export async function render(main) {
     const query = new URLSearchParams();
     if (main.querySelector("#mod").value) query.set("module", main.querySelector("#mod").value);
     if (main.querySelector("#hidden").checked) query.set("include_hidden", "true");
-    mountBoard(main.querySelector("#board"), await api("/indicators?" + query), { formula: true });
+    const current = turn(main.querySelector("#board"));     // 連換兩次篩選：先發的那次晚回來不再畫
+    const list = await api("/indicators?" + query);
+    if (current()) mountBoard(main.querySelector("#board"), list, { formula: true });
   };
   main.querySelector("#mod").addEventListener("change", draw);
   main.querySelector("#hidden").addEventListener("change", draw);

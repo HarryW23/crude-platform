@@ -1,6 +1,6 @@
 import { api } from "../../api.js";
 import { show } from "../../app.js";
-import { errorBox, esc, help, num, signed, time, zoneLabel } from "../../ui.js";
+import { errorBox, esc, help, num, signed, time, turn, zoneLabel } from "../../ui.js";
 
 const CATEGORY = { conflict: "衝突", chokepoint: "航道受阻", sanction: "制裁", opec_policy: "產油國政策", outage: "設施中斷",
                    policy: "其他政策", demand: "需求側", other: "其他" };
@@ -11,7 +11,9 @@ const options = (map, selected) => Object.entries(map).map(([k, v]) => `<option 
 const pctCell = (v) => v == null ? '<span class="muted">—</span>' : `<span class="${v > 0 ? "up" : v < 0 ? "down" : ""}">${signed(v * 100, 1)}%</span>`;
 
 async function drawAnalogs(box, category) {
+  const current = turn(box);                       // 連點兩個類別：先點的那個晚回來不再畫
   const lib = await api(`/analogs${category ? `?category=${category}` : ""}`);
+  if (!current()) return;
   if (!lib.analogs.length) { box.innerHTML = '<p class="muted">這一類還沒有收錄歷史事件。</p>'; return; }
   box.innerHTML = `<div class="scroll"><table><tr><th>事件</th><th class="n">供應損失</th>
       ${lib.steps.map((s) => `<th class="n">${esc(s.name_zh)}後</th>`).join("")}<th class="n" title="之後 21 個交易日內相對基準的最大漲幅 / 最大跌幅">1 個月內最大</th>
@@ -77,9 +79,11 @@ export async function render(main) {
     <div id="playbook"></div>`;
   const $ = (id) => main.querySelector("#" + id);
   const analogBox = $("analogs");
+  let picks = 0;
   const pickAnalogs = (cat) => {
     main.querySelectorAll("#an-cat [data-cat]").forEach((b) => b.classList.toggle("on", b.dataset.cat === cat));
-    drawAnalogs(analogBox, cat).catch((e) => { analogBox.innerHTML = errorBox(e); });
+    const mine = ++picks;                          // 先點的那個晚失敗時，不蓋掉後點的已經畫好的表
+    drawAnalogs(analogBox, cat).catch((e) => { if (mine === picks) analogBox.innerHTML = errorBox(e); });
   };
   main.querySelectorAll("#an-cat [data-cat]").forEach((b) => b.addEventListener("click", () => pickAnalogs(b.dataset.cat)));
   $("e-category").addEventListener("change", (ev) => pickAnalogs(ev.target.value === "other" ? "" : ev.target.value));

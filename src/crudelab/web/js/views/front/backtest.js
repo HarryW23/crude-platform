@@ -28,7 +28,7 @@ export async function render(main) {
   main.innerHTML = `<h2>回測</h2>
     <p class="sub">拿歷史檢驗方向信號和推演的價格區間：每個評估日算出當時的信號分數，看之後 1 周、1 個月、3 個月的價格走向是否一致。
       命中率要和「這段時間裡一直看多（或看空）」的命中率比，高出的部分才是信號的價值。</p>
-    <div class="split" style="grid-template-columns:340px minmax(0,1fr)">
+    <div class="split left" style="--left:340px">
       <div>
         <div class="panel" data-write data-section="new"><h2>新的回測</h2>
           <label class="ink2" style="display:block;margin:6px 0">模式 <select id="mode">

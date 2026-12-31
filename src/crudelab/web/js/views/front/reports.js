@@ -1,5 +1,5 @@
 import { api } from "../../api.js";
-import { errorBox, esc, time } from "../../ui.js";
+import { errorBox, esc, time, turn } from "../../ui.js";
 
 const state = { report: null };
 
@@ -26,14 +26,16 @@ function markdownToHtml(md) {
 }
 
 export async function render(main) {
+  const current = turn(main);                      // 連點兩份報告：先點的那份晚回來不再畫（不然選中的是一份、右邊是另一份）
   const [reports, projections, llm] = await Promise.all([api("/reports"), api("/projections"), api("/llm")]);
+  if (!current()) return;
   if (!reports.some((r) => r.id === state.report)) state.report = reports[0]?.id ?? null;
   main.innerHTML = `<div class="noprint"><h2>報告</h2>
     <p class="sub">報告是生成那一刻的快照：正文由系統按固定模板排出，每個數字都來自指標計算；之後數據或參數怎麼變，已生成的報告都不會變。大模型的解讀是可選的附加部分，單獨標明。</p>
     <div class="row" style="margin-bottom:14px" data-write data-section="new"><select id="kind" aria-label="類型"><option value="daily">日報</option><option value="weekly">周報</option><option value="monthly">月報</option></select>
       <select id="proj" aria-label="推演"><option value="">推演：用最新建立的</option>${projections.map((p) => `<option value="${p.id}">推演：${esc(p.name_zh)}</option>`).join("")}</select>
       <button class="btn primary" id="make">生成報告</button><span id="msg"></span></div></div>
-    <div class="split" style="grid-template-columns:320px minmax(0,1fr)">
+    <div class="split left" style="--left:320px">
       <div class="panel noprint" data-section="list"><h2>已生成</h2>${reports.length ? `<table>${reports.map((r) => `<tr class="click ${r.id === state.report ? "sel" : ""}" data-report="${r.id}">
         <td>${esc(r.title)}<div class="muted">${time(r.created_at)}${r.has_narrative ? " · 含解讀" : ""}</div></td></tr>`).join("")}</table>` : '<p class="muted">還沒有報告。</p>'}</div>
       <div id="view" data-section="view"></div></div>`;
@@ -49,6 +51,7 @@ export async function render(main) {
 
   const view = main.querySelector("#view");
   const r = await api(`/reports/${state.report}`);
+  if (!current()) return;
   const meta = r.narrative_meta ?? {};
   view.innerHTML = `<div class="panel"><div class="row noprint" style="margin-bottom:8px">
       <a class="btn" style="text-decoration:none" href="/api/reports/${r.id}/docx" download>下載 Word</a>

@@ -287,8 +287,9 @@ def is_omr_pdf(path: Path) -> bool:
     return "Oil Market Report" in head and PDF_MARK in head
 
 
-# 行名後面隔着空格的一位註腳編號（「Iran 4 2.30 …」）：後面跟着帶小數的數
-FOOTNOTE = re.compile(r"^\d\s+(?=-?\s*\d+\.\d)")
+# 行名後面隔着空格的一位註腳編號（「Iran 4 2.30 …」）：後面跟着帶小數的數。
+# 名字不能叫 FOOTNOTE：文件開頭已經有一個（HTML 版去掉表頭、行名末尾註腳用的），同名會把它蓋掉
+PDF_FOOTNOTE = re.compile(r"^\d\s+(?=-?\s*\d+\.\d)")
 
 
 def _joined(text: str) -> str:
@@ -297,7 +298,7 @@ def _joined(text: str) -> str:
     text = re.sub(r"(?<![\d.])-\s+(?=\d)", "-", text.strip())
     text = re.sub(r"(\d)\.\s+(\d)", r"\1.\2", text)
     text = re.sub(r"(\d)\s+\.(\d)", r"\1.\2", text)
-    return FOOTNOTE.sub("", text)
+    return PDF_FOOTNOTE.sub("", text)
 
 
 def _numbers(text: str) -> list[float | None]:

@@ -2,13 +2,15 @@
 // 預期在公佈前可能變動：實際值第一次出現時系統把當時的預期凍結下來，「超預期」用的是凍結的預期。
 import { api } from "../../api.js";
 import { adminLink } from "../../site.js";
-import { esc, help, signed, time, zoneLabel } from "../../ui.js";
+import { esc, help, signed, time, turn, zoneLabel } from "../../ui.js";
 
 const state = { minStar: 3 };
 const stars = (n) => (n ? "★".repeat(Math.min(n, 5)) : "");
 
 export async function render(main) {
+  const current = turn(main);                      // 連點兩個「重要性」：先發的那次晚回來不再畫
   const [d, rel] = await Promise.all([api(`/calendar?days_back=7&days_ahead=28&min_star=${state.minStar}`), api("/releases")]);
+  if (!current()) return;
   const upcoming = d.events.filter((e) => e.upcoming), recent = d.events.filter((e) => !e.upcoming).reverse();
   main.innerHTML = `<h2>財經日曆</h2>
     <p class="sub">之後四周要公佈的數據和事件，以及最近一周已公佈的結果（來自金十，每 2 小時同步）。做 1 個月判斷時，先看清楚期間有哪些關鍵節點。

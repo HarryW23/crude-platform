@@ -3,7 +3,7 @@
 // 算的部分（哪幾種有量、合計、7 天平均、從哪天起還沒到、圖例和提示框寫什麼）在 charts.js 的 arrivalModel，這裡只管畫。
 // 庫載入不了時退回 charts.js 的 arrivalBars（SVG 畫的，內容一樣，只是不能縮放，提示是瀏覽器自帶的）。
 import { arrivalBars, arrivalModel } from "./charts.js";
-import { css, loadCharts, rgba, zoomSlider } from "./stackchart.js";
+import { css, loadCharts, rgba, tend, zoomSlider } from "./stackchart.js";
 
 const SLIDER = 16;                       // 柱比這個多才畫底下的滑塊（和堆疊圖一樣）
 const num = (v) => Math.round(v).toLocaleString("en-US");
@@ -84,8 +84,9 @@ export function dailyView(slot, bars, { height = 300 } = {}) {
   }
 
   slot.replaceChildren(box);
+  let gone = false;                      // 庫還沒載入完頁面就換走了：載入完也不再建圖
   loadCharts().then((echarts) => {
-    if (!slot.isConnected) return;
+    if (gone || !slot.isConnected) return;
     chart = echarts.init(plot);
     draw();
   }, () => {
@@ -94,13 +95,11 @@ export function dailyView(slot, bars, { height = 300 } = {}) {
   });
   // 寬度變了跟着變；頁面換走了就把圖表釋放掉。深淺色切換時重畫（顏色是畫的時候從 CSS 變量裡讀的）
   const scheme = matchMedia("(prefers-color-scheme: dark)"), recolor = () => { if (chart) draw(); };
-  const watch = new ResizeObserver(() => {
-    if (slot.isConnected) { chart?.resize(); return; }
-    watch.disconnect();
+  tend(slot, { resize: () => chart?.resize(), cleanup: () => {
+    gone = true;
     scheme.removeEventListener("change", recolor);
     chart?.dispose();
     chart = null;
-  });
-  watch.observe(slot);
+  } });
   scheme.addEventListener("change", recolor);
 }

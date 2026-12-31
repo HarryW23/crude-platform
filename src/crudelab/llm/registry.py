@@ -115,12 +115,13 @@ def save_choice(session, provider: str, model: str, thinking: bool, actor: str, 
         raise LLMNotConfigured("請選擇或填寫模型名")
     if len(model) > 128 or any(c.isspace() for c in model):
         raise LLMNotConfigured("模型名不能有空格，也不能超過 128 個字符")
-    base_url = (base_url or "").strip()
+    # 接口地址只有「其他兼容接口」用得到：別家的不存、不查（頁面上那一格藏起來以後裡面可能留着舊值）
+    base_url = (base_url or "").strip() if provider == "compatible" else ""
     if base_url and not base_url.startswith("https://"):
         raise LLMNotConfigured("接口地址必須是 https")
     effort = check_effort(effort)
     row = session.get(AppSetting, CHOICE_KEY)
-    if not base_url and row is not None and (row.value or {}).get("provider") == provider:
+    if provider == "compatible" and not base_url and row is not None and (row.value or {}).get("provider") == provider:
         base_url = (row.value.get("base_url") or "").strip()      # 沒填新地址、供應商也沒換：沿用已存的，不清空
     value = {"provider": provider, "model": model if provider != "none" else "",
              "thinking": bool(thinking) and provider in SUPPORTS_THINKING, "base_url": base_url,

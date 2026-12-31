@@ -967,8 +967,7 @@ def summary(session: Session, zone: str | None = None, unit: str = "kb") -> dict
     # 圖上還沒到的貨分已裝船在途、排期未裝：靠一份按船貨狀態的表名下的逐筆清單。
     # 由清單算出來的拆分用它自己那份表的（哪怕總覽用的是後來另一次下載，它的清單還是它的）；
     # Kpler 自己的拆分表用總覽那份表的，只有同一次下載才對得上
-    shared = session.get(KplerArrivalSnapshot, status.derived_from) if status is not None and status.derived_from \
-        else status
+    shared = cargo.list_owner(session, status)
     rows_once: dict = {}
     for snapshot in snapshots:
         if snapshot.split == "trade_status":        # 船貨狀態的內容都在總覽裡
@@ -976,6 +975,10 @@ def summary(session: Session, zone: str | None = None, unit: str = "kb") -> dict
         together = _same_download(base, snapshot)
         anchor = (session.get(KplerArrivalSnapshot, snapshot.derived_from) if snapshot.derived_from is not None
                   else shared if base is status and together else None)
+        if anchor is not None and snapshot.derived_from is None and snapshot.last_date > anchor.last_date:
+            # Kpler 自己的拆分表比船貨狀態表排得遠：多出來的那幾周清單管不到，分不出在途還是排期，
+            # 圖上會把它們當成全是已到的畫成實心。這種情況不分
+            anchor = None
         s = _split_summary(session, snapshot, cargo.pending(session, anchor, snapshot.split, snapshot.unit, rows_once)
                            if anchor is not None else None)
         # 這種拆分的表沒有跟着最新那次一起下載：頁面要標出來，免得混着看。文件原表只按下載日比（比總覽新的不算舊）；

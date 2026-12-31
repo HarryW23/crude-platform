@@ -85,7 +85,8 @@ class ToolError(ValueError):
 def _r(value):
     """給模型看的數字保留 4 位小數，省字數。"""
     if isinstance(value, float):
-        return None if pd.isna(value) else round(value, 4)
+        # 無窮大也當作沒有：它不是合法的 JSON（回給頁面時會出錯），模型拿到也沒法用
+        return None if pd.isna(value) or math.isinf(value) else round(value, 4)
     if isinstance(value, dict):
         return {k: _r(v) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
@@ -649,6 +650,9 @@ def _run_tool(ctx: _Ctx, name, args) -> dict:
         # 參數的類型不對（last 給了 "abc"、parameters 給了字串…）：同樣交還給模型改正，不讓整個問答變成 500
         return {"error": f"參數的類型或取值不對（{type(exc).__name__}）：{exc}"}
     except SQLAlchemyError as exc:              # 參數拿去查庫時被拒絕；訊息裡有 SQL，不轉述
+        # 先把這次失敗的事務收掉：PostgreSQL 上一條語句失敗以後，同一個會話裡後面的查詢（別的工具、最後寫操作日誌）
+        # 都會被拒絕，一個參數寫錯整個問答就變成 500
+        ctx.session.rollback()
         return {"error": f"參數的類型不對，查詢被拒絕（{type(exc).__name__}）"}
 
 

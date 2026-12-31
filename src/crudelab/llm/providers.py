@@ -31,7 +31,7 @@ from typing import Any
 
 import httpx
 
-from .base import LLMCancelled, LLMError, LLMProvider, ToolCall, ToolSpec, ToolTurn
+from .base import LLMCancelled, LLMError, LLMNotConfigured, LLMProvider, ToolCall, ToolSpec, ToolTurn
 
 # 這些 Claude 模型可能因安全策略拒絕請求；按官方建議開啟服務端後備，讓請求自動改由後備模型完成
 _CLAUDE_WITH_FALLBACK = ("claude-opus-5-6", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-6",
@@ -245,10 +245,24 @@ class AnthropicProvider(LLMProvider):
         self._container: str | None = None      # 對方給的容器（聯網搜索篩結果時用）：之後的請求都要帶上
         self._searching: dict[str, str] = {}    # 已經發出、結果還沒回來的搜索：id → 關鍵詞（結果可能在下一輪才到）
 
+    @staticmethod
+    def _no_credentials(exc: Exception) -> LLMNotConfigured | None:
+        """密鑰文件裡沒有，SDK 自己也沒找到別的憑證（環境變量、ant auth login 的登錄檔）：它要到發請求時才拋 TypeError。
+        這是「還沒配置」，不是對方出錯：照沒配置報（409），不計入「連不上」的自動暫停。"""
+        if isinstance(exc, TypeError) and "authentication" in str(exc).lower():
+            return LLMNotConfigured(
+                "還沒有設定 ANTHROPIC_API_KEY（在服務器上運行 crudelab secret set ANTHROPIC_API_KEY）", status=409)
+        return None
+
     def list_models(self) -> list[str]:
         sdk = self._sdk
         try:
             return sorted(m.id for m in self._client.models.list(limit=100))
+        except TypeError as exc:
+            missing = self._no_credentials(exc)
+            if missing is None:
+                raise
+            raise missing from None
         except sdk.AuthenticationError:
             raise LLMError("Claude 的密鑰無效", status=401) from None
         except sdk.APIStatusError as exc:
@@ -352,6 +366,9 @@ class AnthropicProvider(LLMProvider):
     def _translate(self, exc: Exception, request: dict) -> LLMError:
         """把 SDK 和網絡層的錯誤換成我們自己的說明。錯誤訊息只用狀態碼和我們的話：不轉述對方返回的原文。"""
         sdk = self._sdk
+        missing = self._no_credentials(exc)
+        if missing is not None:
+            return missing
         if isinstance(exc, sdk.AuthenticationError):
             return LLMError("Claude 的密鑰無效", status=401)
         if isinstance(exc, sdk.PermissionDeniedError):

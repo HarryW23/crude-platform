@@ -264,8 +264,10 @@ def forward_returns(prices: pd.Series, dates: pd.DatetimeIndex, horizons: list[H
     for h in horizons:
         ahead = prices.shift(-h.trading_days)
         with np.errstate(divide="ignore", invalid="ignore"):
-            # 價格是 0 或負數的日子（價差類目標會穿過 0）算不出對數收益：當作沒有，不能留下 ±inf 去污染統計
-            out[h.code] = np.log(ahead / prices).replace([np.inf, -np.inf], np.nan).reindex(dates)
+            # 價格是 0 或負數的日子（價差類目標會穿過 0）算不出對數收益：當作沒有，不能留下 ±inf 去污染統計。
+            # 兩頭都要是正數才算：兩頭都是負數時相除是正的，取對數得到一個有限的數，但方向是反的（-2 跌到 -4 會算成漲）
+            ratio = (ahead / prices).where((prices > 0) & (ahead > 0))
+            out[h.code] = np.log(ratio).replace([np.inf, -np.inf], np.nan).reindex(dates)
     return pd.DataFrame(out, index=dates)
 
 

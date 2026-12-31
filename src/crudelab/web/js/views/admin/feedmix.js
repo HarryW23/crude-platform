@@ -3,7 +3,9 @@ import { api } from "../../api.js";
 import { errorBox, esc, num, signed } from "../../ui.js";
 
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-const pct = (share) => share == null ? "" : String(Math.round(share * 1e6) / 1e4);     // 0.3 → 30
+// 0.3 → 30。留的位數和保存時一樣（百分數 6 位小數，見 collect）：少留的話，存進去的 33.33333 / 33.33333 / 33.33334
+// 再打開變成三個 33.3333，下次不改配比直接保存，合計差一點點就被拒絕
+const pct = (share) => share == null ? "" : String(Math.round(share * 1e8) / 1e6);
 
 export async function render(main) {
   const models = await api("/feed-mix");
@@ -81,7 +83,11 @@ function draw(panel, m, trial, note = "") {
   };
   const msg = (html) => { panel.querySelector('[data-act="msg"]').innerHTML = html; };
   panel.querySelector('[data-act="try"]').addEventListener("click", async () => {
-    try { draw(panel, m, await api(`/feed-mix/${m.code}/preview`, { json: { values: collect().values } })); } catch (e) { msg(errorBox(e)); }
+    // 生效日期也送：試算和保存按同一天的設定檢查，不然試算說沒問題、保存卻被拒絕
+    try {
+      draw(panel, m, await api(`/feed-mix/${m.code}/preview`, { json: {
+        values: collect().values, valid_from: panel.querySelector('[data-key="__date"]').value || null } }));
+    } catch (e) { msg(errorBox(e)); }
   });
   panel.querySelector('[data-act="reset"]').addEventListener("click", () => { delete panel.dataset.ready; draw(panel, m, null); });
   panel.querySelector('[data-act="save"]').addEventListener("click", async () => {

@@ -5,7 +5,7 @@ import { api } from "./api.js";
 import { loadMenu } from "./menu.js";
 import { timeChart } from "./timechart.js";
 import { adminLink } from "./site.js";
-import { deltaCell, esc, num, pendingLine, statusTag } from "./ui.js";
+import { deltaCell, esc, num, pendingLine, statusTag, turn } from "./ui.js";
 
 const FREQ = { daily: "日", weekly: "周", monthly: "月", quarterly: "季" };
 const unitName = (u) => (u === "1" ? "比例" : u);      // 無量綱在配置裡寫作 "1"
@@ -129,6 +129,7 @@ export function mountBoard(root, list, { sections = [], also = [], ...options } 
   root.querySelectorAll("tr[data-ind]").forEach((tr) => tr.addEventListener("click", () => {
     root.querySelectorAll("tr.sel").forEach((r) => r.classList.remove("sel"));
     tr.classList.add("sel");
-    showIndicator(detail, byCode.get(tr.dataset.ind)).catch((e) => { detail.textContent = e.message; });
+    const current = turn(detail);                  // 連點兩行：先點的那一行晚失敗時，不清掉後點那一行已經畫好的詳情
+    showIndicator(detail, byCode.get(tr.dataset.ind)).catch((e) => { if (current()) detail.textContent = e.message; });
   }));
 }

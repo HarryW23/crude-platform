@@ -70,6 +70,8 @@ def rolling_scores(values: pd.Series, lookback_days: int, min_points: int, direc
     if values.empty:
         return pd.DataFrame(columns=columns, index=pd.DatetimeIndex([]))
     s = values.sort_index().astype(float).dropna()            # 空值不能留在窗口裡：它不計數，卻會讓時間那一項多算
+    if s.empty:                                               # 全是空值：和沒有數一樣
+        return pd.DataFrame(columns=columns, index=pd.DatetimeIndex([]))
     x = pd.Series((s.index - s.index[0]).days.astype(float), index=s.index)
     roll = lambda v: v.rolling(f"{lookback_days}D", closed="both").sum()      # noqa: E731
     n = s.rolling(f"{lookback_days}D", closed="both").count()
@@ -87,7 +89,10 @@ def rolling_scores(values: pd.Series, lookback_days: int, min_points: int, direc
     else:
         window = s.rolling(f"{lookback_days}D", closed="both")
         center, std = window.mean(), window.std()
-    usable = (n >= min_points) & (std > 0)
+    # 窗口裡的值全都一樣時沒有「偏高偏低」可言。光看 std > 0 不夠：去趨勢的殘差是幾個大數相減出來的，
+    # 值全一樣時會剩下一點浮點誤差（不是 0），拿它去除會憑空得到一個分數
+    window = s.rolling(f"{lookback_days}D", closed="both")
+    usable = (n >= min_points) & (std > 0) & (window.max() > window.min())
     z = ((s - center) / std).where(usable)
     score = (z / 2).clip(-1, 1) * direction
     return pd.DataFrame({"value": s, "mean": center, "std": std, "n": n, "z": z, "score": score,

@@ -283,6 +283,16 @@ export async function render(main) {
     $("q").focus();
   });
   $("side-toggle").addEventListener("click", () => root.classList.toggle("side-open"));
+  // 窄屏上對話列表是蓋在上面的一塊，會蓋住開它的那個按鈕：點列表外面、按 Esc 都收起來（原來只能選一個對話才關得掉）
+  root.addEventListener("click", (ev) => {
+    if (root.classList.contains("side-open") && !ev.target.closest("#side, #side-toggle")) root.classList.remove("side-open");
+  });
+  // 按鍵掛在整個文檔上（焦點不一定在問答這一塊裡）；這一頁換走以後下一次按鍵時自己摘掉
+  const onKey = (ev) => {
+    if (!root.isConnected) { document.removeEventListener("keydown", onKey); return; }
+    if (ev.key === "Escape") root.classList.remove("side-open");
+  };
+  document.addEventListener("keydown", onKey);
   $("list").addEventListener("click", (ev) => {
     const row = ev.target.closest(".conv");
     if (!row) return;

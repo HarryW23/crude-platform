@@ -96,6 +96,13 @@ export function statusTag(s) {
 
 export const errorBox = (e) => `<div class="msg bad">${esc(e.message ?? e)}</div>`;
 
+// 同一個地方先後畫了幾次（連點了兩個篩選、兩行）：turn(box) 記下「這是第幾次」，回傳一個函數問「我還是不是最後那一次」。
+// 先發的請求晚回來（或者晚失敗）時不再往頁面上寫，免得蓋掉後點的內容
+export function turn(box) {
+  const mine = (box.__turn = (box.__turn ?? 0) + 1);
+  return () => box.__turn === mine;
+}
+
 // ---- 說明：名字後面一個圓圈問號 ----
 // 只給頁面上成段的大塊解釋用（一百五十字以上、佔四五行的那種，比如煉廠模型的說明）：收在問號裡，平時不佔地方。
 // 鼠標停上去出一句提示，點一下出整段；再點一下、點別處、按 Esc 收起。

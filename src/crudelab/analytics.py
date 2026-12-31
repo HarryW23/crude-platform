@@ -17,7 +17,9 @@ def year_ago(series: pd.Series, years: int = 1) -> pd.Series:
     """每個日期對應的 years 年前同期的值。找不到同期的日期為 NaN。"""
     if series.empty:
         return series.copy()
-    shifted = series.copy()
+    # 先去掉空值再找同期：公式裡幾條序列對齊以後，這條序列在別人有數、自己沒數的日子是空的（例如去年那天是國內假日）。
+    # 留着的話，「最近的日期」會正好落在那個空值上，前後一兩天明明有數也拿不到
+    shifted = series.dropna()
     shifted.index = shifted.index + pd.DateOffset(years=years)
     shifted = shifted[~shifted.index.duplicated(keep="last")].sort_index()     # 閏日會和 2/28 撞在一起
     return shifted.reindex(series.index, method="nearest", tolerance=SAME_PERIOD_TOLERANCE)

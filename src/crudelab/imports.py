@@ -509,9 +509,6 @@ def preview_file(session: Session, settings: Settings, content: bytes, filename:
         vintage = iea_published(stored)
         if vintage is not None:
             cover_note = f"報告期按頁面上的發佈日期（Published）記為 {vintage}（補錄舊報告也不用另填）"
-    today = clock.fixed_day() or date.today()                # 照台賬重做時是當時那一天（見 clock.py）
-    if vintage is not None and vintage > today + timedelta(days=1):              # 差一天以內是時區，和入庫時一樣
-        raise ImportFlowError(f"報告期 {vintage} 晚於今天：期號是報告的發佈日期")
     detected = detect_source(stored, content, filename, previews)
     if source_code == AUTO and detected is None and fallback_source is not None:
         _require_file_source(session, fallback_source)
@@ -539,6 +536,11 @@ def preview_file(session: Session, settings: Settings, content: bytes, filename:
                 "認不出這份 IEA 月報是哪一期的（頁面上的 Published、PDF 第一頁和文件名裡都沒有日期）。"
                 "請在「報告發佈日期」裡填上這一期的發佈日再導入")
         cover_note = f"報告期按文件名裡的日期記為 {vintage}"
+    # 報告期都定下來以後再查（填的、封面上的、頁面上的、文件名裡的都算）：放在前面的話，文件名裡帶着未來日期的
+    # 預覽時查不到，要到入庫那一步才報錯
+    today = clock.fixed_day() or date.today()                # 照台賬重做時是當時那一天（見 clock.py）
+    if vintage is not None and vintage > today + timedelta(days=1):              # 差一天以內是時區，和入庫時一樣
+        raise ImportFlowError(f"報告期 {vintage} 晚於今天：期號是報告的發佈日期")
     batch = ImportBatch(source_code=source_code, filename=filename, sha256=digest,
                         stored_path=str(stored), status="previewed", created_by=actor, vintage=vintage)
     session.add(batch)

@@ -262,8 +262,11 @@ button.help[aria-expanded="true"] { border-color: var(--accent); background: var
 .split > .detail:empty::before { content: "點左邊任一行，在這裡看走勢和計算追溯。"; display: block; color: var(--muted);
   border: 1px dashed var(--axis); border-radius: 8px; padding: 28px 16px; text-align: center; }
 .split > .detail > .panel { margin-bottom: 0; }
+/* 左邊一欄定寬的兩欄（報告、回測）：寬度寫在 --left 裡，不寫成行內的 grid-template-columns（行內樣式蓋得過下面的窄屏規則，
+   手機上右邊那一欄會被壓成 0） */
+.split.left { grid-template-columns: var(--left, 320px) minmax(0, 1fr); }
 @media (max-width: 1180px) {
-  .cols, .split { grid-template-columns: minmax(0, 1fr); }
+  .cols, .split, .split.left { grid-template-columns: minmax(0, 1fr); }
   .split > .detail { position: static; max-height: none; order: -1; }
   .split > .detail:empty { display: none; }
 }
@@ -403,7 +406,7 @@ main:has(.chatx) { padding-bottom: 0; }
 .composer .bar .btn[hidden] { display: none; }
 .chatx-foot #msg .msg { margin: 8px 0 0; }
 @media (max-width: 900px) {
-  .chatx { grid-template-columns: minmax(0, 1fr); }
+  .chatx { grid-template-columns: minmax(0, 1fr); position: relative; }
   .chatx-side { display: none; position: absolute; z-index: 5; width: 260px; height: inherit; box-shadow: var(--lift); }
   .chatx.side-open .chatx-side { display: flex; }
   .chatx-head .btn.icon { display: inline-block; }

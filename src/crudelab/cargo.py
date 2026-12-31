@@ -495,6 +495,26 @@ def _plan_rows(session: Session, chosen: Plan, first: date, last: date) -> list[
     return out
 
 
+def list_owner(session: Session, table: KplerArrivalSnapshot | None) -> KplerArrivalSnapshot | None:
+    """table（頁面總覽用的那份船貨狀態表）對應的、名下有逐筆清單的那份千桶表。
+    由清單算出來的快照：它核對用的那一份。Kpler 自己的千桶表：它自己；同一份文件導了兩次時（下載日、下載時間都一樣），
+    清單記在先導的那一份名下、頁面用的卻是後導的，要找回名下有清單的那一份。"""
+    if table is None:
+        return None
+    if table.derived_from is not None:
+        return session.get(KplerArrivalSnapshot, table.derived_from)
+    if table.unit != "kb":
+        return table
+    twins = session.scalars(select(KplerArrivalSnapshot).where(
+        KplerArrivalSnapshot.zone == table.zone, KplerArrivalSnapshot.split == STATUS_SPLIT,
+        KplerArrivalSnapshot.unit == "kb", KplerArrivalSnapshot.derived_from.is_(None),
+        KplerArrivalSnapshot.as_of == table.as_of, KplerArrivalSnapshot.downloaded == table.downloaded)
+        .order_by(KplerArrivalSnapshot.id.desc())).all()
+    owned = set(session.scalars(select(KplerTradeList.anchor_id).where(
+        KplerTradeList.anchor_id.in_([t.id for t in twins])))) if twins else set()
+    return next((t for t in twins if t.id in owned), table)
+
+
 # 還沒到的貨按 Kpler 的狀態分三類，越往後越不可靠：已裝船在途、正在裝、排期未裝。
 # 排期未裝的是 Kpler 的預報：九成多是算法推的，多半沒有卸貨港、沒有油種；2026-12-24 那次下載的排期未裝，
 # 四天後按量有三成多整筆消失（同一條船換了編號重排的不算）
@@ -506,7 +526,11 @@ def pending(session: Session, anchor: KplerArrivalSnapshot, split: str, unit: st
     """anchor 那次下載裡，還沒到的貨在某一種拆分下各列各天是多少：
     {"transit": {(到港日, 列名): 量}, "loading": {…}, "scheduled": {…}}，
     量是千桶（unit = kb）或千噸（kt）。列名、範圍和由清單算出來的快照一樣（_build）。
-    這份表名下的清單不夠算（沒導、缺日子）時回傳 None：分不出來。cache：同一次請求裡幾種拆分共用一次查出來的行。"""
+    這份表名下的清單不夠算（沒導、缺日子）時回傳 None：分不出來。cache：同一次請求裡幾種拆分共用一次查出來的行。
+    只管清單算得出來的那四種拆分（DERIVED_SPLITS）。別的（Kpler 自己的按卸貨港表……）也回傳 None：
+    一筆貨在那種表裡歸哪一列，平台沒有核對過，拿碼頭名去頂會減錯對象。"""
+    if split not in DERIVED_SPLITS:
+        return None
     cache = {} if cache is None else cache
     if anchor.id not in cache:
         chosen = plan(session, anchor)

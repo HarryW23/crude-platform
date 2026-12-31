@@ -506,7 +506,10 @@ class IndicatorEngine:
             return used, every
 
         if code not in self._skip:
-            if fx.calls_anywhere(self.cfg, code, "pick"):          # 只管用到 pick 的指標（煉廠模型的進料配比）
+            # 只管用到 pick 的指標（煉廠模型的進料配比）。只用 gate 的（已退出協議的成員不再計入的合計）不管：
+            # 退出之前的那些月份照樣要它的數，缺了還是缺，要列出來（第一輪審計 H10 定的，有測試；
+            # 第十輪審計 M1 提過，沒改）
+            if fx.calls_anywhere(self.cfg, code, "pick"):
                 used, every = walk(code)
                 self._skip[code] = every - used
             else:
@@ -595,9 +598,14 @@ class IndicatorEngine:
                 # 階梯函數「從這天起沒有結果」的日子也是它的一個台階：不算進去的話，上一層在那一天沒有點，
                 # 前一段的結果會被沿用過去
                 index = index.union(self._stepped(name, env[name]).index if name in self._step else env[name].index)
+            anchors = pd.DatetimeIndex([])
+            averaged: frozenset[str] = frozenset()
             if fx.calls(ind.formula, "month_avg") and len(index):
                 # month_avg 的結果記在每月 1 日：1 日是周末、假日時輸入裡沒有這一天，參數對不上會整月沒有結果
-                index = index.union(pd.DatetimeIndex(index.to_period("M").unique().to_timestamp()))
+                starts = pd.DatetimeIndex(index.to_period("M").unique().to_timestamp())
+                anchors = starts.difference(index)          # 只為了記結果加進來的 1 日：輸入在這一天本來沒有數
+                index = index.union(starts)
+                averaged = fx.names_only_inside(ind.formula, "month_avg")
             aligned = {}
             for name, values in env.items():
                 if name in self._step:
@@ -616,6 +624,10 @@ class IndicatorEngine:
                         aligned[name] = _within_year(values, index, aligned[name])
                 else:
                     aligned[name] = values.reindex(index)
+                if len(anchors) and name in averaged and name not in self._step:
+                    # 月均只算這個月自己的數：上個月最後一個值（周度的數管 7 天）不能沿用到加進來的 1 日，
+                    # 再被算進這個月的平均
+                    aligned[name] = aligned[name].where(~index.isin(anchors))
             raw = fx.evaluate(ind.formula, aligned).replace([np.inf, -np.inf], np.nan)
             result = self._shifted(code, raw.dropna())
             if code in self._step and bool(raw.isna().any()):
@@ -700,7 +712,8 @@ class IndicatorEngine:
         missing_series, missing_params = self.missing_series(code), self.missing_parameters(code)
         if code in self._step and len(values) and pd.isna(self._stepped(code, values)[:today].iloc[-1]):
             # 階梯函數現在這一段算不出來（見 compute 裡的 _ends）：更早那一段的結果不是現值
-            values, status = values.iloc[:0], "missing_data" if missing_series else "no_overlap"
+            values = values.iloc[:0]
+            status = "missing_parameter" if missing_params else "missing_data" if missing_series else "no_overlap"
         elif len(every):
             status = "ok"
         elif missing_params:

@@ -18,6 +18,7 @@ import csv
 import posixpath
 import re
 import zipfile
+import zlib
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime
@@ -31,6 +32,12 @@ from openpyxl.utils.exceptions import InvalidFileException
 
 from ..ingest import Obs
 from ..periods import is_quarter, parse_period
+
+# 文件是壞的時候讀它會拋的幾種錯：不是壓縮包、裡面的 XML 殘缺（lxml 和標準庫的解析錯誤都是 SyntaxError 的子類）、
+# 壓縮流斷了。別的連接器（Kpler 到港表、逐筆清單、鋼聯）先於這裡試讀同一個文件，也用這一組
+BROKEN_FILE = (zipfile.BadZipFile, InvalidFileException, KeyError, OSError, SyntaxError, zlib.error, EOFError)
+# 打得開、讀到一半才發現某張表的內容是壞的（範圍窄一些：讀的過程中自己代碼的 KeyError 不該被當成壞文件吞掉）
+BROKEN_CONTENT = (zipfile.BadZipFile, SyntaxError, zlib.error, EOFError)
 
 # 讀取上限。超過時不會靜默丟棄：預覽裡會標明這張表被截斷了。
 MAX_ROWS, MAX_COLS, HEADER_DEPTH = 200_000, 16_384, 12
@@ -185,6 +192,35 @@ class LiveCells:
                              "請在裝了插件的電腦上打開原文件：全選 → 複製 → 選擇性貼上「值」，存檔後再導入。")
 
 
+def _xlsx_grids(path: Path, wb, truncated: dict[str, str]) -> tuple[dict[str, list[list]], dict[str, str]]:
+    """read_grids 讀 .xlsx 的那一段：一張一張表讀成格子，補上合併格，再交給鋼聯、Kpler 的適配。"""
+    live = LiveCells()
+    merges = _xlsx_merges(path, live)
+    live.check()
+    grids = {}
+    for ws in wb.worksheets:
+        rows: list[list] = []
+        width = 0
+        cut = False                 # 文件裡沒寫表有多大（max_row 是空的）時，靠這個知道後面還有沒讀的行
+        for row in ws.iter_rows(values_only=True):       # 不指定 max_col：只讀實際有內容的寬度
+            if len(rows) >= MAX_ROWS:
+                cut = True
+                break
+            width = max(width, len(row))
+            rows.append(list(row[:MAX_COLS]))
+        grids[ws.title] = _fill_merges(rows, merges.get(ws.title, []))
+        if cut or (ws.max_row or len(rows)) > MAX_ROWS or width > MAX_COLS:
+            truncated[ws.title] = (f"這張表有 {ws.max_row or len(rows)} 行 × {width} 列，超過讀取上限"
+                                   f"（{MAX_ROWS} 行 × {MAX_COLS} 列），超出的部分沒有讀入")
+    live.blank_missing(grids)       # 公式是 =NA() 的格子是空值，不是 0
+    from . import mysteel  # 鋼聯數據終端導出的表：表頭只留指標名稱（connectors/mysteel.py）
+    mysteel.adapt(grids)
+    from .kpler import adapt  # Kpler 終端下載的表（connectors/kpler.py）
+    for title, note in adapt(path, grids).items():
+        truncated[title] = "；".join(filter(None, [truncated.get(title), note]))
+    return grids, truncated
+
+
 def read_grids(path: Path) -> tuple[dict[str, list[list]], dict[str, str]]:
     """把文件讀成 {工作表名: 二維格子}，以及 {工作表名: 截斷說明}（只含被截斷的表）。"""
     truncated: dict[str, str] = {}
@@ -192,35 +228,13 @@ def read_grids(path: Path) -> tuple[dict[str, list[list]], dict[str, str]]:
     if suffix in (".xlsx", ".xlsm"):
         try:
             wb = load_workbook(path, read_only=True, data_only=True)
-        except (zipfile.BadZipFile, InvalidFileException, KeyError, OSError):
+        except BROKEN_FILE:
             # 文件損壞、其實不是 Excel（只是副檔名對）、或被密碼保護
             raise ValueError("文件無法打開：可能已損壞、不是真正的 Excel 文件，或設了打開密碼") from None
         try:
-            live = LiveCells()
-            merges = _xlsx_merges(path, live)
-            live.check()
-            grids = {}
-            for ws in wb.worksheets:
-                rows: list[list] = []
-                width = 0
-                cut = False                 # 文件裡沒寫表有多大（max_row 是空的）時，靠這個知道後面還有沒讀的行
-                for row in ws.iter_rows(values_only=True):       # 不指定 max_col：只讀實際有內容的寬度
-                    if len(rows) >= MAX_ROWS:
-                        cut = True
-                        break
-                    width = max(width, len(row))
-                    rows.append(list(row[:MAX_COLS]))
-                grids[ws.title] = _fill_merges(rows, merges.get(ws.title, []))
-                if cut or (ws.max_row or len(rows)) > MAX_ROWS or width > MAX_COLS:
-                    truncated[ws.title] = (f"這張表有 {ws.max_row or len(rows)} 行 × {width} 列，超過讀取上限"
-                                           f"（{MAX_ROWS} 行 × {MAX_COLS} 列），超出的部分沒有讀入")
-            live.blank_missing(grids)       # 公式是 =NA() 的格子是空值，不是 0
-            from . import mysteel  # 鋼聯數據終端導出的表：表頭只留指標名稱（connectors/mysteel.py）
-            mysteel.adapt(grids)
-            from .kpler import adapt  # Kpler 終端下載的表（connectors/kpler.py）
-            for title, note in adapt(path, grids).items():
-                truncated[title] = "；".join(filter(None, [truncated.get(title), note]))
-            return grids, truncated
+            return _xlsx_grids(path, wb, truncated)
+        except BROKEN_CONTENT:
+            raise ValueError("文件無法讀完：內容已損壞，請重新下載或另存一份再導入") from None
         finally:
             wb.close()
     if suffix in (".csv", ".txt"):
